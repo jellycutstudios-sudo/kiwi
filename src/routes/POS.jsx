@@ -3819,14 +3819,14 @@ export default function POS() {
           {/* Action Buttons (Single-Row Touch Dock: Compact icons keep Pay total wide & unclipped on all screens) */}
           {isKitchenActive ? (
             <div
-              className="cart-action-buttons"
+              className={`cart-action-buttons ${orderType === 'takeaway' && !isComplimentary ? 'is-takeaway-dock' : ''}`}
               style={{
                 display: 'grid',
                 gridTemplateColumns: orderType === 'takeaway' && !isComplimentary
-                  ? '44px 44px auto minmax(0, 1fr)'
-                  : '44px minmax(78px, 0.9fr) minmax(0, 1.45fr)',
-                gap: 6,
-                padding: '10px 10px 14px',
+                  ? 'auto auto auto minmax(0, 1fr)'
+                  : 'auto minmax(84px, 0.9fr) minmax(0, 1.45fr)',
+                gap: 8,
+                padding: '10px 12px 14px',
                 boxSizing: 'border-box',
                 width: '100%'
               }}
@@ -3856,6 +3856,7 @@ export default function POS() {
                   aria-label="Print Customer Bill"
                 >
                   <Printer size={17} style={{ flexShrink: 0 }} />
+                  <span className="pos-footer-icon-label">{billPrinted ? 'Bill ✓' : 'Bill'}</span>
                   {billPrinted && (
                     <span
                       aria-hidden="true"
@@ -3889,12 +3890,13 @@ export default function POS() {
                     justifyContent: 'center',
                     color: '#f59e0b',
                     background: 'rgba(245, 158, 11, 0.12)',
-                    borderColor: 'transparent'
+                    border: '1px solid rgba(245, 158, 11, 0.35)'
                   }}
                   title="Hold / Park Order (Resume anytime)"
                   aria-label="Hold Order"
                 >
                   <PauseCircle size={18} style={{ flexShrink: 0 }} />
+                  <span className="pos-footer-icon-label">Hold</span>
                 </button>
               )}
               <button
@@ -3974,17 +3976,18 @@ export default function POS() {
                 title={isComplimentary ? 'Settle Complimentary / NC Order directly' : orderType === 'takeaway' ? "Collect payment immediately & fire order to kitchen (KOT)" : "Proceed to payment & checkout"}
               >
                 <span style={{ fontSize: 13, fontWeight: 800, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  {isComplimentary ? 'Settle (Comp)' : `Pay ${formatCurrency(remainingTotal, currency)}`}
+                  {isComplimentary ? 'Settle (Comp)' : `Pay ${String(formatCurrency(remainingTotal, currency) || '').replace(/\.00$/, '')}`}
                 </span>
               </button>
             </div>
           ) : (
             <div
+              className="cart-action-buttons cart-action-buttons--simple"
               style={{
                 display: 'grid',
                 gridTemplateColumns: 'minmax(74px, 0.75fr) 1fr',
-                gap: 6,
-                padding: '10px 10px 14px',
+                gap: 8,
+                padding: '10px 12px 14px',
                 boxSizing: 'border-box',
                 width: '100%'
               }}
@@ -4037,7 +4040,7 @@ export default function POS() {
                     fontWeight: 750,
                     color: '#f59e0b',
                     background: 'rgba(245, 158, 11, 0.12)',
-                    borderColor: 'transparent'
+                    border: '1px solid rgba(245, 158, 11, 0.35)'
                   }}
                   title="Hold / Park Order (Resume anytime)"
                   aria-label="Hold Order"
@@ -4065,7 +4068,7 @@ export default function POS() {
                 }}
               >
                 <span className="cart-checkout-title" style={{ fontSize: 13.5, fontWeight: 800, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  {isComplimentary ? 'Settle (Comp)' : `Pay ${formatCurrency(total, currency)}`}
+                  {isComplimentary ? 'Settle (Comp)' : `Pay ${String(formatCurrency(total, currency) || '').replace(/\.00$/, '')}`}
                 </span>
               </button>
             </div>
