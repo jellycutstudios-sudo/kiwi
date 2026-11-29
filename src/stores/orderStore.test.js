@@ -369,4 +369,18 @@ describe('orderStore', () => {
     expect(taxInfo.taxTotal).toBe(15);
     expect(store.getTotal(restaurant)).toBe(95);
   });
+
+  it('persists isTakeaway (Pack) via setItemDetails on cart items', () => {
+    const store = useOrderStore.getState();
+    store.clearCart();
+    store.addItem({ id: 'item-pack-1', name: 'Butter Naan', price: 60 });
+    store.setItemDetails('item-pack-1', { isTakeaway: true, itemNote: 'Pack separately' }, []);
+
+    const updated = useOrderStore.getState().items.find(i => i.id === 'item-pack-1');
+    expect(updated.isTakeaway).toBe(true);
+    expect(updated.itemNote).toBe('Pack separately');
+
+    store.setItemDetails('item-pack-1', { isTakeaway: false }, []);
+    expect(useOrderStore.getState().items.find(i => i.id === 'item-pack-1').isTakeaway).toBe(false);
+  });
 });

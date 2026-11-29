@@ -26,6 +26,19 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
   const { t } = useTranslation();
   const { restaurant } = useAuthStore();
   const modalRef = useRef(null);
+  const isMountedRef = useRef(true);
+  const terminalTimersRef = useRef([]);
+  const clearTerminalTimers = () => {
+    terminalTimersRef.current.forEach(id => clearTimeout(id));
+    terminalTimersRef.current = [];
+  };
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      clearTerminalTimers();
+    };
+  }, []);
   const [shouldPrintReceipt, setShouldPrintReceipt] = useState(false);
   const [sendToKitchen, setSendToKitchen] = useState(false);
   const [isCashPadOpen, setIsCashPadOpen] = useState(false);
@@ -359,12 +372,15 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
   };
 
   const startTerminalSimulation = () => {
+    clearTerminalTimers();
     setTerminalStatus('connecting');
 
+    const configuredProvider = restaurant?.terminalConfig?.provider;
     const stripeKey = restaurant?.stripePublishableKey;
     const readerId = restaurant?.stripeReaderId;
+    const useStripeSdk = configuredProvider === 'stripe' || (!configuredProvider && stripeKey && readerId);
 
-    if (stripeKey && readerId) {
+    if (useStripeSdk && stripeKey && readerId) {
       toast.success('Initializing Stripe Terminal SDK...');
       
       const loadStripeSDK = () => {
@@ -419,9 +435,10 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
             
             setTerminalStatus('waiting');
             if (terminalInstantMode) {
-              setTimeout(() => {
-                processTerminalTap();
+              const tId = setTimeout(() => {
+                if (isMountedRef.current) processTerminalTap();
               }, 800);
+              terminalTimersRef.current.push(tId);
             }
           } catch (err) {
             console.error('[Stripe SDK Connect Error]', err);
@@ -439,7 +456,8 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
 
     const adapter = getTerminalAdapter(restaurant?.terminalConfig);
     const delay = terminalInstantMode ? 200 : 1200;
-    setTimeout(async () => {
+    const initTimer = setTimeout(async () => {
+      if (!isMountedRef.current) return;
       try {
         await adapter.initiatePayment({
           amount: total,
@@ -448,22 +466,32 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
           tokenNumber
         });
       } catch (err) {
-        console.warn('[Terminal Push Notice]', err?.message);
+        if (!isMountedRef.current) return;
+        const msg = err?.message || 'Terminal payment initiation failed';
+        console.warn('[Terminal Push Notice]', msg);
+        setTerminalDeclineReason(msg);
+        setTerminalStatus('declined');
+        toast.error(`Terminal Error: ${msg}`);
+        return;
       }
+      if (!isMountedRef.current) return;
       setTerminalStatus('waiting');
       if (terminalInstantMode) {
-        setTimeout(() => {
-          processTerminalTap();
+        const tapTimer = setTimeout(() => {
+          if (isMountedRef.current) processTerminalTap();
         }, 600);
+        terminalTimersRef.current.push(tapTimer);
       }
     }, delay);
+    terminalTimersRef.current.push(initTimer);
   };
 
   const processTerminalPayment = (methodUsed = 'card') => {
     setTerminalStatus('processing');
     const delay = terminalInstantMode ? 300 : 1500;
-    
-    setTimeout(() => {
+
+    const procTimer = setTimeout(() => {
+      if (!isMountedRef.current) return;
       if (terminalSimDecline) {
         setTerminalStatus('declined');
         toast.error(`Terminal Payment Declined: ${terminalDeclineReason}`);
@@ -485,13 +513,16 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
 
         setTerminalStatus('success');
         toast.success(`Terminal ${methodUsed === 'upi' ? 'UPI' : 'Card'} Payment Approved!`);
-        setTimeout(async () => {
+        const confirmTimer = setTimeout(async () => {
+          if (!isMountedRef.current) return;
           setSplitPayments([]);
           setTerminalStatus(null);
           await onConfirm({ shouldPrintReceipt, sendToKitchen: isExistingOrder ? true : sendToKitchen });
         }, 1000);
+        terminalTimersRef.current.push(confirmTimer);
       }
     }, delay);
+    terminalTimersRef.current.push(procTimer);
   };
 
   const processTerminalTap = () => processTerminalPayment('card');

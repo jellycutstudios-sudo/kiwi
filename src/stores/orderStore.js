@@ -66,7 +66,7 @@ const SETTLED_OVERRIDE_TTL_MS = 48 * 60 * 60 * 1000;
 
 const isOrderSettledPaid = (order) => {
   if (!order) return false;
-  if (order.paid === true || order.isComplimentary === true) return true;
+  if (order.paid === true || order.isComplimentary === true || order.isPrivateSale === true || order.autoArchived === true) return true;
   const pm = String(order.paymentMethod || '').toLowerCase().trim();
   return Boolean(pm && pm !== 'unpaid' && !pm.includes('unpaid'));
 };
@@ -323,7 +323,9 @@ export const useOrderStore = create((set, get) => ({
         seatNumber: i.seatNumber ?? null,
         allergies: Array.isArray(i.allergies) ? i.allergies : [],
         itemNote: i.itemNote ?? (i.notes ?? ''),
-        isTakeaway: Boolean(i.isTakeaway)
+        isTakeaway: Boolean(i.isTakeaway),
+        ...(i.isAddon ? { isAddon: true } : {}),
+        ...(i.addedAt ? { addedAt: i.addedAt } : {})
       })),
       orderType: normalizedOrderType,
       tableId: order.tableId,
@@ -423,7 +425,8 @@ export const useOrderStore = create((set, get) => ({
             prepState: updates.prepState !== undefined ? updates.prepState : i.prepState,
             seatNumber: updates.seatNumber !== undefined ? updates.seatNumber : i.seatNumber,
             allergies: updates.allergies !== undefined ? updates.allergies : i.allergies,
-            itemNote: updates.itemNote !== undefined ? updates.itemNote : (updates.notes !== undefined ? updates.notes : i.itemNote)
+            itemNote: updates.itemNote !== undefined ? updates.itemNote : (updates.notes !== undefined ? updates.notes : i.itemNote),
+            isTakeaway: updates.isTakeaway !== undefined ? Boolean(updates.isTakeaway) : Boolean(i.isTakeaway)
           };
         }
         return i;
@@ -724,6 +727,9 @@ export const useOrderStore = create((set, get) => ({
 
   transferTable: async (restaurantId, sourceTableId, targetTableId, orderId, targetTableName) => {
     try {
+      if (!sourceTableId || !targetTableId || sourceTableId === targetTableId) {
+        return { ok: false, error: 'Source and target tables must be different' };
+      }
       const isOffline = typeof orderId === 'string' && orderId.startsWith('offline_');
       const isLocalOnly = Boolean(useAuthStore.getState().restaurant?.localStorageOnly);
       const isNetworkOffline = typeof navigator !== 'undefined' && !navigator.onLine;
@@ -761,7 +767,10 @@ export const useOrderStore = create((set, get) => ({
           ...o,
           tableId: targetTableId,
           tableName: targetTableName
-        } : o)
+        } : o),
+        ...(s.editingOrderId === orderId && s.selectedTable
+          ? { selectedTable: { ...s.selectedTable, id: targetTableId, name: targetTableName } }
+          : {})
       }));
       localSyncChannel.broadcast('LOCAL_ORDER_UPDATED', {
         orderId,
@@ -824,17 +833,20 @@ export const useOrderStore = create((set, get) => ({
         return { ok: false, error: 'One or both orders not found' };
       }
 
-      const mergedItems = [...(primaryOrder.items || [])];
+      const mergedItems = (primaryOrder.items || []).map(i => ({ ...i }));
 
       (secondaryOrder.items || []).forEach(secItem => {
-        const existing = mergedItems.find(pItem => 
-          pItem.id === secItem.id && 
-          JSON.stringify(pItem.selectedModifiers) === JSON.stringify(secItem.selectedModifiers)
+        const existing = mergedItems.find(pItem =>
+          pItem.id === secItem.id &&
+          (pItem.selectedVariant || '') === (secItem.selectedVariant || '') &&
+          (pItem.itemNote || '') === (secItem.itemNote || '') &&
+          Boolean(pItem.isTakeaway) === Boolean(secItem.isTakeaway) &&
+          JSON.stringify(pItem.selectedModifiers || null) === JSON.stringify(secItem.selectedModifiers || null)
         );
         if (existing) {
           existing.qty += secItem.qty;
         } else {
-          mergedItems.push(secItem);
+          mergedItems.push({ ...secItem });
         }
       });
 
@@ -1161,7 +1173,9 @@ export const useOrderStore = create((set, get) => ({
         seatNumber: i.seatNumber ?? null,
         allergies: Array.isArray(i.allergies) ? i.allergies : [],
         itemNote: i.itemNote ?? (i.notes ?? ''),
-        isTakeaway: Boolean(i.isTakeaway)
+        isTakeaway: Boolean(i.isTakeaway),
+        ...(i.isAddon ? { isAddon: true } : {}),
+        ...(i.addedAt ? { addedAt: i.addedAt } : {})
       })),
       settledChecks: get().settledChecks ?? [],
       subtotal,
@@ -1404,9 +1418,35 @@ export const useOrderStore = create((set, get) => ({
         }
         const totalOldQty = oldItems.reduce((sum, i) => sum + (Number(i.qty) || 1), 0);
         const totalNewQty = items.reduce((sum, i) => sum + (Number(i.qty) || 1), 0);
-        if ((isPaid || isKhata) && (skipKitchen || ['ready', 'served', 'completed'].includes(oldData.status) || (orderType === 'dine-in' && (!hasOldOrder || totalNewQty <= totalOldQty)))) {
+        const hasNewItemsAdded = hasOldOrder && (totalNewQty > totalOldQty || orderData.items.length > oldItems.length);
+
+        if (hasNewItemsAdded && !(isPaid && skipKitchen)) {
+          const addonNowIso = new Date().toISOString();
+          const oldOrderWasDone = ['ready', 'served', 'completed'].includes(oldData.status);
+          const fallbackDoneStatus = oldData.status === 'served' ? 'served' : 'ready';
+          const taggedItems = orderData.items.map((item, idx) => {
+            const oldAtIdx = oldItems[idx];
+            const isNewLine = idx >= oldItems.length || !oldAtIdx || oldAtIdx.id !== item.id || (Number(item.qty) || 1) > (Number(oldAtIdx.qty) || 1);
+            if (isNewLine && (!item.status || item.status === 'pending')) {
+              return { ...item, isAddon: true, addedAt: item.addedAt || addonNowIso };
+            }
+            if (!isNewLine && oldOrderWasDone && (!item.status || item.status === 'pending' || item.status === 'preparing')) {
+              return { ...item, status: fallbackDoneStatus };
+            }
+            return item;
+          });
+          orderData.items = taggedItems;
+          updatePayload.items = taggedItems;
+          orderData.lastAddonAt = addonNowIso;
+          updatePayload.lastAddonAt = addonNowIso;
+        }
+
+        if ((isPaid || isKhata) && (skipKitchen || (!hasNewItemsAdded && ['ready', 'served', 'completed'].includes(oldData.status)) || (orderType === 'dine-in' && (!hasOldOrder || totalNewQty <= totalOldQty)))) {
           updatePayload.status = 'billed';
           orderData.status = 'billed';
+        } else if (hasNewItemsAdded && ['ready', 'served', 'completed'].includes(oldData.status)) {
+          updatePayload.status = 'preparing';
+          orderData.status = 'preparing';
         } else if (oldData.status && oldData.status !== 'billed' && oldData.status !== 'completed') {
           updatePayload.status = oldData.status;
           orderData.status = oldData.status;
@@ -2103,7 +2143,7 @@ export const useOrderStore = create((set, get) => ({
     }
   },
 
-  updateOrderStatus: async (restaurantId, orderId, status) => {
+  updateOrderStatus: async (restaurantId, orderId, status, extraFields = {}) => {
     // 0. Resolve order and its tableId BEFORE filtering from activeOrders
     const active = get().activeOrders || [];
     const queue = useOfflineQueueStore.getState().queue || [];
@@ -2116,13 +2156,31 @@ export const useOrderStore = create((set, get) => ({
       ['billed', 'cancelled', 'void'].includes(status) ||
       (status === 'completed' && isOrderSettledPaid(effectiveOrder));
     const nowIso = new Date().toISOString();
+    const isCancelOrVoid = status === 'cancelled' || status === 'void';
+    const shouldSyncItemStatuses = (status === 'ready' || status === 'served') && Array.isArray(targetOrder?.items) && !extraFields.items;
+    const syncedItems = shouldSyncItemStatuses
+      ? targetOrder.items.map(i => {
+          if (i.status === 'cancelled' || i.status === 'void' || i.prepState === 'hold') return i;
+          if (status === 'ready' && i.status === 'served') return i;
+          return { ...i, status, ...(status === 'ready' || status === 'served' ? { isAddon: false } : {}) };
+        })
+      : null;
+    const mergedExtra = {
+      ...extraFields,
+      ...(syncedItems ? { items: syncedItems } : {})
+    };
+    const localExtra = {
+      ...mergedExtra,
+      ...(isCancelOrVoid && !extraFields.cancelledAt ? { cancelledAt: nowIso } : {})
+    };
 
     // 1. Immediately update active order status (and any cached settlement override) locally for zero UI lag
     set(s => ({
       activeOrders: shouldRemoveFromActive
         ? (s.activeOrders || []).filter(o => o.id !== orderId)
-        : (s.activeOrders || []).map(o => o.id === orderId ? { ...o, status, updatedAt: nowIso } : o),
+        : (s.activeOrders || []).map(o => o.id === orderId ? { ...o, ...localExtra, status, updatedAt: nowIso } : o),
       settledOrderOverrides: syncSettledOverrideIfPresent(s.settledOrderOverrides, orderId, {
+        ...localExtra,
         status,
         updatedAt: nowIso
       })
@@ -2133,7 +2191,7 @@ export const useOrderStore = create((set, get) => ({
       restaurantId
     });
 
-    if (status === 'cancelled' || status === 'void') {
+    if (isCancelOrVoid) {
       localCancelledOrderIds.add(orderId);
     }
 
@@ -2141,6 +2199,7 @@ export const useOrderStore = create((set, get) => ({
     if (queue.some(o => o.id === orderId)) {
       const updatedQueue = queue.map(o => o.id === orderId ? {
         ...o,
+        ...localExtra,
         status,
         updatedAt: new Date().toISOString()
       } : o);
@@ -2185,7 +2244,7 @@ export const useOrderStore = create((set, get) => ({
                     });
                   }
                 }
-                batch.update(orderRef, { status, inventoryDepleted: true, updatedAt: serverTimestamp() });
+                batch.update(orderRef, { ...mergedExtra, status, inventoryDepleted: true, updatedAt: serverTimestamp() });
                 await batch.commit();
                 return;
               }
@@ -2196,7 +2255,11 @@ export const useOrderStore = create((set, get) => ({
         }
 
         // If cancelling or voiding an order whose stock was depleted, restore ingredients once
-        if (status === 'cancelled' || status === 'void') {
+        if (isCancelOrVoid) {
+          const cancelFields = {
+            ...mergedExtra,
+            ...(extraFields.cancelledAt ? {} : { cancelledAt: serverTimestamp() })
+          };
           try {
             const snap = await getDoc(orderRef);
             if (snap.exists()) {
@@ -2213,7 +2276,7 @@ export const useOrderStore = create((set, get) => ({
                     }, { merge: true });
                   }
                 }
-                batch.update(orderRef, { status, inventoryRestored: true, updatedAt: serverTimestamp() });
+                batch.update(orderRef, { ...cancelFields, status, inventoryRestored: true, updatedAt: serverTimestamp() });
                 await batch.commit();
                 return;
               }
@@ -2221,9 +2284,11 @@ export const useOrderStore = create((set, get) => ({
           } catch (err) {
             console.warn('Inventory restore on cancel/void check failed:', err);
           }
+          await updateDoc(orderRef, { ...cancelFields, status, updatedAt: serverTimestamp() });
+          return;
         }
 
-        await updateDoc(orderRef, { status, updatedAt: serverTimestamp() });
+        await updateDoc(orderRef, { ...mergedExtra, status, updatedAt: serverTimestamp() });
       }
     } catch (e) {
       console.warn('[useOrderStore] updateOrderStatus cloud sync deferred:', e?.message);

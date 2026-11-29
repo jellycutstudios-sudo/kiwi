@@ -79,19 +79,27 @@ export function computePackagingCharge({
   const allowedTypes = Array.isArray(packagingConfig.applyTo)
     ? packagingConfig.applyTo
     : ['takeaway', 'delivery'];
-  if (!allowedTypes.includes(orderType)) return 0;
+  const appliesToOrder = allowedTypes.includes(orderType);
+  const packedItems = items.filter(item => Boolean(item?.isTakeaway));
+  const appliesToPackedDineIn = orderType === 'dine-in' && allowedTypes.includes('takeaway') && packedItems.length > 0;
+  if (!appliesToOrder && !appliesToPackedDineIn) return 0;
+
+  const targetItems = appliesToOrder ? items : packedItems;
+  const targetSubtotal = appliesToOrder
+    ? baseSubtotal
+    : packedItems.reduce((sum, item) => sum + (Number(item.price) || 0) * (Number(item.quantity ?? item.qty) || 1), 0);
 
   const configAmt = Number(packagingConfig.amount) || 0;
   if (mode === 'flat') {
     return configAmt > 0 ? Math.round(configAmt * 100) / 100 : 0;
   }
   if (mode === 'percent') {
-    return configAmt > 0 && baseSubtotal > 0
-      ? Math.round(((baseSubtotal * configAmt) / 100) * 100) / 100
+    return configAmt > 0 && targetSubtotal > 0
+      ? Math.round(((targetSubtotal * configAmt) / 100) * 100) / 100
       : 0;
   }
   if (mode === 'per_item') {
-    const total = items.reduce((sum, item) => {
+    const total = targetItems.reduce((sum, item) => {
       const qty = Number(item.quantity ?? item.qty) || 1;
       const itemFee = (item.packagingCharge != null && item.packagingCharge !== '')
         ? Number(item.packagingCharge) || 0

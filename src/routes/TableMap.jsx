@@ -17,8 +17,9 @@ import {
   ArrowRightLeft, GitMerge, DoorOpen, CheckCircle2, Utensils, Clock, TrendingUp,
   Users, Banknote, CreditCard, QrCode, Trash2, Sliders, Download,
   Copy, Wand2, Sparkles, Calendar, Zap, User, FileText, Star, Building2, AlertCircle,
-  ArrowLeft, Bell, ChevronDown, MoreHorizontal, Check, ArrowUpDown, ChevronLeft, ChevronRight, Moon, Sun
+  ArrowLeft, Bell, ChevronDown, MoreHorizontal, Check, ArrowUpDown, ChevronLeft, ChevronRight, Moon, Sun, LayoutList
 } from 'lucide-react';
+import ActiveOrdersModal from '../components/pos/ActiveOrdersModal';
 import { useWakeLock } from '../hooks/useWakeLock';
 import { useThemeStore } from '../stores/themeStore';
 import { getOrderElapsedSeconds, getOrderTimestampMs } from '../utils/timezoneUtils';
@@ -27,17 +28,17 @@ import './admin/FloorPlanEditor.css';
 
 function isTableOrderUnpaid(order) {
   if (!order) return false;
-  if (order.paid === true || order.isComplimentary === true) return false;
+  if (order.paid === true || order.isComplimentary === true || order.isPrivateSale === true) return false;
   const pm = String(order.paymentMethod || '').toLowerCase().trim();
   return !pm || pm === 'unpaid' || pm.includes('unpaid');
 }
 
 /* ─── Elapsed time badge helper ─────────────────────────────── */
 function elapsedColor(mins) {
-  if (mins >= 90) return { bg: 'rgba(239,68,68,0.15)', color: '#dc2626' };
-  if (mins >= 60) return { bg: 'rgba(245,158,11,0.15)', color: '#d97706' };
-  if (mins >= 30) return { bg: 'rgba(59,130,246,0.12)', color: '#2563eb' };
-  return { bg: 'rgba(16,185,129,0.12)', color: '#059669' };
+  if (mins >= 90) return { bg: 'rgba(239,68,68,0.2)', color: '#f87171' };
+  if (mins >= 60) return { bg: 'rgba(245,158,11,0.2)', color: '#fbbf24' };
+  if (mins >= 30) return { bg: 'rgba(59,130,246,0.22)', color: '#60a5fa' };
+  return { bg: 'rgba(16,185,129,0.18)', color: '#34d399' };
 }
 
 function formatElapsed(mins) {
@@ -108,7 +109,10 @@ export default function TableMap() {
       if (o.type === 'dine-in' && o.tableId) {
         const orderTime = getOrderTimestampMs(o);
         const isStale = orderTime && (now - orderTime) > MAX_STALE_AGE_MS;
-        if (!['billed', 'cancelled', 'void', 'completed'].includes(o.status) && !isStale) {
+        const pm = String(o.paymentMethod || '').toLowerCase().trim();
+        const isPaid = o.paid === true || o.isComplimentary || o.isPrivateSale === true || o.autoArchived === true || (pm && pm !== 'unpaid' && !pm.includes('unpaid'));
+        const isDone = ['billed', 'cancelled', 'void', 'merged'].includes(o.status) || (o.status === 'completed' && isPaid);
+        if (!isDone && !isStale) {
           map[o.tableId] = o;
         }
       }
@@ -121,6 +125,15 @@ export default function TableMap() {
   const [showTransfer, setShowTransfer] = useState(false);
   const [showMerge, setShowMerge] = useState(false);
   const [isSettling, setIsSettling] = useState(false);
+  const [showOrdersModal, setShowOrdersModal] = useState(false);
+  const [isDesktopViewport, setIsDesktopViewport] = useState(() => (typeof window !== 'undefined' ? window.innerWidth >= 960 : true));
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onResize = () => setIsDesktopViewport(window.innerWidth >= 960);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
 
   // Layout Editing state
   const [selectedEditTableId, setSelectedEditTableId] = useState(null);
@@ -648,13 +661,12 @@ export default function TableMap() {
     return () => window.removeEventListener('keydown', handler);
   }, []);
 
-  // Click outside popover to close
+  // Click outside popover to close (skip table cards and child modals so switching tables never flickers)
   useEffect(() => {
     if (!selected) return;
     const handler = e => {
       if (popoverRef.current && !popoverRef.current.contains(e.target)) {
-        // Check if it's a table button click (handled by table click handler)
-        if (e.target.closest('.table-item')) return;
+        if (e.target.closest('.table-item, .table-3d-card, .tm-card, .table-3d-item-wrapper, .modal-overlay')) return;
         setSelected(null);
       }
     };
@@ -1068,8 +1080,6 @@ export default function TableMap() {
             <ChevronDown size={14} style={{ flexShrink: 0, opacity: 0.75 }} />
           </button>
 
-          <div className="tm-toolbar-divider tm-desktop-only" />
-
           {/* Floor Navigation Tabs */}
           <div className="tm-floor-tabs-group" role="tablist" aria-label="Floors">
             {allFloors.length > 1 && viewMode === 'grid' && (
@@ -1080,10 +1090,9 @@ export default function TableMap() {
                   aria-selected={activeFloor === 'all'}
                   className={`tm-floor-tab ${activeFloor === 'all' ? 'tm-floor-tab--active tm-floor-tab--all' : ''}`}
                   onClick={() => handleFloorTabClick('all')}
-                  title="View all sections in continuous grouped scroll"
+                  title="View all sections"
                 >
-                  <span className="tm-floor-name">All Sections</span>
-                  <span className="tm-floor-badge">{tables.length}</span>
+                  <span className="tm-floor-name">All</span>
                 </button>
               </div>
             )}
@@ -1100,7 +1109,6 @@ export default function TableMap() {
                     onClick={() => handleFloorTabClick(floor)}
                   >
                     <span className="tm-floor-name">{floor}</span>
-                    <span className="tm-floor-badge">{floorCount}</span>
                   </button>
                   {isCanDelete && (
                     <button
@@ -1116,24 +1124,17 @@ export default function TableMap() {
               );
             })}
           </div>
+        </div>
 
-          <div className="tm-toolbar-divider tm-desktop-only" />
-
-          {/* Status Filter Chips (Toggleable — tap active chip again to show all) */}
+        {/* Right Side: Seated Filter, Search, Checks & More */}
+        <div className="tm-controls-right">
+          {/* Minimal Seated Toggle */}
           <div className="tm-filter-pills" role="toolbar" aria-label="Filter tables by status">
-            <button
-              type="button"
-              className={`tm-pill ${statusFilter === 'free' ? 'tm-pill--active tm-pill--free' : ''}`}
-              onClick={() => setStatusFilter(statusFilter === 'free' ? 'all' : 'free')}
-            >
-              <span className="tm-pill-dot tm-pill-dot--free" />
-              <span>Free</span>
-              <span className="tm-pill-count">({floorMetrics.free})</span>
-            </button>
             <button
               type="button"
               className={`tm-pill ${statusFilter === 'occupied' ? 'tm-pill--active tm-pill--occupied' : ''}`}
               onClick={() => setStatusFilter(statusFilter === 'occupied' ? 'all' : 'occupied')}
+              title="Toggle seated tables only"
             >
               <span className="tm-pill-dot tm-pill-dot--occupied" />
               <span>Seated</span>
@@ -1153,20 +1154,6 @@ export default function TableMap() {
               </button>
             )}
           </div>
-        </div>
-
-        {/* Right Side: Live Revenue, Search, View Switcher & Edit Mode */}
-        <div className="tm-controls-right">
-          {/* Live Active Dining Revenue Badge (Desktop) */}
-          {floorMetrics.liveRevenue > 0 && (
-            <div
-              className="tm-revenue-badge tm-desktop-only"
-              title={`Active dining sales on ${activeFloor}`}
-            >
-              <TrendingUp size={12} className="tm-revenue-icon" />
-              <span className="tm-revenue-amount">{formatCurrency(floorMetrics.liveRevenue, currency)}</span>
-            </div>
-          )}
 
           {/* Search Table */}
           <div className={`tm-search ${isSearchOpen || searchQuery ? 'tm-search--expanded' : ''}`}>
@@ -1206,7 +1193,17 @@ export default function TableMap() {
             )}
           </div>
 
-          <div className="tm-toolbar-divider tm-desktop-only" />
+          {/* 1-Tap Checks / Orders List Toggle */}
+          <button
+            type="button"
+            id="tablemap-checks-list-btn"
+            className="tm-search-trigger-btn"
+            onClick={() => setShowOrdersModal(true)}
+            title="Open Checks & Orders"
+            aria-label="Open Checks List"
+          >
+            <LayoutList size={15} />
+          </button>
 
           {/* Done Reordering quick-exit pill (shown on bar only while actively reordering) */}
           {canEditLayout && reorderMode && (
@@ -1583,6 +1580,26 @@ export default function TableMap() {
       )}
 
       {/* ═══ VIEW MODE: QUICK GRID (TOUCH & SMALL DEVICE OPTIMIZED) ═══ */}
+      <div
+        className={isDesktopViewport && selected && selectedTable ? 'tm-split-shell' : undefined}
+        style={{
+          flex: 1,
+          minHeight: 0,
+          display: 'flex',
+          alignItems: 'stretch',
+          gap: isDesktopViewport && selected && selectedTable ? 16 : 0,
+        }}
+      >
+        <div
+          style={{
+            flex: 1,
+            minWidth: 0,
+            minHeight: 0,
+            display: 'flex',
+            flexDirection: 'column',
+            order: 2,
+          }}
+        >
       {viewMode === 'grid' && (
         activeFloor === 'all' && allFloors.length > 1 ? (
           /* Continuous Grouped Scroll across all floors/sections (Petpooja style) */
@@ -1598,7 +1615,7 @@ export default function TableMap() {
               let fFree = 0, fOccupied = 0, fReserved = 0;
               floorTablesRaw.forEach(t => {
                 const order = tableOrders[t.id];
-                const isOcc = (order && !['billed', 'cancelled', 'completed'].includes(order.status)) || t.status === 'occupied';
+                const isOcc = Boolean(order) || t.status === 'occupied';
                 const isRes = !isOcc && (reservations.some(r => r.tableId === t.id) || t.status === 'reserved');
                 if (isOcc) fOccupied++;
                 else if (isRes) fReserved++;
@@ -1622,7 +1639,7 @@ export default function TableMap() {
                     </div>
                   </div>
                   {floorTablesFiltered.length > 0 ? (
-                    <div className="tm-grid tm-grid--section">
+                    <div className={`tm-grid tm-grid--section ${floorTablesRaw.length > 20 || (isDesktopViewport && selected && selectedTable) ? 'tm-grid--dense' : ''}`}>
                       {floorTablesFiltered.map(renderTableCard)}
                     </div>
                   ) : (
@@ -1635,7 +1652,7 @@ export default function TableMap() {
             })}
           </div>
         ) : (
-          <div className="tm-grid">
+          <div className={`tm-grid ${sortedFloorTables.length > 20 || (isDesktopViewport && selected && selectedTable) ? 'tm-grid--dense' : ''}`}>
             {sortedFloorTables.filter(filterTable).map(renderTableCard)}
             {sortedFloorTables.filter(filterTable).length === 0 && (
               <div className="tm-empty-state" style={{ padding: '40px 20px', textAlign: 'center', gridColumn: '1 / -1' }}>
@@ -1655,12 +1672,22 @@ export default function TableMap() {
           </div>
         )
       )}
+        </div>
 
-        {/* ═══ TABLE DETAILS MODAL / DRAWER ═══ — opens seamlessly when clicking any table */}
+        {/* ═══ TABLE DETAILS MODAL / DOCKED DRAWER ═══ — docked left on desktop, centered sheet on mobile */}
         {selected && selectedTable && (
           <div
-            className="modal-overlay"
-            style={{
+            className={isDesktopViewport ? 'tm-docked-drawer-wrap' : 'modal-overlay'}
+            style={isDesktopViewport ? {
+              width: 390,
+              flexShrink: 0,
+              order: 1,
+              display: 'flex',
+              flexDirection: 'column',
+              minHeight: 0,
+              maxHeight: '100%',
+              zIndex: 20,
+            } : {
               position: 'fixed',
               inset: 0,
               zIndex: 1000,
@@ -1671,20 +1698,22 @@ export default function TableMap() {
               padding: '16px',
               backdropFilter: 'blur(5px)',
             }}
-            onClick={() => setSelected(null)}
+            onClick={isDesktopViewport ? undefined : () => setSelected(null)}
           >
             <div
               ref={popoverRef}
-              className="animate-scale-in"
+              className={isDesktopViewport ? undefined : 'animate-scale-in'}
               style={{
                 position: 'relative',
                 width: '100%',
-                maxWidth: '430px',
-                maxHeight: '90vh',
+                maxWidth: isDesktopViewport ? '100%' : '430px',
+                maxHeight: isDesktopViewport ? '100%' : '90vh',
                 zIndex: 1001,
                 overflowY: 'auto',
-                boxShadow: '0 24px 70px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.12)',
-                borderRadius: '24px',
+                boxShadow: isDesktopViewport
+                  ? '0 12px 32px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.1)'
+                  : '0 24px 70px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.12)',
+                borderRadius: isDesktopViewport ? '18px' : '24px',
                 pointerEvents: 'all',
                 background: 'var(--color-bg-elevated)',
                 border: '1px solid var(--color-separator-opaque, rgba(255, 255, 255, 0.12))',
@@ -1693,6 +1722,7 @@ export default function TableMap() {
               }}
               onClick={e => e.stopPropagation()}
             >
+              <div key={selectedTable.id} className="tm-drawer-content-swap">
               {/* ─ Clean Header ─ */}
               <div style={{
                 padding: '18px 20px 14px',
@@ -1934,10 +1964,21 @@ export default function TableMap() {
                                   {qtyNum}×
                                 </span>
                                 <div style={{ display: 'flex', flexDirection: 'column' }}>
-                                  <span style={{ color: 'var(--color-label)', fontWeight: 600, fontSize: 13, lineHeight: 1.3 }}>
-                                    {item.name}
+                                  <span style={{ color: 'var(--color-label)', fontWeight: 600, fontSize: 13, lineHeight: 1.3, display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                                    {(() => {
+                                      const kStatus = item.status || selOrder.status || 'pending';
+                                      const dotColor = kStatus === 'served' ? '#38bdf8' : kStatus === 'ready' ? '#10b981' : kStatus === 'preparing' ? '#60a5fa' : '#f59e0b';
+                                      const dotLabel = kStatus === 'served' ? 'Served' : kStatus === 'ready' ? 'Ready at pass' : kStatus === 'preparing' ? 'Preparing in kitchen' : 'Sent to kitchen';
+                                      return (
+                                        <span
+                                          title={dotLabel}
+                                          style={{ width: 7, height: 7, borderRadius: '50%', background: dotColor, flexShrink: 0, display: 'inline-block' }}
+                                        />
+                                      );
+                                    })()}
+                                    <span>{item.name}</span>
                                     {item.isTakeaway && (
-                                      <span style={{ marginLeft: 6, fontSize: 10, fontWeight: 700, padding: '1px 5px', borderRadius: 4, background: 'rgba(245, 158, 11, 0.16)', color: '#f59e0b' }}>PACK</span>
+                                      <span style={{ fontSize: 10, fontWeight: 700, padding: '1px 5px', borderRadius: 4, background: 'rgba(245, 158, 11, 0.16)', color: '#f59e0b' }}>PACK</span>
                                     )}
                                   </span>
                                   {(item.variantMatrixSelection || freeAddonNames.length > 0 || item.itemNote || item.notes) && (
@@ -1966,19 +2007,41 @@ export default function TableMap() {
                       })}
                     </div>
                     
-                    {/* Total Due Banner */}
+                    {/* Subtotal / Discount / Tax & Total Due */}
                     <div style={{
                       display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
+                      flexDirection: 'column',
+                      gap: 4,
                       paddingTop: 10,
                       marginTop: 2,
                       borderTop: '1px dashed var(--color-separator)'
                     }}>
-                      <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-label-secondary)' }}>Total</span>
-                      <span style={{ fontSize: 20, fontWeight: 900, color: 'var(--color-label)', fontVariantNumeric: 'tabular-nums', letterSpacing: '-0.4px' }}>
-                        {formatCurrency(selOrder.total ?? 0, currency)}
-                      </span>
+                      {(Number(selOrder.taxTotal) > 0 || Number(selOrder.discountAmount) > 0) && (
+                        <>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'var(--color-label-secondary)' }}>
+                            <span>Subtotal</span>
+                            <span style={{ fontVariantNumeric: 'tabular-nums' }}>{formatCurrency(selOrder.subtotal ?? selOrder.total ?? 0, currency)}</span>
+                          </div>
+                          {Number(selOrder.discountAmount) > 0 && (
+                            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: '#10b981' }}>
+                              <span>Discount</span>
+                              <span style={{ fontVariantNumeric: 'tabular-nums' }}>-{formatCurrency(selOrder.discountAmount, currency)}</span>
+                            </div>
+                          )}
+                          {Number(selOrder.taxTotal) > 0 && (
+                            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'var(--color-label-secondary)' }}>
+                              <span>Tax</span>
+                              <span style={{ fontVariantNumeric: 'tabular-nums' }}>{formatCurrency(selOrder.taxTotal, currency)}</span>
+                            </div>
+                          )}
+                        </>
+                      )}
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 2 }}>
+                        <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-label-secondary)' }}>Total</span>
+                        <span style={{ fontSize: 20, fontWeight: 900, color: 'var(--color-label)', fontVariantNumeric: 'tabular-nums', letterSpacing: '-0.4px' }}>
+                          {formatCurrency(selOrder.total ?? 0, currency)}
+                        </span>
+                      </div>
                     </div>
                   </div>
 
@@ -2271,9 +2334,11 @@ export default function TableMap() {
                   );
                 })()
               )}
+              </div>
             </div>
           </div>
         )}
+      </div>
 
         {/* ═══ TABLE PROPERTIES MODAL (Edit Table Name & Seats) ═══ */}
         {selectedEditTable && (
@@ -3180,6 +3245,22 @@ export default function TableMap() {
             </form>
           </div>
         </div>
+      )}
+
+      {/* ═══ 1-TAP CHECKS / ORDERS LIST OVERLAY ═══ */}
+      {showOrdersModal && (
+        <ActiveOrdersModal
+          isOpen={showOrdersModal}
+          onClose={() => setShowOrdersModal(false)}
+          restaurant={restaurant}
+          currency={currency}
+          staffName={staffDoc?.name || 'Staff'}
+          initialFilter="dine-in"
+          onLoadOrderToCart={(order) => {
+            loadOrderToCart(order);
+            navigate('/pos');
+          }}
+        />
       )}
     </div>
   );

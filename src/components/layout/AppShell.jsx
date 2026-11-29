@@ -393,7 +393,7 @@ export default function AppShell() {
                 title={`${restaurant?.name || 'Rupos'} — Tap to open navigation`}
                 aria-label="Open navigation menu"
               >
-                <Menu size={16} strokeWidth={2.2} className="pos-topbar-brand-menu-icon" />
+                <Menu size={14} strokeWidth={2.2} className="pos-topbar-brand-menu-icon" />
                 <img
                   src={restaurant?.receiptConfig?.logoUrl || restaurant?.logo || restaurant?.onlineLogo || '/ricon.svg'}
                   alt={restaurant?.name || 'Rupos'}
@@ -734,11 +734,13 @@ export default function AppShell() {
                     style={{
                       display: 'inline-flex',
                       alignItems: 'center',
-                      gap: 6,
-                      height: useQuietPosPill ? '34px' : '38px',
+                      gap: 7,
+                      height: useQuietPosPill ? '34px' : '36px',
+                      padding: useQuietPosPill ? '0 8px' : '0 12px',
                       borderRadius: useQuietPosPill ? 'var(--radius-sm)' : '10px',
-                      fontSize: '11.5px',
+                      fontSize: '12px',
                       fontWeight: 600,
+                      whiteSpace: 'nowrap',
                       cursor: 'pointer',
                       border: (isPOS && isClean) ? '1px solid transparent' : `1px solid ${useQuietPosPill ? 'transparent' : borderColor}`,
                       background: (isPOS && isClean) ? 'transparent' : bgColor,

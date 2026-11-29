@@ -10,8 +10,8 @@ import {
   ChefHat, BarChart3, Users, UtensilsCrossed,
   Settings, Building2, ChevronLeft, ChevronRight, LogOut,
   Wallet, WalletCards, Smartphone, Bike, Package, HeartHandshake, Calendar, X, MonitorPlay, ReceiptText, BookOpen, RefreshCw,
-  ChevronDown, ChevronUp, Copy, Check, ShieldCheck, Plus,
-  Eye, MapPin, Star
+  ChevronDown, Copy, Check, ShieldCheck, Plus,
+  Eye, MapPin, Star, Layers
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import HelpGuide from '../shared/HelpGuide';
@@ -126,14 +126,12 @@ export default function Sidebar({ collapsed, setCollapsed, mobileOpen, setMobile
     return unsub;
   }, [restaurant, user?.uid, role, staffDoc?.isPinLogin]);
 
-  // Check if current route is in Admin section so it auto-expands
+  // Check if current route is in Admin/Manage section so switcher auto-syncs
   const isCurrentRouteAdmin = location.pathname.startsWith('/admin');
-  const [adminExpanded, setAdminExpanded] = useState(() => isCurrentRouteAdmin || !mobileOpen);
+  const [navScope, setNavScope] = useState(() => (isCurrentRouteAdmin ? 'manage' : 'service'));
 
   useEffect(() => {
-    if (isCurrentRouteAdmin) {
-      setAdminExpanded(true);
-    }
+    setNavScope(isCurrentRouteAdmin ? 'manage' : 'service');
   }, [isCurrentRouteAdmin]);
 
   const sidebarRef = useRef(null);
@@ -291,6 +289,27 @@ export default function Sidebar({ collapsed, setCollapsed, mobileOpen, setMobile
             </span>
           )}
         </div>
+        {!isCollapsed && !mobileOpen && (
+          <button
+            type="button"
+            className="btn btn-ghost btn-icon"
+            onClick={() => setCollapsed(true)}
+            title="Collapse sidebar"
+            aria-label="Collapse sidebar"
+            style={{
+              width: 28,
+              height: 28,
+              borderRadius: 8,
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              color: 'var(--color-label-tertiary)',
+              padding: 0,
+            }}
+          >
+            <ChevronLeft size={16} />
+          </button>
+        )}
         {mobileOpen && (
           <button
             className="btn btn-ghost btn-icon sidebar-close-btn"
@@ -392,17 +411,31 @@ export default function Sidebar({ collapsed, setCollapsed, mobileOpen, setMobile
 
       {/* Normal Restaurant Info Pill & Multi-Branch Switcher */}
       {!isCollapsed && !isSuperAdmin && restaurant?.name && (
-        <div className="sidebar-outlet-card" style={{
-          margin: '10px 12px 4px',
-          padding: '10px 12px',
-          background: 'var(--color-bg-secondary)',
-          border: '1px solid var(--color-separator)',
-          borderRadius: '12px',
-          display: 'flex',
-          alignItems: 'center',
-          gap: '10px',
-          position: 'relative'
-        }}>
+        <div
+          ref={outletTriggerRef}
+          className="sidebar-outlet-card"
+          onClick={() => {
+            if (availableOutlets.length > 1) {
+              setOutletMenuOpen(v => !v);
+            }
+          }}
+          title={availableOutlets.length > 1 ? 'Tap to switch branch location' : undefined}
+          style={{
+            margin: '8px 12px 4px',
+            padding: '8px 10px',
+            minHeight: '44px',
+            background: 'var(--color-bg-secondary)',
+            border: '1px solid var(--color-separator)',
+            borderRadius: '12px',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '9px',
+            position: 'relative',
+            cursor: availableOutlets.length > 1 ? 'pointer' : 'default',
+            userSelect: 'none',
+            touchAction: 'manipulation',
+          }}
+        >
           <div style={{
             width: '28px',
             height: '28px',
@@ -414,26 +447,15 @@ export default function Sidebar({ collapsed, setCollapsed, mobileOpen, setMobile
             justifyContent: 'center',
             flexShrink: 0
           }}>
-            <MapPin size={15} />
+            <MapPin size={14} />
           </div>
           <div style={{ minWidth: 0, flex: 1 }}>
-            <div
-              ref={outletTriggerRef}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: '6px',
-                cursor: availableOutlets.length > 1 ? 'pointer' : 'default',
-                userSelect: 'none'
-              }}
-              onClick={() => {
-                if (availableOutlets.length > 1) {
-                  setOutletMenuOpen(v => !v);
-                }
-              }}
-              title={availableOutlets.length > 1 ? "Click to switch branch location" : undefined}
-            >
+            <div style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '6px',
+            }}>
               <div style={{
                 fontSize: '13px',
                 fontWeight: 700,
@@ -448,97 +470,91 @@ export default function Sidebar({ collapsed, setCollapsed, mobileOpen, setMobile
                 <div style={{
                   display: 'inline-flex',
                   alignItems: 'center',
-                  gap: '2px',
-                  fontSize: '9px',
+                  gap: '3px',
+                  fontSize: '10px',
                   fontWeight: 800,
-                  color: 'var(--color-accent, #3b82f6)',
-                  background: 'rgba(59, 130, 246, 0.12)',
-                  border: '1px solid rgba(59, 130, 246, 0.25)',
-                  padding: '1px 5px',
+                  color: 'var(--color-accent, #38bdf8)',
+                  background: 'rgba(56, 189, 248, 0.12)',
+                  border: '1px solid rgba(56, 189, 248, 0.25)',
+                  padding: '2px 6px',
                   borderRadius: '6px',
                   flexShrink: 0
                 }}>
                   <span>{availableOutlets.length}</span>
-                  <ChevronDown size={10} style={{ transform: outletMenuOpen ? 'rotate(180deg)' : 'none', transition: 'transform 0.15s ease' }} />
+                  <ChevronDown size={11} style={{ transform: outletMenuOpen ? 'rotate(180deg)' : 'none', transition: 'transform 0.15s ease' }} />
                 </div>
               )}
             </div>
-
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                const restIdToShow = restaurant.customId || restaurant.slug || restaurant.id;
-                if (!restIdToShow) return;
-                navigator.clipboard.writeText(restIdToShow);
-                setCopiedId(true);
-                toast.success(`Copied Restaurant ID: ${restIdToShow}`, { id: 'copy-rest-id' });
-                setTimeout(() => setCopiedId(false), 2000);
-              }}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '4px',
-                fontSize: '10px',
-                fontWeight: 600,
-                color: 'var(--color-label-secondary)',
-                background: 'var(--color-fill)',
-                border: '1px solid var(--color-separator)',
-                borderRadius: '4px',
-                padding: '1px 5px',
-                marginTop: '2px',
-                cursor: 'pointer',
-                maxWidth: '100%',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                whiteSpace: 'nowrap',
-                transition: 'all 0.12s ease'
-              }}
-              title="Click to copy Restaurant ID for staff login"
-            >
-              <span style={{ opacity: 0.6, fontSize: '9px' }}>ID:</span>
-              <span style={{ fontFamily: 'monospace', fontWeight: 700, color: 'var(--color-label)' }}>
-                {restaurant.customId || restaurant.slug || restaurant.id}
-              </span>
-              {copiedId ? <Check size={10} color="#10b981" /> : <Copy size={10} style={{ opacity: 0.6 }} />}
-            </button>
           </div>
 
           {/* Floating Outlet Switcher Dropdown */}
           {outletMenuOpen && availableOutlets.length > 1 && (
             <div
               ref={outletDropdownRef}
+              onClick={e => e.stopPropagation()}
               style={{
                 position: 'absolute',
-                top: 'calc(100% + 4px)',
+                top: 'calc(100% + 6px)',
                 left: 0,
                 right: 0,
-                background: 'var(--color-bg-elevated)',
-                border: '1px solid var(--color-separator)',
-                borderRadius: '12px',
-                boxShadow: 'var(--shadow-xl, 0 12px 32px rgba(0,0,0,0.35))',
-                zIndex: 100,
-                padding: '6px',
+                background: 'var(--color-bg-elevated, #181c28)',
+                border: '1px solid var(--color-separator-opaque, rgba(255,255,255,0.16))',
+                borderRadius: '14px',
+                boxShadow: '0 18px 44px rgba(0, 0, 0, 0.6)',
+                zIndex: 120,
+                padding: '8px',
                 display: 'flex',
                 flexDirection: 'column',
                 gap: '4px',
-                maxHeight: '260px',
+                maxHeight: '300px',
                 overflowY: 'auto'
               }}
             >
               <div style={{
-                fontSize: '9px',
-                fontWeight: 800,
+                fontSize: '10px',
+                fontWeight: 700,
                 textTransform: 'uppercase',
-                letterSpacing: '0.6px',
+                letterSpacing: '0.5px',
                 color: 'var(--color-label-tertiary)',
-                padding: '4px 8px 2px',
+                padding: '4px 6px 6px',
                 display: 'flex',
                 alignItems: 'center',
-                justifyContent: 'space-between'
+                justifyContent: 'space-between',
+                gap: 6,
+                borderBottom: '1px solid var(--color-separator)',
+                marginBottom: 2
               }}>
                 <span>Switch Outlet</span>
-                <span>{availableOutlets.length} Locations</span>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    const restIdToShow = restaurant.customId || restaurant.slug || restaurant.id;
+                    if (!restIdToShow) return;
+                    navigator.clipboard.writeText(restIdToShow);
+                    setCopiedId(true);
+                    toast.success(`Copied Restaurant ID: ${restIdToShow}`, { id: 'copy-rest-id' });
+                    setTimeout(() => setCopiedId(false), 2000);
+                  }}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    fontSize: '10px',
+                    fontWeight: 700,
+                    textTransform: 'none',
+                    color: 'var(--color-label-secondary)',
+                    background: 'var(--color-bg-secondary)',
+                    border: '1px solid var(--color-separator)',
+                    borderRadius: '6px',
+                    padding: '3px 7px',
+                    cursor: 'pointer',
+                  }}
+                  title="Copy Restaurant ID"
+                >
+                  <span style={{ fontFamily: 'monospace' }}>{restaurant.customId || restaurant.slug || restaurant.id}</span>
+                  {copiedId ? <Check size={10} color="#10b981" /> : <Copy size={10} style={{ opacity: 0.7 }} />}
+                </button>
               </div>
               {availableOutlets.map(out => {
                 const isActive = out.id === restaurant.id;
@@ -557,21 +573,23 @@ export default function Sidebar({ collapsed, setCollapsed, mobileOpen, setMobile
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'space-between',
+                      minHeight: '44px',
                       padding: '8px 10px',
-                      borderRadius: '8px',
-                      background: isActive ? 'var(--color-fill, rgba(255,255,255,0.08))' : 'transparent',
-                      border: 'none',
+                      borderRadius: '10px',
+                      background: isActive ? 'rgba(56, 189, 248, 0.12)' : 'transparent',
+                      border: isActive ? '1px solid rgba(56, 189, 248, 0.35)' : '1px solid transparent',
                       cursor: 'pointer',
                       width: '100%',
                       textAlign: 'left',
-                      transition: 'all 0.12s ease'
+                      touchAction: 'manipulation',
+                      transition: 'background 0.12s ease'
                     }}
                   >
-                    <div style={{ minWidth: 0, flex: 1, display: 'flex', flexDirection: 'column' }}>
+                    <div style={{ minWidth: 0, flex: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
                       <span style={{
-                        fontSize: '12px',
-                        fontWeight: isActive ? 700 : 500,
-                        color: isActive ? 'var(--color-accent, #38bdf8)' : 'var(--color-label)',
+                        fontSize: '13px',
+                        fontWeight: isActive ? 750 : 600,
+                        color: isActive ? '#38bdf8' : 'var(--color-label)',
                         overflow: 'hidden',
                         textOverflow: 'ellipsis',
                         whiteSpace: 'nowrap',
@@ -580,22 +598,22 @@ export default function Sidebar({ collapsed, setCollapsed, mobileOpen, setMobile
                         gap: '6px'
                       }}>
                         {(out.isMainBranch || (!out.parentRestaurantId && out.isMainBranch !== false)) ? (
-                          <Star size={12} color="#8b5cf6" style={{ flexShrink: 0 }} />
+                          <Star size={13} color="#8b5cf6" style={{ flexShrink: 0 }} />
                         ) : (
-                          <MapPin size={12} color="#10b981" style={{ flexShrink: 0 }} />
+                          <MapPin size={13} color="#10b981" style={{ flexShrink: 0 }} />
                         )}
                         <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{out.name}</span>
                         {(out.isMainBranch || (!out.parentRestaurantId && out.isMainBranch !== false)) && (
-                          <span style={{ fontSize: '9px', padding: '1px 5px', borderRadius: '4px', background: 'rgba(139, 92, 246, 0.2)', color: '#8b5cf6', fontWeight: 700, flexShrink: 0 }}>HQ</span>
+                          <span style={{ fontSize: '9px', padding: '1px 5px', borderRadius: '4px', background: 'rgba(139, 92, 246, 0.2)', color: '#a78bfa', fontWeight: 700, flexShrink: 0 }}>HQ</span>
                         )}
                       </span>
                       {out.address && (
-                        <span style={{ fontSize: '10px', color: 'var(--color-label-secondary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', display: 'flex', alignItems: 'center', gap: 4, marginTop: 2 }}>
-                          <MapPin size={10} style={{ flexShrink: 0 }} /> {out.address}
+                        <span style={{ fontSize: '11px', color: 'var(--color-label-tertiary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', paddingLeft: 19 }}>
+                          {out.address}
                         </span>
                       )}
                     </div>
-                    {isActive && <Check size={14} color="#10b981" style={{ flexShrink: 0, marginLeft: 6 }} />}
+                    {isActive && <Check size={15} color="#10b981" style={{ flexShrink: 0, marginLeft: 8 }} />}
                   </button>
                 );
               })}
@@ -610,20 +628,21 @@ export default function Sidebar({ collapsed, setCollapsed, mobileOpen, setMobile
                   style={{
                     display: 'flex',
                     alignItems: 'center',
-                    gap: '6px',
-                    padding: '7px 10px',
-                    borderRadius: '8px',
+                    gap: '8px',
+                    minHeight: '42px',
+                    padding: '8px 10px',
+                    borderRadius: '10px',
                     background: 'transparent',
                     border: 'none',
                     cursor: 'pointer',
                     width: '100%',
                     color: 'var(--color-accent, #38bdf8)',
-                    fontSize: '11.5px',
-                    fontWeight: 600,
-                    transition: 'all 0.12s ease'
+                    fontSize: '12.5px',
+                    fontWeight: 700,
+                    touchAction: 'manipulation',
                   }}
                 >
-                  <Plus size={14} /> Add New Branch
+                  <Plus size={15} /> Add New Branch
                 </button>
               </div>
             </div>
@@ -685,15 +704,68 @@ export default function Sidebar({ collapsed, setCollapsed, mobileOpen, setMobile
             </NavLink>
           </div>
         ) : (
-          <div className="sidebar-nav-group">
-            {!isCollapsed && (
-              <div className="sidebar-section-label" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <span>{t('pos')}</span>
-                <span style={{ fontSize: '9px', fontWeight: 600, opacity: 0.6 }}>
-                  {isSuperAdmin ? 'TENANT CORE' : 'CORE'}
-                </span>
+          <>
+            {/* Segmented [ Service | Manage ] Switcher for Admins/Managers */}
+            {!isCollapsed && isAdmin && (!isSuperAdmin || restaurant) && filteredAdminNav.length > 0 && (
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: '1fr 1fr',
+                  gap: 4,
+                  padding: 3,
+                  margin: '4px 12px 8px',
+                  borderRadius: 10,
+                  background: 'var(--color-bg-secondary)',
+                  border: '1px solid var(--color-separator)',
+                }}
+                role="tablist"
+                aria-label="Navigation mode"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={navScope === 'service'}
+                  onClick={() => setNavScope('service')}
+                  style={{
+                    height: 30,
+                    borderRadius: 7,
+                    border: 'none',
+                    cursor: 'pointer',
+                    fontSize: 12,
+                    fontWeight: 700,
+                    transition: 'all 0.15s ease',
+                    background: navScope === 'service' ? 'var(--color-bg-elevated)' : 'transparent',
+                    color: navScope === 'service' ? 'var(--color-label)' : 'var(--color-label-tertiary)',
+                    boxShadow: navScope === 'service' ? '0 1px 4px rgba(0,0,0,0.22)' : 'none',
+                  }}
+                >
+                  Service
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={navScope === 'manage'}
+                  onClick={() => setNavScope('manage')}
+                  style={{
+                    height: 30,
+                    borderRadius: 7,
+                    border: 'none',
+                    cursor: 'pointer',
+                    fontSize: 12,
+                    fontWeight: 700,
+                    transition: 'all 0.15s ease',
+                    background: navScope === 'manage' ? 'var(--color-bg-elevated)' : 'transparent',
+                    color: navScope === 'manage' ? 'var(--color-label)' : 'var(--color-label-tertiary)',
+                    boxShadow: navScope === 'manage' ? '0 1px 4px rgba(0,0,0,0.22)' : 'none',
+                  }}
+                >
+                  Manage
+                </button>
               </div>
             )}
+
+            {(navScope === 'service' || !isAdmin) && (
+              <div className="sidebar-nav-group">
 
             {NAV.filter(n => {
               const hasRole = n.roles.includes('all') || n.roles.includes(role);
@@ -797,57 +869,13 @@ export default function Sidebar({ collapsed, setCollapsed, mobileOpen, setMobile
                 </NavLink>
               );
             })}
-          </div>
-        )}
-
-        {/* Admin / Management Section */}
-        {isAdmin && (!isSuperAdmin || restaurant) && (
-          <div className="sidebar-admin-section">
-            {!isCollapsed ? (
-              <button
-                type="button"
-                className="sidebar-admin-toggle"
-                onClick={() => setAdminExpanded(v => !v)}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  width: '100%',
-                  padding: '8px 12px 6px',
-                  background: 'transparent',
-                  border: 'none',
-                  cursor: 'pointer',
-                  borderRadius: '8px',
-                  color: 'var(--color-label-tertiary)',
-                  fontSize: '11px',
-                  fontWeight: 700,
-                  letterSpacing: '0.08em',
-                  textTransform: 'uppercase'
-                }}
-              >
-                <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  {t('admin')}
-                  <span style={{
-                    background: 'var(--color-fill-secondary)',
-                    color: 'var(--color-label-secondary)',
-                    padding: '1px 6px',
-                    borderRadius: '6px',
-                    fontSize: '10px',
-                    fontWeight: 600,
-                    textTransform: 'none'
-                  }}>
-                    {filteredAdminNav.length}
-                  </span>
-                </span>
-                {adminExpanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
-              </button>
-            ) : (
-              <div className="sidebar-section-divider" />
+              </div>
             )}
 
-            {/* If collapsed on desktop, always show icons. If expanded, toggle via adminExpanded */}
-            {(isCollapsed || adminExpanded) && (
-              <div className="sidebar-admin-items">
+        {/* Admin / Management Section */}
+        {isAdmin && (!isSuperAdmin || restaurant) && navScope === 'manage' && (
+          <div className="sidebar-admin-section">
+            <div className="sidebar-admin-items">
                 {filteredAdminNav.map(n => {
                   const isAccountNav = n.key === 'restaurants';
                   const NavIcon = (isAccountNav && isSuperAdmin) ? ShieldCheck : n.icon;
@@ -901,9 +929,10 @@ export default function Sidebar({ collapsed, setCollapsed, mobileOpen, setMobile
                     </NavLink>
                   );
                 })}
-              </div>
-            )}
+            </div>
           </div>
+        )}
+          </>
         )}
       </nav>
 
@@ -921,65 +950,69 @@ export default function Sidebar({ collapsed, setCollapsed, mobileOpen, setMobile
           </button>
         )}
 
-        {/* User Card when expanded with integrated quick logout */}
-        {!isCollapsed && (
-          <div className="sidebar-user-card">
-            {/* Initials Avatar */}
-            <div className="sidebar-user-avatar">
+        {/* Compact Single-Row User & Utility Strip when expanded */}
+        {!isCollapsed ? (
+          <div className="sidebar-user-card" style={{ padding: '7px 8px', gap: 8, marginBottom: 0, width: '100%' }}>
+            <div className="sidebar-user-avatar" style={{ width: 28, height: 28, fontSize: 11 }}>
               {staffInitials}
             </div>
-            <div className="sidebar-user-details">
-              <div className="sidebar-user-name" title={displayName}>
+            <div className="sidebar-user-details" style={{ minWidth: 0, flex: 1 }}>
+              <div className="sidebar-user-name" title={displayName} style={{ fontSize: 12.5 }}>
                 {displayName}
               </div>
-              <div className="sidebar-user-role">
+              <div className="sidebar-user-role" style={{ fontSize: 10.5 }}>
                 <span className="sidebar-user-role-dot" />
                 <span>{staffDoc?.role === 'super_admin' ? 'Super Admin' : (staffDoc?.role ?? 'Staff')}</span>
               </div>
             </div>
-
-            {/* Quick Logout icon button directly in user row */}
-            <button
-              type="button"
-              className="sidebar-user-logout-btn"
-              onClick={handleSignOut}
-              title="Sign out"
-              aria-label="Sign out"
-            >
-              <LogOut size={13} />
-            </button>
-          </div>
-        )}
-
-        {/* Bottom Actions: Guide + Theme (+ Collapse if desktop) */}
-        <div className="sidebar-actions-wrap">
-          {!isCollapsed ? (
-            <div className="sidebar-actions-row">
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
               <button
                 type="button"
-                className="btn btn-secondary sidebar-action-guide-btn"
                 onClick={() => setShowGuide(true)}
                 title="Help & Guide"
+                aria-label="Help & Guide"
+                style={{
+                  width: 28,
+                  height: 28,
+                  borderRadius: 8,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  background: 'var(--color-bg-elevated)',
+                  border: '1px solid var(--color-separator)',
+                  color: 'var(--color-label-secondary)',
+                  cursor: 'pointer',
+                  padding: 0,
+                }}
               >
                 <BookOpen size={13} />
-                <span>Guide</span>
               </button>
-
               <ThemeToggle className="sidebar-theme-toggle" />
-
-              {!mobileOpen && (
+              <button
+                type="button"
+                className="sidebar-user-logout-btn"
+                onClick={handleSignOut}
+                title="Sign out"
+                aria-label="Sign out"
+              >
+                <LogOut size={13} />
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="sidebar-actions-wrap">
+            <div className="sidebar-actions-collapsed">
+              {isAdmin && (!isSuperAdmin || restaurant) && filteredAdminNav.length > 0 && (
                 <button
-                  className="btn btn-secondary btn-icon sidebar-collapse-btn"
-                  onClick={() => setCollapsed(!collapsed)}
-                  title="Collapse sidebar"
-                  aria-label="Collapse sidebar"
+                  type="button"
+                  className="sidebar-collapsed-action-btn"
+                  onClick={() => setNavScope(s => (s === 'service' ? 'manage' : 'service'))}
+                  title={navScope === 'service' ? 'Switch to Manage' : 'Switch to Service'}
+                  aria-label="Toggle Service or Manage menu"
                 >
-                  <ChevronLeft size={14} />
+                  <Layers size={16} />
                 </button>
               )}
-            </div>
-          ) : (
-            <div className="sidebar-actions-collapsed">
               {!mobileOpen && (
                 <button
                   type="button"
@@ -1001,8 +1034,8 @@ export default function Sidebar({ collapsed, setCollapsed, mobileOpen, setMobile
                 <LogOut size={16} />
               </button>
             </div>
-          )}
-        </div>
+          </div>
+        )}
       </div>
 
       {showGuide && <HelpGuide onClose={() => setShowGuide(false)} />}

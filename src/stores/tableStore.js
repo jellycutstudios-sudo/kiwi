@@ -195,7 +195,10 @@ export const useTableStore = create((set, get) => {
             localStorage.setItem(`dineos_cached_tables_${restaurantId}`, JSON.stringify(updated));
           }
         } catch {}
-        return { tables: updated };
+        return {
+          tables: updated,
+          ...(s.selectedTable?.id === tableId ? { selectedTable: null } : {})
+        };
       });
 
       if (restaurantId && db) {

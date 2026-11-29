@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import { useOrderStore } from '../../stores/orderStore';
 import { useOfflineQueueStore } from '../../stores/offlineQueueStore';
 import { useTableStore } from '../../stores/tableStore';
@@ -21,6 +21,7 @@ export const isOrderUnpaid = (order) => {
   if (!order) return false;
   if (order.paid === true) return false;
   if (order.isComplimentary) return false;
+  if (order.isPrivateSale === true) return false;
   const pm = String(order.paymentMethod || '').toLowerCase().trim();
   if (!pm || pm === 'unpaid' || pm.includes('unpaid')) return true;
   return false;
@@ -128,7 +129,7 @@ export const HISTORY_RANGES = [
 export const classifyOrderChannel = (order) => {
   const hasTable = Boolean(order?.tableId || order?.tableName);
   const isOnline = order?.type === 'online' || Boolean(order?.source);
-  const isDelivery = order?.type === 'delivery' || (!isOnline && order?.orderType === 'delivery');
+  const isDelivery = order?.type === 'delivery' || order?.orderType === 'delivery';
   const isTakeaway = order?.type === 'takeaway' || order?.type === 'pickup' || (isOnline && order?.orderType === 'takeaway');
   const isDineIn = order?.type === 'dine-in';
   const needsApproval = isOnline && order?.status === 'pending';
@@ -186,6 +187,27 @@ export default function ActiveOrdersModal({
   const [historyOrders, setHistoryOrders] = useState([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyRange, setHistoryRange] = useState('today'); // 'today' | 'yesterday' | '7d' | '30d'
+  const [now, setNow] = useState(() => Date.now());
+  // Track order IDs seen in live activeOrders during this modal session so stale historyOrders
+  // cannot resurrect an order that was settled or voided on another terminal.
+  const seenActiveIdsRef = useRef(new Set());
+
+  useEffect(() => {
+    if (!isOpen) {
+      seenActiveIdsRef.current = new Set();
+      return;
+    }
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 15000);
+    return () => clearInterval(timer);
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    (activeOrders || []).forEach(o => {
+      if (o?.id) seenActiveIdsRef.current.add(o.id);
+    });
+  }, [isOpen, activeOrders]);
 
   const toggleOrderExpand = (orderId) => {
     setExpandedOrderIds(prev => {
@@ -308,7 +330,7 @@ export default function ActiveOrdersModal({
     const active = (activeOrders || [])
       .map(o => overrides[o.id] ? { ...o, ...overrides[o.id] } : o)
       .filter(o => {
-        if (['cancelled', 'void', 'billed'].includes(o.status)) return false;
+        if (['cancelled', 'void', 'billed', 'merged'].includes(o.status)) return false;
         if (o.status === 'completed' && isOrderPaid(o)) return false;
         // Early-paid Takeaway/Delivery orders still cooking stay in KDS & Paid tab — only reappear in Open once Kitchen marks Ready
         if (isOrderPaid(o) && o.type !== 'dine-in' && ['pending', 'preparing'].includes(o.status)) {
@@ -318,12 +340,17 @@ export default function ActiveOrdersModal({
       });
 
     // Safeguard: pull in any truly unpaid checks from today's history so no unpaid check is ever orphaned
-    const historyUnpaid = todayHistoryOrders.filter(o => 
-      isOrderUnpaid(o) && 
-      o.status !== 'cancelled' && 
-      o.status !== 'void' && 
+    // Exclude IDs that were previously in activeOrders during this session (removed by live onSnapshot)
+    const activeIds = new Set((activeOrders || []).map(a => a?.id).filter(Boolean));
+    const historyUnpaid = todayHistoryOrders.filter(o =>
+      isOrderUnpaid(o) &&
+      !o.autoArchived &&
+      o.status !== 'cancelled' &&
+      o.status !== 'void' &&
       o.status !== 'billed' &&
-      !active.some(a => a.id === o.id)
+      o.status !== 'merged' &&
+      !activeIds.has(o.id) &&
+      !seenActiveIdsRef.current.has(o.id)
     );
 
     return [...active, ...historyUnpaid];
@@ -367,6 +394,13 @@ export default function ActiveOrdersModal({
   const dineInCount = useMemo(() => {
     return runningOrders.filter(o => classifyOrderChannel(o).isDineIn).length;
   }, [runningOrders]);
+
+  // Reset dynamic filter chips if their matching orders all clear out
+  useEffect(() => {
+    if (filterType === 'ready' && readyCount === 0) setFilterType('all');
+    else if (filterType === 'needs_approval' && pendingOnlineCount === 0) setFilterType('all');
+    else if (filterType === 'online' && onlineCount === 0) setFilterType('all');
+  }, [filterType, readyCount, pendingOnlineCount, onlineCount]);
 
   // Filtered dataset according to active tab and search
   const displayedOrders = useMemo(() => {
@@ -461,12 +495,14 @@ export default function ActiveOrdersModal({
         ...order,
         paymentMethod: 'cash',
         paid: true,
+        ...(shouldPrint ? { billPrinted: true } : {}),
         status: keepInKitchen ? order.status : 'billed',
         paidAt: new Date().toISOString(),
         updatedAt: new Date().toISOString()
       };
       setHistoryOrders(prev => [settledOrder, ...prev.filter(o => o.id !== order.id)]);
       setSelectedOrderId(prev => (prev === order.id ? null : prev));
+      setMobileDetailOpen(false);
 
       // Auto-dispatch WhatsApp digital receipt if enabled and customer phone is present
       const custPhone = order.customerPhone || order.customer?.phone;
@@ -494,6 +530,7 @@ export default function ActiveOrdersModal({
 
       if (shouldPrint) {
         toast.success(`Paid via Cash ✓ Printing receipt`, { id: 'pos-action' });
+        markBillPrinted?.(restaurant.id, order.id, order.staffName || staffName);
         setTimeout(() => {
           printReceipt({
             restaurant,
@@ -551,6 +588,7 @@ export default function ActiveOrdersModal({
         ...prev.filter(o => o.id !== order.id)
       ]);
       setSelectedOrderId(prev => (prev === order.id ? null : prev));
+      setMobileDetailOpen(false);
       toast.success(`Order completed ✓`, { id: 'pos-action' });
     } catch (err) {
       toast.error('Update failed: ' + err.message);
@@ -573,6 +611,7 @@ export default function ActiveOrdersModal({
       });
       if (['billed', 'cancelled', 'void'].includes(nextStatus) || (nextStatus === 'completed' && isOrderPaid(order))) {
         setSelectedOrderId(prev => (prev === order.id ? null : prev));
+        setMobileDetailOpen(false);
       }
       toast.success(label || `Order marked ${nextStatus}`, { id: 'pos-action' });
     } catch (err) {
@@ -582,13 +621,20 @@ export default function ActiveOrdersModal({
 
   const handleCancelOrder = async (order) => {
     try {
-      await updateOrderStatus(restaurant.id, order.id, 'cancelled');
       const nowIso = new Date().toISOString();
+      await updateOrderStatus(restaurant.id, order.id, 'cancelled', {
+        cancelReason: 'Cancelled from Orders',
+        cancelledAt: nowIso
+      });
+      if (order.tableId) {
+        useTableStore.getState()?.freeTable?.(restaurant.id, order.tableId);
+      }
       setHistoryOrders(prev => [
         { ...order, status: 'cancelled', cancelReason: 'Cancelled from Orders', cancelledAt: nowIso, updatedAt: nowIso },
         ...prev.filter(o => o.id !== order.id)
       ]);
       setSelectedOrderId(prev => (prev === order.id ? null : prev));
+      setMobileDetailOpen(false);
       setConfirmVoidId(null);
       toast.success('Order cancelled / voided', { id: 'pos-action' });
     } catch (err) {
@@ -596,23 +642,24 @@ export default function ActiveOrdersModal({
     }
   };
 
-  const now = Date.now();
-
   const formatOrderTime = (order) => formatOrderTimestamp(order, ['createdAt', 'updatedAt', 'paidAt']);
 
   return (
-    <div style={{
-      position: 'fixed',
-      inset: 0,
-      zIndex: 99990,
-      display: 'flex',
-      flexDirection: 'column',
-      width: '100vw',
-      height: '100dvh',
-      background: 'var(--color-bg, #0f172a)',
-      overflow: 'hidden',
-      animation: 'fadeIn 0.16s ease',
-    }}>
+    <div
+      className={`orders-modal-root ${activeTab === 'open' && viewMode === 'split' && mobileDetailOpen ? 'is-mobile-detail-open' : ''}`}
+      style={{
+        position: 'fixed',
+        inset: 0,
+        zIndex: 99990,
+        display: 'flex',
+        flexDirection: 'column',
+        width: '100%',
+        height: '100dvh',
+        background: 'var(--color-bg, #0f172a)',
+        overflow: 'hidden',
+        animation: 'fadeIn 0.16s ease',
+      }}
+    >
       {/* Line 1: Back to POS · Segmented Status Tabs · Auto-Print & View Mode */}
       <div className="orders-topbar-row1">
         <div className="orders-topbar-left">
@@ -892,13 +939,21 @@ export default function ActiveOrdersModal({
               ) : activeTab === 'completed' ? (
                 <>
                   <CheckCircle2 size={36} color="#10b981" />
-                  <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--color-label)' }}>No paid bills yet today</div>
+                  <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--color-label)' }}>
+                    {searchQuery.trim()
+                      ? 'No matching paid bills found'
+                      : `No paid bills ${historyRange === 'today' ? 'yet today' : `(${HISTORY_RANGES.find(r => r.key === historyRange)?.label || historyRange})`}`}
+                  </div>
                   <div style={{ fontSize: 12 }}>Settled guest checks will appear here for receipt re-printing.</div>
                 </>
               ) : (
                 <>
                   <CheckCircle2 size={36} color="#10b981" />
-                  <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--color-label)' }}>No voided orders today</div>
+                  <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--color-label)' }}>
+                    {searchQuery.trim()
+                      ? 'No matching voided orders found'
+                      : `No voided orders ${historyRange === 'today' ? 'today' : `(${HISTORY_RANGES.find(r => r.key === historyRange)?.label || historyRange})`}`}
+                  </div>
                   <div style={{ fontSize: 12 }}>Clean service! No tickets have been cancelled or voided.</div>
                 </>
               )}
@@ -1213,7 +1268,7 @@ export default function ActiveOrdersModal({
                                     className="orders-btn-card-upi"
                                     aria-label="Card / UPI Payment"
                                     onClick={() => {
-                                      onLoadOrderToCart(selectedOrder);
+                                      onLoadOrderToCart?.(selectedOrder);
                                       onClose();
                                       onOpenPayment();
                                     }}
@@ -1246,8 +1301,9 @@ export default function ActiveOrdersModal({
                                     style={{
                                       height: 42,
                                       borderRadius: 10,
-                                      fontSize: 12.5,
+                                      fontSize: 12,
                                       fontWeight: 800,
+                                      padding: '0 8px',
                                       display: 'inline-flex',
                                       alignItems: 'center',
                                       justifyContent: 'center',
@@ -1256,6 +1312,7 @@ export default function ActiveOrdersModal({
                                       background: '#10b981',
                                       border: 'none',
                                       color: '#ffffff',
+                                      whiteSpace: 'nowrap',
                                       touchAction: 'manipulation'
                                     }}
                                   >
@@ -1592,7 +1649,7 @@ export default function ActiveOrdersModal({
                                             className="orders-btn-card-upi"
                                             aria-label="Card / UPI Payment"
                                             onClick={() => {
-                                              onLoadOrderToCart(order);
+                                              onLoadOrderToCart?.(order);
                                               onClose();
                                               onOpenPayment();
                                             }}
@@ -1902,7 +1959,7 @@ export default function ActiveOrdersModal({
                                       <button
                                         type="button"
                                         onClick={() => {
-                                          onLoadOrderToCart(order);
+                                          onLoadOrderToCart?.(order);
                                           onClose();
                                           onOpenPayment();
                                         }}
@@ -2030,7 +2087,10 @@ export default function ActiveOrdersModal({
                       {displayedOrders.map(order => {
                         const ticketNum = order.token ? `#${order.token}` : `#${order.id.slice(-4).toUpperCase()}`;
                         const isExpanded = expandedOrderIds.has(order.id);
-                        const method = (order.paymentMethod || 'cash').toUpperCase();
+                        const rawMethod = String(order.paymentMethod || '').trim();
+                        const method = (!rawMethod || rawMethod.toLowerCase().includes('unpaid'))
+                          ? (order.isPrivateSale ? 'SETTLED' : 'CASH')
+                          : rawMethod.toUpperCase();
                         const itemsCount = (order.items || []).reduce((sum, i) => sum + (i.qty || 1), 0);
                         const settledTimeDisplay = formatOrderTimestamp(
                           order,

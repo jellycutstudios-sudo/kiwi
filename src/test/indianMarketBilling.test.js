@@ -86,6 +86,17 @@ describe('Indian Market POS Fast-Billing & Compliance', () => {
         packagingConfig: { mode: 'flat', amount: 20, applyTo: ['takeaway', 'delivery'] },
         waived: true
       })).toBe(0);
+
+      // Dine-in order with 1 Pack (isTakeaway) item: charges per_item fee only for the packed item
+      expect(computePackagingCharge({
+        items: [
+          { id: '1', name: 'Dine Dish', price: 200, qty: 1, isTakeaway: false },
+          { id: '2', name: 'Packed Biryani', price: 300, qty: 2, isTakeaway: true }
+        ],
+        orderType: 'dine-in',
+        baseSubtotal: 800,
+        packagingConfig: { mode: 'per_item', amount: 15, applyTo: ['takeaway', 'delivery'] }
+      })).toBe(30);
     });
 
     it('adds CGST & SGST on taxable packaging charges', () => {

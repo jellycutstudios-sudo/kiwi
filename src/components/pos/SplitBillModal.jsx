@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useRef, useEffect } from 'react';
 import { 
   X, Split, Users, Armchair, Check, CheckCircle2, 
   Printer, CreditCard, Banknote, Smartphone, Plus, Minus, 
@@ -43,6 +43,15 @@ export default function SplitBillModal({
   const [movingItemContext, setMovingItemContext] = useState(null); // { item, fromCheckId }
 
   // Smart Terminal Live Dispatch State
+  const isMountedRef = useRef(true);
+  const terminalTimerRef = useRef(null);
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      if (terminalTimerRef.current) clearTimeout(terminalTimerRef.current);
+    };
+  }, []);
   const [terminalDispatchCheck, setTerminalDispatchCheck] = useState(null);
   const [terminalDispatchStatus, setTerminalDispatchStatus] = useState('waiting'); // 'waiting' | 'approved' | 'declined'
 
@@ -272,7 +281,13 @@ export default function SplitBillModal({
         currency,
         orderId: check.id,
         terminalId: restaurant?.terminalConfig?.terminalId
-      }).catch(err => console.warn('Terminal init error:', err));
+      }).catch(err => {
+        console.warn('Terminal init error:', err);
+        if (!isMountedRef.current) return;
+        setTerminalDispatchCheck(null);
+        setTerminalDispatchStatus('idle');
+        toast.error(err?.message || 'Terminal payment initiation failed');
+      });
       return;
     }
 
@@ -298,7 +313,9 @@ export default function SplitBillModal({
       terminalId: restaurant?.terminalConfig?.terminalId || 'COUNTER-01',
       paidAt: new Date().toISOString()
     };
-    setTimeout(() => {
+    if (terminalTimerRef.current) clearTimeout(terminalTimerRef.current);
+    terminalTimerRef.current = setTimeout(() => {
+      if (!isMountedRef.current) return;
       setTerminalDispatchCheck(null);
       executeCheckSettlement(check, 'terminal', paymentDetails);
     }, 700);

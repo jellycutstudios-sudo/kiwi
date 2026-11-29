@@ -524,4 +524,116 @@ describe('Orders Center & Kitchen Pass Redesign', () => {
     expect(loaded.orderType).toBe('takeaway');
     expect(loaded.paymentMethod).toBe('upi');
   });
+
+  it('classifies online delivery orders as delivery in classifyOrderChannel', () => {
+    const channel = classifyOrderChannel({
+      id: 'online_del_1',
+      type: 'online',
+      source: 'zomato',
+      orderType: 'delivery',
+      status: 'preparing',
+    });
+    expect(channel.isOnline).toBe(true);
+    expect(channel.isDelivery).toBe(true);
+    expect(channel.isTakeaway).toBe(false);
+  });
+
+  it('does not crash when Pay is clicked without onLoadOrderToCart', () => {
+    const onOpenPayment = vi.fn();
+    const onClose = vi.fn();
+    useOrderStore.setState({
+      activeOrders: [
+        {
+          id: 'ord_pay_guard',
+          type: 'dine-in',
+          tableName: 'T5',
+          status: 'served',
+          paid: false,
+          paymentMethod: 'unpaid',
+          total: 420,
+          items: [{ id: 'm1', name: 'Paneer Tikka', qty: 1, price: 420 }],
+          createdAt: new Date().toISOString(),
+        },
+      ],
+    });
+
+    render(
+      <ActiveOrdersModal
+        isOpen={true}
+        onClose={onClose}
+        onOpenPayment={onOpenPayment}
+        restaurant={mockRestaurant}
+        currency="₹"
+        staffName="Cashier Sam"
+      />
+    );
+
+    const payBtn = screen.getByRole('button', { name: /Card \/ UPI Payment/i });
+    fireEvent.click(payBtn);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onOpenPayment).toHaveBeenCalledTimes(1);
+  });
+
+  it('resets Ready filter to All when the last ready order is removed', async () => {
+    useOrderStore.setState({
+      activeOrders: [
+        {
+          id: 'ord_ready_1',
+          type: 'takeaway',
+          token: '41',
+          status: 'ready',
+          paid: true,
+          paymentMethod: 'cash',
+          total: 180,
+          items: [{ id: 'm2', name: 'Masala Chai', qty: 2, price: 90 }],
+          createdAt: new Date().toISOString(),
+        },
+        {
+          id: 'ord_prep_1',
+          type: 'dine-in',
+          tableName: 'T8',
+          status: 'preparing',
+          paid: false,
+          paymentMethod: 'unpaid',
+          total: 500,
+          items: [{ id: 'm3', name: 'Butter Chicken', qty: 1, price: 500 }],
+          createdAt: new Date().toISOString(),
+        },
+      ],
+    });
+
+    render(
+      <ActiveOrdersModal
+        isOpen={true}
+        onClose={vi.fn()}
+        restaurant={mockRestaurant}
+        currency="₹"
+        staffName="Cashier Sam"
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Ready \(1\)/i }));
+    expect(screen.queryByText(/Table T8/i)).not.toBeInTheDocument();
+
+    useOrderStore.setState(s => ({
+      activeOrders: s.activeOrders.filter(o => o.id !== 'ord_ready_1')
+    }));
+
+    await vi.waitFor(() => {
+      expect(screen.getAllByText(/Table T8/i).length).toBeGreaterThan(0);
+    });
+  });
+
+  it('treats private-sale completed orders as paid/settled rather than SERVED DUE in Open Orders', () => {
+    const privateSettledOrder = {
+      id: 'priv_1',
+      status: 'completed',
+      isPrivateSale: true,
+      paymentMethod: 'unpaid',
+      paid: false,
+      total: 450,
+    };
+    expect(isOrderUnpaid(privateSettledOrder)).toBe(false);
+    expect(isOrderPaid(privateSettledOrder)).toBe(true);
+  });
 });
