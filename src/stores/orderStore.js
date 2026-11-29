@@ -1373,12 +1373,15 @@ export const useOrderStore = create((set, get) => ({
       }
 
       if (editingOrderId) {
+        const isOfflineEditing = typeof editingOrderId === 'string' && editingOrderId.startsWith('offline_');
         const oldOrderRef = doc(db, 'restaurants', restaurant.id, 'orders', editingOrderId);
-        // Reuse in-memory activeOrders snapshot when available so updates skip a redundant remote read
-        const cachedOldOrder = (get().activeOrders || []).find(o => o.id === editingOrderId) || null;
+        // Reuse in-memory activeOrders or offlineQueue snapshot when available
+        const cachedOldOrder = (get().activeOrders || []).find(o => o.id === editingOrderId)
+          || (useOfflineQueueStore.getState().queue || []).find(o => o.id === editingOrderId)
+          || null;
         let oldData = cachedOldOrder || {};
         let hasOldOrder = Boolean(cachedOldOrder);
-        if (!hasOldOrder) {
+        if (!hasOldOrder && !isOfflineEditing) {
           const oldOrderSnap = await getDoc(oldOrderRef);
           hasOldOrder = oldOrderSnap.exists();
           oldData = hasOldOrder ? (oldOrderSnap.data() || {}) : {};
@@ -1401,7 +1404,7 @@ export const useOrderStore = create((set, get) => ({
         }
         const totalOldQty = oldItems.reduce((sum, i) => sum + (Number(i.qty) || 1), 0);
         const totalNewQty = items.reduce((sum, i) => sum + (Number(i.qty) || 1), 0);
-        if ((isPaid || isKhata) && (['ready', 'served', 'completed'].includes(oldData.status) || (orderType === 'dine-in' && totalNewQty <= totalOldQty))) {
+        if ((isPaid || isKhata) && (skipKitchen || ['ready', 'served', 'completed'].includes(oldData.status) || (orderType === 'dine-in' && (!hasOldOrder || totalNewQty <= totalOldQty)))) {
           updatePayload.status = 'billed';
           orderData.status = 'billed';
         } else if (oldData.status && oldData.status !== 'billed' && oldData.status !== 'completed') {
@@ -1409,8 +1412,17 @@ export const useOrderStore = create((set, get) => ({
           orderData.status = oldData.status;
         }
 
+        if (isOfflineEditing) {
+          useOfflineQueueStore.getState().updateQueuedOrder(editingOrderId, {
+            ...updatePayload,
+            ...(isPaid ? { paidAt: new Date().toISOString() } : {})
+          });
+        }
+
         const batch = writeBatch(db);
-        batch.update(oldOrderRef, updatePayload);
+        if (!isOfflineEditing) {
+          batch.update(oldOrderRef, updatePayload);
+        }
         if (isPaid || orderData.status === 'billed') {
           const settleNowIso = new Date().toISOString();
           get().recordSettledOrderOverride(editingOrderId, {
@@ -2385,9 +2397,9 @@ export const useOrderStore = create((set, get) => ({
 
       // 6. CLOUD PERSISTENCE (awaited so reopened Orders never refetch stale unpaid Firestore docs)
       const enqueueSettlementRetry = () => {
-        if (existingOrder && !isOfflineOrder && !isLocalOnly && !isPrivateSales) {
+        if (!isOfflineOrder && !isLocalOnly && !isPrivateSales) {
           useOfflineQueueStore.getState().enqueueOrder({
-            ...existingOrder,
+            ...(existingOrder || { id: orderId, total: settlementTotal }),
             id: orderId,
             ...settledPatch,
             skipShiftUpdate: true,

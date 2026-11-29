@@ -1,6 +1,7 @@
 import { useState, useMemo, useEffect } from 'react';
 import { useOrderStore } from '../../stores/orderStore';
 import { useOfflineQueueStore } from '../../stores/offlineQueueStore';
+import { useTableStore } from '../../stores/tableStore';
 import { formatCurrency } from '../../utils/formatCurrency';
 import { printReceipt } from '../../utils/print';
 import { splitItemModifiersForBill } from '../../utils/taxUtils';
@@ -451,6 +452,9 @@ export default function ActiveOrdersModal({
     setSettlingId(order.id);
     try {
       await settleOrder(restaurant.id, order.id, 'cash', order.total);
+      if (order.tableId) {
+        useTableStore.getState()?.freeTable?.(restaurant.id, order.tableId);
+      }
 
       const keepInKitchen = Boolean(order.type !== 'dine-in' && ['pending', 'preparing'].includes(order.status));
       const settledOrder = {
