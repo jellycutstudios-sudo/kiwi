@@ -17,7 +17,7 @@ import { formatCurrency } from '../utils/formatCurrency';
 import { printReceipt, printReceiptSingle, printTokenTicket, printKitchenTickets, printKitchenVoidTicket, printInvoiceA4 } from '../utils/print';
 import toast from 'react-hot-toast';
 import {
-  ShoppingCart, ShoppingBag, UtensilsCrossed, Bike, Trash2, Plus, Minus, X,
+  ShoppingCart, ShoppingBag, UtensilsCrossed, Bike, Trash2, Plus, X,
   ChevronDown, Tag, Banknote,
   FileText, Check, Clock, LayoutGrid, Zap,
   Printer, Lock, Wallet, ArrowDownRight, Coins, HeartHandshake,
@@ -121,7 +121,6 @@ const DenseMenuKeyCard = memo(function DenseMenuKeyCard({
   isVegItem,
   hasModifiers,
   onActivate,
-  handleIncreaseItem,
   handleDecreaseItem,
 }) {
   const triggerActivate = () => {
@@ -168,33 +167,16 @@ const DenseMenuKeyCard = memo(function DenseMenuKeyCard({
           )}
         </div>
         {qty > 0 && (
-          <div
-            className="pos-card-stepper"
-            onPointerDown={e => e.stopPropagation()}
-            onClick={e => e.stopPropagation()}
+          <button
+            type="button"
+            className="menu-key-qty-pill"
+            onPointerDown={(e) => { e.stopPropagation(); fireInstantMouse(e, () => handleDecreaseItem(item)); }}
+            onClick={(e) => { e.stopPropagation(); fireClickIfNotHandled(e, () => handleDecreaseItem(item)); }}
+            title={`In cart (${qty}) — tap to remove 1`}
+            aria-label={`Remove 1 ${item.name} (${qty} in cart)`}
           >
-            <button
-              type="button"
-              className="pos-card-stepper-btn minus"
-              onPointerDown={(e) => { e.stopPropagation(); fireInstantMouse(e, () => handleDecreaseItem(item)); }}
-              onClick={(e) => { e.stopPropagation(); fireClickIfNotHandled(e, () => handleDecreaseItem(item)); }}
-              title="Decrease quantity"
-              aria-label="Decrease quantity"
-            >
-              <Minus size={11} strokeWidth={2.8} />
-            </button>
-            <span className="pos-card-stepper-qty">{qty}</span>
-            <button
-              type="button"
-              className="pos-card-stepper-btn plus"
-              onPointerDown={(e) => { e.stopPropagation(); fireInstantMouse(e, () => handleIncreaseItem(item)); }}
-              onClick={(e) => { e.stopPropagation(); fireClickIfNotHandled(e, () => handleIncreaseItem(item)); }}
-              title="Increase quantity"
-              aria-label="Increase quantity"
-            >
-              <Plus size={11} strokeWidth={2.8} />
-            </button>
-          </div>
+            ×{qty}
+          </button>
         )}
       </div>
     </div>
@@ -216,7 +198,6 @@ const VisualMenuItemCard = memo(function VisualMenuItemCard({
   matchedOffer,
   visuals,
   onActivate,
-  handleIncreaseItem,
   handleDecreaseItem,
 }) {
   const triggerActivate = () => {
@@ -243,15 +224,28 @@ const VisualMenuItemCard = memo(function VisualMenuItemCard({
     >
       {/* Promotional Offer / BOGO Badge (only when active) */}
       {isBogoItem ? (
-        <div style={{ position: 'absolute', top: 8, right: 8, zIndex: 'var(--z-raised)', background: '#ef4444', color: '#fff', fontSize: '9px', fontWeight: 800, padding: '2px 6px', borderRadius: '10px', boxShadow: '0 2px 6px rgba(0,0,0,0.25)', display: 'flex', alignItems: 'center', gap: '3px' }}>
+        <div style={{ position: 'absolute', top: 8, left: 8, zIndex: 'var(--z-raised)', background: '#ef4444', color: '#fff', fontSize: '9px', fontWeight: 800, padding: '2px 6px', borderRadius: '10px', boxShadow: '0 2px 6px rgba(0,0,0,0.25)', display: 'flex', alignItems: 'center', gap: '3px' }}>
           <span>🔥</span><span>BOGO</span>
         </div>
       ) : matchedOffer ? (
-        <div style={{ position: 'absolute', top: 8, right: 8, zIndex: 'var(--z-raised)', background: matchedOffer.badgeColor || (matchedOffer.type === 'bogo' ? '#ef4444' : '#f59e0b'), color: '#fff', fontSize: '9px', fontWeight: 800, padding: '2px 6px', borderRadius: '10px', boxShadow: '0 2px 6px rgba(0,0,0,0.25)', display: 'flex', alignItems: 'center', gap: '3px' }}>
+        <div style={{ position: 'absolute', top: 8, left: 8, zIndex: 'var(--z-raised)', background: matchedOffer.badgeColor || (matchedOffer.type === 'bogo' ? '#ef4444' : '#f59e0b'), color: '#fff', fontSize: '9px', fontWeight: 800, padding: '2px 6px', borderRadius: '10px', boxShadow: '0 2px 6px rgba(0,0,0,0.25)', display: 'flex', alignItems: 'center', gap: '3px' }}>
           <span>{matchedOffer.icon || (matchedOffer.type === 'bogo' ? '🔥' : '🍹')}</span>
           <span>{matchedOffer.type === 'bogo' ? (matchedOffer.tag || 'BOGO') : `${matchedOffer.discountPercent}% OFF`}</span>
         </div>
       ) : null}
+
+      {qty > 0 && (
+        <button
+          type="button"
+          className="menu-item-qty-badge"
+          onPointerDown={(e) => { e.stopPropagation(); fireInstantMouse(e, () => handleDecreaseItem(item)); }}
+          onClick={(e) => { e.stopPropagation(); fireClickIfNotHandled(e, () => handleDecreaseItem(item)); }}
+          title={`In cart (${qty}) — tap to remove 1`}
+          aria-label={`Remove 1 ${item.name} (${qty} in cart)`}
+        >
+          {qty}
+        </button>
+      )}
 
       <div className={`menu-item-img-wrap ${!(item.imageUrl || item.image) ? 'has-placeholder' : ''}`}>
         {item.imageUrl || item.image ? (
@@ -279,39 +273,10 @@ const VisualMenuItemCard = memo(function VisualMenuItemCard({
             <span>
               {String((formattedPrice.isFrom ? formattedPrice.text : formatCurrency(item.price, currency)) || '').replace(/\.00$/, '')}{formattedPrice.isFrom ? '+' : ''}
             </span>
-            {item.code && qty === 0 && (
+            {item.code && (
               <span className="pos-card-code">#{item.code}</span>
             )}
           </span>
-          {qty > 0 && (
-            <div
-              className="pos-card-stepper"
-              onPointerDown={e => e.stopPropagation()}
-              onClick={e => e.stopPropagation()}
-            >
-              <button
-                type="button"
-                className="pos-card-stepper-btn minus"
-                onPointerDown={(e) => { e.stopPropagation(); fireInstantMouse(e, () => handleDecreaseItem(item)); }}
-                onClick={(e) => { e.stopPropagation(); fireClickIfNotHandled(e, () => handleDecreaseItem(item)); }}
-                title="Decrease quantity"
-                aria-label="Decrease quantity"
-              >
-                <Minus size={11} strokeWidth={2.8} />
-              </button>
-              <span className="pos-card-stepper-qty">{qty}</span>
-              <button
-                type="button"
-                className="pos-card-stepper-btn plus"
-                onPointerDown={(e) => { e.stopPropagation(); fireInstantMouse(e, () => handleIncreaseItem(item)); }}
-                onClick={(e) => { e.stopPropagation(); fireClickIfNotHandled(e, () => handleIncreaseItem(item)); }}
-                title="Increase quantity"
-                aria-label="Increase quantity"
-              >
-                <Plus size={11} strokeWidth={2.8} />
-              </button>
-            </div>
-          )}
         </div>
       </div>
     </div>
@@ -588,16 +553,6 @@ export default function POS() {
       removeItem(target.id, target.selectedModifiers);
     }
   }, [updateQty, removeItem]);
-
-  const handleIncreaseItem = useCallback((menuItem) => {
-    hapticTap('light');
-    const hasModifiers = menuItem.modifierGroups && menuItem.modifierGroups.length > 0;
-    if (hasModifiers) {
-      setActiveModifierItem(menuItem);
-    } else {
-      handleAddItem(menuItem);
-    }
-  }, [handleAddItem]);
 
   const handleActivateCard = useCallback((item, hasModifiers) => {
     if (hasModifiers) {
@@ -2729,7 +2684,6 @@ export default function POS() {
                                     isVegItem={isVegItem}
                                     hasModifiers={hasModifiers}
                                     onActivate={handleActivateCard}
-                                    handleIncreaseItem={handleIncreaseItem}
                                     handleDecreaseItem={handleDecreaseItem}
                                   />
                                 );
@@ -2752,7 +2706,6 @@ export default function POS() {
                                   matchedOffer={meta ? meta.matchedOffer : null}
                                   visuals={meta?.visuals || getItemVisuals(item)}
                                   onActivate={handleActivateCard}
-                                  handleIncreaseItem={handleIncreaseItem}
                                   handleDecreaseItem={handleDecreaseItem}
                                 />
                               );

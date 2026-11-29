@@ -1696,7 +1696,7 @@ function printKitchenBrowser({ restaurant, order, items, printerName, paperSize 
 <html>
 <head>
 <meta charset="UTF-8"/>
-<title>${title} - ${order.tableName ? `Table ${order.tableName}` : (order.type === 'dine-in' ? 'Dine-In' : (isTokenEnabled && order.token ? `Token #${order.token}` : 'Takeaway'))}</title>
+<title>${title} - ${orderTypeLabel}</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {

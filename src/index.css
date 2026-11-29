@@ -4265,11 +4265,11 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator:hover {
 .pos-topbar-brand-btn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 32px;
-  min-height: 32px;
-  padding: 0 8px 0 7px;
-  border-radius: 8px;
+  gap: 8px;
+  height: 34px;
+  min-height: 34px;
+  padding: 0 11px 0 9px;
+  border-radius: 9px;
   border: 1px solid var(--color-separator);
   background: var(--color-bg-secondary);
   color: var(--color-label);
@@ -4296,38 +4296,29 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator:hover {
 }
 
 .pos-topbar-brand-logo {
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  object-fit: cover;
-  background: rgba(255, 255, 255, 0.94);
-  padding: 1px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  height: 15px;
+  width: auto;
+  display: block;
+  object-fit: contain;
   flex-shrink: 0;
 }
 
-.pos-topbar-brand-name {
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: -0.2px;
-  color: var(--color-label);
-  white-space: nowrap;
-  max-width: 96px;
-  overflow: hidden;
-  text-overflow: ellipsis;
+[data-theme="dark"] .pos-topbar-brand-logo {
+  filter: brightness(0) invert(1);
+  opacity: 0.94;
 }
 
-/* Tablet screen width optimization: On tablets (<= 1100px), keep compact menu + circular emblem */
+/* Tablet screen width optimization */
 @media (max-width: 1100px) {
   .pos-topbar-brand-btn {
-    padding: 0 8px;
+    padding: 0 9px;
     width: auto;
-    gap: 6px;
+    gap: 7px;
     justify-content: center;
   }
 
-  .pos-topbar-brand-name {
-    display: none !important;
+  .pos-topbar-brand-logo {
+    height: 14px;
   }
 
   .top-bar.pos-top-bar {
@@ -33377,6 +33368,51 @@ html.dark #pos-spotlight-search-input:focus-visible,
   }
 }
 
+/* Compact, balanced visual menu cards (Name + Price, top-right qty pill) */
+.menu-item-card {
+  height: auto !important;
+  min-height: 146px !important;
+}
+
+.menu-item-card .menu-item-body,
+[data-theme="dark"] .menu-item-card .menu-item-body,
+[data-theme="light"] .menu-item-card .menu-item-body,
+:root:not([data-theme="dark"]) .menu-item-card .menu-item-body {
+  flex: 1 0 auto !important;
+  height: auto !important;
+  min-height: 66px !important;
+  padding: 8px 11px 10px !important;
+  gap: 4px !important;
+  justify-content: space-between !important;
+}
+
+.menu-item-card .menu-item-price {
+  min-height: 18px;
+  gap: 6px;
+}
+
+.menu-item-qty-badge {
+  border: none;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35) !important;
+}
+
+.menu-item-qty-badge:active,
+.menu-key-qty-pill:active {
+  transform: scale(0.92);
+}
+
+.menu-key-qty-pill {
+  border: none;
+  cursor: pointer;
+}
+
 /* =====================================================================
    LARGE DESKTOP / TOUCHSCREEN POS SCALING (>= 1440px)
    Scale up menu tiles, category rail, cart width, and checkout CTAs so
@@ -33403,7 +33439,7 @@ html.dark #pos-spotlight-search-input:focus-visible,
     line-height: 1.28 !important;
   }
 
-  .pos-subcategory-chip {
+  .pos-subcat-pill {
     min-height: 36px;
     padding: 7px 14px;
     font-size: 13.5px;
@@ -33434,8 +33470,30 @@ html.dark #pos-spotlight-search-input:focus-visible,
     font-size: 15px !important;
   }
 
+  .menu-item-card {
+    min-height: 168px !important;
+  }
+
   .menu-item-img-wrap {
-    height: 108px !important;
+    height: 92px !important;
+  }
+
+  .menu-item-card .menu-item-body,
+  [data-theme="dark"] .menu-item-card .menu-item-body,
+  [data-theme="light"] .menu-item-card .menu-item-body {
+    min-height: 76px !important;
+    padding: 10px 13px 12px !important;
+    gap: 6px !important;
+  }
+
+  .menu-item-card .menu-item-name {
+    font-size: 14.5px !important;
+  }
+
+  .menu-item-card .menu-item-price {
+    font-size: 15px !important;
+    min-height: 20px !important;
+    gap: 8px !important;
   }
 
   .cart-action-btn-kitchen,
@@ -33456,3 +33514,20 @@ html.dark #pos-spotlight-search-input:focus-visible,
     font-size: 14px !important;
   }
 }
+
+/* Prevent jarring browser/focus outline on menu cards */
+.menu-item-card,
+.menu-key-card,
+.menu-item-card:focus,
+.menu-key-card:focus,
+.menu-item-card:focus-visible,
+.menu-key-card:focus-visible {
+  outline: none !important;
+}
+
+[data-theme="dark"] .menu-item-card.in-cart,
+[data-theme="dark"] .menu-key-card.in-cart {
+  border: 1.5px solid rgba(255, 255, 255, 0.36) !important;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08) !important;
+}
+

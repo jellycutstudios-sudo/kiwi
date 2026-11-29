@@ -383,30 +383,22 @@ export default function AppShell() {
               </button>
             )}
 
-            {/* Branded Logo + Menu Drawer Button on POS — 1-tap opens navigation drawer */}
+            {/* Clean Minimal Burger Menu + Rupos SVG Logo on POS */}
             {isPOS && (
               <button
                 type="button"
                 className="pos-topbar-brand-btn"
                 onClick={() => setMobileSidebarOpen(prev => !prev)}
                 id="pos-topbar-brand-btn"
-                title={`${restaurant?.name || 'Rupos'} — Tap to open navigation`}
+                title="Rupos — Tap to open navigation"
                 aria-label="Open navigation menu"
               >
-                <Menu size={14} strokeWidth={2.2} className="pos-topbar-brand-menu-icon" />
+                <Menu size={15} strokeWidth={2.2} className="pos-topbar-brand-menu-icon" />
                 <img
-                  src={restaurant?.receiptConfig?.logoUrl || restaurant?.logo || restaurant?.onlineLogo || '/ricon.svg'}
-                  alt={restaurant?.name || 'Rupos'}
+                  src="/logorupos.svg"
+                  alt="Rupos"
                   className="pos-topbar-brand-logo"
-                  onError={(e) => {
-                    if (!e.target.src.endsWith('/ricon.svg')) {
-                      e.target.src = '/ricon.svg';
-                    }
-                  }}
                 />
-                <span className="pos-topbar-brand-name">
-                  {restaurant?.name || 'Rupos'}
-                </span>
               </button>
             )}
 

@@ -16,10 +16,11 @@ describe('POS Touch Ergonomics & Speed Screen System', () => {
     expect(posJsx).toContain('getCategoryChromaticColors(c, idx)');
   });
 
-  it('includes in-card steppers on Fast Keys and Visual Cards for 1-tap quantity adjustments', () => {
-    expect(posJsx).toContain('className="pos-card-stepper"');
+  it('supports 1-tap card add and 1-tap quantity badge decrement on Fast Keys and Visual Cards', () => {
+    expect(posJsx).toContain('className="menu-item-qty-badge"');
+    expect(posJsx).toContain('className="menu-key-qty-pill"');
     expect(posJsx).toContain('handleDecreaseItem(item)');
-    expect(posJsx).toContain('handleIncreaseItem(item)');
+    expect(posJsx).toContain('onActivate(item, hasModifiers)');
   });
 
   it('assigns chromatic category accent stripes to Fast Key cards', () => {

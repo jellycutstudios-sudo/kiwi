@@ -49,7 +49,7 @@ describe('POS Topbar Brand Logo & Clean Status Touch Optimization', () => {
     });
   });
 
-  it('renders restaurant logo touch pill on POS header and opens mobile sidebar on click', async () => {
+  it('renders minimal burger menu and Rupos SVG logo on POS header and opens mobile sidebar on click', async () => {
     window.history.pushState({}, '', '/pos');
     await act(async () => {
       render(
@@ -61,13 +61,13 @@ describe('POS Topbar Brand Logo & Clean Status Touch Optimization', () => {
 
     const brandBtn = document.getElementById('pos-topbar-brand-btn');
     expect(brandBtn).toBeTruthy();
-    expect(brandBtn.textContent).toContain('Kiwi Gourmet');
+    expect(brandBtn.textContent).not.toContain('Kiwi Gourmet');
 
     const brandImg = brandBtn.querySelector('img');
     expect(brandImg).toBeTruthy();
-    expect(brandImg.getAttribute('src')).toBe('https://example.com/logo.png');
+    expect(brandImg.getAttribute('src')).toBe('/logorupos.svg');
 
-    // Clicking the brand logo triggers the navigation drawer
+    // Clicking the brand button triggers the navigation drawer
     await act(async () => {
       fireEvent.click(brandBtn);
     });
@@ -75,7 +75,7 @@ describe('POS Topbar Brand Logo & Clean Status Touch Optimization', () => {
     expect(brandBtn).toBeTruthy();
   });
 
-  it('falls back to Rupos logo and branding if restaurant has no custom logo configured', async () => {
+  it('always uses clean Rupos SVG logo even when restaurant has custom or missing logo', async () => {
     useAuthStore.setState({
       restaurant: {
         id: 'rest-2',
@@ -97,11 +97,10 @@ describe('POS Topbar Brand Logo & Clean Status Touch Optimization', () => {
 
     const brandBtn = document.getElementById('pos-topbar-brand-btn');
     expect(brandBtn).toBeTruthy();
-    expect(brandBtn.textContent).toContain('Rupos');
 
     const brandImg = brandBtn.querySelector('img');
     expect(brandImg).toBeTruthy();
-    expect(brandImg.getAttribute('src')).toBe('/ricon.svg');
+    expect(brandImg.getAttribute('src')).toBe('/logorupos.svg');
   });
 
   it('hides wide "Private Sales" text on POS topbar during normal clean online state to save space', async () => {
