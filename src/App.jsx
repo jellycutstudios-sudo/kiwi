@@ -45,7 +45,7 @@ const SelfServiceKiosk = lazyWithRetry(() => import('./routes/SelfServiceKiosk')
 export default function App() {
   const { i18n } = useTranslation();
   const { initAuthListener, loading, user, staffDoc, restaurant } = useAuthStore();
-  const userRole = staffDoc?.role ?? null;
+  const userRole = staffDoc?.role ?? (user && !user.isAnonymous && !user.isPinLogin ? 'admin' : null);
   const isSuperAdmin = userRole === 'super_admin';
   const isApproved = isSuperAdmin || restaurant?.status === 'approved' || (!restaurant?.status && restaurant?.status !== 'pending' && restaurant?.status !== 'suspended') || restaurant?.status === 'active';
 
@@ -79,7 +79,7 @@ export default function App() {
 
   if (loading) return <LoadingScreen />;
 
-  const isAuth = !!user || !!staffDoc;
+  const isAuth = Boolean(staffDoc || (user && !user.isAnonymous && !user.isPinLogin));
 
   const defaultRouteForRole = (role) => {
     if (role === 'super_admin') return '/admin/restaurants';

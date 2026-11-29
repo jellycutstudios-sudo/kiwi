@@ -9,6 +9,21 @@
  */
 
 /**
+ * Determine whether a menu item is vegetarian using explicit flags with name fallback.
+ * @param {object} item
+ * @returns {boolean}
+ */
+export function isVegMenuItem(item) {
+  if (!item) return false;
+  if (item.isVeg === true || item.veg === true || item.dietary === 'veg') return true;
+  if (item.isVeg === false || item.veg === false || item.dietary === 'non-veg') return false;
+  return (
+    /veg|paneer|salad|pasta|dal|roti|rice|mushroom|cheese|margherita/i.test(item.name || '') &&
+    !/chicken|mutton|fish|beef|pork|egg|meat|prawn|salmon/i.test(item.name || '')
+  );
+}
+
+/**
  * Extract smart dietary filter keywords from a search query.
  * @param {string} rawQuery
  * @returns {{ effectiveDietary: 'veg'|'non-veg'|'bestseller'|null, cleanQuery: string }}
@@ -40,7 +55,7 @@ export function extractDietaryFromQuery(rawQuery) {
  */
 export function parsePosSearchQuery(rawQuery) {
   const { effectiveDietary, cleanQuery: dietClean } = extractDietaryFromQuery(rawQuery);
-  let query = dietClean;
+  let query = dietClean.replace(/^#(?=[a-z0-9])/i, '');
   let qty = 1;
 
   // Match "qty x query" / "qtyx query" (e.g. "2x paneer tikka", "3x 101")

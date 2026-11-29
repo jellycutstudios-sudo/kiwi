@@ -53,11 +53,12 @@ describe('CartItemEditModal — accessible cart item customization popup', () =>
 
     // Toggle kitchen note presets
     fireEvent.click(screen.getByRole('button', { name: 'Less Spicy' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Pack Separately' }));
-    expect(screen.getByLabelText('Kitchen note').value).toBe('Less Spicy, Pack Separately');
+    fireEvent.click(screen.getByRole('button', { name: 'No Garlic' }));
+    expect(screen.getByLabelText('Kitchen note').value).toBe('Less Spicy, No Garlic');
 
-    // Toggle Hold, Course, and Seat
-    fireEvent.click(screen.getByRole('button', { name: /Hold/i }));
+    // Toggle Hold directly, then expand Course & Seat
+    fireEvent.click(screen.getByRole('button', { name: /Hold Item/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Course & Seat/i }));
     fireEvent.click(screen.getByRole('button', { name: 'Starters' }));
     fireEvent.click(screen.getByRole('button', { name: 'Seat 2' }));
 
@@ -68,7 +69,7 @@ describe('CartItemEditModal — accessible cart item customization popup', () =>
     expect(onSave).toHaveBeenCalledTimes(1);
     expect(onSave).toHaveBeenCalledWith({
       qty: 5,
-      itemNote: 'Less Spicy, Pack Separately',
+      itemNote: 'Less Spicy, No Garlic',
       prepState: 'hold',
       course: 'Starters',
       seatNumber: 2,
@@ -89,7 +90,8 @@ describe('CartItemEditModal — accessible cart item customization popup', () =>
       />
     );
 
-    // Seat selector is hidden for takeaway orders
+    // Seat selector is hidden for takeaway orders even when Course disclosure is expanded
+    fireEvent.click(screen.getByRole('button', { name: /Course/i }));
     expect(screen.queryByRole('button', { name: 'Seat 1' })).toBeNull();
 
     // Open Touch Number Pad and tap preset '100' (unique to keypad)

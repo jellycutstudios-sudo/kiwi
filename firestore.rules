@@ -62,11 +62,10 @@ service cloud.firestore {
        );
     }
 
-    // Manager or Admin check: requires admin/manager custom token claim, registered user profile, or authenticated terminal session
+    // Manager or Admin check: requires admin/manager custom token claim or registered user profile
     function isStaffManagerOrAdmin(restaurantId) {
       return isUserAdmin(restaurantId) || (
         isSignedIn() && isRestaurantOperational(restaurantId) && (
-          (request.auth.token.firebase.sign_in_provider == 'anonymous') ||
           ('role' in request.auth.token && request.auth.token.role in ['admin', 'manager', 'super_admin'] && 'restaurantId' in request.auth.token && request.auth.token.restaurantId == restaurantId) ||
           (hasUserDoc() && getUserDoc().data.role in ['admin', 'manager', 'super_admin'] && getUserDoc().data.restaurantId == restaurantId)
         )
@@ -74,10 +73,11 @@ service cloud.firestore {
     }
 
     function hasRestaurantRole(restaurantId, roles) {
-      return isSignedIn() && isRestaurantOperational(restaurantId) && (
-        (request.auth.token.firebase.sign_in_provider == 'anonymous') ||
-        ('restaurantId' in request.auth.token && request.auth.token.restaurantId == restaurantId && 'role' in request.auth.token && request.auth.token.role in roles) ||
-        (hasUserDoc() && getUserDoc().data.restaurantId == restaurantId && getUserDoc().data.role in roles)
+      return isUserAdmin(restaurantId) || (
+        isSignedIn() && isRestaurantOperational(restaurantId) && (
+          ('restaurantId' in request.auth.token && request.auth.token.restaurantId == restaurantId && 'role' in request.auth.token && request.auth.token.role in roles) ||
+          (hasUserDoc() && getUserDoc().data.restaurantId == restaurantId && getUserDoc().data.role in roles)
+        )
       );
     }
 
@@ -212,10 +212,10 @@ service cloud.firestore {
         allow read, write: if false;
       }
 
-      // Menu — public read, admin write only
+      // Menu — public read, manager/admin write
       match /menu/{catId} {
         allow read:  if true;
-        allow write: if isUserAdmin(restaurantId);
+        allow write: if isStaffManagerOrAdmin(restaurantId);
       }
 
       // Tables — public read, authenticated staff write (or customer claiming table on order)
@@ -269,11 +269,11 @@ service cloud.firestore {
         allow write: if false;
       }
 
-      // Delivery Settings — authenticated admin read/write
+      // Delivery Settings — manager/admin read/write
       match /deliverySettings/{platform} {
-        allow read, write: if isUserAdmin(restaurantId);
+        allow read, write: if isStaffManagerOrAdmin(restaurantId);
         match /{document=**} {
-          allow read, write: if isUserAdmin(restaurantId);
+          allow read, write: if isStaffManagerOrAdmin(restaurantId);
         }
       }
 
@@ -330,9 +330,9 @@ service cloud.firestore {
         allow delete: if false;
       }
 
-      // Void Audits Ledger — SENSITIVE: read admin-only, staff append-only, modification/deletion forbidden
+      // Void Audits Ledger — SENSITIVE: read manager/admin-only, staff append-only, modification/deletion forbidden
       match /void_logs/{logId} {
-        allow read: if isUserAdmin(restaurantId);
+        allow read: if isStaffManagerOrAdmin(restaurantId);
         allow create: if isStaffMember(restaurantId);
         allow update, delete: if false;
       }

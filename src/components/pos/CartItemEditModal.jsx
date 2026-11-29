@@ -1,19 +1,17 @@
 import { useState, useEffect, useRef } from 'react';
-import { X, Minus, Plus, Hash, Trash2, Flame, Clock, MessageSquare, Check, ShoppingBag, UtensilsCrossed } from 'lucide-react';
+import { X, Minus, Plus, Hash, Trash2, Clock, Check, ShoppingBag, ChevronDown } from 'lucide-react';
 import { formatCurrency } from '../../utils/formatCurrency';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { getItemVisuals } from '../../utils/itemVisuals';
 import { hapticTap } from '../../utils/soundNotifications';
 import TouchQuantityPadModal from './TouchQuantityPadModal';
 
-const QUICK_QTY_PRESETS = [1, 2, 3, 5, 10, 20, 50];
+const QUICK_QTY_PRESETS = [2, 3, 5, 10];
 const QUICK_NOTE_PRESETS = [
   'Less Spicy',
   'Extra Spicy',
   'No Onion',
   'No Garlic',
-  'No Ice',
-  'Pack Separately',
 ];
 const COURSE_OPTIONS = ['Starters', 'Mains', 'Desserts', 'Drinks'];
 
@@ -33,6 +31,7 @@ export default function CartItemEditModal({
   const [seatNumber, setSeatNumber] = useState(item?.seatNumber ?? null);
   const [isTakeaway, setIsTakeaway] = useState(Boolean(item?.isTakeaway));
   const [isKeypadOpen, setIsKeypadOpen] = useState(false);
+  const [showMore, setShowMore] = useState(Boolean(item?.seatNumber));
 
   const modalRef = useRef(null);
   useFocusTrap(modalRef, !!item && !isKeypadOpen);
@@ -41,12 +40,13 @@ export default function CartItemEditModal({
     setPrevItem(item);
     if (item) {
       setQty(item.qty ?? 1);
-      setItemNote(item.itemNote || item.notes || '');
+      setItemNote(item.itemNote || item?.notes || '');
       setPrepState(item.prepState || 'fired');
       setCourse(item.course || 'Mains');
       setSeatNumber(item.seatNumber ?? null);
       setIsTakeaway(Boolean(item.isTakeaway));
       setIsKeypadOpen(false);
+      setShowMore(Boolean(item.seatNumber));
     }
   }
 
@@ -144,6 +144,13 @@ export default function CartItemEditModal({
     onRemove();
   };
 
+  const isAlreadyCooked = item.status === 'ready' || item.status === 'served';
+
+  const pillSurface = {
+    background: 'var(--color-bg-secondary)',
+    border: '1px solid transparent',
+  };
+
   return (
     <div
       className="modal-overlay"
@@ -151,7 +158,7 @@ export default function CartItemEditModal({
       style={{ zIndex: 9998 }}
     >
       <div
-        className="modal animate-slide-up"
+        className="modal cime-modal animate-slide-up"
         ref={modalRef}
         style={{ maxWidth: 520, width: 'min(520px, 94vw)' }}
         role="dialog"
@@ -159,25 +166,24 @@ export default function CartItemEditModal({
         aria-label={`Edit ${item.name}`}
       >
         {/* Header */}
-        <div className="modal-header" style={{ padding: '16px 20px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 14, minWidth: 0 }}>
+        <div className="modal-header cime-header" style={{ padding: '16px 20px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
             <div
               className="dish-monogram-badge"
               data-palette={visuals.palette}
               style={{
-                width: 44,
-                height: 44,
-                borderRadius: 12,
+                width: 38,
+                height: 38,
+                borderRadius: 10,
                 background: visuals.bg,
-                border: `1.5px solid ${visuals.border}`,
+                border: `1px solid ${visuals.border}`,
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 flexShrink: 0,
-                boxShadow: `0 4px 12px ${visuals.glow}`,
               }}
             >
-              <span className="dish-monogram-text" style={{ color: visuals.color, fontSize: 18, fontWeight: 800, letterSpacing: '-0.02em' }}>
+              <span className="dish-monogram-text" style={{ color: visuals.color, fontSize: 15, fontWeight: 800 }}>
                 {visuals.monogram}
               </span>
             </div>
@@ -185,7 +191,7 @@ export default function CartItemEditModal({
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                 <h2
                   className="modal-title"
-                  style={{ fontSize: 19, fontWeight: 800, margin: 0, letterSpacing: '-0.01em' }}
+                  style={{ fontSize: 17, fontWeight: 800, margin: 0, letterSpacing: '-0.01em' }}
                 >
                   {item.name}
                 </h2>
@@ -199,7 +205,7 @@ export default function CartItemEditModal({
                   </div>
                 )}
               </div>
-              <div style={{ fontSize: 13, color: 'var(--color-label-secondary)', marginTop: 2 }}>
+              <div style={{ fontSize: 12.5, color: 'var(--color-label-secondary)', marginTop: 1 }}>
                 {formatCurrency(unitPrice, currency)} each
               </div>
             </div>
@@ -207,170 +213,92 @@ export default function CartItemEditModal({
 
           <button
             type="button"
-            className="btn btn-secondary btn-icon"
+            className="cime-close-btn"
             onClick={onClose}
-            style={{ width: 40, height: 40, borderRadius: 10, flexShrink: 0 }}
             aria-label="Close item editor"
           >
-            <X size={18} />
+            <X size={16} />
           </button>
         </div>
 
-        {/* Body */}
+        {/* Body — Toast Neutral Charcoal Keys, Zero Green/Blue Visual Noise */}
         <div
-          className="modal-body"
+          className="modal-body cime-body"
           style={{
-            maxHeight: '68vh',
+            maxHeight: '78vh',
             overflowY: 'auto',
             display: 'flex',
             flexDirection: 'column',
-            gap: 18,
+            gap: 14,
             padding: '18px 20px',
           }}
         >
-          {/* 1. Large Quantity Controls */}
-          <div
-            style={{
-              padding: '14px 16px',
-              background: 'var(--color-bg-secondary)',
-              border: '1px solid var(--color-separator)',
-              borderRadius: 14,
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 12,
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-              <span style={{ fontSize: 14, fontWeight: 800, color: 'var(--color-label)' }}>
-                Quantity
-              </span>
-              <span style={{ fontSize: 15, fontWeight: 800, color: 'var(--color-accent)', fontVariantNumeric: 'tabular-nums' }}>
-                {formatCurrency(lineTotal, currency)}
-              </span>
-            </div>
-
-            {/* Big Touch Stepper + Direct Input + Keypad Trigger */}
+          {/* 1. Quantity Stepper + Fast Presets */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <button
                 type="button"
-                className="btn btn-secondary btn-icon"
+                className="cime-stepper-btn"
                 onClick={handleDec}
                 disabled={effectiveQty <= 1}
-                style={{
-                  width: 52,
-                  height: 50,
-                  borderRadius: 12,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  padding: 0,
-                  flexShrink: 0,
-                }}
                 aria-label="Decrease item quantity"
               >
-                <Minus size={20} strokeWidth={2.8} />
+                <Minus size={18} strokeWidth={2.6} />
               </button>
 
               <input
                 type="text"
-                inputMode="numeric"
+                inputMode="none"
                 pattern="[0-9]*"
+                className="cime-qty-input"
                 value={qty}
-                onChange={handleQtyChange}
-                onBlur={handleQtyBlur}
-                onFocus={e => e.target.select()}
-                onKeyDown={e => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    handleSave();
-                  }
-                }}
-                style={{
-                  flex: 1,
-                  minWidth: 72,
-                  height: 50,
-                  textAlign: 'center',
-                  fontSize: 22,
-                  fontWeight: 900,
-                  borderRadius: 12,
-                  border: '2px solid var(--color-separator-opaque)',
-                  background: 'var(--color-bg)',
-                  color: 'var(--color-label)',
-                  outline: 'none',
-                  fontVariantNumeric: 'tabular-nums',
-                }}
-                aria-label="Edit item quantity"
-              />
-
-              <button
-                type="button"
-                className="btn btn-secondary btn-icon"
-                onClick={handleInc}
-                style={{
-                  width: 52,
-                  height: 50,
-                  borderRadius: 12,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  padding: 0,
-                  flexShrink: 0,
-                }}
-                aria-label="Increase item quantity"
-              >
-                <Plus size={20} strokeWidth={2.8} />
-              </button>
-
-              <button
-                type="button"
-                className="btn btn-secondary btn-icon"
+                readOnly
+                tabIndex={-1}
+                onFocus={e => e.target.blur()}
                 onClick={() => {
                   hapticTap('light');
                   setIsKeypadOpen(true);
                 }}
-                style={{
-                  width: 52,
-                  height: 50,
-                  borderRadius: 12,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  padding: 0,
-                  flexShrink: 0,
-                  color: 'var(--color-accent)',
-                  borderColor: 'var(--color-accent)',
+                aria-label="Edit item quantity"
+                style={{ cursor: 'pointer' }}
+              />
+
+              <button
+                type="button"
+                className="cime-stepper-btn"
+                onClick={handleInc}
+                aria-label="Increase item quantity"
+              >
+                <Plus size={18} strokeWidth={2.6} />
+              </button>
+
+              <button
+                type="button"
+                className="cime-stepper-btn"
+                onClick={() => {
+                  hapticTap('light');
+                  setIsKeypadOpen(true);
                 }}
                 title="Open Touch Number Pad"
                 aria-label="Open Touch Number Pad"
               >
-                <Hash size={19} strokeWidth={2.5} />
+                <Hash size={17} strokeWidth={2.4} />
               </button>
             </div>
 
-            {/* Quick Quantity Presets */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 6 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 }}>
               {QUICK_QTY_PRESETS.map(n => {
                 const isSelected = effectiveQty === n;
                 return (
                   <button
                     key={n}
                     type="button"
+                    className={`cime-chip ${isSelected ? 'is-active' : ''}`}
                     onClick={() => {
                       hapticTap('light');
                       setQty(n);
                     }}
-                    style={{
-                      height: 38,
-                      borderRadius: 9,
-                      fontSize: 13.5,
-                      fontWeight: isSelected ? 800 : 700,
-                      border: isSelected ? '1.5px solid var(--color-accent)' : '1px solid var(--color-separator)',
-                      background: isSelected ? 'var(--color-accent-light, rgba(56, 189, 248, 0.16))' : 'var(--color-bg)',
-                      color: isSelected ? 'var(--color-accent)' : 'var(--color-label-secondary)',
-                      cursor: 'pointer',
-                      touchAction: 'manipulation',
-                      transition: 'all 0.12s ease',
-                    }}
+                    style={{ height: 42, fontSize: 14.5 }}
                   >
                     {n}
                   </button>
@@ -379,12 +307,54 @@ export default function CartItemEditModal({
             </div>
           </div>
 
-          {/* 2. Kitchen Note / Special Instructions */}
+          {/* 2. Fast 1-Tap Kitchen Toggles */}
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: orderType === 'dine-in' ? '1fr 1fr' : '1fr',
+              gap: 8,
+            }}
+          >
+            <button
+              type="button"
+              className={`cime-toggle-btn ${prepState === 'hold' ? 'is-amber' : ''}`}
+              onClick={() => {
+                hapticTap('light');
+                setPrepState(prev => (prev === 'hold' ? 'fired' : 'hold'));
+              }}
+            >
+              <Clock size={14} />
+              {prepState === 'hold' ? 'On Hold (Tap to Fire)' : 'Hold Item'}
+            </button>
+
+            {orderType === 'dine-in' && (
+              <button
+                type="button"
+                className={`cime-toggle-btn ${isTakeaway ? 'is-amber' : ''}`}
+                disabled={isAlreadyCooked}
+                onClick={() => {
+                  hapticTap('light');
+                  setIsTakeaway(prev => !prev);
+                }}
+                title={isAlreadyCooked ? 'Locked · Already cooked/ready' : 'Pack this item as takeaway'}
+              >
+                <ShoppingBag size={14} />
+                {isAlreadyCooked ? 'Pack / Takeaway · Locked' : 'Pack / Takeaway'}
+              </button>
+            )}
+          </div>
+
+          {/* 3. Kitchen Note */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <span style={{ fontSize: 13.5, fontWeight: 800, color: 'var(--color-label)', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                <MessageSquare size={14} /> Kitchen Note
-              </span>
+            <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+              <input
+                type="text"
+                className="cime-note-input"
+                placeholder="Kitchen note (e.g. No sauce, extra hot)..."
+                value={itemNote}
+                onChange={e => setItemNote(e.target.value)}
+                aria-label="Kitchen note"
+              />
               {itemNote && (
                 <button
                   type="button"
@@ -393,43 +363,32 @@ export default function CartItemEditModal({
                     setItemNote('');
                   }}
                   style={{
-                    background: 'transparent',
-                    border: 'none',
+                    ...pillSurface,
+                    height: 46,
+                    padding: '0 14px',
+                    borderRadius: 10,
                     color: '#f87171',
-                    fontSize: 12,
+                    fontSize: 13,
                     fontWeight: 700,
                     cursor: 'pointer',
-                    padding: 0,
+                    flexShrink: 0,
                   }}
                 >
-                  Clear note
+                  Clear
                 </button>
               )}
             </div>
 
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 7 }}>
               {QUICK_NOTE_PRESETS.map(preset => {
                 const active = hasPreset(preset);
                 return (
                   <button
                     key={preset}
                     type="button"
+                    className={`cime-chip ${active ? 'is-active' : ''}`}
                     onClick={() => toggleNotePreset(preset)}
-                    style={{
-                      height: 34,
-                      padding: '0 11px',
-                      borderRadius: 8,
-                      fontSize: 12.5,
-                      fontWeight: active ? 700 : 600,
-                      border: active ? '1.5px solid var(--color-accent)' : '1px solid var(--color-separator)',
-                      background: active ? 'var(--color-accent-light, rgba(56, 189, 248, 0.16))' : 'var(--color-bg-secondary)',
-                      color: active ? 'var(--color-accent)' : 'var(--color-label-secondary)',
-                      cursor: 'pointer',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 4,
-                      touchAction: 'manipulation',
-                    }}
+                    style={{ height: 38, fontSize: 12.5 }}
                   >
                     {active && <Check size={12} strokeWidth={3} />}
                     {preset}
@@ -437,218 +396,75 @@ export default function CartItemEditModal({
                 );
               })}
             </div>
-
-            <input
-              type="text"
-              className="input"
-              placeholder="Add custom kitchen note (e.g. No sauce, extra hot)..."
-              value={itemNote}
-              onChange={e => setItemNote(e.target.value)}
-              style={{
-                height: 44,
-                fontSize: 14,
-                borderRadius: 10,
-                padding: '0 12px',
-              }}
-              aria-label="Kitchen note"
-            />
           </div>
 
-          {/* 3. Kitchen Timing + Pack/Takeaway + Course + Seat */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            {orderType === 'dine-in' && (() => {
-              const isAlreadyCooked = item.status === 'ready' || item.status === 'served';
-              return (
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
-                  <div>
-                    <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-label-secondary)', display: 'block' }}>
-                      Serving Type
-                    </span>
-                    {isAlreadyCooked && (
-                      <span style={{ fontSize: 10.5, color: '#f59e0b', fontWeight: 600 }}>
-                        Locked · Already cooked/ready
-                      </span>
-                    )}
-                  </div>
-                  <div style={{ display: 'flex', gap: 6 }}>
-                    <button
-                      type="button"
-                      disabled={isAlreadyCooked}
-                      onClick={() => {
-                        hapticTap('light');
-                        setIsTakeaway(false);
-                      }}
-                      style={{
-                        height: 36,
-                        padding: '0 12px',
-                        borderRadius: 9,
-                        fontSize: 12.5,
-                        fontWeight: 700,
-                        border: !isTakeaway ? '1.5px solid #3b82f6' : '1px solid var(--color-separator)',
-                        background: !isTakeaway ? 'rgba(59, 130, 246, 0.14)' : 'var(--color-bg-secondary)',
-                        color: !isTakeaway ? '#60a5fa' : 'var(--color-label-secondary)',
-                        cursor: isAlreadyCooked ? 'not-allowed' : 'pointer',
-                        opacity: isAlreadyCooked ? 0.55 : 1,
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 5,
-                      }}
-                    >
-                      <UtensilsCrossed size={13} /> Dine-In
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isAlreadyCooked}
-                      onClick={() => {
-                        hapticTap('light');
-                        setIsTakeaway(true);
-                      }}
-                      style={{
-                        height: 36,
-                        padding: '0 12px',
-                        borderRadius: 9,
-                        fontSize: 12.5,
-                        fontWeight: 700,
-                        border: isTakeaway ? '1.5px solid #f59e0b' : '1px solid var(--color-separator)',
-                        background: isTakeaway ? 'rgba(245, 158, 11, 0.16)' : 'var(--color-bg-secondary)',
-                        color: isTakeaway ? '#fbbf24' : 'var(--color-label-secondary)',
-                        cursor: isAlreadyCooked ? 'not-allowed' : 'pointer',
-                        opacity: isAlreadyCooked ? 0.55 : 1,
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 5,
-                      }}
-                    >
-                      <ShoppingBag size={13} /> Pack / Takeaway
-                    </button>
-                  </div>
-                </div>
-              );
-            })()}
-            {/* Fire Now vs Hold */}
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-              <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-label-secondary)' }}>
-                Kitchen Prep
+          {/* 4. Collapsible Course & Seat */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <button
+              type="button"
+              className="cime-disclosure-btn"
+              onClick={() => {
+                hapticTap('light');
+                setShowMore(prev => !prev);
+              }}
+              aria-expanded={showMore}
+            >
+              <span>
+                {orderType === 'dine-in' ? 'Course & Seat' : 'Course'} ·{' '}
+                <strong style={{ color: 'var(--color-label)' }}>
+                  {course}
+                  {orderType === 'dine-in' && seatNumber ? ` · Seat ${seatNumber}` : ''}
+                </strong>
               </span>
-              <div style={{ display: 'flex', gap: 6 }}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    hapticTap('light');
-                    setPrepState('fired');
-                  }}
-                  style={{
-                    height: 36,
-                    padding: '0 14px',
-                    borderRadius: 9,
-                    fontSize: 13,
-                    fontWeight: 700,
-                    border: prepState === 'fired' ? '1.5px solid #10b981' : '1px solid var(--color-separator)',
-                    background: prepState === 'fired' ? 'rgba(16, 185, 129, 0.14)' : 'var(--color-bg-secondary)',
-                    color: prepState === 'fired' ? '#10b981' : 'var(--color-label-secondary)',
-                    cursor: 'pointer',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 5,
-                  }}
-                >
-                  <Flame size={14} /> Fire Now
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    hapticTap('light');
-                    setPrepState('hold');
-                  }}
-                  style={{
-                    height: 36,
-                    padding: '0 14px',
-                    borderRadius: 9,
-                    fontSize: 13,
-                    fontWeight: 700,
-                    border: prepState === 'hold' ? '1.5px solid #f59e0b' : '1px solid var(--color-separator)',
-                    background: prepState === 'hold' ? 'rgba(245, 158, 11, 0.15)' : 'var(--color-bg-secondary)',
-                    color: prepState === 'hold' ? '#f59e0b' : 'var(--color-label-secondary)',
-                    cursor: 'pointer',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 5,
-                  }}
-                >
-                  <Clock size={14} /> Hold
-                </button>
-              </div>
-            </div>
+              <ChevronDown
+                size={14}
+                style={{
+                  transform: showMore ? 'rotate(180deg)' : 'rotate(0deg)',
+                  transition: 'transform 0.15s ease',
+                }}
+              />
+            </button>
 
-            {/* Course Selector */}
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
-              <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-label-secondary)' }}>
-                Course
-              </span>
-              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                {COURSE_OPTIONS.map(c => {
-                  const active = course === c;
-                  return (
+            {showMore && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6 }}>
+                  {COURSE_OPTIONS.map(c => (
                     <button
                       key={c}
                       type="button"
+                      className={`cime-chip ${course === c ? 'is-active' : ''}`}
                       onClick={() => {
                         hapticTap('light');
                         setCourse(c);
                       }}
-                      style={{
-                        height: 34,
-                        padding: '0 12px',
-                        borderRadius: 8,
-                        fontSize: 12.5,
-                        fontWeight: active ? 700 : 600,
-                        border: active ? '1.5px solid var(--color-accent)' : '1px solid var(--color-separator)',
-                        background: active ? 'var(--color-accent-light, rgba(56, 189, 248, 0.15))' : 'var(--color-bg-secondary)',
-                        color: active ? 'var(--color-accent)' : 'var(--color-label-secondary)',
-                        cursor: 'pointer',
-                      }}
+                      style={{ height: 38, fontSize: 13 }}
                     >
                       {c}
                     </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Seat Selector (Dine-in only) */}
-            {orderType === 'dine-in' && (
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
-                <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-label-secondary)' }}>
-                  Seat
-                </span>
-                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                  {[null, 1, 2, 3, 4].map(s => {
-                    const active = (seatNumber ?? null) === s;
-                    return (
-                      <button
-                        key={String(s)}
-                        type="button"
-                        onClick={() => {
-                          hapticTap('light');
-                          setSeatNumber(s);
-                        }}
-                        style={{
-                          height: 34,
-                          padding: '0 12px',
-                          borderRadius: 8,
-                          fontSize: 12.5,
-                          fontWeight: active ? 700 : 600,
-                          border: active ? '1.5px solid var(--color-accent)' : '1px solid var(--color-separator)',
-                          background: active ? 'var(--color-accent-light, rgba(56, 189, 248, 0.15))' : 'var(--color-bg-secondary)',
-                          color: active ? 'var(--color-accent)' : 'var(--color-label-secondary)',
-                          cursor: 'pointer',
-                        }}
-                      >
-                        {s === null ? 'None' : `Seat ${s}`}
-                      </button>
-                    );
-                  })}
+                  ))}
                 </div>
+
+                {orderType === 'dine-in' && (
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 6 }}>
+                    {[null, 1, 2, 3, 4].map(s => {
+                      const active = (seatNumber ?? null) === s;
+                      return (
+                        <button
+                          key={String(s)}
+                          type="button"
+                          className={`cime-chip ${active ? 'is-active' : ''}`}
+                          onClick={() => {
+                            hapticTap('light');
+                            setSeatNumber(s);
+                          }}
+                          style={{ height: 38, fontSize: 13 }}
+                        >
+                          {s === null ? 'No Seat' : `Seat ${s}`}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -661,14 +477,14 @@ export default function CartItemEditModal({
             className="btn btn-secondary"
             onClick={handleRemove}
             style={{
-              height: 50,
+              height: 52,
               padding: '0 18px',
               fontSize: 14.5,
               fontWeight: 700,
-              borderRadius: 12,
+              borderRadius: 11,
               color: '#ef4444',
-              borderColor: 'rgba(239, 68, 68, 0.3)',
-              background: 'rgba(239, 68, 68, 0.08)',
+              borderColor: 'transparent',
+              background: 'rgba(239, 68, 68, 0.12)',
               display: 'inline-flex',
               alignItems: 'center',
               gap: 6,
@@ -682,11 +498,11 @@ export default function CartItemEditModal({
             className="btn btn-primary btn-lg"
             onClick={handleSave}
             style={{
-              height: 50,
-              padding: '0 24px',
+              height: 52,
+              padding: '0 22px',
               fontSize: 16,
               fontWeight: 800,
-              borderRadius: 12,
+              borderRadius: 11,
               flex: 1,
             }}
           >

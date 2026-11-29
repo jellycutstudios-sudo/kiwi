@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useTableStore } from '../../stores/tableStore';
 import { formatCurrency } from '../../utils/formatCurrency';
 import { compareTables, getTableFloor } from '../../utils/tableSort';
-import { X, Search, LayoutGrid, Layers, Armchair } from 'lucide-react';
+import { X, Search, Armchair } from 'lucide-react';
 
 export default function TableSelectModal({ restaurantId, currency = 'INR', tableOrders = {}, onSelect, onClose }) {
   const { t } = useTranslation();
@@ -11,8 +11,6 @@ export default function TableSelectModal({ restaurantId, currency = 'INR', table
   const [filterStatus, setFilterStatus] = useState('all');
   const [search, setSearch] = useState('');
   const [selectedZone, setSelectedZone] = useState('all');
-  // Default to compact mode (optimal for POS and touchscreens)
-  const [viewMode, setViewMode] = useState('compact');
   const modalBodyRef = useRef(null);
 
   useEffect(() => {
@@ -140,7 +138,7 @@ export default function TableSelectModal({ restaurantId, currency = 'INR', table
           <span className="table-compact-status-badge">
             <span className={`table-compact-status-dot ${status}`} />
             <span className={`table-compact-status-text ${status}`}>
-              {isFoodReady ? 'Ready' : status}
+              {isFoodReady ? 'Ready' : (status === 'occupied' && activeOrder?.total ? 'Seated' : status)}
             </span>
           </span>
 
@@ -151,55 +149,6 @@ export default function TableSelectModal({ restaurantId, currency = 'INR', table
           ) : null}
         </div>
       </button>
-    );
-  }, [getEffectiveStatus, tableOrders, onSelect, currency]);
-
-  const renderVisualCard = useCallback((table) => {
-    const isRound = table.shape === 'round';
-    const activeOrder = tableOrders[table.id];
-    const status = getEffectiveStatus(table);
-
-    return (
-      <div key={table.id} className={`table-3d-item-wrapper ${isRound ? 'is-round-table' : ''}`}>
-        <div className={`table-3d-frame ${isRound ? 'round' : ''}`}>
-          {/* Surrounding 3D Chair Cushions */}
-          <div className={`table-3d-chair chair-top ${isRound ? 'round-chair' : ''}`} />
-          <div className={`table-3d-chair chair-bottom ${isRound ? 'round-chair' : ''}`} />
-          <div className={`table-3d-chair chair-left ${isRound ? 'round-chair' : ''}`} />
-          <div className={`table-3d-chair chair-right ${isRound ? 'round-chair' : ''}`} />
-
-          {/* 3D Realistic Tabletop Keycap */}
-          <button
-            id={`table-select-${table.id}`}
-            type="button"
-            className={`table-3d-card ${isRound ? 'round' : ''} ${status}`}
-            onClick={() => onSelect(table.id, table.name, activeOrder, table)}
-            title={`${table.name} · ${table.capacity} seats · ${status}`}
-          >
-            {/* Status Pill Badge */}
-            <span className={`table-3d-status-pill ${status}`}>
-              {status === 'free' && 'Free'}
-              {status === 'occupied' && 'Occupied'}
-              {status === 'reserved' && 'Reserved'}
-            </span>
-
-            {/* Bold Table Code */}
-            <span className="table-3d-name">{table.name}</span>
-
-            {/* Capacity */}
-            <span className="table-3d-capacity">
-              {table.capacity} seats
-            </span>
-
-            {/* Live Active Order Total if Occupied */}
-            {table.status === 'occupied' && activeOrder?.total && (
-              <span className="table-3d-order-total">
-                {formatCurrency(activeOrder.total, currency)}
-              </span>
-            )}
-          </button>
-        </div>
-      </div>
     );
   }, [getEffectiveStatus, tableOrders, onSelect, currency]);
 
@@ -221,28 +170,6 @@ export default function TableSelectModal({ restaurantId, currency = 'INR', table
           </div>
 
           <div className="table-select-header-actions" style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-            {/* View Switcher: visible on desktop/wide screens only */}
-            <div className="density-toggle table-select-density-toggle" style={{ padding: 2, background: 'var(--color-bg-secondary)' }}>
-              <button
-                type="button"
-                className={`density-btn ${viewMode === 'compact' ? 'active' : ''}`}
-                onClick={() => setViewMode('compact')}
-                title="High-density keypad view"
-              >
-                <LayoutGrid size={13} />
-                <span>Compact</span>
-              </button>
-              <button
-                type="button"
-                className={`density-btn ${viewMode === 'visual' ? 'active' : ''}`}
-                onClick={() => setViewMode('visual')}
-                title="Visual card view"
-              >
-                <Layers size={13} />
-                <span>Visual</span>
-              </button>
-            </div>
-
             <button
               type="button"
               className="modal-close-touch table-select-close-btn"
@@ -346,7 +273,7 @@ export default function TableSelectModal({ restaurantId, currency = 'INR', table
 
         {/* Modal Body: Tables Rendering */}
         <div ref={modalBodyRef} className="modal-body table-select-body">
-          <div key={`${selectedZone}_${filterStatus}_${viewMode}`} className="table-select-grid-animated">
+          <div key={`${selectedZone}_${filterStatus}`} className="table-select-grid-animated">
             {groupedSections && groupedSections.length > 0 ? (
               <div className="table-select-sections-container">
                 {groupedSections.map(sec => {
@@ -371,29 +298,17 @@ export default function TableSelectModal({ restaurantId, currency = 'INR', table
                         </div>
                       </div>
 
-                      {viewMode === 'compact' ? (
-                        <div className="table-compact-grid">
-                          {sec.tables.map(renderCompactCard)}
-                        </div>
-                      ) : (
-                        <div className="table-3d-grid">
-                          {sec.tables.map(renderVisualCard)}
-                        </div>
-                      )}
+                      <div className="table-compact-grid">
+                        {sec.tables.map(renderCompactCard)}
+                      </div>
                     </div>
                   );
                 })}
               </div>
             ) : (
-              viewMode === 'compact' ? (
-                <div className="table-compact-grid">
-                  {filteredTables.map(renderCompactCard)}
-                </div>
-              ) : (
-                <div className="table-3d-grid">
-                  {filteredTables.map(renderVisualCard)}
-                </div>
-              )
+              <div className="table-compact-grid">
+                {filteredTables.map(renderCompactCard)}
+              </div>
             )}
 
             {filteredTables.length === 0 && (
@@ -412,16 +327,16 @@ export default function TableSelectModal({ restaurantId, currency = 'INR', table
         <div className="modal-footer table-select-footer" style={{ padding: '10px 18px', borderTop: '1px solid var(--color-separator)' }}>
           <div className="table-select-legend" style={{ display: 'flex', alignItems: 'center', gap: 14, fontSize: 11.5, color: 'var(--color-label-tertiary)', marginRight: 'auto' }}>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-              <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#16a34a' }} /> Free
+              <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#22c55e' }} /> Free
             </span>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-              <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#e11d48' }} /> Occupied
+              <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#38bdf8' }} /> Occupied
             </span>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-              <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#d97706' }} /> Reserved
+              <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#f59e0b' }} /> Reserved
             </span>
           </div>
-          <button className="btn btn-secondary table-select-cancel-btn" onClick={onClose} style={{ height: 34, padding: '0 16px', fontSize: 13, borderRadius: 8 }}>
+          <button className="btn btn-secondary table-select-cancel-btn" onClick={onClose} style={{ height: 38, padding: '0 18px', fontSize: 13.5, borderRadius: 9 }}>
             Close
           </button>
         </div>

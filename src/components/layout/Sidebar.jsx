@@ -20,27 +20,27 @@ import { useUpdateStore } from '../../stores/updateStore';
 import ThemeToggle from '../shared/ThemeToggle';
 
 const NAV = [
-  { key: 'dashboard',      path: '/dashboard',           icon: LayoutDashboard, label: 'dashboard',    roles: ['admin', 'super_admin', 'manager', 'cashier'] },
-  { key: 'pos',            path: '/pos',                  icon: Utensils,        label: 'pos',          roles: ['admin', 'super_admin', 'manager', 'cashier', 'waiter'] },
-  { key: 'tables',         path: '/tables',               icon: Armchair,        label: 'tables',       roles: ['admin', 'super_admin', 'manager', 'cashier', 'waiter'], requiredMode: 'table' },
-  { key: 'online_orders',  path: '/online-orders',        icon: Smartphone,      label: 'onlineOrders', roles: ['admin', 'super_admin', 'manager', 'cashier'], badgeType: 'onlineOrders', requiredMode: 'online' },
-  { key: 'delivery_hub',   path: '/admin/delivery-hub',  icon: Bike,            label: 'deliveryHub',  roles: ['admin', 'super_admin', 'manager'], requiredMode: 'delivery_hub' },
-  { key: 'kds',            path: '/kds',                  icon: ChefHat,         label: 'kitchen',      roles: ['admin', 'super_admin', 'manager', 'kitchen'], requiredMode: 'kds' },
-  { key: 'reports',        path: '/reports',              icon: BarChart3,       label: 'reports',      roles: ['admin', 'super_admin', 'manager'] },
+  { key: 'dashboard', path: '/dashboard', icon: LayoutDashboard, label: 'dashboard', roles: ['admin', 'super_admin', 'manager', 'cashier'] },
+  { key: 'pos', path: '/pos', icon: Utensils, label: 'pos', roles: ['admin', 'super_admin', 'manager', 'cashier', 'waiter'] },
+  { key: 'tables', path: '/tables', icon: Armchair, label: 'tables', roles: ['admin', 'super_admin', 'manager', 'cashier', 'waiter'], requiredMode: 'table' },
+  { key: 'online_orders', path: '/online-orders', icon: Smartphone, label: 'onlineOrders', roles: ['admin', 'super_admin', 'manager', 'cashier'], badgeType: 'onlineOrders', requiredMode: 'online' },
+  { key: 'delivery_hub', path: '/admin/delivery-hub', icon: Bike, label: 'deliveryHub', roles: ['admin', 'super_admin', 'manager'], requiredMode: 'delivery_hub' },
+  { key: 'kds', path: '/kds', icon: ChefHat, label: 'kitchen', roles: ['admin', 'super_admin', 'manager', 'kitchen'], requiredMode: 'kds' },
+  { key: 'reports', path: '/reports', icon: BarChart3, label: 'reports', roles: ['admin', 'super_admin', 'manager'] },
 ];
 
 const ADMIN_NAV = [
-  { key: 'staff',       path: '/admin/staff',       icon: Users,            label: 'staff', roles: ['admin', 'super_admin'] },
-  { key: 'payroll',     path: '/admin/payroll',     icon: Wallet,           label: 'payroll', roles: ['admin', 'super_admin'], requiredMode: 'payroll' },
-  { key: 'expenses',    path: '/admin/expenses',    icon: WalletCards,      label: 'expenses', roles: ['admin', 'super_admin', 'manager'] },
-  { key: 'menu',        path: '/admin/menu',         icon: UtensilsCrossed,  label: 'menu', roles: ['admin', 'super_admin', 'manager'] },
-  { key: 'inventory',   path: '/admin/inventory',    icon: Package,          label: 'inventory', roles: ['admin', 'super_admin', 'manager'], requiredMode: 'inventory' },
-  { key: 'customers',   path: '/admin/customers',    icon: HeartHandshake,   label: 'customers', roles: ['admin', 'super_admin', 'manager'], requiredMode: 'customers' },
-  { key: 'reservations', path: '/admin/reservations',  icon: Calendar,         label: 'reservations', roles: ['admin', 'super_admin', 'manager'], requiredMode: 'reservations' },
-  { key: 'transactions', path: '/admin/transactions', icon: ReceiptText,     label: 'transactions', roles: ['admin', 'super_admin', 'manager'] },
-  { key: 'posters',     path: '/admin/posters',     icon: MonitorPlay,      label: 'posters', roles: ['admin', 'super_admin'], requiredMode: 'posters' },
-  { key: 'settings',   path: '/admin/settings',     icon: Settings,         label: 'settings', roles: ['admin', 'super_admin'] },
-  { key: 'restaurants',path: '/admin/restaurants',  icon: Building2,        label: 'branches', roles: ['admin', 'super_admin'] },
+  { key: 'staff', path: '/admin/staff', icon: Users, label: 'staff', roles: ['admin', 'super_admin'] },
+  { key: 'payroll', path: '/admin/payroll', icon: Wallet, label: 'payroll', roles: ['admin', 'super_admin'], requiredMode: 'payroll' },
+  { key: 'expenses', path: '/admin/expenses', icon: WalletCards, label: 'expenses', roles: ['admin', 'super_admin', 'manager'] },
+  { key: 'menu', path: '/admin/menu', icon: UtensilsCrossed, label: 'menu', roles: ['admin', 'super_admin', 'manager'] },
+  { key: 'inventory', path: '/admin/inventory', icon: Package, label: 'inventory', roles: ['admin', 'super_admin', 'manager'], requiredMode: 'inventory' },
+  { key: 'customers', path: '/admin/customers', icon: HeartHandshake, label: 'customers', roles: ['admin', 'super_admin', 'manager'], requiredMode: 'customers' },
+  { key: 'reservations', path: '/admin/reservations', icon: Calendar, label: 'reservations', roles: ['admin', 'super_admin', 'manager'], requiredMode: 'reservations' },
+  { key: 'transactions', path: '/admin/transactions', icon: ReceiptText, label: 'transactions', roles: ['admin', 'super_admin', 'manager'] },
+  { key: 'posters', path: '/admin/posters', icon: MonitorPlay, label: 'posters', roles: ['admin', 'super_admin'], requiredMode: 'posters' },
+  { key: 'settings', path: '/admin/settings', icon: Settings, label: 'settings', roles: ['admin', 'super_admin'] },
+  { key: 'restaurants', path: '/admin/restaurants', icon: Building2, label: 'branches', roles: ['admin', 'super_admin'] },
 ];
 
 export default function Sidebar({ collapsed, setCollapsed, mobileOpen, setMobileOpen }) {
@@ -54,7 +54,7 @@ export default function Sidebar({ collapsed, setCollapsed, mobileOpen, setMobile
   const unreadOnlineCount = useOrderStore(s => s.unreadOnlineCount ?? 0);
   const onlineOrders = useOrderStore(s => s.onlineOrders ?? []);
   const activeOrdersCount = useOrderStore(s => s.activeOrders?.length ?? 0);
-  const role = staffDoc?.role ?? (user ? 'admin' : 'cashier');
+  const role = staffDoc?.role ?? (user && !user.isAnonymous && !user.isPinLogin ? 'admin' : null);
   const { terms, hasMode, isBillOnly } = useBusinessConfig();
   const hasUpdate = useUpdateStore(s => s.hasUpdate);
   const isUpdating = useUpdateStore(s => s.isUpdating);
@@ -114,9 +114,9 @@ export default function Sidebar({ collapsed, setCollapsed, mobileOpen, setMobile
       const filtered = role === 'super_admin'
         ? list
         : list.filter(r => {
-            const isMatch = (restaurant?.brandId && r.brandId === restaurant.brandId) || (user?.uid && r.ownerUid === user.uid);
-            return isMatch && (r.id === restaurant?.id || r.status === 'approved');
-          });
+          const isMatch = (restaurant?.brandId && r.brandId === restaurant.brandId) || (user?.uid && r.ownerUid === user.uid);
+          return isMatch && (r.id === restaurant?.id || r.status === 'approved');
+        });
       setAvailableOutlets(filtered.length > 0 ? filtered : (restaurant ? [restaurant] : []));
     }, (err) => {
       console.warn('Sidebar availableOutlets listener:', err);
@@ -178,7 +178,10 @@ export default function Sidebar({ collapsed, setCollapsed, mobileOpen, setMobile
   }, [mobileOpen]);
 
   useEffect(() => {
-    if (!restaurant?.id) return;
+    if (!restaurant?.id || !['admin', 'super_admin', 'manager'].includes(role)) {
+      setAnyPlatformPaused(false);
+      return;
+    }
     const integrations = useAuthStore.getState().restaurant?.deliveryIntegrations || restaurant?.deliveryIntegrations || {};
     const hasActiveIntegrations = Object.values(integrations).some(c => c?.enabled === true);
     if (!hasActiveIntegrations) {
@@ -215,7 +218,7 @@ export default function Sidebar({ collapsed, setCollapsed, mobileOpen, setMobile
       console.warn('Sidebar deliverySettings listener:', err);
     });
     return unsub;
-  }, [restaurant?.id, restaurant?.deliveryIntegrations]);
+  }, [restaurant?.id, restaurant?.deliveryIntegrations, role]);
 
   const handleItemClick = () => {
     if (setMobileOpen) {
@@ -266,13 +269,13 @@ export default function Sidebar({ collapsed, setCollapsed, mobileOpen, setMobile
   return (
     <aside ref={sidebarRef} className={`sidebar ${isCollapsed ? 'collapsed' : ''} ${mobileOpen ? 'mobile-open' : ''}`}>
       {/* Header */}
-      <div 
-        className="sidebar-header" 
+      <div
+        className="sidebar-header"
         onClick={isCollapsed ? () => setCollapsed(false) : undefined}
-        style={{ 
-          display: 'flex', 
-          justifyContent: isCollapsed ? 'center' : 'space-between', 
-          alignItems: 'center', 
+        style={{
+          display: 'flex',
+          justifyContent: isCollapsed ? 'center' : 'space-between',
+          alignItems: 'center',
           width: '100%',
           padding: isCollapsed ? 0 : '0 var(--space-4)',
           height: '58px',
@@ -692,109 +695,109 @@ export default function Sidebar({ collapsed, setCollapsed, mobileOpen, setMobile
               </div>
             )}
 
-          {NAV.filter(n => {
-            const hasRole = n.roles.includes('all') || n.roles.includes(role);
-            if (!hasRole) return false;
-            if (n.key === 'dashboard' && role === 'cashier' && !restaurant?.allowCashierDashboard) {
-              return false;
-            }
-            if (isSuperAdmin && !restaurant) return true;
-            if (n.key === 'pos' && !hasMode('pos')) {
-              return false;
-            }
-            if (isBillOnly && (n.key === 'tables' || n.key === 'kds' || n.key === 'delivery_hub')) {
-              return false;
-            }
-            if (n.requiredMode) {
-              if (n.key === 'kds') {
-                if (!hasMode('kds')) return false;
-                const km = restaurant?.kitchenConfig?.mode;
-                if (km === 'disabled' || km === 'printer_only') return false;
-                return true;
+            {NAV.filter(n => {
+              const hasRole = n.roles.includes('all') || n.roles.includes(role);
+              if (!hasRole) return false;
+              if (n.key === 'dashboard' && role === 'cashier' && !restaurant?.allowCashierDashboard) {
+                return false;
               }
-              if (n.key === 'tables') {
-                return hasMode('table');
+              if (isSuperAdmin && !restaurant) return true;
+              if (n.key === 'pos' && !hasMode('pos')) {
+                return false;
               }
-              if (n.key === 'online_orders') {
-                return hasMode('online') || unreadOnlineCount > 0;
+              if (isBillOnly && (n.key === 'tables' || n.key === 'kds' || n.key === 'delivery_hub')) {
+                return false;
               }
-              return hasMode(n.requiredMode);
-            }
-            return true;
-          }).map(n => {
-            const badgeCount = n.badgeType === 'onlineOrders'
-              ? (unreadOnlineCount > 0 ? unreadOnlineCount : onlineOrders.filter(o => o.status === 'pending').length)
-              : n.badgeType === 'activeOrders'
-              ? activeOrdersCount
-              : 0;
+              if (n.requiredMode) {
+                if (n.key === 'kds') {
+                  if (!hasMode('kds')) return false;
+                  const km = restaurant?.kitchenConfig?.mode;
+                  if (km === 'disabled' || km === 'printer_only') return false;
+                  return true;
+                }
+                if (n.key === 'tables') {
+                  return hasMode('table');
+                }
+                if (n.key === 'online_orders') {
+                  return hasMode('online') || unreadOnlineCount > 0;
+                }
+                return hasMode(n.requiredMode);
+              }
+              return true;
+            }).map(n => {
+              const badgeCount = n.badgeType === 'onlineOrders'
+                ? (unreadOnlineCount > 0 ? unreadOnlineCount : onlineOrders.filter(o => o.status === 'pending').length)
+                : n.badgeType === 'activeOrders'
+                  ? activeOrdersCount
+                  : 0;
 
-            return (
-              <NavLink
-                key={n.key}
-                to={n.path}
-                className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
-                title={isCollapsed ? t(n.label) : undefined}
-                onClick={handleItemClick}
-                style={{ position: 'relative' }}
-              >
-                <span className="nav-item-icon"><n.icon size={20} strokeWidth={1.9} /></span>
-                {!isCollapsed && <span style={{ flex: 1 }}>{t(n.label)}</span>}
-                
-                {/* Badges for counts */}
-                {!isCollapsed && badgeCount > 0 && (
-                  <span 
-                    className="nav-badge" 
-                    style={{
+              return (
+                <NavLink
+                  key={n.key}
+                  to={n.path}
+                  className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
+                  title={isCollapsed ? t(n.label) : undefined}
+                  onClick={handleItemClick}
+                  style={{ position: 'relative' }}
+                >
+                  <span className="nav-item-icon"><n.icon size={20} strokeWidth={1.9} /></span>
+                  {!isCollapsed && <span style={{ flex: 1 }}>{t(n.label)}</span>}
+
+                  {/* Badges for counts */}
+                  {!isCollapsed && badgeCount > 0 && (
+                    <span
+                      className="nav-badge"
+                      style={{
+                        background: n.badgeType === 'activeOrders' ? '#3b82f6' : 'var(--color-red)',
+                        color: '#fff',
+                        fontWeight: 700,
+                        fontSize: '11px',
+                        padding: '2px 7px',
+                        borderRadius: '6px',
+                        minWidth: '20px'
+                      }}
+                    >
+                      {badgeCount}
+                    </span>
+                  )}
+                  {isCollapsed && badgeCount > 0 && (
+                    <span style={{
+                      position: 'absolute', top: 4, right: 6,
+                      width: 8, height: 8, borderRadius: '50%',
                       background: n.badgeType === 'activeOrders' ? '#3b82f6' : 'var(--color-red)',
-                      color: '#fff',
-                      fontWeight: 700,
-                      fontSize: '11px',
-                      padding: '2px 7px',
-                      borderRadius: '6px',
-                      minWidth: '20px'
-                    }}
-                  >
-                    {badgeCount}
-                  </span>
-                )}
-                {isCollapsed && badgeCount > 0 && (
-                  <span style={{
-                    position: 'absolute', top: 4, right: 6,
-                    width: 8, height: 8, borderRadius: '50%',
-                    background: n.badgeType === 'activeOrders' ? '#3b82f6' : 'var(--color-red)',
-                  }} />
-                )}
+                    }} />
+                  )}
 
-                {/* Delivery Hub pause indicator */}
-                {n.key === 'delivery_hub' && anyPlatformPaused && !isCollapsed && (
-                  <span 
-                    className="nav-badge" 
-                    style={{ 
-                      background: 'rgba(255, 149, 0, 0.18)', 
-                      color: '#ff9500', 
-                      border: '1px solid rgba(255, 149, 0, 0.35)',
-                      fontSize: '9px',
-                      fontWeight: 700,
-                      letterSpacing: '0.04em',
-                      padding: '1px 5px',
-                      borderRadius: 'var(--radius-full)'
-                    }}
-                    title="Delivery channels paused"
-                  >
-                    PAUSED
-                  </span>
-                )}
-                {n.key === 'delivery_hub' && anyPlatformPaused && isCollapsed && (
-                  <span style={{
-                    position: 'absolute', top: 4, right: 6,
-                    width: 8, height: 8, borderRadius: '50%',
-                    background: '#ff9500',
-                  }} />
-                )}
-              </NavLink>
-            );
-          })}
-        </div>
+                  {/* Delivery Hub pause indicator */}
+                  {n.key === 'delivery_hub' && anyPlatformPaused && !isCollapsed && (
+                    <span
+                      className="nav-badge"
+                      style={{
+                        background: 'rgba(255, 149, 0, 0.18)',
+                        color: '#ff9500',
+                        border: '1px solid rgba(255, 149, 0, 0.35)',
+                        fontSize: '9px',
+                        fontWeight: 700,
+                        letterSpacing: '0.04em',
+                        padding: '1px 5px',
+                        borderRadius: 'var(--radius-full)'
+                      }}
+                      title="Delivery channels paused"
+                    >
+                      PAUSED
+                    </span>
+                  )}
+                  {n.key === 'delivery_hub' && anyPlatformPaused && isCollapsed && (
+                    <span style={{
+                      position: 'absolute', top: 4, right: 6,
+                      width: 8, height: 8, borderRadius: '50%',
+                      background: '#ff9500',
+                    }} />
+                  )}
+                </NavLink>
+              );
+            })}
+          </div>
         )}
 
         {/* Admin / Management Section */}

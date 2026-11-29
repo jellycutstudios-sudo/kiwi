@@ -1098,8 +1098,12 @@ export const useOrderStore = create((set, get) => ({
   },
 
   // ── Submit Order ─────────────────────────────────────────
-  submitOrder: async (restaurant, staffId) => {
-    await useAuthStore.getState().ensureAnonymousAuth();
+  submitOrder: async (restaurant, staffId, options = {}) => {
+    const isOptimistic = Boolean(options?.optimistic);
+    const skipKitchen = Boolean(options?.skipKitchen);
+    if (!isOptimistic) {
+      await useAuthStore.getState().ensureAnonymousAuth();
+    }
     const { items, orderType, tableId, tableName, tokenNumber, customerName, customerPhone, customerGstin, note, paymentMethod, splitPayments, discount, discountType, editingOrderId, customer, redeemingPoints, tipAmount, upiRef, packagingWaived } = get();
     const { giftCardCode, giftCardDeduction, giftCardBalance } = useGiftCardStore.getState();
     if (!items.length) return { ok: false, error: 'Cart is empty' };
@@ -1132,9 +1136,12 @@ export const useOrderStore = create((set, get) => ({
       ? (currentStaffDoc?.name ?? null)
       : (cartWaiterName ?? null);
 
+    const shouldSkipKitchen = Boolean(skipKitchen && !editingOrderId && (isPaid || isKhata));
+
     const orderData = {
       type: orderType,
-      status: 'pending',
+      status: shouldSkipKitchen ? 'billed' : 'pending',
+      skipKitchen: shouldSkipKitchen,
       paid: isPaid,
       paymentMethod: effectivePaymentMethod,
       isComplimentary,
@@ -1148,9 +1155,9 @@ export const useOrderStore = create((set, get) => ({
         modifierTotal: i.modifierTotal ?? 0,
         recipe: i.recipe ?? [],
         station: i.station ?? 'Kitchen',
-        status: i.status ?? 'pending',
+        status: shouldSkipKitchen ? 'completed' : (i.status ?? 'pending'),
         course: i.course ?? 'Mains',
-        prepState: i.prepState ?? 'fired',
+        prepState: shouldSkipKitchen ? 'served' : (i.prepState ?? 'fired'),
         seatNumber: i.seatNumber ?? null,
         allergies: Array.isArray(i.allergies) ? i.allergies : [],
         itemNote: i.itemNote ?? (i.notes ?? ''),
@@ -1296,6 +1303,7 @@ export const useOrderStore = create((set, get) => ({
 
     try {
       let orderId = editingOrderId;
+      let commitBatch = null;
       
       // Calculate shift updates
       const activeShift = useShiftStore.getState().activeShift;
@@ -1365,14 +1373,20 @@ export const useOrderStore = create((set, get) => ({
       }
 
       if (editingOrderId) {
-        // Fetch previous order state to compute ingredient diffs
         const oldOrderRef = doc(db, 'restaurants', restaurant.id, 'orders', editingOrderId);
-        const oldOrderSnap = await getDoc(oldOrderRef);
-        const oldItems = oldOrderSnap.exists() ? (oldOrderSnap.data().items || []) : [];
+        // Reuse in-memory activeOrders snapshot when available so updates skip a redundant remote read
+        const cachedOldOrder = (get().activeOrders || []).find(o => o.id === editingOrderId) || null;
+        let oldData = cachedOldOrder || {};
+        let hasOldOrder = Boolean(cachedOldOrder);
+        if (!hasOldOrder) {
+          const oldOrderSnap = await getDoc(oldOrderRef);
+          hasOldOrder = oldOrderSnap.exists();
+          oldData = hasOldOrder ? (oldOrderSnap.data() || {}) : {};
+        }
+        const oldItems = oldData.items || [];
 
-        const oldData = oldOrderSnap.exists() ? (oldOrderSnap.data() || {}) : {};
         // Preserve original waiter assignment if cashier/admin edits order and had one
-        if (!isCurrentStaffWaiter && oldOrderSnap.exists()) {
+        if (!isCurrentStaffWaiter && hasOldOrder) {
           if (oldData.assignedWaiterId && !orderData.assignedWaiterId) {
             orderData.assignedWaiterId = oldData.assignedWaiterId;
             orderData.assignedWaiterName = oldData.assignedWaiterName || null;
@@ -1449,7 +1463,7 @@ export const useOrderStore = create((set, get) => ({
         // Update or create customer profile with loyalty points, visit counts, and lifetime spends
         const activeCustPhone = (customer?.phone || customerPhone || '').replace(/\D/g, '');
         if (activeCustPhone && activeCustPhone.length >= 8 && isPaid) {
-          const oldWasPaid = oldOrderSnap.exists() && (oldOrderSnap.data().paid === true || (oldOrderSnap.data().paymentMethod && oldOrderSnap.data().paymentMethod !== 'unpaid'));
+          const oldWasPaid = hasOldOrder && (oldData.paid === true || (oldData.paymentMethod && oldData.paymentMethod !== 'unpaid'));
           if (!oldWasPaid) {
             const pointsEarned = orderData.loyaltyEarned ?? Math.floor(total / 10);
             const pointsRedeemed = orderData.loyaltyRedeemed ?? 0;
@@ -1481,7 +1495,7 @@ export const useOrderStore = create((set, get) => ({
           }, { merge: true });
         }
 
-        await batch.commit();
+        commitBatch = batch;
       } else {
         orderData.createdAt = serverTimestamp();
         const batch = writeBatch(db);
@@ -1491,8 +1505,8 @@ export const useOrderStore = create((set, get) => ({
         orderId = orderDocRef.id;
         markLocalCreatedOrder(orderId);
 
-        // Add new order write to batch with status pending for security rule compatibility
-        batch.set(orderDocRef, { ...orderData, status: 'pending', inventoryDepleted: true });
+        // Add new order write to batch (pending for kitchen orders, billed when skipping kitchen)
+        batch.set(orderDocRef, { ...orderData, status: orderData.status, inventoryDepleted: true });
 
         if (shiftUpdate) {
           const shiftRef = doc(db, 'restaurants', restaurant.id, 'shifts', activeShift.id);
@@ -1563,50 +1577,89 @@ export const useOrderStore = create((set, get) => ({
           }, { merge: true });
         }
 
-        await batch.commit();
+        commitBatch = batch;
       }
 
-      // Optimistically push order into activeOrders (or remove if dine-in check just got billed)
-      const nowIso = new Date().toISOString();
-      const newActiveOrder = {
-        ...orderData,
-        id: orderId,
-        createdAt: editingOrderId ? (orderData.createdAt || nowIso) : nowIso,
-        updatedAt: nowIso,
-        paidAt: isPaid ? nowIso : null,
-      };
-      set(s => {
-        const existing = s.activeOrders || [];
+      const applyLocalOptimisticState = () => {
+        const nowIso = new Date().toISOString();
+        const newActiveOrder = {
+          ...orderData,
+          id: orderId,
+          createdAt: editingOrderId ? (orderData.createdAt || nowIso) : nowIso,
+          updatedAt: nowIso,
+          paidAt: isPaid ? nowIso : null,
+        };
+        set(s => {
+          const existing = s.activeOrders || [];
+          if (orderData.status === 'billed') {
+            return { activeOrders: existing.filter(o => o.id !== orderId) };
+          }
+          if (existing.some(o => o.id === orderId)) {
+            return {
+              activeOrders: existing.map(o => o.id === orderId
+                ? { ...o, ...newActiveOrder, createdAt: o.createdAt || newActiveOrder.createdAt }
+                : o)
+            };
+          }
+          return { activeOrders: [newActiveOrder, ...existing] };
+        });
+
+        if (orderType === 'dine-in' && tableId) {
+          useTableStore.getState().setLocalTableStatus?.(
+            restaurant?.id,
+            tableId,
+            (isPaid || isKhata) ? 'free' : 'occupied',
+            (isPaid || isKhata) ? null : orderId
+          );
+        }
+
         if (orderData.status === 'billed') {
-          return { activeOrders: existing.filter(o => o.id !== orderId) };
+          localSyncChannel.broadcast('LOCAL_ORDER_STATUS_CHANGED', {
+            orderId,
+            status: 'billed',
+            paymentMethod: effectivePaymentMethod,
+            paid: isPaid,
+            restaurantId: restaurant?.id
+          });
+        } else {
+          localSyncChannel.broadcast(editingOrderId ? 'LOCAL_ORDER_UPDATED' : 'LOCAL_ORDER_CREATED', {
+            orderId,
+            order: newActiveOrder,
+            partial: newActiveOrder,
+            restaurantId: restaurant?.id
+          });
         }
-        if (existing.some(o => o.id === orderId)) {
-          return {
-            activeOrders: existing.map(o => o.id === orderId
-              ? { ...o, ...newActiveOrder, createdAt: o.createdAt || newActiveOrder.createdAt }
-              : o)
-          };
-        }
-        return { activeOrders: [newActiveOrder, ...existing] };
-      });
-      if (orderData.status === 'billed') {
-        localSyncChannel.broadcast('LOCAL_ORDER_STATUS_CHANGED', {
-          orderId,
-          status: 'billed',
-          paymentMethod: effectivePaymentMethod,
-          paid: isPaid,
-          restaurantId: restaurant?.id
-        });
-      } else {
-        localSyncChannel.broadcast(editingOrderId ? 'LOCAL_ORDER_UPDATED' : 'LOCAL_ORDER_CREATED', {
-          orderId,
-          order: newActiveOrder,
-          partial: newActiveOrder,
-          restaurantId: restaurant?.id
-        });
+
+        get().clearCart();
+      };
+
+      if (isOptimistic) {
+        // Optimistic zero-lag path: update local POS, Floor Map, local KDS broadcast, and clear cart immediately
+        applyLocalOptimisticState();
+        (async () => {
+          try {
+            await useAuthStore.getState().ensureAnonymousAuth?.();
+            await commitBatch.commit();
+          } catch (err) {
+            console.warn('Background Firestore commit failed, buffering order offline:', err?.message || err);
+            const offlineNowIso = new Date().toISOString();
+            const safeOrderData = {
+              ...orderData,
+              id: orderId,
+              createdAt: (typeof orderData.createdAt === 'string' && !isNaN(new Date(orderData.createdAt).getTime()))
+                ? orderData.createdAt
+                : offlineNowIso,
+              updatedAt: offlineNowIso,
+              paidAt: isPaid ? offlineNowIso : null,
+            };
+            useOfflineQueueStore.getState().enqueueOrder(safeOrderData, restaurant);
+          }
+        })();
+        return { ok: true, orderId, optimistic: true };
       }
 
-      get().clearCart();
+      await commitBatch.commit();
+      applyLocalOptimisticState();
       return { ok: true, orderId };
     } catch (e) {
       console.warn('submitOrder error encountered, evaluating offline recovery:', e);
@@ -1754,12 +1807,24 @@ export const useOrderStore = create((set, get) => ({
         return timeB - timeA;
       });
 
-      // Asynchronously auto-archive stale tickets (>24h old) and release their tables in Firestore
-      if (staleOrders.length > 0 && db && restaurantId) {
+      // Asynchronously auto-archive stale tickets (>12h old) and release existing tables in Firestore
+      const cloudStaleOrders = staleOrders.filter(s => s?.id && !String(s.id).startsWith('offline_'));
+      if (cloudStaleOrders.length > 0 && db && restaurantId) {
         (async () => {
           try {
+            const uniqueTableIds = Array.from(new Set(cloudStaleOrders.map(s => s.tableId).filter(Boolean)));
+            const existingTableIds = new Set();
+            if (uniqueTableIds.length > 0) {
+              const tSnaps = await Promise.all(
+                uniqueTableIds.map(tId => getDoc(doc(db, 'restaurants', restaurantId, 'tables', tId)).catch(() => null))
+              );
+              tSnaps.forEach((tSnap, idx) => {
+                if (tSnap && tSnap.exists()) existingTableIds.add(uniqueTableIds[idx]);
+              });
+            }
+
             const batch = writeBatch(db);
-            staleOrders.forEach(stale => {
+            cloudStaleOrders.forEach(stale => {
               const oRef = doc(db, 'restaurants', restaurantId, 'orders', stale.id);
               batch.update(oRef, {
                 status: 'completed',
@@ -1767,7 +1832,7 @@ export const useOrderStore = create((set, get) => ({
                 archivedReason: 'stale_order_over_24h',
                 archivedAt: serverTimestamp(),
               });
-              if (stale.tableId) {
+              if (stale.tableId && existingTableIds.has(stale.tableId)) {
                 const tRef = doc(db, 'restaurants', restaurantId, 'tables', stale.tableId);
                 batch.update(tRef, {
                   status: 'free',

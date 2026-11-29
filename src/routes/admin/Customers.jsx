@@ -179,6 +179,10 @@ export default function Customers() {
 
   // ── Customer CRM Actions ──────────────────────────────────
   const saveCustomer = async () => {
+    if (editPhone && isPrivacyActive && !isPrivileged) {
+      toast.error('Phone Privacy Shield: Only admins can edit existing customer records.');
+      return;
+    }
     if (!form.name.trim() || !form.phone.trim()) {
       toast.error('Name and Phone Number are required');
       return;
@@ -277,6 +281,10 @@ export default function Customers() {
   };
 
   const deleteCustomer = async (phone) => {
+    if (isPrivacyActive && !isPrivileged) {
+      toast.error('Phone Privacy Shield: Only admins can delete customer records.');
+      return;
+    }
     if (!confirm('Are you sure you want to delete this customer profile? Points history and spend logs will be lost.')) return;
     try {
       const isLocalOnly = Boolean(restaurant?.localStorageOnly);
@@ -509,28 +517,32 @@ export default function Customers() {
                         {cust.notes || '—'}
                       </td>
                       <td style={{ padding: 'var(--space-3) var(--space-4)', textAlign: 'center' }}>
-                        <div style={{ display: 'flex', gap: 'var(--space-2)', justifyContent: 'center' }}>
-                          <button className="btn btn-secondary btn-icon btn-sm" id={`edit-cust-${cust.phone}`} onClick={() => {
-                            setEditPhone(cust.phone);
-                            setForm({
-                              name: cust.name,
-                              phone: cust.phone,
-                              gstin: cust.gstin ?? '',
-                              birthday: cust.birthday ?? '',
-                              notes: cust.notes ?? '',
-                              points: String(cust.points ?? 0),
-                              khataBalance: String(cust.khataBalance ?? 0),
-                              visitCount: String(cust.visitCount ?? 0),
-                              lifetimeSpend: String(cust.lifetimeSpend ?? 0)
-                            });
-                            setShowForm(true);
-                          }}>
-                            <Edit2 size={12} />
-                          </button>
-                          <button className="btn btn-icon btn-sm" style={{ color: 'var(--color-red)' }} onClick={() => deleteCustomer(cust.phone)} id={`delete-cust-${cust.phone}`}>
-                            <Trash2 size={12} />
-                          </button>
-                        </div>
+                        {(!isPrivacyActive || isPrivileged) ? (
+                          <div style={{ display: 'flex', gap: 'var(--space-2)', justifyContent: 'center' }}>
+                            <button className="btn btn-secondary btn-icon btn-sm" id={`edit-cust-${cust.phone}`} onClick={() => {
+                              setEditPhone(cust.phone);
+                              setForm({
+                                name: cust.name,
+                                phone: cust.phone,
+                                gstin: cust.gstin ?? '',
+                                birthday: cust.birthday ?? '',
+                                notes: cust.notes ?? '',
+                                points: String(cust.points ?? 0),
+                                khataBalance: String(cust.khataBalance ?? 0),
+                                visitCount: String(cust.visitCount ?? 0),
+                                lifetimeSpend: String(cust.lifetimeSpend ?? 0)
+                              });
+                              setShowForm(true);
+                            }}>
+                              <Edit2 size={12} />
+                            </button>
+                            <button className="btn btn-icon btn-sm" style={{ color: 'var(--color-red)' }} onClick={() => deleteCustomer(cust.phone)} id={`delete-cust-${cust.phone}`}>
+                              <Trash2 size={12} />
+                            </button>
+                          </div>
+                        ) : (
+                          <span style={{ fontSize: 11, color: 'var(--color-label-tertiary)' }}>Shielded</span>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -569,36 +581,38 @@ export default function Customers() {
                           {formatDisplayPhone(cust.phone)}
                         </div>
                       </div>
-                      <div style={{ display: 'flex', gap: '6px' }}>
-                        <button 
-                          className="btn btn-secondary btn-sm"
-                          style={{ height: 34, padding: '0 10px', display: 'flex', alignItems: 'center', gap: 4 }}
-                          onClick={() => {
-                            setEditPhone(cust.phone);
-                            setForm({
-                              name: cust.name,
-                              phone: cust.phone,
-                              gstin: cust.gstin ?? '',
-                              birthday: cust.birthday ?? '',
-                              notes: cust.notes ?? '',
-                              points: String(cust.points ?? 0),
-                              khataBalance: String(cust.khataBalance ?? 0),
-                              visitCount: String(cust.visitCount ?? 0),
-                              lifetimeSpend: String(cust.lifetimeSpend ?? 0)
-                            });
-                            setShowForm(true);
-                          }}
-                        >
-                          <Edit2 size={12} /> Edit
-                        </button>
-                        <button 
-                          className="btn btn-icon btn-sm"
-                          style={{ color: 'var(--color-red)', height: 34, width: 34 }}
-                          onClick={() => deleteCustomer(cust.phone)}
-                        >
-                          <Trash2 size={13} />
-                        </button>
-                      </div>
+                      {(!isPrivacyActive || isPrivileged) && (
+                        <div style={{ display: 'flex', gap: '6px' }}>
+                          <button 
+                            className="btn btn-secondary btn-sm"
+                            style={{ height: 34, padding: '0 10px', display: 'flex', alignItems: 'center', gap: 4 }}
+                            onClick={() => {
+                              setEditPhone(cust.phone);
+                              setForm({
+                                name: cust.name,
+                                phone: cust.phone,
+                                gstin: cust.gstin ?? '',
+                                birthday: cust.birthday ?? '',
+                                notes: cust.notes ?? '',
+                                points: String(cust.points ?? 0),
+                                khataBalance: String(cust.khataBalance ?? 0),
+                                visitCount: String(cust.visitCount ?? 0),
+                                lifetimeSpend: String(cust.lifetimeSpend ?? 0)
+                              });
+                              setShowForm(true);
+                            }}
+                          >
+                            <Edit2 size={12} /> Edit
+                          </button>
+                          <button 
+                            className="btn btn-icon btn-sm"
+                            style={{ color: 'var(--color-red)', height: 34, width: 34 }}
+                            onClick={() => deleteCustomer(cust.phone)}
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
+                      )}
                     </div>
 
                     {/* Quick Stats Grid */}

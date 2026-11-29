@@ -152,9 +152,10 @@ export default function StaffManager() {
     });
   }, [staff, credentials]);
 
-  // Auto-heal / sync staff_auth documents for all staff members with a valid PIN
+  // Auto-heal / sync staff_auth documents for all staff members with a valid PIN (admin-only)
   useEffect(() => {
     if (!restaurant?.id || !db || staffList.length === 0) return;
+    if (!['admin', 'super_admin'].includes(currentUser?.role)) return;
     staffList.forEach(async (s) => {
       const pin = String(s.pin || '').trim();
       if (pin && pin.length === 4) {

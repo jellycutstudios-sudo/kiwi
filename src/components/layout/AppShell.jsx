@@ -11,11 +11,14 @@ import { useStaffStore } from '../../stores/staffStore';
 import { useTableStore } from '../../stores/tableStore';
 import {
   Bell, Menu, Search, X, Download, Minimize2, Maximize2,
-  RefreshCw, LayoutGrid, ArrowLeft, Flame, Zap, Banknote, Languages, MoreHorizontal, Moon, Sun
+  RefreshCw, LayoutGrid, ArrowLeft, Flame, Zap, Banknote, Languages, MoreHorizontal, Moon, Sun,
+  Armchair, FileText
 } from 'lucide-react';
 import { SUPPORTED_WAITER_LANGUAGES } from '../../utils/foodTransliteration';
 import { useThemeStore } from '../../stores/themeStore';
 import { usePosTemplate } from '../../utils/posTemplate';
+import { useBusinessConfig } from '../../hooks/useBusinessConfig';
+import { computePosOrdersSummary } from '../../utils/posOrdersSummary';
 import toast from 'react-hot-toast';
 import WaiterReadySlidePopup from '../shared/WaiterReadySlidePopup';
 import ErrorBoundary from '../shared/ErrorBoundary';
@@ -61,7 +64,8 @@ export default function AppShell() {
   const staffDoc = useAuthStore(s => s.staffDoc);
   const isSuperAdmin = staffDoc?.role === 'super_admin';
   const effectiveType = restaurant?.businessType || restaurant?.accountType || 'restaurant';
-  const isBillOnly = effectiveType === 'bill_only';
+  const { modes, isBillOnly: cfgIsBillOnly } = useBusinessConfig();
+  const isBillOnly = cfgIsBillOnly || effectiveType === 'bill_only';
 
   // Enforce tier route protection: Block Just Billing users from accessing advanced dine-in/KDS routes
   useEffect(() => {
@@ -76,11 +80,15 @@ export default function AppShell() {
   }, [location.pathname, isBillOnly, isSuperAdmin, navigate]);
 
   const unreadOnlineCount = useOrderStore(s => s.unreadOnlineCount);
+  const activeOrders = useOrderStore(s => s.activeOrders);
+  const cartTableName = useOrderStore(s => s.tableName);
   const subscribeActiveOrders = useOrderStore(s => s.subscribeActiveOrders);
   const markOnlineOrdersRead = useOrderStore(s => s.markOnlineOrdersRead);
+  const { runningOrders, readyOrdersCount, pendingOnlineOrdersCount, defaultFilter: topbarOrdersFilter } = computePosOrdersSummary(activeOrders);
   const subscribeMenu = useMenuStore(s => s.subscribeMenu);
   const search = useMenuStore(s => s.search);
   const setSearch = useMenuStore(s => s.setSearch);
+  const setSearchModalOpen = useMenuStore(s => s.setSearchModalOpen);
   const menuDensity = useMenuStore(s => s.menuDensity);
   const setMenuDensity = useMenuStore(s => s.setMenuDensity);
   const isFocusMode = useMenuStore(s => s.isFocusMode);
@@ -455,85 +463,80 @@ export default function AppShell() {
                   </button>
                 )}
 
-                {/* Search Bar - Compact & Touch-Optimized */}
-                <div className="pos-search-wrapper">
-                  <Search size={14} className="pos-search-icon" />
-                  <input
-                    type="search"
-                    inputMode="search"
-                    enterKeyHint="search"
-                    autoComplete="off"
-                    autoCorrect="off"
-                    spellCheck={false}
-                    className="form-input pos-search-input"
-                    placeholder="Search menu or code*qty (e.g. 101*2)..."
-                    value={search}
-                    onChange={e => setSearch(e.target.value)}
-                    onKeyDown={e => {
-                      if (e.key === 'Escape') {
-                        e.preventDefault();
-                        setSearch('');
-                        e.currentTarget.blur();
-                      } else if (e.key === 'Enter' && search.trim()) {
-                        e.preventDefault();
-                        window.dispatchEvent(new CustomEvent('kiwi:pos-search-enter'));
-                      }
-                    }}
-                    id="menu-search-input"
-                    aria-label="Search menu"
-                  />
-                  {search && (
+                {/* Clean Spotlight Search Trigger (replaces bulky search bar + noisy Veg/Non-Veg strip) */}
+                <button
+                  type="button"
+                  id="pos-topbar-search-btn"
+                  className="pos-topbar-search-btn"
+                  onClick={() => setSearchModalOpen(true)}
+                  title="Search dishes, codes (e.g. 101*2), or filters (/)"
+                  aria-label="Search menu"
+                >
+                  <Search size={14} className="pos-topbar-search-icon" />
+                  <span className="pos-topbar-search-placeholder">
+                    {search?.trim() ? `“${search.trim()}”` : 'Search items...'}
+                  </span>
+                  <kbd className="pos-topbar-search-kbd">/</kbd>
+                </button>
+
+                {dietaryFilter !== 'all' && (
+                  <button
+                    type="button"
+                    id="topbar-active-dietary-chip"
+                    className="pos-topbar-active-filter-chip"
+                    onClick={() => setDietaryFilter('all')}
+                    title="Clear active dietary filter"
+                    aria-label={`Clear ${dietaryFilter} filter`}
+                  >
+                    <span className={`pos-diet-dot ${dietaryFilter === 'veg' ? 'veg' : dietaryFilter === 'non-veg' ? 'nonveg' : ''}`} />
+                    <span>
+                      {dietaryFilter === 'veg' ? 'Veg' : dietaryFilter === 'non-veg' ? 'Non-Veg' : 'Popular'}
+                    </span>
+                    <X size={12} />
+                  </button>
+                )}
+
+                {/* Big Touch Quick Access: Floor Map & Active Orders (frees left rail for categories only) */}
+                <div className="pos-topbar-quick-nav">
+                  {(restaurant?.features?.table || modes.includes('table')) && !isBillOnly && (
                     <button
                       type="button"
-                      onPointerDown={(e) => {
-                        if (e.pointerType !== 'touch' && e.button === 0) {
-                          e.preventDefault();
-                          setSearch('');
-                        }
-                      }}
-                      onClick={() => setSearch('')}
-                      className="pos-search-clear-btn"
-                      title="Clear search (Esc)"
-                      aria-label="Clear search"
+                      id="pos-topbar-tables-btn"
+                      className={`pos-topbar-nav-btn ${cartTableName ? 'has-table' : ''}`}
+                      onClick={() => navigate('/tables')}
+                      title="Open Floor Map & Tables"
                     >
-                      <X size={15} />
+                      <Armchair size={16} strokeWidth={2.2} />
+                      <span>{cartTableName ? `Table ${cartTableName}` : 'Floor Map'}</span>
                     </button>
                   )}
-                </div>
-
-                {/* Top Bar Dietary Filter Pills */}
-                <div className="pos-dietary-topbar-pills" role="toolbar" aria-label="Dietary filters">
-                  <button
-                    type="button"
-                    id="topbar-dietary-veg"
-                    onClick={() => setDietaryFilter(f => f === 'veg' ? 'all' : 'veg')}
-                    className={`pos-dietary-pill veg ${dietaryFilter === 'veg' ? 'active' : ''}`}
-                    title="Filter Vegetarian items (tap again to clear)"
-                  >
-                    <span className="food-badge-veg" style={{ width: 12, height: 12, borderWidth: 1.5 }} />
-                    <span className="pos-dietary-pill-label">Veg</span>
-                  </button>
 
                   <button
                     type="button"
-                    id="topbar-dietary-nonveg"
-                    onClick={() => setDietaryFilter(f => f === 'non-veg' ? 'all' : 'non-veg')}
-                    className={`pos-dietary-pill nonveg ${dietaryFilter === 'non-veg' ? 'active' : ''}`}
-                    title="Filter Non-Vegetarian items (tap again to clear)"
+                    id="pos-topbar-orders-btn"
+                    className={`pos-topbar-nav-btn ${readyOrdersCount > 0 ? 'has-ready' : runningOrders.length > 0 ? 'has-live' : ''}`}
+                    onClick={() => window.dispatchEvent(new CustomEvent('kiwi:open-active-orders', { detail: { filter: topbarOrdersFilter } }))}
+                    title="Open Active Orders, Bills & Voids (F9)"
                   >
-                    <span className="food-badge-nonveg" style={{ width: 12, height: 12, borderWidth: 1.5 }} />
-                    <span className="pos-dietary-pill-label">Non-Veg</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    id="topbar-dietary-bestseller"
-                    onClick={() => setDietaryFilter(f => f === 'bestseller' ? 'all' : 'bestseller')}
-                    className={`pos-dietary-pill popular ${dietaryFilter === 'bestseller' ? 'active' : ''}`}
-                    title="Filter Bestseller & Popular items (tap again to clear)"
-                  >
-                    <Flame size={13} />
-                    <span className="pos-dietary-pill-label">Popular</span>
+                    {readyOrdersCount > 0 ? (
+                      <Bell size={16} strokeWidth={2.2} />
+                    ) : (
+                      <FileText size={16} strokeWidth={2.2} />
+                    )}
+                    <span>
+                      {readyOrdersCount > 0
+                        ? `${readyOrdersCount} Ready`
+                        : pendingOnlineOrdersCount > 0
+                          ? `${pendingOnlineOrdersCount} Online`
+                          : runningOrders.length > 0
+                            ? `Orders (${runningOrders.length})`
+                            : 'Orders'}
+                    </span>
+                    {readyOrdersCount > 0 ? (
+                      <span className="pos-op-pulse-dot" />
+                    ) : runningOrders.length > 0 ? (
+                      <span className="pos-op-live-dot" />
+                    ) : null}
                   </button>
                 </div>
               </div>
@@ -557,11 +560,9 @@ export default function AppShell() {
                     display: 'inline-flex',
                     alignItems: 'center',
                     gap: '6px',
-                    borderRadius: 'var(--radius-sm)',
+                    borderRadius: '10px',
                     cursor: activeShift ? 'pointer' : 'not-allowed',
                     opacity: activeShift ? 1 : 0.6,
-                    border: '1px solid var(--color-separator)',
-                    background: 'var(--color-bg-secondary)',
                     color: 'var(--color-label)',
                     flexShrink: 0
                   }}
@@ -739,8 +740,8 @@ export default function AppShell() {
                       fontSize: '11.5px',
                       fontWeight: 600,
                       cursor: 'pointer',
-                      border: `1px solid ${useQuietPosPill ? 'var(--color-separator)' : borderColor}`,
-                      background: useQuietPosPill ? 'var(--color-bg-secondary)' : bgColor,
+                      border: (isPOS && isClean) ? '1px solid transparent' : `1px solid ${useQuietPosPill ? 'transparent' : borderColor}`,
+                      background: (isPOS && isClean) ? 'transparent' : bgColor,
                       color: textColor,
                       transition: 'none',
                       flexShrink: 0
@@ -797,6 +798,7 @@ export default function AppShell() {
                     type="button"
                     id="pos-topbar-more-btn"
                     className={`btn btn-secondary btn-icon pos-topbar-more-btn ${(showPosMoreMenu || waiterLang !== 'en' || isFocusMode) ? 'is-non-default' : ''}`}
+                    style={{ position: 'relative' }}
                     onClick={() => setShowPosMoreMenu(v => !v)}
                     aria-expanded={showPosMoreMenu}
                     aria-haspopup="menu"
@@ -804,6 +806,12 @@ export default function AppShell() {
                     title="View mode, Fullscreen, Language, Theme & Notifications"
                   >
                     <MoreHorizontal size={17} />
+                    {(offlineQueue.length > 0 || !isOnline) && (
+                      <span
+                        className="pos-more-mobile-alert-dot"
+                        title={offlineQueue.length > 0 ? `${offlineQueue.length} order(s) in outbox` : 'Offline mode'}
+                      />
+                    )}
                   </button>
 
                   {showPosMoreMenu && (
@@ -880,6 +888,74 @@ export default function AppShell() {
                           <span>{isDarkTheme ? 'Switch to Light' : 'Switch to Dark'}</span>
                         </span>
                         <span className="pos-more-pill">{isDarkTheme ? 'Dark' : 'Light'}</span>
+                      </button>
+
+                      {/* Dietary Filter */}
+                      <div className="pos-more-section-label">Dietary Filter</div>
+                      <div className="pos-more-layout-switch" style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}>
+                        <button
+                          type="button"
+                          onClick={() => { setDietaryFilter('all'); setShowPosMoreMenu(false); }}
+                          className={`pos-more-layout-btn ${dietaryFilter === 'all' ? 'active' : ''}`}
+                        >
+                          <span>All</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => { setDietaryFilter(f => f === 'veg' ? 'all' : 'veg'); setShowPosMoreMenu(false); }}
+                          className={`pos-more-layout-btn ${dietaryFilter === 'veg' ? 'active' : ''}`}
+                        >
+                          <span className="food-badge-veg" style={{ width: 11, height: 11, borderWidth: 1.5 }} />
+                          <span>Veg</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => { setDietaryFilter(f => f === 'non-veg' ? 'all' : 'non-veg'); setShowPosMoreMenu(false); }}
+                          className={`pos-more-layout-btn ${dietaryFilter === 'non-veg' ? 'active' : ''}`}
+                        >
+                          <span className="food-badge-nonveg" style={{ width: 11, height: 11, borderWidth: 1.5 }} />
+                          <span>Non-Veg</span>
+                        </button>
+                      </div>
+
+                      <div className="pos-more-divider" />
+
+                      {/* Till Drawer (Mobile quick access) */}
+                      <button
+                        type="button"
+                        className="pos-more-item pos-more-mobile-only"
+                        role="menuitem"
+                        disabled={!activeShift}
+                        onClick={() => {
+                          setShowPosMoreMenu(false);
+                          useShiftStore.getState().setShowTillModal(true);
+                        }}
+                        style={{ opacity: activeShift ? 1 : 0.55 }}
+                      >
+                        <span className="pos-more-item-left">
+                          <Banknote size={15} />
+                          <span>Till Drawer</span>
+                        </span>
+                        <span className="pos-more-pill">{activeShift ? 'Open' : 'Closed'}</span>
+                      </button>
+
+                      {/* Outbox / Sync Status (Mobile quick access) */}
+                      <button
+                        type="button"
+                        className="pos-more-item pos-more-mobile-only"
+                        role="menuitem"
+                        onClick={() => {
+                          setShowPosMoreMenu(false);
+                          setShowOfflineModal(true);
+                        }}
+                      >
+                        <span className="pos-more-item-left">
+                          <RefreshCw size={15} />
+                          <span>Sync & Outbox</span>
+                        </span>
+                        <span className="pos-more-pill">
+                          {offlineQueue.length > 0 ? `${offlineQueue.length} queued` : (isOnline ? 'Online' : 'Offline')}
+                        </span>
                       </button>
 
                       {/* Notifications */}

@@ -55,8 +55,8 @@ export default function TableMap() {
   const navigate = useNavigate();
   const restaurant = useAuthStore(s => s.restaurant);
   const staffDoc = useAuthStore(s => s.staffDoc);
-  const canEditLayout = !staffDoc || ['admin', 'super_admin', 'manager', 'owner'].includes(staffDoc?.role);
-  const isOwnerOrAdmin = !staffDoc || ['admin', 'super_admin', 'owner'].includes(staffDoc?.role);
+  const canEditLayout = ['admin', 'super_admin', 'manager', 'owner'].includes(staffDoc?.role);
+  const isOwnerOrAdmin = ['admin', 'super_admin', 'owner'].includes(staffDoc?.role);
 
   const tables = useTableStore(s => s.tables);
   const subscribe = useTableStore(s => s.subscribe);
@@ -124,6 +124,11 @@ export default function TableMap() {
 
   // Layout Editing state
   const [selectedEditTableId, setSelectedEditTableId] = useState(null);
+  const [showEditTableQr, setShowEditTableQr] = useState(false);
+
+  useEffect(() => {
+    setShowEditTableQr(false);
+  }, [selectedEditTableId]);
   const [emptyFloors, setEmptyFloors] = useState([]);
   const [showAddFloorModal, setShowAddFloorModal] = useState(false);
   const [newFloorName, setNewFloorName] = useState('');
@@ -793,7 +798,9 @@ export default function TableMap() {
     const isReserved = !hasOrder && (reservations.some(r => r.tableId === t.id) || t.status === 'reserved');
     const isBilled = order?.status === 'billed';
     const capacity = Number(t.capacity) || 4;
-    const isRound = t.shape === 'round';
+    const shape = t.shape || 'rect';
+    const isRound = shape === 'round';
+    const isOval = shape === 'oval';
     const isLargeTable = capacity >= 6 && !isRound;
 
     let elapsedMins = 0;
@@ -870,7 +877,7 @@ export default function TableMap() {
               }
             }
           }}
-          className={`tm-card table-3d-card ${isRound ? 'round' : ''} ${
+          className={`tm-card table-3d-card ${isRound ? 'round' : ''} ${isOval ? 'oval' : ''} ${
             isFoodReady
               ? (isPassOverdue ? 'tm-card--ready ready overdue' : 'tm-card--ready ready')
               : isBilled
@@ -1279,7 +1286,6 @@ export default function TableMap() {
                       role="menuitem"
                       onClick={() => {
                         setReorderMode(v => !v);
-                        if (viewMode !== 'grid') setViewMode('grid');
                         setShowDesktopMoreMenu(false);
                       }}
                     >
@@ -1736,70 +1742,18 @@ export default function TableMap() {
                     )}
                   </div>
 
-                  {/* Sub-meta tags */}
-                  <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 8, flexWrap: 'wrap' }}>
-                    <span style={{
-                      fontSize: 11,
-                      fontWeight: 600,
-                      color: 'var(--color-label-secondary)',
-                      background: 'var(--color-bg-secondary)',
-                      padding: '2px 8px',
-                      borderRadius: 6,
-                      border: '1px solid var(--color-separator)',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 4
-                    }}>
-                      <Users size={12} /> {selectedTable.capacity} Guests
-                    </span>
-
+                  {/* Clean single-line subtitle instead of 4 pill boxes */}
+                  <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--color-label-secondary)', marginTop: 6, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+                    <span>{selectedTable.capacity} Guests</span>
                     {selOrder && (
-                      <span style={{
-                        fontSize: 11,
-                        fontWeight: 600,
-                        color: selElapsedMins > 60 ? '#f87171' : 'var(--color-label-secondary)',
-                        background: 'var(--color-bg-secondary)',
-                        padding: '2px 8px',
-                        borderRadius: 6,
-                        border: '1px solid var(--color-separator)',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 4
-                      }}>
-                        <Clock size={12} /> {formatElapsed(selElapsedMins)}
-                      </span>
-                    )}
-
-                    {selOrder && (
-                      <span style={{
-                        fontSize: 11,
-                        fontWeight: 600,
-                        color: 'var(--color-label-secondary)',
-                        background: 'var(--color-bg-secondary)',
-                        padding: '2px 8px',
-                        borderRadius: 6,
-                        border: '1px solid var(--color-separator)',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 4
-                      }}>
-                        <User size={12} /> {selOrder.assignedWaiterName || selOrder.staffName || 'Walter'}
-                      </span>
-                    )}
-
-                    {selOrder && (
-                      <span style={{
-                        fontFamily: 'var(--font-mono)',
-                        fontSize: 11,
-                        fontWeight: 700,
-                        color: 'var(--color-label-secondary)',
-                        background: 'var(--color-bg-secondary)',
-                        padding: '2px 8px',
-                        borderRadius: 6,
-                        border: '1px solid var(--color-separator)'
-                      }}>
-                        #{selOrder.id.slice(-6).toUpperCase()}
-                      </span>
+                      <>
+                        <span style={{ opacity: 0.45 }}>·</span>
+                        <span style={{ color: selElapsedMins > 60 ? '#f87171' : 'inherit' }}>{formatElapsed(selElapsedMins)}</span>
+                        <span style={{ opacity: 0.45 }}>·</span>
+                        <span>{selOrder.assignedWaiterName || selOrder.staffName || 'Staff'}</span>
+                        <span style={{ opacity: 0.45 }}>·</span>
+                        <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11.5 }}>#{selOrder.id.slice(-6).toUpperCase()}</span>
+                      </>
                     )}
                   </div>
                 </div>
@@ -1814,10 +1768,10 @@ export default function TableMap() {
                         setSelected(null);
                       }}
                       title="Edit table name and seating capacity"
-                      style={{ height: 32, padding: '0 8px', fontSize: 11, fontWeight: 700, gap: 4 }}
+                      style={{ height: 36, width: 36, padding: 0, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', borderRadius: 10 }}
+                      aria-label="Edit table"
                     >
-                      <Sliders size={13} />
-                      <span>Edit Table</span>
+                      <Sliders size={15} />
                     </button>
                   )}
                   <button
@@ -1950,29 +1904,14 @@ export default function TableMap() {
                   {/* Order Items Breakdown Box */}
                   <div style={{
                     background: 'var(--color-bg-secondary)',
-                    borderRadius: '16px',
-                    padding: '14px 16px',
+                    borderRadius: '14px',
+                    padding: '12px 14px',
                     display: 'flex',
                     flexDirection: 'column',
-                    gap: 10,
+                    gap: 8,
                     border: '1px solid var(--color-separator)'
                   }}>
-                    <div style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      fontSize: 10,
-                      fontWeight: 800,
-                      textTransform: 'uppercase',
-                      letterSpacing: '0.6px',
-                      color: 'var(--color-label-tertiary)',
-                      paddingBottom: 2
-                    }}>
-                      <span>Order Items ({(selOrder.items ?? []).length})</span>
-                      <span>Amount</span>
-                    </div>
-
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 10, maxHeight: '200px', overflowY: 'auto' }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: '190px', overflowY: 'auto' }}>
                       {(selOrder.items ?? []).map((item, i) => {
                         const { qtyNum, baseLineAmount, addons } = splitItemModifiersForBill(item);
                         const pricedAddons = addons.filter(a => a.lineAmount > 0);
@@ -2032,98 +1971,66 @@ export default function TableMap() {
                       display: 'flex',
                       justifyContent: 'space-between',
                       alignItems: 'center',
-                      paddingTop: 12,
-                      marginTop: 4,
+                      paddingTop: 10,
+                      marginTop: 2,
                       borderTop: '1px dashed var(--color-separator)'
                     }}>
-                      <div style={{ display: 'flex', flexDirection: 'column' }}>
-                        <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--color-label-secondary)' }}>Total Due</span>
-                        <span style={{ fontSize: 10, color: 'var(--color-label-tertiary)' }}>All taxes & charges incl.</span>
-                      </div>
-                      <span style={{ fontSize: 22, fontWeight: 900, color: 'var(--color-label)', fontVariantNumeric: 'tabular-nums', letterSpacing: '-0.5px' }}>
+                      <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-label-secondary)' }}>Total</span>
+                      <span style={{ fontSize: 20, fontWeight: 900, color: 'var(--color-label)', fontVariantNumeric: 'tabular-nums', letterSpacing: '-0.4px' }}>
                         {formatCurrency(selOrder.total ?? 0, currency)}
                       </span>
                     </div>
                   </div>
 
-                  {/* Kitchen Status Tracker */}
-                  {selOrder.status !== 'served' && (
-                    <div style={{
-                      background: 'var(--color-bg-secondary)',
-                      borderRadius: '12px',
-                      padding: '10px 14px',
-                      border: '1px solid var(--color-separator)',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: 8
-                    }}>
-                      <div className="tm-status-progress" style={{ padding: '0', borderBottom: 'none' }}>
-                        {['pending', 'preparing', 'ready', 'served'].map((s, i) => {
-                          const idx = ['pending', 'preparing', 'ready', 'served'].indexOf(selOrder.status);
-                          return (
-                            <div key={s} className={`tm-step ${i <= idx ? 'tm-step--done' : ''} ${i === idx ? 'tm-step--current' : ''}`}>
-                              <div className="tm-step-dot" />
-                              <span className="tm-step-label">{s}</span>
-                            </div>
-                          );
-                        })}
-                      </div>
-
-                      {/* Advance kitchen status button */}
-                      {selOrder.status === 'ready' || (selOrder.items || []).some(i => i.status === 'ready') ? (
-                        <button className="btn btn-sm" style={{ height: 36, width: '100%', background: '#10b981', color: '#fff', fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, fontSize: 13, borderRadius: 8, boxShadow: '0 2px 8px rgba(16, 185, 129, 0.4)' }}
-                          onClick={async () => { await markOrderOrItemsServed(restaurant.id, selOrder.id); toast.success('Food Picked Up & Served! ✓'); }}>
-                          <Utensils size={15} /> Food Picked Up / Served ✓
-                        </button>
-                      ) : (selOrder.status === 'pending' || selOrder.status === 'preparing') ? (
-                        <button className="btn btn-secondary btn-sm" style={{ height: 32, width: '100%', fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, fontSize: 12 }}
-                          onClick={async () => { await updateOrderStatus(restaurant.id, selOrder.id, 'ready'); toast.success('Order marked ready!'); }}>
-                          <CheckCircle2 size={14} color="#10b981" /> Advance to Ready
-                        </button>
-                      ) : null}
-                    </div>
+                  {/* Minimal Serve CTA only when food is Ready */}
+                  {(selOrder.status === 'ready' || (selOrder.items || []).some(i => i.status === 'ready')) && selOrder.status !== 'served' && (
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      style={{ height: 42, width: '100%', background: '#10b981', color: '#fff', fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, fontSize: 13.5, borderRadius: 10 }}
+                      onClick={async () => { await markOrderOrItemsServed(restaurant.id, selOrder.id); toast.success('Food Picked Up & Served! ✓'); }}
+                    >
+                      <Utensils size={15} /> Mark Served
+                    </button>
                   )}
 
-                    {/* Settle Bill / Payment Section - Role Based */}
+                    {/* Settle Bill / Payment Section - Clean 1-line buttons */}
                     {!isFloorStaff ? (
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                        <div style={{ fontSize: 11, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.8px', color: 'var(--color-label-secondary)', display: 'flex', alignItems: 'center', gap: 6 }}>
-                          <CreditCard size={13} /> Settle Bill
-                        </div>
                         {isTableOrderUnpaid(selOrder) ? (
                           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
                             <button
                               type="button"
-                              className="btn tm-settle-tile tm-settle-cash"
+                              className="btn btn-secondary"
+                              style={{ height: 44, borderRadius: 11, fontSize: 13, fontWeight: 750, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, border: '1px solid var(--color-separator)' }}
                               disabled={isSettling}
                               onClick={() => handleSettle('cash')}
                               title="Settle full bill with Cash"
                             >
-                              <Banknote size={22} strokeWidth={2.4} className="tm-settle-icon" />
-                              <span className="tm-settle-name">Cash</span>
-                              <span className="tm-settle-desc">1-Tap Free</span>
+                              <Banknote size={16} color="#10b981" />
+                              <span>Cash</span>
                             </button>
                             <button
                               type="button"
-                              className="btn tm-settle-tile tm-settle-card"
+                              className="btn btn-secondary"
+                              style={{ height: 44, borderRadius: 11, fontSize: 13, fontWeight: 750, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, border: '1px solid var(--color-separator)' }}
                               disabled={isSettling}
                               onClick={() => handleSettle('card')}
-                              title="Settle full bill with Credit/Debit Card"
+                              title="Settle full bill with Card"
                             >
-                              <CreditCard size={22} strokeWidth={2.4} className="tm-settle-icon" />
-                              <span className="tm-settle-name">Card</span>
-                              <span className="tm-settle-desc">Swipe / POS</span>
+                              <CreditCard size={16} color="#3b82f6" />
+                              <span>Card</span>
                             </button>
                             <button
                               type="button"
-                              className="btn tm-settle-tile tm-settle-upi"
+                              className="btn btn-secondary"
+                              style={{ height: 44, borderRadius: 11, fontSize: 13, fontWeight: 750, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, border: '1px solid var(--color-separator)' }}
                               disabled={isSettling}
                               onClick={() => setUpiOrderToSettle({ order: selOrder, tableId: selectedTable?.id, tableName: selectedTable?.name })}
-                              title="Show UPI QR Code for instant mobile payment"
+                              title="Show UPI QR Code"
                             >
-                              <QrCode size={22} strokeWidth={2.4} className="tm-settle-icon" />
-                              <span className="tm-settle-name">UPI QR</span>
-                              <span className="tm-settle-desc">Scan & Pay</span>
+                              <QrCode size={16} color="#a855f7" />
+                              <span>UPI QR</span>
                             </button>
                           </div>
                         ) : (
@@ -2248,28 +2155,28 @@ export default function TableMap() {
                     )}
 
                     {/* Secondary Table Actions: Move, Merge, Free */}
-                    <div style={{ display: 'flex', gap: 8, paddingTop: 4, borderTop: '1px solid var(--color-separator)' }}>
+                    <div style={{ display: 'flex', gap: 8, paddingTop: 6, borderTop: '1px solid var(--color-separator)' }}>
                       <button
                         type="button"
                         className="btn btn-ghost btn-sm"
-                        style={{ flex: 1, height: 34, fontSize: 12, border: '1px solid var(--color-separator)', color: 'var(--color-label-secondary)' }}
+                        style={{ flex: 1, height: 38, fontSize: 12.5, fontWeight: 650, border: '1px solid var(--color-separator)', color: 'var(--color-label-secondary)', borderRadius: 10 }}
                         onClick={() => setShowTransfer(true)}
                       >
-                        <ArrowRightLeft size={13} /> Move Table
+                        <ArrowRightLeft size={13} /> Move
                       </button>
                       <button
                         type="button"
                         className="btn btn-ghost btn-sm"
-                        style={{ flex: 1, height: 34, fontSize: 12, border: '1px solid var(--color-separator)', color: 'var(--color-label-secondary)' }}
+                        style={{ flex: 1, height: 38, fontSize: 12.5, fontWeight: 650, border: '1px solid var(--color-separator)', color: 'var(--color-label-secondary)', borderRadius: 10 }}
                         onClick={() => setShowMerge(true)}
                       >
-                        <GitMerge size={13} /> Merge Tables
+                        <GitMerge size={13} /> Merge
                       </button>
                       {!isFloorStaff && (
                         <button
                           type="button"
                           className="btn btn-ghost btn-sm"
-                          style={{ flex: 1, height: 34, fontSize: 12, border: '1px solid var(--color-separator)', color: '#ef4444' }}
+                          style={{ flex: 1, height: 38, fontSize: 12.5, fontWeight: 650, border: '1px solid var(--color-separator)', color: '#ef4444', borderRadius: 10 }}
                           onClick={async () => {
                             if (window.confirm(`Release and free ${selectedTable.name}? The active order will be closed.`)) {
                               await updateOrderStatus(restaurant.id, selOrder.id, 'cancelled');
@@ -2280,7 +2187,7 @@ export default function TableMap() {
                           }}
                           title="Clear order and immediately free table"
                         >
-                          <DoorOpen size={13} /> Free Table
+                          <DoorOpen size={13} /> Free
                         </button>
                       )}
                     </div>
@@ -2393,16 +2300,11 @@ export default function TableMap() {
               <div className="tm-prop-header">
                 <div className="tm-prop-header-left">
                   <div className="tm-prop-header-icon">
-                    <LayoutGrid size={18} strokeWidth={2.2} />
+                    <LayoutGrid size={17} strokeWidth={2.2} />
                   </div>
-                  <div>
-                    <h3 className="tm-prop-header-title">
-                      Table {selectedEditTable.name}
-                    </h3>
-                    <span className="tm-prop-header-sub">
-                      Customize seats, shape & QR code
-                    </span>
-                  </div>
+                  <h3 className="tm-prop-header-title">
+                    Table {selectedEditTable.name}
+                  </h3>
                 </div>
                 <div className="tm-prop-header-actions">
                   <button
@@ -2447,126 +2349,89 @@ export default function TableMap() {
                 </div>
               </div>
 
-              {/* Body */}
+              {/* Compact Single-Screen Body */}
               <div className="tm-prop-body">
-                {/* Live Floor Map 3D Table Preview */}
-                <div className="tm-prop-preview-stage">
-                  <span className="tm-prop-preview-label">Live Floor Map Preview</span>
-                  <div
-                    className={`table-3d-item-wrapper ${Number(selectedEditTable.capacity) >= 6 && selectedEditTable.shape !== 'round' ? 'tm-card--large' : 'tm-card--standard'} ${selectedEditTable.shape === 'round' ? 'is-round-table' : ''}`}
-                    style={{
-                      maxWidth: selectedEditTable.shape === 'round' ? 140 : (Number(selectedEditTable.capacity) >= 6 ? 240 : 150),
-                      pointerEvents: 'none',
-                    }}
-                  >
-                    <div className={`table-3d-frame ${selectedEditTable.shape === 'round' ? 'round' : ''}`}>
-                      <div className={`table-3d-chair chair-top ${selectedEditTable.shape === 'round' ? 'round-chair' : ''} free`} />
-                      <div className={`table-3d-chair chair-bottom ${selectedEditTable.shape === 'round' ? 'round-chair' : ''} free`} />
-                      <div className={`table-3d-chair chair-left ${selectedEditTable.shape === 'round' ? 'round-chair' : ''} free`} />
-                      <div className={`table-3d-chair chair-right ${selectedEditTable.shape === 'round' ? 'round-chair' : ''} free`} />
+                {/* Row 1: Name & Floor side-by-side */}
+                <div className="tm-prop-two-col">
+                  <div className="tm-prop-section fpe-form-group">
+                    <label className="tm-prop-label fpe-label">Name</label>
+                    <input
+                      className="tm-prop-input fpe-input"
+                      value={selectedEditTable.name}
+                      onChange={e => updateTable(restaurant.id, selectedEditTable.id, { name: e.target.value })}
+                      onBlur={e => {
+                        const trimmed = (e.target.value || '').trim();
+                        if (!trimmed) {
+                          updateTable(restaurant.id, selectedEditTable.id, { name: selectedEditTable.name || 'T1' });
+                          return;
+                        }
+                        const duplicate = tables.find(t => t.id !== selectedEditTable.id && (t.floor || 'Ground Floor') === (selectedEditTable.floor || 'Ground Floor') && (t.name || '').trim().toLowerCase() === trimmed.toLowerCase());
+                        if (duplicate) {
+                          toast.error(`A table named "${trimmed}" already exists on this floor!`);
+                        }
+                      }}
+                      placeholder="e.g. T1"
+                    />
+                  </div>
 
-                      <div className={`table-3d-card ${selectedEditTable.shape === 'round' ? 'round' : ''} free`}>
-                        <span className="table-3d-pill-badge free">
-                          <span className="table-3d-dot free" /> Free
-                        </span>
-                        <span className="table-3d-title">{selectedEditTable.name || 'T1'}</span>
-                        <span className="table-3d-seats">{selectedEditTable.capacity || 4} seats</span>
-                      </div>
-                    </div>
+                  <div className="tm-prop-section fpe-form-group">
+                    <label className="tm-prop-label fpe-label">Floor / Area</label>
+                    <select
+                      className="tm-prop-input fpe-input"
+                      value={selectedEditTable.floor ?? 'Ground Floor'}
+                      onChange={e => {
+                        const nextFloor = e.target.value;
+                        updateTable(restaurant.id, selectedEditTable.id, { floor: nextFloor });
+                        setActiveFloor(nextFloor);
+                        toast.success(`Moved table to ${nextFloor}`);
+                      }}
+                    >
+                      {allFloors.map(f => (
+                        <option key={f} value={f}>{f}</option>
+                      ))}
+                    </select>
                   </div>
                 </div>
 
-                {/* Table Name */}
-                <div className="tm-prop-section fpe-form-group">
-                  <label className="tm-prop-label fpe-label">Table Name / Number</label>
-                  <input
-                    className="tm-prop-input fpe-input"
-                    value={selectedEditTable.name}
-                    onChange={e => updateTable(restaurant.id, selectedEditTable.id, { name: e.target.value })}
-                    onBlur={e => {
-                      const trimmed = (e.target.value || '').trim();
-                      if (!trimmed) {
-                        updateTable(restaurant.id, selectedEditTable.id, { name: selectedEditTable.name || 'T1' });
-                        return;
-                      }
-                      const duplicate = tables.find(t => t.id !== selectedEditTable.id && (t.floor || 'Ground Floor') === (selectedEditTable.floor || 'Ground Floor') && (t.name || '').trim().toLowerCase() === trimmed.toLowerCase());
-                      if (duplicate) {
-                        toast.error(`A table named "${trimmed}" already exists on this floor!`);
-                      }
-                    }}
-                    placeholder="e.g. T1, Bar 2, Patio 4"
-                  />
-                </div>
-
-                {/* Table Shape Selector */}
+                {/* Row 2: Table Shape (Compact 4-in-1 row) */}
                 <div className="tm-prop-section">
                   <label className="tm-prop-label">
-                    <span>Table Shape</span>
-                    <span style={{ fontSize: 10.5, textTransform: 'none', color: 'var(--color-label-tertiary)', fontWeight: 500 }}>
-                      Tap to switch 3D layout
-                    </span>
+                    <span>Shape</span>
                   </label>
                   <div className="tm-prop-shape-grid">
-                    <button
-                      type="button"
-                      className={`tm-prop-shape-card ${selectedEditTable.shape !== 'round' ? 'active' : ''}`}
-                      onClick={() => {
-                        updateTable(restaurant.id, selectedEditTable.id, { shape: 'rect' });
-                        toast.success(`Table ${selectedEditTable.name} set to Square / Rect`);
-                      }}
-                    >
-                      <div className="tm-shape-icon-stage">
-                        <span className="tm-shape-icon-chair top" />
-                        <span className="tm-shape-icon-chair bottom" />
-                        <span className="tm-shape-icon-chair left" />
-                        <span className="tm-shape-icon-chair right" />
-                        <div className="tm-shape-icon-table" />
-                      </div>
-                      <div className="tm-prop-shape-info">
-                        <span className="tm-prop-shape-name">Square / Rect</span>
-                        <span className="tm-prop-shape-sub">Standard & banquet</span>
-                      </div>
-                      {selectedEditTable.shape !== 'round' && (
-                        <span className="tm-prop-shape-badge">✓</span>
-                      )}
-                    </button>
-
-                    <button
-                      type="button"
-                      className={`tm-prop-shape-card ${selectedEditTable.shape === 'round' ? 'active' : ''}`}
-                      onClick={() => {
-                        updateTable(restaurant.id, selectedEditTable.id, { shape: 'round' });
-                        toast.success(`Table ${selectedEditTable.name} set to Round / Circle`);
-                      }}
-                    >
-                      <div className="tm-shape-icon-stage">
-                        <span className="tm-shape-icon-chair top" style={{ borderRadius: '2px' }} />
-                        <span className="tm-shape-icon-chair bottom" style={{ borderRadius: '2px' }} />
-                        <span className="tm-shape-icon-chair left" style={{ borderRadius: '2px' }} />
-                        <span className="tm-shape-icon-chair right" style={{ borderRadius: '2px' }} />
-                        <div className="tm-shape-icon-table round" />
-                      </div>
-                      <div className="tm-prop-shape-info">
-                        <span className="tm-prop-shape-name">Round / Circle</span>
-                        <span className="tm-prop-shape-sub">Bistro & circular</span>
-                      </div>
-                      {selectedEditTable.shape === 'round' && (
-                        <span className="tm-prop-shape-badge">✓</span>
-                      )}
-                    </button>
+                    {[
+                      { id: 'rect', label: 'Rect', cls: '' },
+                      { id: 'round', label: 'Round', cls: 'round' },
+                      { id: 'oval', label: 'Oval', cls: 'oval' },
+                    ].map(opt => {
+                      const currentShape = selectedEditTable.shape || 'rect';
+                      const isSelectedShape = opt.id === 'rect'
+                        ? !['round', 'oval'].includes(currentShape)
+                        : currentShape === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          className={`tm-prop-shape-card ${isSelectedShape ? 'active' : ''}`}
+                          onClick={() => updateTable(restaurant.id, selectedEditTable.id, { shape: opt.id })}
+                        >
+                          <div className={`tm-shape-icon-table ${opt.cls}`} />
+                          <span className="tm-prop-shape-name">{opt.label}</span>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 
-                {/* Seating Capacity */}
+                {/* Row 3: Seats (Presets + Compact Stepper) */}
                 <div className="tm-prop-section fpe-form-group">
                   <div className="tm-prop-label fpe-label">
-                    <span>Seating Capacity (Guests)</span>
+                    <span>Seats</span>
                     <span className={`tm-prop-span-badge ${Number(selectedEditTable.capacity) >= 6 ? 'wide' : 'standard'}`}>
                       {Number(selectedEditTable.capacity) >= 6 ? '★ Wide Card (2 cols)' : 'Standard Card (1 col)'}
                     </span>
                   </div>
 
-                  {/* Preset Pills */}
                   <div className="tm-prop-seats-grid">
                     {[2, 4, 6, 8, 10, 12].map(cap => (
                       <button
@@ -2580,7 +2445,6 @@ export default function TableMap() {
                     ))}
                   </div>
 
-                  {/* Stepper + Custom Number Input */}
                   <div className="tm-prop-stepper-row">
                     <button
                       type="button"
@@ -2592,7 +2456,7 @@ export default function TableMap() {
                       disabled={Number(selectedEditTable.capacity) <= 1}
                       title="Decrease seats"
                     >
-                      <Minus size={16} strokeWidth={2.5} />
+                      <Minus size={15} strokeWidth={2.5} />
                     </button>
                     <input
                       className="tm-prop-stepper-input fpe-input"
@@ -2616,7 +2480,7 @@ export default function TableMap() {
                           updateTable(restaurant.id, selectedEditTable.id, { capacity: 50 });
                         }
                       }}
-                      placeholder="Custom seats (1–50)"
+                      placeholder="Seats (1–50)"
                     />
                     <button
                       type="button"
@@ -2628,57 +2492,53 @@ export default function TableMap() {
                       disabled={Number(selectedEditTable.capacity) >= 50}
                       title="Increase seats"
                     >
-                      <Plus size={16} strokeWidth={2.5} />
+                      <Plus size={15} strokeWidth={2.5} />
                     </button>
                   </div>
                 </div>
 
-                {/* Floor Location */}
-                <div className="tm-prop-section fpe-form-group">
-                  <label className="tm-prop-label fpe-label">Floor / Area</label>
-                  <select
-                    className="tm-prop-input fpe-input"
-                    value={selectedEditTable.floor ?? 'Ground Floor'}
-                    onChange={e => {
-                      const nextFloor = e.target.value;
-                      updateTable(restaurant.id, selectedEditTable.id, { floor: nextFloor });
-                      setActiveFloor(nextFloor);
-                      toast.success(`Moved table to ${nextFloor}`);
-                    }}
+                {/* Row 4: Optional QR Code Accordion (collapsed by default to keep modal scroll-free) */}
+                <div className="tm-prop-qr-accordion">
+                  <button
+                    type="button"
+                    className="tm-prop-qr-toggle"
+                    onClick={() => setShowEditTableQr(v => !v)}
+                    aria-expanded={showEditTableQr}
                   >
-                    {allFloors.map(f => (
-                      <option key={f} value={f}>{f}</option>
-                    ))}
-                  </select>
-                </div>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                      <QrCode size={15} />
+                      <span>Dine-In Table QR</span>
+                    </span>
+                    <ChevronDown
+                      size={15}
+                      style={{
+                        transform: showEditTableQr ? 'rotate(180deg)' : 'rotate(0deg)',
+                        transition: 'transform 0.15s ease'
+                      }}
+                    />
+                  </button>
 
-                {/* QR Code Section */}
-                <div style={{ borderTop: '1px solid var(--color-separator)', paddingTop: 14 }}>
-                  <label className="tm-prop-label fpe-label" style={{ marginBottom: 8 }}>Customer Dine-In QR Code</label>
-                  {(() => {
+                  {showEditTableQr && (() => {
                     const qrUrl = `${window.location.origin}/order/${restaurant?.id}?tableId=${selectedEditTable.id}&tableName=${encodeURIComponent(selectedEditTable.name)}`;
                     const qrSrc = `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(qrUrl)}`;
                     return (
-                      <div className="fpe-qr-card" style={{ padding: '14px', borderRadius: '16px' }}>
-                        <div className="fpe-qr-wrapper" style={{ padding: '8px', borderRadius: '12px' }}>
-                          <img className="fpe-qr-img" src={qrSrc} alt={`QR for Table ${selectedEditTable.name}`} style={{ width: 110, height: 110 }} />
+                      <div className="fpe-qr-card" style={{ padding: '12px', borderRadius: '12px', marginTop: 8 }}>
+                        <div className="fpe-qr-wrapper" style={{ padding: '6px', borderRadius: '10px' }}>
+                          <img className="fpe-qr-img" src={qrSrc} alt={`QR for Table ${selectedEditTable.name}`} style={{ width: 96, height: 96 }} />
                         </div>
-                        <div style={{ fontSize: 11.5, color: 'var(--color-label-tertiary)', textAlign: 'center', maxWidth: 280 }}>
-                          Customers can scan this code to browse menu & order directly.
-                        </div>
-                        <div style={{ display: 'flex', gap: 10, width: '100%', marginTop: 4 }}>
+                        <div style={{ display: 'flex', gap: 8, width: '100%' }}>
                           <button
                             type="button"
                             className="btn btn-secondary btn-sm"
-                            style={{ flex: 1, height: 40, fontSize: 12.5, fontWeight: 700, gap: 6, borderRadius: 10 }}
+                            style={{ flex: 1, height: 36, fontSize: 12, fontWeight: 700, gap: 6, borderRadius: 9 }}
                             onClick={() => window.open(qrSrc, '_blank')}
                           >
-                            <Download size={14} /> Download
+                            <Download size={13} /> Download
                           </button>
                           <button
                             type="button"
                             className="btn btn-secondary btn-sm"
-                            style={{ flex: 1, height: 40, fontSize: 12.5, fontWeight: 700, gap: 6, borderRadius: 10 }}
+                            style={{ flex: 1, height: 36, fontSize: 12, fontWeight: 700, gap: 6, borderRadius: 9 }}
                             onClick={() => {
                               const pw = window.open('', '_blank');
                               if (!pw) { toast.error('Pop-up blocked'); return; }
@@ -2707,7 +2567,7 @@ export default function TableMap() {
                               pw.document.close();
                             }}
                           >
-                            <Printer size={14} /> Print
+                            <Printer size={13} /> Print
                           </button>
                         </div>
                       </div>

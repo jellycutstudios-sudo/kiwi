@@ -6,7 +6,7 @@ import { useStaffStore } from '../../stores/staffStore';
 import { useGiftCardStore } from '../../stores/giftCardStore';
 import { useAuthStore } from '../../stores/authStore';
 import { formatCurrency } from '../../utils/formatCurrency';
-import { X, Banknote, CreditCard, Smartphone, Split, Ticket, HeartHandshake, Check, Loader2, ChevronDown, Coins, Printer, Bike, MapPin, Phone } from 'lucide-react';
+import { X, Banknote, CreditCard, Smartphone, Split, Ticket, HeartHandshake, Check, Loader2, ChevronDown, Coins, Printer, Bike, MapPin, Phone, ChefHat, Delete } from 'lucide-react';
 import { doc, getDoc } from 'firebase/firestore';
 import { db, functions } from '../../firebase';
 import { httpsCallable } from 'firebase/functions';
@@ -22,11 +22,17 @@ const METHODS = [
   { key: 'split',    label: 'Split',    icon: Split,        color: 'var(--color-label)' },
 ];
 
-export default function PaymentModal({ total, currency, onConfirm, onClose, onOpenSplitManager }) {
+export default function PaymentModal({ total, currency, onConfirm, onClose, onOpenSplitManager, isExistingOrder = false, kitchenEnabled = true }) {
   const { t } = useTranslation();
   const { restaurant } = useAuthStore();
   const modalRef = useRef(null);
-  useFocusTrap(modalRef, true);
+  const [shouldPrintReceipt, setShouldPrintReceipt] = useState(false);
+  const [sendToKitchen, setSendToKitchen] = useState(false);
+  const [isCashPadOpen, setIsCashPadOpen] = useState(false);
+  const [cashPadDraft, setCashPadDraft] = useState('');
+  const [cashPadFresh, setCashPadFresh] = useState(true);
+
+  useFocusTrap(modalRef, !isCashPadOpen);
   const { 
     orderType, assignedRiderName, setRider,
     paymentMethod, setPaymentMethod, getSubtotal, getDiscountAmount, 
@@ -77,11 +83,11 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
     toast.success(`WhatsApp receipt attached to +${clean}`);
   };
 
-  const [shouldPrintReceipt, setShouldPrintReceipt] = useState(() => !billPrinted);
-
-  useEffect(() => {
-    setShouldPrintReceipt(!billPrinted);
-  }, [billPrinted]);
+  const openCashPad = () => {
+    setCashPadDraft(String(cashTendered || ''));
+    setCashPadFresh(true);
+    setIsCashPadOpen(true);
+  };
 
   const {
     giftCardCode, giftCardDeduction, applyGiftCard, removeGiftCard
@@ -482,7 +488,7 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
         setTimeout(async () => {
           setSplitPayments([]);
           setTerminalStatus(null);
-          await onConfirm({ shouldPrintReceipt });
+          await onConfirm({ shouldPrintReceipt, sendToKitchen: isExistingOrder ? true : sendToKitchen });
         }, 1000);
       }
     }, delay);
@@ -527,7 +533,7 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
     }
 
     try {
-      await onConfirm({ shouldPrintReceipt });
+      await onConfirm({ shouldPrintReceipt, sendToKitchen: isExistingOrder ? true : sendToKitchen });
     } finally {
       setLoading(false);
     }
@@ -1318,12 +1324,15 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
                 <input
                   id="cash-tendered-input"
                   className="form-input payment-cash-input"
-                  type="number"
-                  step="any"
+                  type="text"
+                  inputMode="none"
+                  readOnly
+                  tabIndex={-1}
                   placeholder="0.00"
                   value={cashTendered}
-                  onChange={e => setCashTendered(e.target.value)}
-                  onFocus={e => e.target.select()}
+                  onFocus={e => e.target.blur()}
+                  onClick={openCashPad}
+                  style={{ cursor: 'pointer' }}
                 />
                 {cashTendered && (
                   <button
@@ -1356,7 +1365,7 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
 
               {/* Clean 1-Tap Cash Tender Chips — fixed balanced 4-column single row */}
               {quickCashOptions.length > 0 && (
-                <div style={{ display: 'grid', gridTemplateColumns: `repeat(${Math.min(quickCashOptions.length, 4)}, minmax(0, 1fr))`, gap: 6, marginBottom: 8 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: `repeat(${Math.min(quickCashOptions.length, 4)}, minmax(0, 1fr))`, gap: 6, marginBottom: change > 0 || change < 0 ? 8 : 0 }}>
                   {quickCashOptions.map((opt, idx) => {
                     const isSelected = Math.abs(parseFloat(cashTendered || 0) - opt.amount) < 0.01;
                     const amountLabel = String(formatCurrency(opt.amount, currency) || '').replace(/\.00$/, '');
@@ -1368,25 +1377,29 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
                         onClick={() => setCashTendered(opt.amount.toString())}
                         className={`payment-denom-btn ${isSelected ? 'selected' : ''}`}
                         style={{
-                          minHeight: 40,
-                          padding: '6px 6px',
+                          minHeight: 44,
+                          padding: '5px 4px',
                           borderRadius: 10,
+                          flexDirection: 'column',
+                          alignItems: 'center',
                           justifyContent: 'center',
-                          gap: 4
+                          gap: 1,
+                          overflow: 'hidden'
                         }}
                       >
                         {isExact && (
                           <span style={{
-                            fontSize: 10,
-                            fontWeight: 700,
+                            fontSize: 9,
+                            fontWeight: 800,
+                            lineHeight: 1,
                             color: isSelected ? '#34d399' : 'var(--color-label-secondary)',
                             textTransform: 'uppercase',
-                            letterSpacing: '0.03em'
+                            letterSpacing: '0.04em'
                           }}>
                             Exact
                           </span>
                         )}
-                        <span style={{ fontSize: 13.5, fontWeight: 800, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+                        <span style={{ fontSize: 12.5, fontWeight: 800, lineHeight: 1.15, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                           {amountLabel}
                         </span>
                       </button>
@@ -1395,17 +1408,17 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
                 </div>
               )}
 
-              {/* Minimal Return Change Bar */}
-              {change !== null && change >= 0 && (
-                <div className={`payment-change-bar ${change > 0 ? 'has-change' : ''}`} style={{ padding: '8px 12px' }}>
-                  <span style={{ fontSize: 12.5, fontWeight: 750, color: change > 0 ? '#34d399' : 'var(--color-label)' }}>
-                    {change > 0 ? 'Return Change' : 'Exact Paid'}
+              {/* Minimal Return Change Bar (only shown when change > 0) */}
+              {change !== null && change > 0 && (
+                <div className="payment-change-bar has-change" style={{ padding: '8px 12px' }}>
+                  <span style={{ fontSize: 12.5, fontWeight: 750, color: '#34d399' }}>
+                    Return Change
                   </span>
                   <span style={{
                     fontSize: 17,
                     fontWeight: 900,
                     fontVariantNumeric: 'tabular-nums',
-                    color: change > 0 ? '#34d399' : 'var(--color-label)',
+                    color: '#34d399',
                     letterSpacing: '-0.02em'
                   }}>
                     {String(formatCurrency(change, currency) || '').replace(/\.00$/, '')}
@@ -1972,106 +1985,119 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
             )}
           </div>
 
-          {/* Compact Receipt Preferences Row (Print + optional WhatsApp) */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 4 }}>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
-              <button
-                type="button"
-                onClick={() => setShouldPrintReceipt(prev => !prev)}
-                style={{
-                  flex: '1 1 150px',
-                  height: 38,
-                  padding: '0 12px',
-                  borderRadius: 10,
-                  background: shouldPrintReceipt ? 'rgba(16, 185, 129, 0.1)' : 'var(--color-bg-secondary)',
-                  border: shouldPrintReceipt ? '1px solid rgba(16, 185, 129, 0.35)' : '1px solid var(--color-separator)',
-                  color: shouldPrintReceipt ? 'var(--color-label)' : 'var(--color-label-secondary)',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 8,
-                  cursor: 'pointer',
-                  fontSize: 12,
-                  fontWeight: 700
-                }}
-              >
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
-                  <Printer size={14} color={shouldPrintReceipt ? '#10b981' : 'var(--color-label-secondary)'} />
-                  <span>Print Receipt</span>
-                </span>
-                <span style={{
-                  width: 16,
-                  height: 16,
-                  borderRadius: 4,
-                  background: shouldPrintReceipt ? '#10b981' : 'transparent',
-                  border: shouldPrintReceipt ? 'none' : '1.5px solid var(--color-separator-opaque)',
-                  color: '#fff',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center'
-                }}>
-                  {shouldPrintReceipt && <Check size={11} strokeWidth={3} />}
-                </span>
-              </button>
+          {/* Touch-Friendly Receipt & Kitchen Preferences Row */}
+          {(() => {
+            const getToggleStyle = (active) => ({
+              height: 46,
+              padding: '0 12px',
+              borderRadius: 12,
+              background: active ? 'rgba(16, 185, 129, 0.12)' : 'var(--color-bg-secondary)',
+              border: active ? '1.5px solid rgba(16, 185, 129, 0.4)' : '1px solid var(--color-separator)',
+              color: active ? 'var(--color-label)' : 'var(--color-label-secondary)',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 8,
+              cursor: 'pointer',
+              fontSize: 13,
+              fontWeight: 700,
+              minWidth: 0,
+              whiteSpace: 'nowrap'
+            });
+            const renderCheckBadge = (checked) => (
+              <span style={{
+                width: 18,
+                height: 18,
+                borderRadius: 5,
+                background: checked ? '#10b981' : 'transparent',
+                border: checked ? 'none' : '1.5px solid var(--color-separator-opaque)',
+                color: '#fff',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0
+              }}>
+                {checked && <Check size={12} strokeWidth={3} />}
+              </span>
+            );
+            const hasWa = Boolean((restaurant?.whatsapp?.phoneNumberId || restaurant?.settings?.whatsapp?.phoneNumberId) && (restaurant?.whatsapp?.enabled !== false && restaurant?.settings?.whatsapp?.enabled !== false));
 
-              {Boolean((restaurant?.whatsapp?.phoneNumberId || restaurant?.settings?.whatsapp?.phoneNumberId) && (restaurant?.whatsapp?.enabled !== false && restaurant?.settings?.whatsapp?.enabled !== false)) && (
-                <button
-                  type="button"
-                  onClick={() => setEditingWaPhone(p => !p)}
-                  style={{
-                    flex: '1 1 150px',
-                    height: 38,
-                    padding: '0 12px',
-                    borderRadius: 10,
-                    background: (customerPhone || customer?.phone) ? 'rgba(16, 185, 129, 0.1)' : 'var(--color-bg-secondary)',
-                    border: (customerPhone || customer?.phone) ? '1px solid rgba(16, 185, 129, 0.35)' : '1px solid var(--color-separator)',
-                    color: (customerPhone || customer?.phone) ? 'var(--color-label)' : 'var(--color-label-secondary)',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 8,
-                    cursor: 'pointer',
-                    fontSize: 12,
-                    fontWeight: 700
-                  }}
-                >
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-                    <Phone size={13} color={(customerPhone || customer?.phone) ? '#10b981' : 'var(--color-label-secondary)'} />
-                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {(customerPhone || customer?.phone) ? `WA · ${customerPhone || customer?.phone}` : 'WhatsApp Receipt'}
+            return (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 4 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(100px, 1fr))', gap: 8 }}>
+                  <button
+                    type="button"
+                    onClick={() => setShouldPrintReceipt(prev => !prev)}
+                    style={getToggleStyle(shouldPrintReceipt)}
+                    title="Print customer receipt"
+                  >
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
+                      <Printer size={15} color={shouldPrintReceipt ? '#10b981' : 'var(--color-label-secondary)'} style={{ flexShrink: 0 }} />
+                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>Print</span>
                     </span>
-                  </span>
-                  <span style={{ fontSize: 10.5, color: '#10b981', fontWeight: 750 }}>
-                    {editingWaPhone ? 'Done' : ((customerPhone || customer?.phone) ? 'Edit' : '+ Add')}
-                  </span>
-                </button>
-              )}
-            </div>
+                    {renderCheckBadge(shouldPrintReceipt)}
+                  </button>
 
-            {editingWaPhone && Boolean((restaurant?.whatsapp?.phoneNumberId || restaurant?.settings?.whatsapp?.phoneNumberId) && (restaurant?.whatsapp?.enabled !== false && restaurant?.settings?.whatsapp?.enabled !== false)) && (
-              <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                <input
-                  type="tel"
-                  className="form-input"
-                  placeholder="Enter mobile # (e.g. 9400112833)"
-                  value={waPhoneInput}
-                  onChange={e => setWaPhoneInput(e.target.value)}
-                  onKeyDown={e => {
-                    if (e.key === 'Enter') handleSaveWaPhone();
-                  }}
-                  style={{ flex: 1, height: 34, fontSize: 12, padding: '0 10px', borderRadius: 8 }}
-                />
-                <button
-                  type="button"
-                  onClick={handleSaveWaPhone}
-                  className="btn btn-success btn-sm"
-                  style={{ height: 34, padding: '0 12px', fontSize: 12, fontWeight: 700, borderRadius: 8 }}
-                >
-                  Save
-                </button>
+                  {!isExistingOrder && kitchenEnabled && (
+                    <button
+                      type="button"
+                      onClick={() => setSendToKitchen(prev => !prev)}
+                      style={getToggleStyle(sendToKitchen)}
+                      title={sendToKitchen ? 'Send order to kitchen (KDS & KOT)' : 'Skip kitchen — bill & complete immediately'}
+                    >
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
+                        <ChefHat size={15} color={sendToKitchen ? '#10b981' : 'var(--color-label-secondary)'} style={{ flexShrink: 0 }} />
+                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>Kitchen</span>
+                      </span>
+                      {renderCheckBadge(sendToKitchen)}
+                    </button>
+                  )}
+
+                  {hasWa && (
+                    <button
+                      type="button"
+                      onClick={() => setEditingWaPhone(p => !p)}
+                      style={getToggleStyle(Boolean(customerPhone || customer?.phone))}
+                    >
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                        <Phone size={14} color={(customerPhone || customer?.phone) ? '#10b981' : 'var(--color-label-secondary)'} style={{ flexShrink: 0 }} />
+                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                          {(customerPhone || customer?.phone) ? (customerPhone || customer?.phone) : 'WhatsApp'}
+                        </span>
+                      </span>
+                      <span style={{ fontSize: 11.5, color: '#10b981', fontWeight: 750, flexShrink: 0 }}>
+                        {editingWaPhone ? 'Done' : ((customerPhone || customer?.phone) ? 'Edit' : '+')}
+                      </span>
+                    </button>
+                  )}
+                </div>
+
+                {editingWaPhone && hasWa && (
+                  <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                    <input
+                      type="tel"
+                      className="form-input"
+                      placeholder="Enter mobile # (e.g. 9400112833)"
+                      value={waPhoneInput}
+                      onChange={e => setWaPhoneInput(e.target.value)}
+                      onKeyDown={e => {
+                        if (e.key === 'Enter') handleSaveWaPhone();
+                      }}
+                      style={{ flex: 1, height: 38, fontSize: 13, padding: '0 12px', borderRadius: 10 }}
+                    />
+                    <button
+                      type="button"
+                      onClick={handleSaveWaPhone}
+                      className="btn btn-success btn-sm"
+                      style={{ height: 38, padding: '0 14px', fontSize: 13, fontWeight: 700, borderRadius: 10 }}
+                    >
+                      Save
+                    </button>
+                  </div>
+                )}
               </div>
-            )}
-          </div>
+            );
+          })()}
         </div>
 
         <div className="modal-footer" style={{
@@ -2120,6 +2146,179 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
           </button>
         </div>
       </div>
+
+      {/* Touch Cash Numpad Overlay */}
+      {isCashPadOpen && (() => {
+        const draftNum = parseFloat(cashPadDraft) || 0;
+        const draftChange = Math.round((draftNum - effectiveDue) * 100) / 100;
+        const currSymbol = currency === 'INR' ? '₹' : (currency === 'USD' ? '$' : currency === 'EUR' ? '€' : '₹');
+        const pressKey = (key) => {
+          if (key === 'back') {
+            if (cashPadFresh) {
+              setCashPadDraft('');
+              setCashPadFresh(false);
+            } else {
+              setCashPadDraft(prev => prev.slice(0, -1));
+            }
+            return;
+          }
+          if (key === '.') {
+            if (cashPadFresh) {
+              setCashPadDraft('0.');
+              setCashPadFresh(false);
+              return;
+            }
+            if (!cashPadDraft.includes('.')) {
+              setCashPadDraft(prev => (prev || '0') + '.');
+            }
+            return;
+          }
+          if (cashPadFresh) {
+            setCashPadDraft(key);
+            setCashPadFresh(false);
+            return;
+          }
+          if (cashPadDraft.length >= 9) return;
+          if (cashPadDraft.includes('.') && cashPadDraft.split('.')[1]?.length >= 2) return;
+          setCashPadDraft(prev => (prev === '0' ? key : prev + key));
+        };
+
+        return (
+          <div
+            className="modal-overlay"
+            onClick={e => e.target === e.currentTarget && setIsCashPadOpen(false)}
+            style={{ zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+          >
+            <div
+              className="modal animate-slide-up"
+              style={{
+                width: 'min(360px, 92vw)',
+                background: 'var(--color-bg-elevated)',
+                borderRadius: 20,
+                border: '1.5px solid var(--color-separator)',
+                boxShadow: '0 24px 48px rgba(0,0,0,0.55)',
+                overflow: 'hidden'
+              }}
+            >
+              <div style={{ padding: '14px 18px', borderBottom: '1px solid var(--color-separator)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <div>
+                  <div style={{ fontSize: 11, fontWeight: 750, color: 'var(--color-label-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                    Cash Received
+                  </div>
+                  <div style={{ fontSize: 12, color: 'var(--color-label-secondary)', marginTop: 2 }}>
+                    Bill: <strong style={{ color: 'var(--color-label)' }}>{formatCleanAmount(effectiveDue)}</strong>
+                    {draftChange > 0 && (
+                      <span style={{ color: '#10b981', fontWeight: 750, marginLeft: 8 }}>
+                        · Change {formatCleanAmount(draftChange)}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsCashPadOpen(false)}
+                  className="modal-close-touch"
+                  aria-label="Close cash numpad"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              <div style={{ padding: '14px 18px 10px', textAlign: 'right', background: 'var(--color-bg-secondary)' }}>
+                <div style={{ fontSize: 32, fontWeight: 900, fontVariantNumeric: 'tabular-nums', color: 'var(--color-label)', letterSpacing: '-0.02em' }}>
+                  {currSymbol} {cashPadDraft || '0'}
+                </div>
+              </div>
+
+              <div style={{ padding: 14, display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
+                {['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'back'].map(k => (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => pressKey(k)}
+                    style={{
+                      height: 54,
+                      borderRadius: 12,
+                      border: '1px solid var(--color-separator)',
+                      background: k === 'back' ? 'var(--color-bg-secondary)' : 'var(--color-bg-tertiary, var(--color-bg-secondary))',
+                      color: 'var(--color-label)',
+                      fontSize: 20,
+                      fontWeight: 800,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    {k === 'back' ? <Delete size={20} /> : k}
+                  </button>
+                ))}
+              </div>
+
+              <div style={{ padding: '0 14px 14px', display: 'grid', gridTemplateColumns: '1fr 1fr 1.6fr', gap: 8 }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCashPadDraft(String(effectiveDue));
+                    setCashPadFresh(true);
+                  }}
+                  style={{
+                    height: 46,
+                    borderRadius: 12,
+                    border: '1px solid var(--color-separator)',
+                    background: 'var(--color-bg-secondary)',
+                    color: 'var(--color-label)',
+                    fontSize: 13,
+                    fontWeight: 750,
+                    cursor: 'pointer'
+                  }}
+                >
+                  Exact
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCashPadDraft('');
+                    setCashPadFresh(false);
+                  }}
+                  style={{
+                    height: 46,
+                    borderRadius: 12,
+                    border: '1px solid var(--color-separator)',
+                    background: 'var(--color-bg-secondary)',
+                    color: 'var(--color-label-secondary)',
+                    fontSize: 13,
+                    fontWeight: 750,
+                    cursor: 'pointer'
+                  }}
+                >
+                  Clear
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const cleaned = cashPadDraft.replace(/\.$/, '');
+                    setCashTendered(cleaned || '0');
+                    setIsCashPadOpen(false);
+                  }}
+                  style={{
+                    height: 46,
+                    borderRadius: 12,
+                    border: 'none',
+                    background: '#10b981',
+                    color: '#ffffff',
+                    fontSize: 15,
+                    fontWeight: 800,
+                    cursor: 'pointer'
+                  }}
+                >
+                  Done
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

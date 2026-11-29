@@ -8,7 +8,7 @@ import { useOfflineQueueStore } from '../stores/offlineQueueStore';
 import { getOrderTimestampMs } from '../utils/timezoneUtils';
 import { formatCurrency } from '../utils/formatCurrency';
 import { printReceipt } from '../utils/print';
-import { collection, query, where, orderBy, onSnapshot, getDocs, limit, writeBatch, serverTimestamp, doc } from 'firebase/firestore';
+import { collection, query, where, orderBy, onSnapshot, getDoc, getDocs, limit, writeBatch, serverTimestamp, doc } from 'firebase/firestore';
 import { db } from '../firebase';
 import {
   ShoppingCart, TrendingUp, Clock, CheckCircle2,
@@ -65,7 +65,7 @@ export default function Dashboard() {
   const user = useAuthStore(s => s.user);
 
   // Role access control: Only admin/super_admin and explicitly permitted cashiers may access turnover analytics
-  const staffRole = staffDoc?.role ?? (user ? 'admin' : 'cashier');
+  const staffRole = staffDoc?.role ?? (user && !user.isAnonymous && !user.isPinLogin ? 'admin' : 'cashier');
   const canAccessDashboard = ['admin', 'super_admin', 'manager'].includes(staffRole) || 
     (staffRole === 'cashier' && Boolean(restaurant?.allowCashierDashboard));
 
@@ -104,25 +104,96 @@ export default function Dashboard() {
     if (!priorShiftOrders.length || !restaurant?.id) return;
     try {
       setArchivingPriorShift(true);
-      const batch = writeBatch(db);
+      const restId = restaurant.id;
+      const offlineQueue = useOfflineQueueStore.getState();
+      const orderStore = useOrderStore.getState();
+      const tableStore = useTableStore.getState();
+
+      const offlinePrior = [];
+      const cloudPrior = [];
       priorShiftOrders.forEach(o => {
-        const oRef = doc(db, 'restaurants', restaurant.id, 'orders', o.id);
-        batch.update(oRef, {
-          status: 'completed',
-          autoArchived: true,
-          archivedReason: 'prior_shift_dashboard_cleanup',
-          archivedAt: serverTimestamp()
-        });
-        if (o.tableId) {
-          const tRef = doc(db, 'restaurants', restaurant.id, 'tables', o.tableId);
-          batch.update(tRef, {
-            status: 'free',
-            currentOrderId: null,
-            activeOrderId: null
-          });
+        if (o.isOffline || (typeof o.id === 'string' && o.id.startsWith('offline_'))) {
+          offlinePrior.push(o);
+        } else {
+          cloudPrior.push(o);
         }
       });
-      await batch.commit();
+
+      const tableIdsToFree = new Set();
+
+      // 1. Archive/clean local offline-buffered tabs without touching non-existent Firestore docs
+      offlinePrior.forEach(o => {
+        const isPaid = o.paid === true || (o.paymentMethod && o.paymentMethod !== 'unpaid');
+        if (isPaid) {
+          offlineQueue.updateQueuedOrder?.(o.id, {
+            status: 'completed',
+            autoArchived: true,
+            archivedReason: 'prior_shift_dashboard_cleanup',
+            archivedAt: new Date().toISOString()
+          });
+        } else {
+          offlineQueue.dequeueOrder?.(o.id);
+        }
+        orderStore.patchActiveOrder?.(o.id, { status: 'completed', autoArchived: true });
+        if (o.tableId) tableIdsToFree.add(o.tableId);
+      });
+
+      // 2. Verify cloud order and table docs exist before batching updates
+      if (cloudPrior.length > 0 && db) {
+        await useAuthStore.getState().ensureAnonymousAuth?.();
+        const orderSnaps = await Promise.all(
+          cloudPrior.map(o => getDoc(doc(db, 'restaurants', restId, 'orders', o.id)).catch(() => null))
+        );
+        cloudPrior.forEach(o => {
+          if (o.tableId) tableIdsToFree.add(o.tableId);
+        });
+
+        const uniqueTableIds = Array.from(tableIdsToFree);
+        const tableSnaps = await Promise.all(
+          uniqueTableIds.map(tId => getDoc(doc(db, 'restaurants', restId, 'tables', tId)).catch(() => null))
+        );
+
+        const batch = writeBatch(db);
+        let batchWriteCount = 0;
+
+        cloudPrior.forEach((o, idx) => {
+          const snap = orderSnaps[idx];
+          if (snap && snap.exists()) {
+            batch.update(snap.ref, {
+              status: 'completed',
+              autoArchived: true,
+              archivedReason: 'prior_shift_dashboard_cleanup',
+              archivedAt: serverTimestamp()
+            });
+            batchWriteCount++;
+          } else {
+            // Order no longer exists remotely — clear stale local reference
+            orderStore.patchActiveOrder?.(o.id, { status: 'completed', autoArchived: true });
+          }
+        });
+
+        uniqueTableIds.forEach((tId, idx) => {
+          const tSnap = tableSnaps[idx];
+          if (tSnap && tSnap.exists()) {
+            batch.update(tSnap.ref, {
+              status: 'free',
+              currentOrderId: null,
+              activeOrderId: null
+            });
+            batchWriteCount++;
+          }
+        });
+
+        if (batchWriteCount > 0) {
+          await batch.commit();
+        }
+      }
+
+      // 3. Free any tables occupied by offline prior-shift tabs immediately
+      tableIdsToFree.forEach(tId => {
+        tableStore.freeTable?.(restId, tId);
+      });
+
       toast.success(`Archived ${priorShiftOrders.length} prior-shift tab(s) and freed tables!`);
     } catch (err) {
       toast.error('Failed to archive prior-shift tabs: ' + err.message);
@@ -665,7 +736,7 @@ export default function Dashboard() {
     ? Number(((displayedSales - yesterdayStats.sales) / yesterdayStats.sales * 100).toFixed(1))
     : null;
 
-  // Dynamic Sales Assistant Executive Summary
+  // Dynamic Sales Assistant Executive Summary (concise 1-line pulse)
   const salesAssistantSummary = useMemo(() => {
     const ordersCount = salesViewMode === 'open'
       ? effectiveOpenOrders
@@ -676,38 +747,33 @@ export default function Dashboard() {
 
     if (todayStats.settledOrders === 0 && effectiveOpenOrders === 0) {
       return {
-        headline: "Ready for Service",
-        message: "No orders placed or settled yet today (Shift: 12:00 AM – Present). Revenue, live table metrics, and kitchen efficiency will appear here as soon as orders are punched."
+        headline: "Ready",
+        message: "No orders yet today · Live sales will appear here."
       };
     }
 
     if (salesViewMode === 'settled' && todayStats.settledOrders === 0 && effectiveOpenOrders > 0) {
-      const topItemSnippet = todayStats.topItem ? ` Top item ordered so far is ${todayStats.topItem.name} (${todayStats.topItem.qty} items).` : '';
+      const topPart = todayStats.topItem ? ` · Top: ${todayStats.topItem.name} ×${todayStats.topItem.qty}` : '';
       return {
-        headline: "Service in Progress",
-        message: `No customer checks have been settled yet today. Currently, ${effectiveOpenOrders} dining table${effectiveOpenOrders > 1 ? 's are' : ' is'} active with ${formatCurrency(effectiveOpenSales, currency)} unbilled in service.${topItemSnippet}`
+        headline: "In Progress",
+        message: `${effectiveOpenOrders} open tab${effectiveOpenOrders !== 1 ? 's' : ''} (${formatCurrency(effectiveOpenSales, currency)})${topPart}`
       };
     }
 
-    const deltaText = salesDelta !== null && salesViewMode === 'settled'
-      ? (salesDelta >= 0 ? ` (+${salesDelta}% vs yesterday)` : ` (${salesDelta}% vs yesterday)`)
+    const deltaPart = salesDelta !== null && salesViewMode === 'settled'
+      ? ` (${salesDelta >= 0 ? `+${salesDelta}%` : `${salesDelta}%`})`
       : '';
-
-    const topItemText = todayStats.topItem
-      ? ` Top item is ${todayStats.topItem.name} (${todayStats.topItem.qty} ordered).`
+    const topPart = todayStats.topItem ? ` · Top: ${todayStats.topItem.name} ×${todayStats.topItem.qty}` : '';
+    const openPart = effectiveOpenOrders > 0
+      ? ` · ${effectiveOpenOrders} open (${formatCurrency(effectiveOpenSales, currency)})`
       : '';
-
-    const activeDiningText = effectiveOpenOrders > 0
-      ? ` ${effectiveOpenOrders} dining table${effectiveOpenOrders > 1 ? 's' : ''} currently active (${formatCurrency(effectiveOpenSales, currency)} unbilled in service).`
-      : ' All active dining tables are settled and closed.';
-
     const modeLabel = salesViewMode === 'open'
-      ? 'Live active tabs stand at'
-      : (salesViewMode === 'pipeline' ? 'Total shift pipeline stands at' : 'Settled revenue stands at');
+      ? 'Open'
+      : (salesViewMode === 'pipeline' ? 'Pipeline' : 'Settled');
 
     return {
-      headline: "Today's Pulse",
-      message: `${modeLabel} ${formatCurrency(salesTotal, currency)} across ${ordersCount} order${ordersCount !== 1 ? 's' : ''}${deltaText}.${topItemText}${activeDiningText}`
+      headline: "Live",
+      message: `${modeLabel}: ${formatCurrency(salesTotal, currency)} (${ordersCount} order${ordersCount !== 1 ? 's' : ''})${deltaPart}${topPart}${openPart}`
     };
   }, [salesViewMode, todayStats, effectiveOpenOrders, effectiveOpenSales, effectiveTotalOrders, effectiveTotalSales, salesDelta, currency]);
 

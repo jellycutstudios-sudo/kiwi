@@ -388,8 +388,8 @@ export const useAuthStore = create(
                   matched = cachedList.find(s => String(s.pin || '').trim() === cleanPin && s.active !== false && (!s.restaurantId || s.restaurantId === actualRestId || s.restaurantId === cleanRestId));
                 } catch {}
 
-                // Fallback B: Demo staff for rest1 or demo restaurant
-                if (!matched && (actualRestId === 'rest1' || cleanRestId.toLowerCase() === 'demo' || cleanRestId.toLowerCase() === 'kiwi') && cleanPin === '1234') {
+                // Fallback B: Demo staff ONLY for explicit demo/kiwi aliases (never real store IDs like rest1)
+                if (!matched && ['demo', 'kiwi'].includes(cleanRestId.toLowerCase()) && cleanPin === '1234') {
                   matched = {
                     id: 'staff_demo_cashier',
                     name: 'Demo Cashier',

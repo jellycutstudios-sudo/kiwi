@@ -624,6 +624,29 @@ exports.validatePin = onCall(async (request) => {
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Auth Claims Sync: Keep role & restaurantId custom claims synced with /users
+// ─────────────────────────────────────────────────────────────────────────────
+exports.syncUserCustomClaims = onDocumentWritten('users/{userId}', async (event) => {
+  const { userId } = event.params;
+  const after = event.data?.after;
+  try {
+    if (!after?.exists) {
+      await admin.auth().setCustomUserClaims(userId, null);
+      return null;
+    }
+    const data = after.data() || {};
+    const claims = {};
+    if (data.role) claims.role = String(data.role);
+    if (data.restaurantId) claims.restaurantId = String(data.restaurantId);
+    await admin.auth().setCustomUserClaims(userId, Object.keys(claims).length ? claims : null);
+    return null;
+  } catch (err) {
+    console.warn(`[syncUserCustomClaims] Failed for ${userId}:`, err?.message);
+    return null;
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Email Notification: Notify Admin when someone registers / requests free trial
 // ─────────────────────────────────────────────────────────────────────────────
 const nodemailer = require('nodemailer');

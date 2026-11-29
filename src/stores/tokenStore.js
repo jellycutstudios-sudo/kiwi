@@ -6,6 +6,7 @@ import {
 import { db } from '../firebase';
 import { getTodayKey } from '../utils/timezoneUtils';
 import { useAuthStore } from './authStore';
+import { useOfflineQueueStore } from './offlineQueueStore';
 import { localSyncChannel } from '../utils/localSyncChannel';
 
 const todayKey = () => {
@@ -19,30 +20,43 @@ export const useTokenStore = create((set, get) => ({
   queue:          [],
   loading:        false,
 
-  // Issue the next token (returns token number, 100% resilient online and offline)
+  // Issue the next token (returns token number quickly online & offline without stalling)
   issueToken: async (restaurantId) => {
     const tKey = todayKey();
     const tokenRef = doc(db, 'restaurants', restaurantId, 'tokens', tKey);
     const localKey = `dineos_token_seq_${restaurantId}_${tKey}`;
 
-    // Fast-path for offline mode: generate sequence immediately without waiting on network
-    if (typeof navigator !== 'undefined' && !navigator.onLine) {
-      try {
-        const stored = parseInt(localStorage.getItem(localKey) || '0', 10);
-        const inMem = get().latestIssued || 0;
-        const next = Math.max(stored, inMem) + 1;
+    const issueLocallyAndQueue = () => {
+      const stored = typeof localStorage !== 'undefined'
+        ? parseInt(localStorage.getItem(localKey) || '0', 10) || 0
+        : 0;
+      const inMem = Number(get().latestIssued) || 0;
+      const next = Math.max(stored, inMem) + 1;
+      if (typeof localStorage !== 'undefined') {
         localStorage.setItem(localKey, next.toString());
-        set({ latestIssued: next });
-        // Queue Firestore mutation into IndexedDB persistence
-        setDoc(tokenRef, { latest: increment(1) }, { merge: true }).catch(() => {});
-        return next;
+      }
+      set({ latestIssued: next });
+      setDoc(tokenRef, { latest: increment(1) }, { merge: true }).catch(() => {});
+      return next;
+    };
+
+    const isOffline = (typeof navigator !== 'undefined' && navigator.onLine === false)
+      || useOfflineQueueStore.getState?.()?.isOnline === false;
+
+    // Fast-path for offline mode: generate sequence immediately without waiting on network
+    if (isOffline) {
+      try {
+        return issueLocallyAndQueue();
       } catch (err) {
         console.warn('Offline token fallback error:', err);
       }
     }
 
+    let timeoutId = null;
+    let timedOut = false;
     try {
-      const newToken = await runTransaction(db, async (tx) => {
+      const TOKEN_TX_TIMEOUT_MS = 450;
+      const txPromise = runTransaction(db, async (tx) => {
         const snap = await tx.get(tokenRef);
         const latest = snap.exists() ? (snap.data().latest ?? 0) : 0;
         const next = latest + 1;
@@ -51,28 +65,32 @@ export const useTokenStore = create((set, get) => ({
           current: snap.exists() ? (snap.data().current ?? 0) : 0,
         }, { merge: true });
         return next;
+      }).catch((err) => {
+        if (timedOut) return null;
+        throw err;
       });
+      const timeoutPromise = new Promise((_, reject) => {
+        timeoutId = setTimeout(() => {
+          timedOut = true;
+          reject(new Error('Token transaction timeout'));
+        }, TOKEN_TX_TIMEOUT_MS);
+      });
+      const newToken = await Promise.race([txPromise, timeoutPromise]);
       if (typeof localStorage !== 'undefined') {
         localStorage.setItem(localKey, newToken.toString());
       }
       set({ latestIssued: newToken });
       return newToken;
     } catch (e) {
-      console.warn('Token transaction failed (falling back to offline sequence):', e);
+      console.warn('Token transaction deferred/timed out (falling back to local sequence):', e?.message);
       try {
-        const stored = parseInt(localStorage.getItem(localKey) || '0', 10);
-        const inMem = get().latestIssued || 0;
-        const next = Math.max(stored, inMem) + 1;
-        if (typeof localStorage !== 'undefined') {
-          localStorage.setItem(localKey, next.toString());
-        }
-        set({ latestIssued: next });
-        setDoc(tokenRef, { latest: increment(1) }, { merge: true }).catch(() => {});
-        return next;
+        return issueLocallyAndQueue();
       } catch (fallbackErr) {
         console.error('Fatal token fallback error:', fallbackErr);
         return 1;
       }
+    } finally {
+      if (timeoutId) clearTimeout(timeoutId);
     }
   },
 

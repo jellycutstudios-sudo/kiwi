@@ -34,6 +34,15 @@ function hashString(str) {
   return Math.abs(hash);
 }
 
+function getHexLuminance(hex) {
+  const clean = hex.replace('#', '');
+  const r = parseInt(clean.slice(0, 2), 16) / 255;
+  const g = parseInt(clean.slice(2, 4), 16) / 255;
+  const b = parseInt(clean.slice(4, 6), 16) / 255;
+  const toLinear = (c) => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+  return 0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
+}
+
 /**
  * Get category chromatic styling colors.
  * @param {object|string} cat - Category object or category id
@@ -51,10 +60,15 @@ export function getCategoryChromaticColors(cat, index) {
 
   // If category has custom hex color assigned in db
   if (typeof cat === 'object' && cat?.color && /^#[0-9A-Fa-f]{6}$/.test(cat.color)) {
+    const normalized = cat.color.toLowerCase();
+    const curatedMatch = CHROMATIC_PALETTE.find(p => p.stripe.toLowerCase() === normalized);
+    if (curatedMatch) {
+      return curatedMatch;
+    }
     return {
       stripe: cat.color,
-      activeBg: cat.color + '40', // 25% tint fallback
-      activeText: '#ffffff',
+      activeBg: cat.color,
+      activeText: getHexLuminance(cat.color) > 0.42 ? '#0f172a' : '#ffffff',
     };
   }
 

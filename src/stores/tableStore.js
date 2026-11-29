@@ -210,13 +210,12 @@ export const useTableStore = create((set, get) => {
       }
     },
 
-    setTableStatus: async (restaurantId, tableId, status, orderId = null) => {
+    setLocalTableStatus: (restaurantId, tableId, status, orderId = null) => {
       const payload = {
         status,
         currentOrderId: orderId,
         activeOrderId: orderId,
       };
-
       set(s => {
         const updated = s.tables.map(t => t.id === tableId ? { ...t, ...payload } : t);
         try {
@@ -226,6 +225,16 @@ export const useTableStore = create((set, get) => {
         } catch {}
         return { tables: updated };
       });
+    },
+
+    setTableStatus: async (restaurantId, tableId, status, orderId = null) => {
+      const payload = {
+        status,
+        currentOrderId: orderId,
+        activeOrderId: orderId,
+      };
+
+      get().setLocalTableStatus(restaurantId, tableId, status, orderId);
 
       if (restaurantId && db) {
         (async () => {

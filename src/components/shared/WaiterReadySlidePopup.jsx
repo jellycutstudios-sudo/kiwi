@@ -36,7 +36,7 @@ export default function WaiterReadySlidePopup() {
   const activeOrders = useOrderStore(s => s.activeOrders);
   const updateOrderStatus = useOrderStore(s => s.updateOrderStatus);
 
-  const userRole = staffDoc?.role ?? 'admin';
+  const userRole = staffDoc?.role ?? 'waiter';
   const staffId = staffDoc?.id ?? null;
 
   const notificationConfig = restaurant?.notifications;

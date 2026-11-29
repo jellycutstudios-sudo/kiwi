@@ -220,38 +220,29 @@ export default function CustomerModal({
               <User size={18} />
             </div>
             <div>
-              <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: 'var(--color-label, #ffffff)' }}>
-                {customer ? 'Edit Customer' : 'Customer & Loyalty'}
+              <h3 style={{ margin: 0, fontSize: 17, fontWeight: 750, color: 'var(--color-label, #ffffff)' }}>
+                {customer ? 'Edit Customer' : 'Customer'}
               </h3>
-              <p style={{ margin: 0, fontSize: 11, color: 'var(--color-label-secondary, #94a3b8)' }}>
-                Attach for WhatsApp e-receipts and reward points
-              </p>
             </div>
           </div>
           <button
             type="button"
+            className="modal-close-touch"
             onClick={onClose}
-            style={{
-              background: 'none',
-              border: 'none',
-              color: 'var(--color-label-tertiary, #94a3b8)',
-              cursor: 'pointer',
-              padding: 4,
-              borderRadius: 6
-            }}
+            aria-label="Close customer modal"
           >
-            <X size={18} />
+            <X size={20} strokeWidth={2.4} />
           </button>
         </div>
 
         {/* Body Form */}
-        <form onSubmit={handleSave} style={{ padding: '20px', display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <form onSubmit={handleSave} style={{ padding: '18px 20px', display: 'flex', flexDirection: 'column', gap: 14 }}>
           {/* Phone Field */}
           <div>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-              <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--color-label, #ffffff)', display: 'flex', alignItems: 'center', gap: 6 }}>
+              <label style={{ fontSize: 12.5, fontWeight: 650, color: 'var(--color-label-secondary, #94a3b8)', display: 'flex', alignItems: 'center', gap: 6 }}>
                 <Phone size={13} style={{ color: 'var(--color-primary, #3b82f6)' }} />
-                Mobile / WhatsApp Number
+                Mobile
               </label>
               {isSearching ? (
                 <span style={{ fontSize: 10.5, color: 'var(--color-label-tertiary, #94a3b8)' }}>Searching...</span>
@@ -291,7 +282,7 @@ export default function CustomerModal({
                 ref={phoneInputRef}
                 type="tel"
                 className="form-input"
-                placeholder="Enter 10-digit mobile number"
+                placeholder="10-digit mobile"
                 value={phone}
                 onChange={handlePhoneChange}
                 onKeyDown={e => {
@@ -306,11 +297,11 @@ export default function CustomerModal({
                 }}
                 style={{
                   width: '100%',
-                  height: 38,
-                  fontSize: 13,
-                  fontWeight: 600,
-                  padding: '0 12px',
-                  borderRadius: 8,
+                  height: 46,
+                  fontSize: 15,
+                  fontWeight: 650,
+                  padding: '0 14px',
+                  borderRadius: 12,
                   border: isExisting === false ? '1.5px solid #3b82f6' : isExisting === true ? '1.5px solid #10b981' : undefined
                 }}
               />
@@ -343,14 +334,14 @@ export default function CustomerModal({
 
           {/* Customer Name Field */}
           <div>
-            <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--color-label, #ffffff)', display: 'block', marginBottom: 6 }}>
-              Customer Name
+            <label style={{ fontSize: 12.5, fontWeight: 650, color: 'var(--color-label-secondary, #94a3b8)', display: 'block', marginBottom: 6 }}>
+              Name
             </label>
             <input
               ref={nameInputRef}
               type="text"
               className="form-input"
-              placeholder="e.g. Rahul Sharma"
+              placeholder="Customer name"
               value={name}
               onChange={e => setName(e.target.value)}
               onKeyDown={e => {
@@ -361,23 +352,23 @@ export default function CustomerModal({
               }}
               style={{
                 width: '100%',
-                height: 38,
-                fontSize: 13,
-                padding: '0 12px',
-                borderRadius: 8
+                height: 46,
+                fontSize: 15,
+                padding: '0 14px',
+                borderRadius: 12
               }}
             />
           </div>
 
           {/* Delivery Address Field */}
-          <div style={{ marginTop: 10 }}>
-            <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--color-label, #ffffff)', display: 'flex', alignItems: 'center', gap: 4, marginBottom: 6 }}>
-              <MapPin size={13} style={{ color: '#f59e0b' }} /> Delivery Address / Landmark (For Riders)
+          <div>
+            <label style={{ fontSize: 12.5, fontWeight: 650, color: 'var(--color-label-secondary, #94a3b8)', display: 'flex', alignItems: 'center', gap: 5, marginBottom: 6 }}>
+              <MapPin size={13} style={{ color: '#f59e0b' }} /> Address
             </label>
             <input
               type="text"
               className="form-input"
-              placeholder="e.g. Flat 402, Sunshine Heights, Near City Mall"
+              placeholder="Street, flat, landmark (optional)"
               value={address}
               onChange={e => setAddress(e.target.value)}
               onKeyDown={e => {
@@ -388,16 +379,16 @@ export default function CustomerModal({
               }}
               style={{
                 width: '100%',
-                height: 38,
-                fontSize: 13,
-                padding: '0 12px',
-                borderRadius: 8
+                height: 46,
+                fontSize: 15,
+                padding: '0 14px',
+                borderRadius: 12
               }}
             />
           </div>
 
-          {/* Optional B2B GSTIN (Progressive Disclosure — 0 clicks for walk-in) */}
-          <div style={{ marginTop: 10 }}>
+          {/* Optional B2B GSTIN */}
+          <div>
             {!showGstin ? (
               <button
                 type="button"
@@ -407,16 +398,17 @@ export default function CustomerModal({
                   background: 'none',
                   border: '1px dashed var(--color-separator-opaque, rgba(255,255,255,0.2))',
                   color: 'var(--color-label-secondary, #94a3b8)',
-                  borderRadius: 8,
-                  padding: '6px 10px',
-                  fontSize: 11.5,
-                  fontWeight: 600,
+                  borderRadius: 10,
+                  height: 40,
+                  padding: '0 12px',
+                  fontSize: 12.5,
+                  fontWeight: 650,
                   cursor: 'pointer',
                   width: '100%',
                   textAlign: 'left'
                 }}
               >
-                + Add Business GSTIN (For B2B Tax Invoice)
+                + GSTIN
               </button>
             ) : (
               <div>
@@ -437,10 +429,10 @@ export default function CustomerModal({
                   type="text"
                   maxLength={15}
                   className="form-input"
-                  placeholder="e.g. 27AAAAA0000A1Z5"
+                  placeholder="27AAAAA0000A1Z5"
                   value={gstin}
                   onChange={e => setGstin(e.target.value.toUpperCase())}
-                  style={{ width: '100%', height: 38, fontSize: 13, padding: '0 12px', borderRadius: 8, fontFamily: 'var(--font-mono)' }}
+                  style={{ width: '100%', height: 46, fontSize: 15, padding: '0 14px', borderRadius: 12, fontFamily: 'var(--font-mono)' }}
                 />
               </div>
             )}
@@ -474,8 +466,8 @@ export default function CustomerModal({
             </div>
           )}
 
-          {/* WhatsApp E-Receipt Status Note */}
-          {isWaActive && (
+          {/* WhatsApp E-Receipt Status Note (only shown once a number is typed) */}
+          {isWaActive && phone.replace(/\D/g, '').length >= 8 && (
             <div style={{
               background: 'rgba(37, 211, 102, 0.08)',
               border: '1px solid rgba(37, 211, 102, 0.2)',
@@ -484,13 +476,11 @@ export default function CustomerModal({
               display: 'flex',
               alignItems: 'center',
               gap: 8,
-              fontSize: 11.5,
+              fontSize: 12,
               color: 'var(--color-label-secondary, #94a3b8)'
             }}>
               <MessageSquare size={14} style={{ color: '#25d366', flexShrink: 0 }} />
-              <span>
-                WhatsApp receipt will automatically deliver to <strong>+{phone || 'mobile #'}</strong>
-              </span>
+              <span>WhatsApp receipt → <strong>+{phone}</strong></span>
             </div>
           )}
 
@@ -506,15 +496,16 @@ export default function CustomerModal({
                   onClose();
                 }}
                 style={{
-                  height: 38,
-                  padding: '0 12px',
-                  borderRadius: 8,
+                  height: 46,
+                  width: 46,
+                  padding: 0,
+                  borderRadius: 12,
                   color: 'var(--color-red, #ef4444)',
                   borderColor: 'rgba(239, 68, 68, 0.3)'
                 }}
                 title="Detach customer"
               >
-                <Trash2 size={14} />
+                <Trash2 size={16} />
               </button>
             )}
 
@@ -522,7 +513,7 @@ export default function CustomerModal({
               type="button"
               className="btn btn-secondary"
               onClick={onClose}
-              style={{ flex: 1, height: 38, borderRadius: 8, fontWeight: 600, fontSize: 12.5 }}
+              style={{ flex: 1, height: 46, borderRadius: 12, fontWeight: 700, fontSize: 14 }}
             >
               {t('cancel') || 'Cancel'}
             </button>
@@ -534,11 +525,11 @@ export default function CustomerModal({
                 className="btn btn-secondary"
                 onClick={onSkip}
                 style={{
-                  flex: 1.1,
-                  height: 38,
-                  borderRadius: 8,
+                  flex: 1,
+                  height: 46,
+                  borderRadius: 12,
                   fontWeight: 700,
-                  fontSize: 12.5,
+                  fontSize: 14,
                   color: '#f59e0b',
                   borderColor: 'rgba(245, 158, 11, 0.35)',
                   background: 'rgba(245, 158, 11, 0.1)'
@@ -554,19 +545,19 @@ export default function CustomerModal({
               disabled={isSaving || phone.replace(/\D/g, '').length < 8}
               className="btn btn-primary"
               style={{
-                flex: 1.5,
-                height: 38,
-                borderRadius: 8,
-                fontWeight: 700,
-                fontSize: 12.5,
+                flex: 1.4,
+                height: 46,
+                borderRadius: 12,
+                fontWeight: 750,
+                fontSize: 14.5,
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 gap: 6
               }}
             >
-              <Check size={15} />
-              {isSaving ? 'Saving...' : 'Attach Customer'}
+              <Check size={16} />
+              {isSaving ? 'Saving...' : 'Save'}
             </button>
           </div>
         </form>

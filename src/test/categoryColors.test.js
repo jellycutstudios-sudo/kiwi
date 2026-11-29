@@ -33,9 +33,17 @@ describe('Toast POS Chromatic Indexing Palette System', () => {
     expect(color2.stripe).toBe('#f59e0b'); // Warm Amber / Yellow
   });
 
-  it('supports custom category color override from db', () => {
+  it('supports custom category color override from db with readable contrast', () => {
     const custom = getCategoryChromaticColors({ id: 'special', color: '#ff0055' });
     expect(custom.stripe).toBe('#ff0055');
+    expect(custom.activeBg).toBe('#ff0055');
+    expect(custom.activeText).toBe('#ffffff');
+
+    const brightCustom = getCategoryChromaticColors({ id: 'bright', color: '#fde047' });
+    expect(brightCustom.activeText).toBe('#0f172a');
+
+    const curatedMatch = getCategoryChromaticColors({ id: 'match', color: '#10b981' });
+    expect(curatedMatch).toEqual(CHROMATIC_PALETTE[1]);
   });
 
   it('deterministically hashes category name when index is not provided', () => {

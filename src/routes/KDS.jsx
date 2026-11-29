@@ -137,12 +137,12 @@ const KDSTicketCard = memo(function KDSTicketCard({
   const allStationReady = stationItems.length > 0 && stationItems.every(i => ['ready', 'served'].includes(i.status));
 
   const headerBg = allStationReady
-    ? '#16a34a'
+    ? '#15803d'
     : urgency.type === 'late'
-      ? '#dc2626'
+      ? '#991b1b'
       : (urgency.type === 'delayed' || order.status === 'preparing')
-        ? '#d97706'
-        : '#334155';
+        ? '#85580f'
+        : '#4b5563';
 
   const orderTitle = order.source === 'kiosk'
     ? (order.tableName?.replace(/^Table\s+/i, '') || 'Kiosk')
@@ -152,22 +152,23 @@ const KDSTicketCard = memo(function KDSTicketCard({
         ? 'Takeaway'
         : 'Online';
 
+  const channelLabel = order.type === 'dine-in' ? 'Dine In' : (order.type === 'takeaway' ? 'Takeaway' : 'Delivery');
+  const isPaid = order.paymentStatus === 'paid' || order.paid === true;
+
   return (
     <div
       className={`kds-order-card ${urgency.borderClass}`}
       id={`kds-order-${order.id}`}
     >
-      {/* Unified Color-Coded Expo Header (Clover Style + Live Timer + ⋮ Menu) */}
-      <div style={{
-        padding: '8px 10px',
+      {/* Toast-Inspired Flat Header (Color-Coded Urgency + Timer + ⋮ Menu) */}
+      <div className="kds-ticket-header" style={{
+        padding: '10px 12px',
         background: headerBg,
         color: '#ffffff',
-        borderTopLeftRadius: 9,
-        borderTopRightRadius: 9,
         position: 'relative'
       }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 5, minWidth: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
             {modes.includes('token') && order.token && (
               <button
                 type="button"
@@ -176,8 +177,8 @@ const KDSTicketCard = memo(function KDSTicketCard({
                   handleCallToken(order.token);
                 }}
                 style={{
-                  padding: '1px 6px',
-                  fontSize: 10.5,
+                  padding: '2px 7px',
+                  fontSize: 11,
                   fontWeight: 900,
                   borderRadius: 5,
                   background: '#000000',
@@ -192,7 +193,7 @@ const KDSTicketCard = memo(function KDSTicketCard({
               </button>
             )}
             <span style={{
-              fontSize: 14.5,
+              fontSize: 16,
               fontWeight: 800,
               whiteSpace: 'nowrap',
               overflow: 'hidden',
@@ -203,19 +204,20 @@ const KDSTicketCard = memo(function KDSTicketCard({
             </span>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
             <span style={{
-              fontFamily: 'monospace',
-              fontSize: 11.5,
+              fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+              fontSize: 13,
               fontWeight: 800,
-              background: 'rgba(0,0,0,0.28)',
-              padding: '2px 6px',
+              letterSpacing: '-0.2px',
+              background: 'rgba(0,0,0,0.22)',
+              padding: '2px 7px',
               borderRadius: 5,
               display: 'inline-flex',
               alignItems: 'center',
-              gap: 3
+              gap: 4
             }}>
-              <Clock size={10} />
+              <Clock size={11} />
               {stopwatch}
             </span>
             <button
@@ -225,11 +227,11 @@ const KDSTicketCard = memo(function KDSTicketCard({
                 setMenuOpen(v => !v);
               }}
               style={{
-                background: 'rgba(0,0,0,0.2)',
+                background: 'rgba(0,0,0,0.18)',
                 border: 'none',
                 color: '#ffffff',
-                width: 24,
-                height: 24,
+                width: 26,
+                height: 26,
                 borderRadius: 6,
                 display: 'inline-flex',
                 alignItems: 'center',
@@ -240,14 +242,38 @@ const KDSTicketCard = memo(function KDSTicketCard({
               title="Ticket actions"
               aria-label="Ticket actions"
             >
-              <MoreVertical size={13} />
+              <MoreVertical size={14} />
             </button>
           </div>
         </div>
 
-        <div style={{ fontSize: 10.5, opacity: 0.9, marginTop: 2, fontWeight: 600, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <span>{orderIdx < 9 ? `#${orderIdx + 1} · ` : ''}{order.type.toUpperCase()} · #{order.id.slice(-5).toUpperCase()}</span>
-          <span>{allStationReady ? 'READY' : (order.status === 'preparing' ? 'COOKING' : 'QUEUED')}</span>
+        <div style={{ fontSize: 11.5, marginTop: 4, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+          <span style={{ opacity: 0.92 }}>
+            {orderIdx < 9 ? `#${orderIdx + 1} · ` : ''}{channelLabel}
+          </span>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+            {isPaid && (
+              <span style={{
+                padding: '1px 6px',
+                borderRadius: 4,
+                fontSize: 10,
+                fontWeight: 800,
+                background: '#16a34a',
+                color: '#ffffff',
+                letterSpacing: '0.03em'
+              }}>
+                PAID
+              </span>
+            )}
+            <span style={{
+              fontSize: 10.5,
+              fontWeight: 800,
+              letterSpacing: '0.04em',
+              opacity: 0.88
+            }}>
+              {allStationReady ? 'READY' : (order.status === 'preparing' ? 'COOKING' : 'QUEUED')}
+            </span>
+          </div>
         </div>
 
         {menuOpen && (
@@ -321,16 +347,8 @@ const KDSTicketCard = memo(function KDSTicketCard({
             if (courseItems.length === 0) return null;
 
             return (
-              <div key={courseName} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                <div style={{
-                  fontSize: 10,
-                  fontWeight: 900,
-                  textTransform: 'uppercase',
-                  color: 'var(--color-label-secondary)',
-                  borderBottom: '1px solid var(--color-separator-opaque)',
-                  paddingBottom: 3,
-                  letterSpacing: '0.06em'
-                }}>
+              <div key={courseName} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <div className="kds-course-bar">
                   {courseName}
                 </div>
                 {courseItems.map(item => {
@@ -341,87 +359,79 @@ const KDSTicketCard = memo(function KDSTicketCard({
                   const originalIndex = item.originalIndex;
 
                   return (
-                    <div 
-                      key={originalIndex} 
+                    <div
+                      key={originalIndex}
                       onClick={() => cycleItemStatus(order, originalIndex, item.status || 'pending')}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'flex-start',
-                        justifyContent: 'space-between',
-                        width: '100%',
-                        padding: '4px 2px',
-                        borderRadius: 5,
-                        cursor: 'pointer',
-                        background: isPreparing ? 'rgba(168, 85, 247, 0.1)' : 'transparent',
-                        transition: 'background 0.12s ease',
-                      }}
+                      className={`kds-ticket-item-row ${isDone ? 'is-done' : ''} ${isPreparing ? 'is-preparing' : ''}`}
                       title="Tap to cycle item status"
                     >
-                      <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0, opacity: isDone ? 0.55 : 1 }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0 }}>
+                        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
                           <span style={{
-                            width: 15,
-                            height: 15,
-                            borderRadius: '50%',
+                            width: 18,
+                            height: 22,
                             flexShrink: 0,
                             display: 'inline-flex',
                             alignItems: 'center',
-                            justifyContent: 'center',
-                            background: isDone ? '#16a34a' : (isPreparing ? '#f59e0b' : 'transparent'),
-                            border: isDone ? '1.5px solid #16a34a' : (isPreparing ? '1.5px solid #f59e0b' : '1.5px solid var(--color-label-tertiary)'),
-                            color: '#ffffff'
+                            justifyContent: 'center'
                           }}>
-                            {isDone && <Check size={10} strokeWidth={3} />}
+                            {isDone ? (
+                              <span style={{
+                                width: 17,
+                                height: 17,
+                                borderRadius: '50%',
+                                background: '#16a34a',
+                                color: '#ffffff',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                justifyContent: 'center'
+                              }}>
+                                <Check size={11} strokeWidth={3} />
+                              </span>
+                            ) : isPreparing ? (
+                              <span style={{
+                                width: 9,
+                                height: 9,
+                                borderRadius: '50%',
+                                background: '#f59e0b'
+                              }} />
+                            ) : null}
                           </span>
                           <span style={{
                             textDecoration: isDone ? 'line-through' : 'none',
-                            color: isDone ? 'var(--color-label-tertiary)' : 'var(--color-label)',
-                            fontSize: 13,
+                            color: isDone ? 'var(--color-label-secondary)' : 'var(--color-label)',
+                            opacity: isDone ? 0.65 : 1,
+                            fontSize: 15.5,
                             fontWeight: 700,
+                            lineHeight: 1.28,
                             display: 'inline-flex',
-                            alignItems: 'center',
+                            alignItems: 'baseline',
                             flexWrap: 'wrap',
-                            gap: 4
+                            gap: 6
                           }}>
-                            <strong style={{ fontWeight: 900, marginRight: 2 }}>{item.qty}</strong>
+                            <strong style={{ fontSize: 16.5, fontWeight: 900, minWidth: 16 }}>{item.qty}</strong>
                             <span>{item.name}</span>
                             {item.seatNumber && (
-                              <span style={{
-                                fontSize: 11,
-                                fontWeight: 900,
-                                background: '#0f172a',
-                                color: '#38bdf8',
-                                border: '1px solid #38bdf8',
-                                padding: '1px 6px',
-                                borderRadius: 5
-                              }}>
+                              <span className="kds-seat-badge">
                                 Seat {item.seatNumber}
                               </span>
                             )}
                             {item.isTakeaway && (
-                              <span style={{
-                                fontSize: 10.5,
-                                fontWeight: 900,
-                                background: '#f59e0b',
-                                color: '#000000',
-                                padding: '1px 6px',
-                                borderRadius: 5,
-                                letterSpacing: '0.03em'
-                              }}>
-                                PACK / TAKEAWAY
+                              <span className="kds-pack-badge">
+                                PACK
                               </span>
                             )}
                           </span>
                         </div>
                         {item.allergies && item.allergies.length > 0 && (
-                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 4, paddingLeft: 38 }}>
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 4, paddingLeft: 26 }}>
                             {item.allergies.map(a => (
                               <span key={a} style={{
                                 fontSize: 11,
                                 fontWeight: 900,
-                                background: 'rgba(239, 68, 68, 0.15)',
-                                color: '#ef4444',
-                                border: '1px solid #ef4444',
+                                background: 'rgba(239, 68, 68, 0.16)',
+                                color: '#f87171',
+                                border: '1px solid rgba(239, 68, 68, 0.45)',
                                 padding: '2px 7px',
                                 borderRadius: 4,
                                 textTransform: 'uppercase',
@@ -437,7 +447,7 @@ const KDSTicketCard = memo(function KDSTicketCard({
                           </div>
                         )}
                         {(item.itemNote || item.notes) && (
-                          <div style={{ fontSize: 12, fontStyle: 'italic', color: '#f59e0b', marginTop: 3, paddingLeft: 38, display: 'flex', alignItems: 'center', gap: 4 }}>
+                          <div style={{ fontSize: 12.5, fontStyle: 'italic', color: '#fbbf24', marginTop: 3, paddingLeft: 26, display: 'flex', alignItems: 'center', gap: 4 }}>
                             <FileText size={11} />
                             <span>{item.itemNote || item.notes}</span>
                           </div>
@@ -446,15 +456,10 @@ const KDSTicketCard = memo(function KDSTicketCard({
                           const allMods = item.selectedModifiers.map(m => m.name).filter(Boolean);
                           if (allMods.length === 0) return null;
                           return (
-                            <div style={{ paddingLeft: 22, marginTop: 1, display: 'flex', flexDirection: 'column', gap: 1 }}>
+                            <div style={{ paddingLeft: 34, marginTop: 2, display: 'flex', flexDirection: 'column', gap: 1 }}>
                               {allMods.map((modName, mIdx) => (
-                                <span key={mIdx} style={{
-                                  color: '#60a5fa',
-                                  fontSize: 11.5,
-                                  fontWeight: 600,
-                                  lineHeight: 1.25
-                                }}>
-                                  • {modName}
+                                <span key={mIdx} className="kds-mod-line">
+                                  {modName}
                                 </span>
                               ))}
                             </div>
@@ -489,50 +494,25 @@ const KDSTicketCard = memo(function KDSTicketCard({
         )}
       </div>
 
-      {/* Card Action Bump Bar */}
-      <div className="kds-order-action" style={{ padding: '6px 8px' }}>
+      {/* Calm Toast-Style Ticket Footer Bump Bar */}
+      <div className="kds-order-action kds-toast-footer">
         {allStationReady ? (
           <div style={{ display: 'flex', gap: 6, width: '100%' }}>
-            <div style={{
-              flex: 1,
-              textAlign: 'center',
-              color: '#ffffff',
-              fontSize: 12,
-              fontWeight: 800,
-              padding: '7px 0',
-              background: '#16a34a',
-              borderRadius: 7,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 4
-            }}>
-              <CheckCircle2 size={14} /> Ready at Pass
+            <div className="kds-toast-ready-badge">
+              <CheckCircle2 size={15} /> Ready at Pass
             </div>
             {handleRingWaiter && (
               <button
                 type="button"
+                className={`kds-toast-ring-btn ${headerRang ? 'is-rang' : ''}`}
                 onClick={() => {
                   handleRingWaiter(order, 'Entire Order');
                   setHeaderRang(true);
                   setTimeout(() => setHeaderRang(false), 2500);
                 }}
-                style={{
-                  background: headerRang ? '#16a34a' : '#f59e0b',
-                  color: headerRang ? '#ffffff' : '#000000',
-                  border: 'none',
-                  borderRadius: 7,
-                  padding: '0 10px',
-                  fontWeight: 800,
-                  fontSize: 11.5,
-                  cursor: 'pointer',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 4
-                }}
                 title="Ring Waiter"
               >
-                <Bell size={12} />
+                <Bell size={13} />
                 <span>{headerRang ? 'Rang' : 'Ring'}</span>
               </button>
             )}
@@ -541,19 +521,19 @@ const KDSTicketCard = memo(function KDSTicketCard({
           <div style={{ display: 'flex', gap: 6, width: '100%' }}>
             {order.status === 'pending' && anyStationPending && (
               <button
-                className="kds-cook-btn"
+                type="button"
+                className="kds-toast-start-btn"
                 onClick={() => handleStartPreparing(order, activeStation)}
-                style={{ flex: 1, padding: '7px 8px', fontSize: 11.5, borderRadius: 7, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 4 }}
               >
-                <ChefHat size={13} /> Start
+                <ChefHat size={14} /> Start
               </button>
             )}
             <button
-              className="kds-ready-btn"
+              type="button"
+              className="kds-toast-bump-btn"
               onClick={() => handleMarkReady(order, activeStation)}
-              style={{ flex: 1.2, padding: '7px 8px', fontSize: 11.5, borderRadius: 7 }}
             >
-              <Check size={13} strokeWidth={3} /> Mark Completed
+              <Check size={14} strokeWidth={2.5} /> Mark Completed
             </button>
           </div>
         )}
@@ -569,7 +549,7 @@ export default function KDS() {
   const staffDoc = useAuthStore(s => s.staffDoc);
   const signOut = useAuthStore(s => s.signOut);
   const isOnline = useOfflineQueueStore(s => s.isOnline);
-  const userRole = staffDoc?.role ?? (user ? 'admin' : 'kitchen');
+  const userRole = staffDoc?.role ?? (user && !user.isAnonymous && !user.isPinLogin ? 'admin' : 'kitchen');
   const isDedicatedKitchen = userRole === 'kitchen';
   const modes = useMemo(() => getActiveModes(restaurant), [restaurant]);
   const activeOrders = useOrderStore(s => s.activeOrders);
@@ -581,7 +561,24 @@ export default function KDS() {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [showBumpBarHelp, setShowBumpBarHelp] = useState(false);
+  const [showKdsMenu, setShowKdsMenu] = useState(false);
+  const kdsMenuRef = useRef(null);
   useWakeLock(true);
+
+  useEffect(() => {
+    if (!showKdsMenu) return undefined;
+    const handleOutside = (e) => {
+      if (kdsMenuRef.current && !kdsMenuRef.current.contains(e.target)) {
+        setShowKdsMenu(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('touchstart', handleOutside, { passive: true });
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('touchstart', handleOutside);
+    };
+  }, [showKdsMenu]);
   
   // Kitchen display card sort order: 'oldest' (FIFO standard) | 'newest' (LIFO) | 'urgency' (Rush)
   const [kdsSortOrder, setKdsSortOrder] = useState(() => {
@@ -880,9 +877,10 @@ export default function KDS() {
         return;
       }
 
-      // Escape: Close help modal if open
+      // Escape: Close help modal or menu if open
       if (e.key === 'Escape') {
         setShowBumpBarHelp(false);
+        setShowKdsMenu(false);
         return;
       }
     };
@@ -897,10 +895,23 @@ export default function KDS() {
 
   return (
     <div className="kds-layout">
-      {/* ── Ultra-Compact Unified Kitchen Header ── */}
+      {/* ── Clean Toast-Style Kitchen Header ── */}
       <div className="kds-compact-header">
-        {/* Left Section: Active / Ready Queue Switcher + Sort + Station Filters */}
+        {/* Left Section: POS Back + Active/Ready Switcher + Sort + Unclipped Station Filters */}
         <div className="kds-header-left">
+          {!isDedicatedKitchen && (
+            <button
+              type="button"
+              className="kds-back-btn"
+              onClick={() => navigate('/pos')}
+              title="Return to POS register"
+              aria-label="Return to POS register"
+            >
+              <ArrowLeft size={16} />
+              <span className="desktop-only">POS</span>
+            </button>
+          )}
+
           {/* Active Queue vs Plated & Ready Tabs */}
           <div className="kds-queue-tabs">
             <button
@@ -918,7 +929,7 @@ export default function KDS() {
               onClick={() => setViewTab('recent')}
               className={`kds-tab-btn ${viewTab === 'recent' ? 'active' : ''}`}
             >
-              <span>Ready & Recall</span>
+              <span>Ready &amp; Recall</span>
               <span className="kds-count-badge">
                 {recentReadyOrders.length}
               </span>
@@ -934,18 +945,18 @@ export default function KDS() {
                 const nextSort = kdsSortOrder === 'oldest' ? 'newest' : (kdsSortOrder === 'newest' ? 'urgency' : 'oldest');
                 handleSortOrderChange(nextSort);
               }}
-              title="Click to cycle ticket sorting (FIFO Oldest -> Newest -> Rush Urgency)"
+              title="Click to cycle ticket sorting (Oldest -> Newest -> Urgency)"
             >
               {kdsSortOrder === 'oldest' && <Clock size={13} />}
               {kdsSortOrder === 'newest' && <Zap size={13} />}
               {kdsSortOrder === 'urgency' && <Flame size={13} color="var(--color-red)" />}
               <span>
-                {kdsSortOrder === 'oldest' ? 'Oldest (FIFO)' : (kdsSortOrder === 'newest' ? 'Newest' : 'Urgency')}
+                {kdsSortOrder === 'oldest' ? 'Oldest' : (kdsSortOrder === 'newest' ? 'Newest' : 'Rush')}
               </span>
             </button>
           )}
 
-          {/* Station Filters */}
+          {/* Unclipped Station Filters */}
           <div className="kds-header-stations no-scrollbar touch-scroll-x">
             {stationsList.map(station => {
               const count = stationCounts[station] || 0;
@@ -953,6 +964,7 @@ export default function KDS() {
               return (
                 <button
                   key={station}
+                  type="button"
                   onClick={() => setActiveStation(station)}
                   className={`kds-station-chip ${isActive ? 'active' : ''}`}
                   title={`Filter by ${station}`}
@@ -965,76 +977,107 @@ export default function KDS() {
           </div>
         </div>
 
-        {/* Right Section: Sound, Fullscreen, Shortcuts, Clock, Live, Logout */}
-        <div className="kds-header-right">
-          {/* Audio Chime Mute/Unmute */}
-          <button
-            type="button"
-            className={`kds-icon-btn ${soundEnabled ? 'kds-btn-active' : ''}`}
-            onClick={() => {
-              const nextState = !soundEnabled;
-              setSoundEnabled(nextState);
-              if (nextState) {
+        {/* Right Section: Muted Indicator (if off), Clock, Sync Status, Overflow ⋮ Menu */}
+        <div className="kds-header-right" ref={kdsMenuRef}>
+          {!soundEnabled && (
+            <button
+              type="button"
+              className="kds-icon-btn kds-muted-pill"
+              onClick={() => {
+                setSoundEnabled(true);
                 playKitchenChime();
-              }
-            }}
-            title={soundEnabled ? 'Sound is ON (Tap to mute)' : 'Sound is MUTED (Tap to unmute)'}
-          >
-            {soundEnabled ? <Volume2 size={16} /> : <VolumeX size={16} />}
-          </button>
+              }}
+              title="Sound is muted (tap to unmute)"
+              aria-label="Unmute kitchen chime"
+            >
+              <VolumeX size={15} />
+            </button>
+          )}
 
-          {/* Fullscreen Toggle */}
-          <button
-            type="button"
-            className="kds-icon-btn"
-            onClick={toggleFullscreen}
-            title={isFullscreen ? 'Exit Fullscreen (F)' : 'Fullscreen Kiosk (F)'}
-          >
-            {isFullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
-          </button>
-
-          {/* Bump Bar / Shortcuts Help Modal */}
-          <button
-            type="button"
-            className={`kds-icon-btn ${showBumpBarHelp ? 'kds-btn-accent' : ''}`}
-            onClick={() => setShowBumpBarHelp(v => !v)}
-            title="Bump Bar & Keyboard Shortcuts (?)"
-          >
-            <Keyboard size={15} />
-          </button>
-
-          {/* Digital Clock */}
           <KDSClock />
 
-          {/* Cloud Sync Status */}
           <div className={`kds-sync-beacon ${isOnline ? 'online' : 'offline'}`} title={isOnline ? 'Online' : 'Offline'}>
             <span className="kds-dot" />
             <span className="desktop-only">{isOnline ? 'Live' : 'Offline'}</span>
           </div>
 
-          {/* Back to POS (Admins only) */}
-          {!isDedicatedKitchen && (
+          <div style={{ position: 'relative' }}>
             <button
               type="button"
-              className="kds-back-btn"
-              onClick={() => navigate('/pos')}
-              title="Return to POS register"
+              className={`kds-icon-btn kds-more-trigger ${showKdsMenu ? 'active' : ''}`}
+              onClick={() => setShowKdsMenu(v => !v)}
+              title="Kitchen display options"
+              aria-label="Kitchen display options"
+              aria-expanded={showKdsMenu}
             >
-              <ArrowLeft size={14} />
-              <span className="desktop-only">POS</span>
+              <MoreVertical size={17} />
             </button>
-          )}
 
-          {/* Station Logout */}
-          <button
-            type="button"
-            className="kds-logout-btn"
-            onClick={() => signOut()}
-            title="Logout from Kitchen station"
-          >
-            <LogOut size={14} />
-            <span className="desktop-only">Logout</span>
-          </button>
+            {showKdsMenu && (
+              <div className="kds-more-dropdown" role="menu">
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="kds-more-item"
+                  onClick={() => {
+                    const nextState = !soundEnabled;
+                    setSoundEnabled(nextState);
+                    if (nextState) playKitchenChime();
+                    setShowKdsMenu(false);
+                  }}
+                >
+                  {soundEnabled ? <Volume2 size={15} /> : <VolumeX size={15} />}
+                  <span>Sound Chimes</span>
+                  <span className={`kds-more-status ${soundEnabled ? 'on' : ''}`}>
+                    {soundEnabled ? 'On' : 'Muted'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="kds-more-item"
+                  onClick={() => {
+                    toggleFullscreen();
+                    setShowKdsMenu(false);
+                  }}
+                >
+                  {isFullscreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+                  <span>{isFullscreen ? 'Exit Fullscreen' : 'Fullscreen Display'}</span>
+                  <kbd className="kds-more-kbd">F</kbd>
+                </button>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="kds-more-item"
+                  onClick={() => {
+                    setShowBumpBarHelp(v => !v);
+                    setShowKdsMenu(false);
+                  }}
+                >
+                  <Keyboard size={15} />
+                  <span>Bump Bar Shortcuts</span>
+                  <kbd className="kds-more-kbd">?</kbd>
+                </button>
+
+                <div className="kds-more-divider" />
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="kds-more-item danger"
+                  onClick={() => {
+                    setShowKdsMenu(false);
+                    signOut();
+                  }}
+                >
+                  <LogOut size={15} />
+                  <span>Logout Station</span>
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
@@ -1091,15 +1134,15 @@ export default function KDS() {
           <div className="kds-grid">
             {recentReadyOrders.map(order => (
               <div key={order.id} className="kds-order-card status-normal" id={`kds-recent-${order.id}`}>
-                <div style={{
-                  padding: '8px 14px',
-                  background: 'linear-gradient(90deg, #059669 0%, #10b981 100%)',
+                <div className="kds-ticket-header" style={{
+                  padding: '9px 12px',
+                  background: '#15803d',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
                   color: '#ffffff',
                   fontWeight: 800,
-                  fontSize: 12
+                  fontSize: 12.5
                 }}>
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                     <Check size={13} strokeWidth={3} /> READY & PLATED

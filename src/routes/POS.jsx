@@ -40,6 +40,9 @@ import ActiveOrdersModal from '../components/pos/ActiveOrdersModal';
 import CategoryGridModal from '../components/pos/CategoryGridModal';
 import TouchQuantityPadModal from '../components/pos/TouchQuantityPadModal';
 import CartItemEditModal from '../components/pos/CartItemEditModal';
+import SwipeToDeleteRow from '../components/pos/SwipeToDeleteRow';
+import PosSearchModal from '../components/pos/PosSearchModal';
+import CartAddonModal from '../components/pos/CartAddonModal';
 import { usePosTemplate } from '../utils/posTemplate';
 import { useBusinessConfig } from '../hooks/useBusinessConfig';
 import { useWakeLock } from '../hooks/useWakeLock';
@@ -47,7 +50,10 @@ import { hapticTap } from '../utils/soundNotifications';
 import { transliterateFood, SUPPORTED_WAITER_LANGUAGES } from '../utils/foodTransliteration';
 import { getItemVisuals } from '../utils/itemVisuals';
 import { getCategoryChromaticColors } from '../utils/categoryColors';
-import { extractDietaryFromQuery, parsePosSearchQuery, scoreMenuItemMatch } from '../utils/posSearch';
+import { extractDietaryFromQuery, isVegMenuItem, parsePosSearchQuery, scoreMenuItemMatch } from '../utils/posSearch';
+import { computePosOrdersSummary } from '../utils/posOrdersSummary';
+
+const checkIsVegItem = isVegMenuItem;
 
 const POS_CATEGORY_THEMES = [
   'pos-cat-theme-amber',
@@ -63,13 +69,6 @@ const POS_CATEGORY_THEMES = [
   'pos-cat-theme-fuchsia',
   'pos-cat-theme-emerald',
 ];
-
-const checkIsVegItem = (item) => {
-  if (!item) return false;
-  if (item.isVeg === true || item.veg === true || item.dietary === 'veg') return true;
-  if (item.isVeg === false || item.veg === false || item.dietary === 'non-veg') return false;
-  return (/veg|paneer|salad|pasta|dal|roti|rice|mushroom|cheese|margherita/i.test(item.name || '') && !/chicken|mutton|fish|beef|pork|egg|meat|prawn|salmon/i.test(item.name || ''));
-};
 
 const getDisplayPrice = (item, currency) => {
   const hasModifiers = item?.modifierGroups && item.modifierGroups.length > 0;
@@ -157,12 +156,16 @@ const DenseMenuKeyCard = memo(function DenseMenuKeyCard({
         <span className="menu-key-name" title={item.name}>{displayName || item.name}</span>
       </div>
 
-      {/* Row 2: Dietary Dot + Clean Price, and Stepper ONLY when in cart */}
+      {/* Row 2: Micro Dietary Dot + Clean Price (+ code), and Stepper ONLY when in cart */}
       <div className="menu-key-footer">
         <div className="menu-key-price-wrap" style={{ alignItems: 'center', gap: 6 }}>
-          <span className={isVegItem ? "food-badge-veg" : "food-badge-nonveg"} title={isVegItem ? "Vegetarian" : "Non-Vegetarian"} />
-          {formattedPrice.isFrom && <span className="menu-key-price-from">From</span>}
-          <span className="menu-key-price">{String(formattedPrice.text || '').replace(/\.00$/, '')}</span>
+          <span className={`pos-diet-dot ${isVegItem ? 'veg' : 'nonveg'}`} title={isVegItem ? 'Vegetarian' : 'Non-Vegetarian'} />
+          <span className="menu-key-price">
+            {String(formattedPrice.text || '').replace(/\.00$/, '')}{formattedPrice.isFrom ? '+' : ''}
+          </span>
+          {item.code && qty === 0 && (
+            <span className="pos-card-code">#{item.code}</span>
+          )}
         </div>
         {qty > 0 && (
           <div
@@ -272,14 +275,12 @@ const VisualMenuItemCard = memo(function VisualMenuItemCard({
         </div>
         <div className="menu-item-price">
           <span className="menu-item-price-val" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-            <span className={isVegItem ? "food-badge-veg" : "food-badge-nonveg"} title={isVegItem ? "Vegetarian" : "Non-Vegetarian"} />
-            {formattedPrice.isFrom ? (
-              <>
-                <span className="menu-item-from-prefix">From</span>
-                <span>{String(formattedPrice.text || '').replace(/\.00$/, '')}</span>
-              </>
-            ) : (
-              String(formatCurrency(item.price, currency) || '').replace(/\.00$/, '')
+            <span className={`pos-diet-dot ${isVegItem ? 'veg' : 'nonveg'}`} title={isVegItem ? 'Vegetarian' : 'Non-Vegetarian'} />
+            <span>
+              {String((formattedPrice.isFrom ? formattedPrice.text : formatCurrency(item.price, currency)) || '').replace(/\.00$/, '')}{formattedPrice.isFrom ? '+' : ''}
+            </span>
+            {item.code && qty === 0 && (
+              <span className="pos-card-code">#{item.code}</span>
             )}
           </span>
           {qty > 0 && (
@@ -557,6 +558,8 @@ export default function POS() {
   }, [activeCat]);
   const dietaryFilter = useMenuStore(s => s.dietaryFilter);
   const setDietaryFilter = useMenuStore(s => s.setDietaryFilter);
+  const searchModalOpen = useMenuStore(s => s.searchModalOpen);
+  const setSearchModalOpen = useMenuStore(s => s.setSearchModalOpen);
   const [activeAddon, setActiveAddon] = useState(null); // null | 'discount' | 'note'
 
   const [showPayment, setShowPayment] = useState(false);
@@ -607,7 +610,7 @@ export default function POS() {
 
   const [custSearch, setCustSearch] = useState('');
   const [mobileCartOpen, setMobileCartOpen] = useState(false);
-  const userRole = staffDoc?.role ?? 'admin';
+  const userRole = staffDoc?.role ?? null;
   const isFloorStaff = ['waiter', 'server', 'runner', 'captain'].includes(userRole);
 
   const [handheldMode, setHandheldMode] = useState(() => {
@@ -681,32 +684,23 @@ export default function POS() {
     return map;
   }, [activeOrders]);
 
-  const runningOrders = useMemo(() => {
-    return (activeOrders || []).filter(o => {
-      if (['billed', 'cancelled', 'void'].includes(o.status)) return false;
-      const pm = String(o.paymentMethod || '').toLowerCase().trim();
-      const isPaid = o.paid === true || o.isComplimentary === true || Boolean(pm && pm !== 'unpaid' && !pm.includes('unpaid'));
-      if (o.status === 'completed' && isPaid) return false;
-      if (isPaid && o.type !== 'dine-in' && ['pending', 'preparing'].includes(o.status)) return false;
-      return true;
-    });
-  }, [activeOrders]);
+  const {
+    runningOrders,
+    readyOrdersCount,
+    onlineOrdersCount,
+    pendingOnlineOrdersCount,
+    takeawayOrdersCount,
+  } = useMemo(() => computePosOrdersSummary(activeOrders), [activeOrders]);
 
-  const readyOrdersCount = useMemo(() => {
-    return runningOrders.filter(o => o.status === 'ready').length;
-  }, [runningOrders]);
-
-  const onlineOrdersCount = useMemo(() => {
-    return runningOrders.filter(o => o.type === 'online' || !!o.source || o.orderType === 'delivery').length;
-  }, [runningOrders]);
-
-  const pendingOnlineOrdersCount = useMemo(() => {
-    return runningOrders.filter(o => (o.type === 'online' || !!o.source || o.orderType === 'delivery') && o.status === 'pending').length;
-  }, [runningOrders]);
-
-  const takeawayOrdersCount = useMemo(() => {
-    return runningOrders.filter(o => o.type === 'takeaway' || o.type === 'pickup' || (o.type === 'online' && o.orderType === 'takeaway')).length;
-  }, [runningOrders]);
+  useEffect(() => {
+    const handleOpenOrders = (e) => {
+      const requestedFilter = e?.detail?.filter || 'all';
+      setActiveOrdersFilter(requestedFilter);
+      setShowActiveOrdersModal(true);
+    };
+    window.addEventListener('kiwi:open-active-orders', handleOpenOrders);
+    return () => window.removeEventListener('kiwi:open-active-orders', handleOpenOrders);
+  }, []);
 
   // Historical sales counts for calculating Bestsellers dynamically
   const [historicalSalesMap, setHistoricalSalesMap] = useState(() => {
@@ -815,17 +809,13 @@ export default function POS() {
       const isTyping = tag === 'input' || tag === 'textarea' || tag === 'select' || e.target?.isContentEditable;
 
       if ((e.key === 'k' && (e.metaKey || e.ctrlKey)) || (e.key === '/' && !isTyping)) {
-        const input = document.getElementById('menu-search-input');
-        if (input) {
-          e.preventDefault();
-          input.focus();
-          input.select();
-        }
+        e.preventDefault();
+        setSearchModalOpen(true);
       }
     };
     window.addEventListener('keydown', handleGlobalSearchShortcut);
     return () => window.removeEventListener('keydown', handleGlobalSearchShortcut);
-  }, []);
+  }, [setSearchModalOpen]);
 
   const [openFloatCash, setOpenFloatCash] = useState('0.00');
   const [checkingShift, setCheckingShift] = useState(true);
@@ -1481,14 +1471,13 @@ export default function POS() {
 
     let filtered = rawItems;
     let effectiveDietary = dietaryFilter;
-    let cleanSearchQuery = '';
 
     if (searchStr) {
       const extracted = parsePosSearchQuery(searchStr);
       if (extracted.effectiveDietary) {
         effectiveDietary = extracted.effectiveDietary;
       }
-      cleanSearchQuery = extracted.cleanQuery;
+      const cleanSearchQuery = extracted.cleanQuery;
 
       if (cleanSearchQuery) {
         const scored = [];
@@ -1797,7 +1786,7 @@ export default function POS() {
     const snapEditingOrderId = editingOrderId;
 
     setPaymentMethod('unpaid');
-    const res = await submitOrder(restaurant, staffDoc?.id);
+    const res = await submitOrder(restaurant, staffDoc?.id, { optimistic: true });
     if (!res.ok) {
       toast.error(res.error || (isKitchenActive ? 'Failed to send to kitchen' : 'Failed to save order'));
       return { error: res.error };
@@ -1811,7 +1800,7 @@ export default function POS() {
       toast.success(isEdit ? 'Order updated in kitchen' : 'Order sent to kitchen', { id: 'pos-action' });
     }
 
-    // Print kitchen tickets (KOT) only when not in display-only (KDS paperless) mode
+    // Print kitchen tickets (KOT) immediately on next tick when not in display-only (KDS paperless) mode
     const shouldPrintKot = snapOrderType === 'dine-in'
       ? (kitchenConfig?.autoPrintOnDineIn !== false)
       : (kitchenConfig?.autoPrintOnTakeaway !== false);
@@ -1833,12 +1822,12 @@ export default function POS() {
           items: snapItems,
           staffName: snapStaffName
         });
-      }, 100);
+      }, 0);
     }
     if (modes.includes('token') && (token || res.token)) {
       setTimeout(() => {
         printTokenTicket({ token: res.token || token, orderType: snapOrderType, customerName: snapCustomerName, restaurant, isOffline: Boolean(res.isOffline) });
-      }, 100);
+      }, 0);
     }
   };
 
@@ -1943,6 +1932,7 @@ export default function POS() {
       // Check if pre-bill was already printed before submitOrder clears cart
       const wasBillAlreadyPrinted = Boolean(billPrinted);
       const shouldPrintReceipt = options?.shouldPrintReceipt ?? (!wasBillAlreadyPrinted);
+      const shouldSendToKitchen = options?.sendToKitchen !== false;
 
       // If QSR mode — issue token (if not already set)
       let token = modes.includes('token') ? tokenNumber : null;
@@ -1983,7 +1973,7 @@ export default function POS() {
       const snapNote = note;
       const { giftCardCode, giftCardDeduction } = useGiftCardStore.getState();
 
-      const res = await submitOrder(restaurant, staffDoc?.id);
+      const res = await submitOrder(restaurant, staffDoc?.id, { optimistic: true, skipKitchen: !shouldSendToKitchen });
       if (!res.ok) {
         toast.error(res.error || 'Failed to place order', { id: toastId });
         return;
@@ -2069,7 +2059,7 @@ export default function POS() {
           ? (kitchenConfig?.autoPrintOnDineIn !== false)
           : (kitchenConfig?.autoPrintOnTakeaway !== false || Boolean(kitchenConfig?.autoPrintOnQuickPay));
 
-        if (kitchenMode !== 'display_only' && kitchenMode !== 'disabled' && shouldPrintKot) {
+        if (shouldSendToKitchen && kitchenMode !== 'display_only' && kitchenMode !== 'disabled' && shouldPrintKot) {
           printKitchenTickets({
             restaurant,
             order: printOrder,
@@ -2122,7 +2112,11 @@ export default function POS() {
 
   const handleOrderTypeChange = (newType) => {
     if (editingOrderId && orderType !== newType) {
-      toast.error('Cannot change order type while modifying an active order. Settle or cancel it first.');
+      toast('Order type is locked for this active ticket — settle or clear it first to switch.', {
+        icon: 'ℹ️',
+        id: 'order-type-locked',
+        duration: 3500
+      });
       return;
     }
     hapticTap('light');
@@ -2281,6 +2275,8 @@ export default function POS() {
             currency={currency}
             onConfirm={handlePaymentConfirm}
             onClose={() => setShowPayment(false)}
+            isExistingOrder={Boolean(editingOrderId)}
+            kitchenEnabled={kitchenMode !== 'disabled' && !hasNoKitchen}
             onOpenSplitManager={() => {
               setShowPayment(false);
               setShowSplitBillModal(true);
@@ -2662,7 +2658,11 @@ export default function POS() {
                   <>
                     {/* Dual-Tier Subcategory Pill Bar — Clean Assigned Subcategories with 1-Tap Toggle */}
                     {availableSubCategories.length > 0 && (
-                      <div className="pos-subcategory-bar" role="tablist" aria-label="Sub-Categories">
+                      <div
+                        className={`pos-subcategory-bar ${activeCat === 'all' && activeSubCat === 'all' ? 'is-all-cats' : ''}`}
+                        role="tablist"
+                        aria-label="Sub-Categories"
+                      >
                         {availableSubCategories.map(sub => {
                           const isActive = activeSubCat.toLowerCase() === sub.name.toLowerCase();
                           return (
@@ -2691,26 +2691,10 @@ export default function POS() {
 
                     <div className={`menu-grid ${menuDensity === 'dense' ? 'dense' : ''}`}>
                       {groupedDisplayItems.map(group => {
-                        const { category, index: groupIdx, items: groupItems } = group;
-                        const secColors = category ? getCategoryChromaticColors(category, groupIdx) : null;
+                        const { category, items: groupItems } = group;
 
                         return (
                           <Fragment key={category ? category.id : 'all-flat'}>
-                            {category && (
-                              <div
-                                id={`pos-category-section-${category.id}`}
-                                className="pos-category-section-divider"
-                                style={{ '--sec-color': secColors.stripe }}
-                              >
-                                <div className="pos-category-section-header-left">
-                                  <span className="pos-category-section-stripe" style={{ backgroundColor: secColors.stripe }} />
-                                  <span className="pos-category-section-title">{category.name}</span>
-                                  <span className="pos-category-section-badge">{groupItems.length}</span>
-                                </div>
-                                <div className="pos-category-section-line" />
-                              </div>
-                            )}
-
                             {groupItems.map(item => {
                               const qty = itemQtyMap[item.id] || 0;
                               const meta = itemCardMetaById.get(item.id);
@@ -2783,77 +2767,28 @@ export default function POS() {
             )}
           </div>
 
-          {/* Mobile POS Bottom Action Dock: View Switcher, Dietary Filters & Cart (Thumb-optimized) */}
+          {/* Mobile POS Bottom Action Dock: Categories & Cart (Thumb-optimized, Minimal) */}
           <div className="pos-mobile-bottom-dock" role="region" aria-label="Quick operations dock">
             <div className="pos-mobile-dock-left">
-              {/* View Mode Switcher: Cards vs Fast Keys */}
               <button
                 type="button"
-                className={`pos-mobile-dock-view-btn pos-mobile-view-toggle ${menuDensity === 'dense' ? 'is-keys' : 'is-cards'}`}
+                className={`pos-mobile-dock-view-btn pos-mobile-cat-dock-btn ${activeCat !== 'all' ? 'is-filtered' : ''}`}
                 onClick={() => {
                   hapticTap('light');
-                  setMenuDensity(menuDensity === 'visual' ? 'dense' : 'visual', true);
+                  setShowCategoryModal(true);
                 }}
-                title={menuDensity === 'visual' ? 'Switch to Fast Keys view' : 'Switch to Photo Cards view'}
-                aria-label={menuDensity === 'visual' ? 'Switch to Fast Keys' : 'Switch to Cards'}
+                title="Browse categories"
+                aria-label="Browse categories"
               >
-                {menuDensity === 'visual' ? (
-                  <>
-                    <Zap size={18} className="dock-icon-bolt" />
-                    <span className="dock-btn-label">Keys</span>
-                  </>
-                ) : (
-                  <>
-                    <LayoutGrid size={18} className="dock-icon-grid" />
-                    <span className="dock-btn-label">Cards</span>
-                  </>
-                )}
+                <LayoutGrid size={18} className="dock-icon-grid" />
+                <span className="dock-btn-label">
+                  {activeCat === 'all'
+                    ? 'Categories'
+                    : activeCat === 'deals'
+                      ? 'Offers'
+                      : (categories.find(c => c.id === activeCat)?.name || 'Categories')}
+                </span>
               </button>
-
-              {/* Dietary Filter Segmented Pills - Icon-Only for Maximum Tap Ergonomics */}
-              <div className="pos-mobile-dietary-group" role="toolbar" aria-label="Dietary filters">
-                <button
-                  type="button"
-                  className={`pos-mobile-dietary-btn veg ${dietaryFilter === 'veg' ? 'active' : ''}`}
-                  onClick={() => {
-                    hapticTap('light');
-                    setDietaryFilter(f => f === 'veg' ? 'all' : 'veg');
-                  }}
-                  title="Filter Vegetarian dishes"
-                  aria-label="Vegetarian filter"
-                  aria-pressed={dietaryFilter === 'veg'}
-                >
-                  <span className="food-badge-veg" style={{ width: 14, height: 14, borderWidth: 1.5 }} />
-                </button>
-
-                <button
-                  type="button"
-                  className={`pos-mobile-dietary-btn nonveg ${dietaryFilter === 'non-veg' ? 'active' : ''}`}
-                  onClick={() => {
-                    hapticTap('light');
-                    setDietaryFilter(f => f === 'non-veg' ? 'all' : 'non-veg');
-                  }}
-                  title="Filter Non-Vegetarian dishes"
-                  aria-label="Non-Vegetarian filter"
-                  aria-pressed={dietaryFilter === 'non-veg'}
-                >
-                  <span className="food-badge-nonveg" style={{ width: 14, height: 14, borderWidth: 1.5 }} />
-                </button>
-
-                <button
-                  type="button"
-                  className={`pos-mobile-dietary-btn popular ${dietaryFilter === 'bestseller' ? 'active' : ''}`}
-                  onClick={() => {
-                    hapticTap('light');
-                    setDietaryFilter(f => f === 'bestseller' ? 'all' : 'bestseller');
-                  }}
-                  title="Filter Popular & Bestseller dishes"
-                  aria-label="Popular filter"
-                  aria-pressed={dietaryFilter === 'bestseller'}
-                >
-                  <Flame size={18} />
-                </button>
-              </div>
             </div>
 
             <div className="pos-mobile-dock-right">
@@ -3011,15 +2946,12 @@ export default function POS() {
                           }}
                         >
                           <div className={`cart-unified-mode-option-icon cart-unified-mode-option-icon--${ot.key}`}>
-                            <Icon size={20} strokeWidth={2.2} />
+                            <Icon size={18} strokeWidth={2.2} />
                           </div>
                           <div className="cart-unified-mode-option-text">
                             <span className="cart-unified-mode-option-label">{ot.label}</span>
-                            {ot.description && (
-                              <span className="cart-unified-mode-option-desc">{ot.description}</span>
-                            )}
                           </div>
-                          {isActive && <Check size={18} strokeWidth={2.6} className="cart-unified-mode-option-check" />}
+                          {isActive && <Check size={17} strokeWidth={2.6} className="cart-unified-mode-option-check" />}
                         </button>
                       );
                     })}
@@ -3396,195 +3328,171 @@ export default function POS() {
 
                       {/* Course Items */}
                       <div className="cart-course-cards">
-                        {courseItems.map(i => (
-                          <div
-                            key={i.id}
-                            className="cart-item-card"
-                            role="button"
-                            tabIndex={0}
-                            title="Tap card to customize quantity, note, or kitchen prep"
-                            onClick={() => {
-                              hapticTap('light');
-                              setEditingCartItem(i);
-                            }}
-                            onKeyDown={(e) => {
-                              if (e.target !== e.currentTarget) return;
-                              if (e.key === 'Enter' || e.key === ' ') {
-                                e.preventDefault();
+                        {courseItems.map(i => {
+                          const hasMeta = (
+                            (i.selectedModifiers?.length > 0) ||
+                            i.qty > 1 ||
+                            i.isTakeaway ||
+                            appliedOffer?.itemDiscounts?.[i.id] > 0 ||
+                            i.prepState === 'hold' ||
+                            (orderType === 'dine-in' && i.seatNumber)
+                          );
+                          return (
+                            <SwipeToDeleteRow
+                              key={i.id}
+                              onDelete={() => handleCartRemove(i)}
+                              itemLabel={i.name}
+                            >
+                            <div
+                              className="cart-item-card cart-toast-row"
+                              role="button"
+                              tabIndex={0}
+                              title="Tap item to adjust quantity, note, or kitchen prep"
+                              onClick={() => {
                                 hapticTap('light');
                                 setEditingCartItem(i);
-                              }
-                            }}
-                          >
-                            {/* Row 1: Item Name & Modifiers (left) + Remove [X] (top-right) */}
-                            <div className="cart-item-card-top">
-                              <div className="cart-item-card-title-wrap">
-                                <span className="cart-item-card-name" title={i.name}>
-                                  {i.name}
-                                </span>
-                                {i.selectedModifiers?.length > 0 && (
-                                  <div className="cart-item-modifiers-inline">
-                                    {i.selectedModifiers.map((m, idx) => (
-                                      <span key={idx} className="cart-modifier-chip">
-                                        +{m.name}
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.target !== e.currentTarget) return;
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  hapticTap('light');
+                                  setEditingCartItem(i);
+                                }
+                              }}
+                            >
+                              {/* Left: Compact Qty Square (1-tap custom keypad) */}
+                              <button
+                                type="button"
+                                className="cart-qty-pill"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  hapticTap('light');
+                                  setTouchKeypadTarget({
+                                    name: i.name,
+                                    qty: i.qty,
+                                    unitPrice: i.price,
+                                    onConfirm: (newQ) => {
+                                      if (newQ === 0) {
+                                        handleCartRemove(i);
+                                      } else {
+                                        updateQty(i.id, newQ, i.selectedModifiers);
+                                      }
+                                    }
+                                  });
+                                }}
+                                title="Tap to type custom quantity"
+                                aria-label={`Current quantity ${i.qty}. Tap to enter custom quantity`}
+                              >
+                                {i.qty}
+                              </button>
+
+                              {/* Middle + Right: Name, Price & Optional Secondary Metadata */}
+                              <div className="cart-toast-row-main">
+                                <div className="cart-toast-row-head">
+                                  <span className="cart-item-card-name" title={i.name}>
+                                    {i.name}
+                                  </span>
+                                  <div className="cart-toast-row-right">
+                                    <span className="cart-item-card-price">
+                                      {formatCurrency(i.price * i.qty, currency)}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      className="cart-item-card-remove"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        handleCartRemove(i);
+                                      }}
+                                      title="Remove item"
+                                      aria-label={`Remove ${i.name}`}
+                                    >
+                                      <X size={13} strokeWidth={2.2} />
+                                    </button>
+                                  </div>
+                                </div>
+
+                                {hasMeta && (
+                                  <div className="cart-toast-row-meta">
+                                    {i.selectedModifiers?.length > 0 && (
+                                      <span className="cart-toast-mod-inline">
+                                        {i.selectedModifiers.map(m => `+${m.name}`).join(', ')}
                                       </span>
-                                    ))}
+                                    )}
+                                    {i.qty > 1 && (
+                                      <span className="cart-item-card-unit-price">
+                                        {formatCurrency(i.price, currency)} ea
+                                      </span>
+                                    )}
+                                    {i.isTakeaway && (
+                                      <span style={{
+                                        fontSize: 10,
+                                        fontWeight: 700,
+                                        padding: '1px 5px',
+                                        borderRadius: 4,
+                                        background: 'rgba(245, 158, 11, 0.14)',
+                                        color: '#f59e0b',
+                                        whiteSpace: 'nowrap'
+                                      }}>
+                                        Pack
+                                      </span>
+                                    )}
+                                    {appliedOffer?.itemDiscounts?.[i.id] > 0 && (
+                                      <span
+                                        style={{
+                                          fontSize: '9.5px',
+                                          fontWeight: '700',
+                                          color: '#ef4444',
+                                          background: 'rgba(239, 68, 68, 0.1)',
+                                          padding: '1px 5px',
+                                          borderRadius: '3px',
+                                          letterSpacing: '0.02em'
+                                        }}
+                                      >
+                                        {appliedOffer.tag || 'PROMO'} -{formatCurrency(appliedOffer.itemDiscounts[i.id], currency)}
+                                      </span>
+                                    )}
+                                    {i.prepState === 'hold' && (
+                                      <button
+                                        type="button"
+                                        className="cart-status-badge hold"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          useOrderStore.getState().toggleItemHold(i.id);
+                                        }}
+                                        title="On hold - click to fire"
+                                      >
+                                        <Clock size={10} /> Hold
+                                      </button>
+                                    )}
+                                    {orderType === 'dine-in' && i.seatNumber && (
+                                      <button
+                                        type="button"
+                                        className="cart-item-seat-badge"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          hapticTap('light');
+                                          const nextSeat = i.seatNumber >= 4 ? null : i.seatNumber + 1;
+                                          setItemSeat(i.id, nextSeat, i.selectedModifiers);
+                                        }}
+                                        title={`Seat ${i.seatNumber} - click to change`}
+                                      >
+                                        Seat {i.seatNumber}
+                                      </button>
+                                    )}
+                                  </div>
+                                )}
+
+                                {(i.itemNote || i.notes) && (
+                                  <div className="cart-item-note-preview" title={i.itemNote || i.notes}>
+                                    {i.itemNote || i.notes}
                                   </div>
                                 )}
                               </div>
-                              <button
-                                type="button"
-                                className="cart-item-card-remove"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleCartRemove(i);
-                                }}
-                                title="Remove item"
-                                aria-label={`Remove ${i.name}`}
-                              >
-                                <X size={13} strokeWidth={2.2} />
-                              </button>
                             </div>
-
-                            {/* Optional Kitchen Note Preview — only shown when a note is set */}
-                            {(i.itemNote || i.notes) && (
-                              <div className="cart-item-note-preview" title={i.itemNote || i.notes}>
-                                {i.itemNote || i.notes}
-                              </div>
-                            )}
-
-                            {/* Row 2: Price & Badges (bottom-left) + Stepper (bottom-right) */}
-                            <div className="cart-item-card-bottom">
-                              <div className="cart-item-card-left-meta">
-                                <span className="cart-item-card-price">
-                                  {formatCurrency(i.price * i.qty, currency)}
-                                </span>
-                                {i.qty > 1 && (
-                                  <span className="cart-item-card-unit-price">
-                                    {formatCurrency(i.price, currency)} ea
-                                  </span>
-                                )}
-                                {i.isTakeaway && (
-                                  <span style={{
-                                    fontSize: 10,
-                                    fontWeight: 800,
-                                    padding: '1px 6px',
-                                    borderRadius: 5,
-                                    background: 'rgba(245, 158, 11, 0.16)',
-                                    color: '#f59e0b',
-                                    border: '1px solid rgba(245, 158, 11, 0.35)',
-                                    whiteSpace: 'nowrap'
-                                  }}>
-                                    Pack
-                                  </span>
-                                )}
-
-                                {/* Item-level Promo Offer Badge */}
-                                {appliedOffer?.itemDiscounts?.[i.id] > 0 && (
-                                  <span
-                                    style={{
-                                      fontSize: '9.5px',
-                                      fontWeight: '700',
-                                      color: '#ef4444',
-                                      background: 'rgba(239, 68, 68, 0.1)',
-                                      border: '1px solid rgba(239, 68, 68, 0.25)',
-                                      padding: '1px 5px',
-                                      borderRadius: '3px',
-                                      letterSpacing: '0.02em'
-                                    }}
-                                  >
-                                    {appliedOffer.tag || 'PROMO'} -{formatCurrency(appliedOffer.itemDiscounts[i.id], currency)}
-                                  </span>
-                                )}
-
-                                {/* Hold Badge — only visible if explicitly on hold */}
-                                {i.prepState === 'hold' && (
-                                  <button
-                                    type="button"
-                                    className="cart-status-badge hold"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      useOrderStore.getState().toggleItemHold(i.id);
-                                    }}
-                                    title="On hold - click to fire"
-                                  >
-                                    <Clock size={10} /> Hold
-                                  </button>
-                                )}
-
-                                {/* Seat Badge — only visible if item is specifically tagged to a seat */}
-                                {orderType === 'dine-in' && i.seatNumber && (
-                                  <button
-                                    type="button"
-                                    className="cart-item-seat-badge"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      hapticTap('light');
-                                      const nextSeat = i.seatNumber >= 4 ? null : i.seatNumber + 1;
-                                      setItemSeat(i.id, nextSeat, i.selectedModifiers);
-                                    }}
-                                    title={`Seat ${i.seatNumber} - click to change`}
-                                  >
-                                    Seat {i.seatNumber}
-                                  </button>
-                                )}
-                              </div>
-
-                              {/* Tactile Stepper on bottom right (Enhanced touch target & direct keypad) */}
-                              <div className="cart-stepper" onClick={(e) => e.stopPropagation()}>
-                                <button
-                                  type="button"
-                                  className="cart-stepper-btn"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    handleCartDecrement(i);
-                                  }}
-                                  title="Decrease quantity"
-                                  aria-label={`Decrease ${i.name} quantity`}
-                                >
-                                  <Minus size={13} strokeWidth={2.8} />
-                                </button>
-                                <button
-                                  type="button"
-                                  className="cart-stepper-count"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    hapticTap('light');
-                                    setTouchKeypadTarget({
-                                      name: i.name,
-                                      qty: i.qty,
-                                      unitPrice: i.price,
-                                      onConfirm: (newQ) => {
-                                        if (newQ === 0) {
-                                          handleCartRemove(i);
-                                        } else {
-                                          updateQty(i.id, newQ, i.selectedModifiers);
-                                        }
-                                      }
-                                    });
-                                  }}
-                                  title="Tap to type custom quantity"
-                                  aria-label={`Current quantity ${i.qty}. Tap to enter custom quantity`}
-                                >
-                                  {i.qty}
-                                </button>
-                                <button
-                                  type="button"
-                                  className="cart-stepper-btn"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    hapticTap('light');
-                                    updateQty(i.id, i.qty + 1, i.selectedModifiers);
-                                  }}
-                                  title="Increase quantity"
-                                  aria-label={`Increase ${i.name} quantity`}
-                                >
-                                  <Plus size={13} strokeWidth={2.8} />
-                                </button>
-                              </div>
-                            </div>
-                          </div>
-                        ))}
+                            </SwipeToDeleteRow>
+                          );
+                        })}
                       </div>
                     </div>
                   );
@@ -3654,166 +3562,6 @@ export default function POS() {
           {/* Compact Totals & Inlined Actions Card */}
           {items.length > 0 && (
             <div className="cart-totals">
-              {/* Inline Addon Expandable Drawers */}
-              {activeAddon === 'discount' && (
-                <div className="cart-addon-drawer">
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                    <span style={{ fontSize: '11px', fontWeight: '700', color: 'var(--color-label)', display: 'flex', alignItems: 'center', gap: 4 }}>
-                      <Tag size={12} /> Add Order Discount
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setActiveAddon(null)}
-                      style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--color-label-tertiary)', padding: 0 }}
-                    >
-                      <X size={14} />
-                    </button>
-                  </div>
-                  <div style={{ display: 'flex', gap: '6px', alignItems: 'center', marginBottom: '6px' }}>
-                    <div style={{ display: 'flex', background: 'var(--color-bg)', borderRadius: '4px', border: '1px solid var(--color-separator)', padding: '1px' }}>
-                      <button
-                        type="button"
-                        onClick={() => setDiscount(discount, 'percent')}
-                        style={{
-                          border: 'none',
-                          background: discountType === 'percent' ? 'var(--color-label)' : 'transparent',
-                          color: discountType === 'percent' ? 'var(--color-bg)' : 'var(--color-label-secondary)',
-                          fontSize: '9.5px',
-                          fontWeight: '700',
-                          padding: '2px 6px',
-                          borderRadius: '3px',
-                          cursor: 'pointer'
-                        }}
-                      >
-                        %
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setDiscount(discount, 'fixed')}
-                        style={{
-                          border: 'none',
-                          background: discountType === 'fixed' ? 'var(--color-label)' : 'transparent',
-                          color: discountType === 'fixed' ? 'var(--color-bg)' : 'var(--color-label-secondary)',
-                          fontSize: '9.5px',
-                          fontWeight: '700',
-                          padding: '2px 6px',
-                          borderRadius: '3px',
-                          cursor: 'pointer'
-                        }}
-                      >
-                        {currency}
-                      </button>
-                    </div>
-                    <input
-                      type="number"
-                      className="form-input"
-                      min={0}
-                      value={discount === 0 ? '' : discount}
-                      onChange={e => setDiscount(parseFloat(e.target.value) || 0, discountType)}
-                      placeholder="Enter value"
-                      autoFocus
-                      style={{ flex: 1, height: 26, padding: '2px 8px', fontSize: 11, textAlign: 'right', borderRadius: '4px', border: '1px solid var(--color-separator)' }}
-                    />
-                  </div>
-                  <div style={{ display: 'flex', gap: '4px', alignItems: 'center', flexWrap: 'wrap' }}>
-                    {[5, 10, 15, 20].map(pct => (
-                      <button
-                        key={pct}
-                        type="button"
-                        className="cart-discount-preset-btn"
-                        onClick={() => {
-                          if (isComplimentary) setComplimentary(false);
-                          setDiscount(pct, 'percent');
-                        }}
-                      >
-                        {pct}%
-                      </button>
-                    ))}
-                    <button
-                      type="button"
-                      className="cart-discount-preset-btn"
-                      onClick={() => {
-                        setComplimentary(!isComplimentary, 'Management Comp');
-                        setActiveAddon(null);
-                      }}
-                      style={{
-                        background: isComplimentary ? 'rgba(16, 185, 129, 0.2)' : 'rgba(255, 255, 255, 0.06)',
-                        color: isComplimentary ? '#10b981' : 'var(--color-label-secondary)',
-                        borderColor: isComplimentary ? '#10b981' : 'var(--color-separator)',
-                        fontWeight: 700
-                      }}
-                      title="100% Complimentary Non-Commercial (NC) bill"
-                    >
-                      🎁 NC Comp
-                    </button>
-                    {(discount > 0 || isComplimentary) && (
-                      <button
-                        type="button"
-                        className="cart-discount-preset-btn"
-                        onClick={() => {
-                          if (isComplimentary) setComplimentary(false);
-                          setDiscount(0, discountType);
-                        }}
-                        style={{ color: 'var(--color-red)', marginLeft: 'auto' }}
-                      >
-                        Clear
-                      </button>
-                    )}
-                  </div>
-                </div>
-              )}
-
-              {activeAddon === 'note' && (
-                <div className="cart-addon-drawer">
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                    <span style={{ fontSize: '11px', fontWeight: '700', color: 'var(--color-label)', display: 'flex', alignItems: 'center', gap: 4 }}>
-                      <FileText size={12} /> Kitchen Special Note
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setActiveAddon(null)}
-                      style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--color-label-tertiary)', padding: 0 }}
-                    >
-                      <X size={14} />
-                    </button>
-                  </div>
-                  <div style={{ display: 'flex', gap: '6px', alignItems: 'center', marginBottom: '6px' }}>
-                    <input
-                      className="form-input"
-                      placeholder="e.g. less spicy, no onion..."
-                      value={note}
-                      onChange={e => setNote(e.target.value)}
-                      id="order-note-input"
-                      style={{ fontSize: '11.5px', height: '28px', padding: '4px 8px', flex: 1 }}
-                      autoFocus
-                    />
-                    {note && (
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-xs"
-                        onClick={() => setNote('')}
-                        style={{ padding: '2px', height: '28px', minWidth: '28px' }}
-                        title="Clear text"
-                      >
-                        <X size={13} />
-                      </button>
-                    )}
-                  </div>
-                  <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
-                    {['Less Spicy', 'No Onion', 'Pack Sep.', 'Extra Chutney'].map(preset => (
-                      <button
-                        key={preset}
-                        type="button"
-                        className="cart-note-preset-chip"
-                        onClick={() => setNote(note ? `${note}, ${preset}` : preset)}
-                      >
-                        {preset}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
               {/* Collapsible Subtotal and Taxes Breakdown */}
               {showTotalsBreakdown && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', paddingBottom: '6px', borderBottom: '1px solid var(--color-separator)' }}>
@@ -3868,7 +3616,7 @@ export default function POS() {
               )}
 
               {/* Quick Addons Micro-Bar: Offers · Discount · Note · Split · Complimentary (NC) */}
-              <div className="cart-addon-micro-bar" style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', padding: '0 0 6px 0' }}>
+              <div className="cart-addon-micro-bar">
                 {/* Offers Button or Active Offer Badge */}
                 {appliedOffer ? (
                   <div
@@ -3902,10 +3650,10 @@ export default function POS() {
                     onClick={() => setShowOffersDrawer(true)}
                     title="View offers, BOGO & coupons"
                     style={{
-                      background: 'rgba(239, 68, 68, 0.08)',
-                      color: '#ef4444',
-                      border: '1px solid rgba(239, 68, 68, 0.25)',
-                      fontWeight: 600
+                      background: 'rgba(239, 68, 68, 0.12)',
+                      color: '#f87171',
+                      border: '1px solid transparent',
+                      fontWeight: 700
                     }}
                   >
                     <Sparkles size={10} /> Offers
@@ -4187,8 +3935,8 @@ export default function POS() {
                     alignItems: 'center',
                     justifyContent: 'center',
                     color: '#f59e0b',
-                    background: 'rgba(245, 158, 11, 0.1)',
-                    borderColor: 'rgba(245, 158, 11, 0.3)'
+                    background: 'rgba(245, 158, 11, 0.12)',
+                    borderColor: 'transparent'
                   }}
                   title="Hold / Park Order (Resume anytime)"
                   aria-label="Hold Order"
@@ -4335,8 +4083,8 @@ export default function POS() {
                     fontSize: 12.5,
                     fontWeight: 750,
                     color: '#f59e0b',
-                    background: 'rgba(245, 158, 11, 0.1)',
-                    borderColor: 'rgba(245, 158, 11, 0.3)'
+                    background: 'rgba(245, 158, 11, 0.12)',
+                    borderColor: 'transparent'
                   }}
                   title="Hold / Park Order (Resume anytime)"
                   aria-label="Hold Order"
@@ -4471,6 +4219,8 @@ export default function POS() {
           currency={currency}
           onConfirm={handlePaymentConfirm}
           onClose={() => setShowPayment(false)}
+          isExistingOrder={Boolean(editingOrderId)}
+          kitchenEnabled={kitchenMode !== 'disabled' && !hasNoKitchen}
           onOpenSplitManager={() => {
             setShowPayment(false);
             setShowSplitBillModal(true);
@@ -5879,6 +5629,43 @@ export default function POS() {
         currency={currency}
         onConfirm={(newQ) => touchKeypadTarget?.onConfirm?.(newQ)}
         onClose={() => setTouchKeypadTarget(null)}
+      />
+
+      {/* POS Spotlight Search & Most Ordered Popup */}
+      <PosSearchModal
+        isOpen={searchModalOpen}
+        onClose={() => setSearchModalOpen(false)}
+        categories={categories}
+        dietaryFilter={dietaryFilter}
+        onChangeDietaryFilter={setDietaryFilter}
+        itemSalesMap={itemSalesMap}
+        currency={currency}
+        waiterLang={waiterLang}
+        transliterateFn={transliterateFood}
+        onSelectItem={(selectedItem, hasMods) => {
+          handleActivateCard(selectedItem, hasMods);
+          if (!hasMods) {
+            const addedQty = selectedItem.qty || 1;
+            toast.success(addedQty > 1 ? `Added ${addedQty} × ${selectedItem.name}` : `Added ${selectedItem.name}`, {
+              id: 'pos-spotlight-add',
+              duration: 1200,
+            });
+          }
+        }}
+      />
+
+      {/* Spacious Touch Modal for Kitchen Special Note & Order Discount */}
+      <CartAddonModal
+        mode={activeAddon}
+        note={note}
+        setNote={setNote}
+        discount={discount}
+        discountType={discountType}
+        setDiscount={setDiscount}
+        isComplimentary={isComplimentary}
+        setComplimentary={setComplimentary}
+        currency={currency}
+        onClose={() => setActiveAddon(null)}
       />
     </>
   );

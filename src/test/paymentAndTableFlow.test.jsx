@@ -1,0 +1,120 @@
+// @vitest-environment jsdom
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, cleanup } from '@testing-library/react';
+import PaymentModal from '../components/pos/PaymentModal';
+import TableSelectModal from '../components/pos/TableSelectModal';
+import { useOrderStore } from '../stores/orderStore';
+
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({ t: (k) => k }),
+}));
+
+vi.mock('../stores/authStore', () => ({
+  useAuthStore: Object.assign(
+    () => ({ restaurant: { id: 'rest-1', currency: 'INR' }, staffDoc: { id: 'staff-1', name: 'Cashier' } }),
+    { getState: () => ({ ensureAnonymousAuth: vi.fn().mockResolvedValue(true), staffDoc: { id: 'staff-1', name: 'Cashier' } }) }
+  ),
+}));
+
+vi.mock('../stores/staffStore', () => ({
+  useStaffStore: (sel) => sel({ staff: [] }),
+}));
+
+vi.mock('../stores/giftCardStore', () => ({
+  useGiftCardStore: Object.assign(
+    () => ({ giftCardCode: null, giftCardDeduction: 0, clearGiftCard: vi.fn() }),
+    { getState: () => ({ giftCardCode: null, giftCardDeduction: 0, giftCardBalance: 0 }) }
+  ),
+}));
+
+vi.mock('../stores/tableStore', () => ({
+  useTableStore: Object.assign(
+    () => ({
+      tables: [
+        { id: 't1', name: 'G9', capacity: 8, status: 'occupied', floor: 'Ground Floor' },
+        { id: 't2', name: 'T1', capacity: 4, status: 'free', floor: 'Ground Floor' },
+      ],
+      subscribe: () => () => {},
+    }),
+    { getState: () => ({ setLocalTableStatus: vi.fn() }) }
+  ),
+}));
+
+describe('PaymentModal & TableSelectModal Production Flows', () => {
+  beforeEach(() => {
+    cleanup();
+    useOrderStore.setState({
+      items: [{ id: 'i1', name: 'Burger', price: 500, qty: 1 }],
+      orderType: 'dine-in',
+      paymentMethod: 'cash',
+      billPrinted: false,
+      activeOrders: [],
+    });
+  });
+
+  it('defaults Print and Kitchen to unchecked and passes flags on confirm', async () => {
+    const onConfirm = vi.fn().mockResolvedValue(undefined);
+    render(
+      <PaymentModal
+        total={500}
+        currency="INR"
+        onConfirm={onConfirm}
+        onClose={vi.fn()}
+        isExistingOrder={false}
+        kitchenEnabled={true}
+      />
+    );
+
+    const completeBtn = screen.getByRole('button', { name: /Complete Payment/i });
+    fireEvent.click(completeBtn);
+    expect(onConfirm).toHaveBeenCalledWith({ shouldPrintReceipt: false, sendToKitchen: false });
+  });
+
+  it('toggles Print and Kitchen ON when tapped and opens Touch Cash Numpad on input tap', async () => {
+    const onConfirm = vi.fn().mockResolvedValue(undefined);
+    render(
+      <PaymentModal
+        total={500}
+        currency="INR"
+        onConfirm={onConfirm}
+        onClose={vi.fn()}
+        isExistingOrder={false}
+        kitchenEnabled={true}
+      />
+    );
+
+    // Open Touch Cash Numpad
+    const cashInput = document.getElementById('cash-tendered-input');
+    expect(cashInput).toBeTruthy();
+    fireEvent.click(cashInput);
+
+    // Numpad overlay appears; type 600 and confirm Done
+    fireEvent.click(screen.getByRole('button', { name: '6' }));
+    fireEvent.click(screen.getByRole('button', { name: '0' }));
+    fireEvent.click(screen.getByRole('button', { name: '0' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(cashInput.value).toBe('600');
+
+    // Toggle Print & Kitchen ON
+    fireEvent.click(screen.getByTitle('Print customer receipt'));
+    fireEvent.click(screen.getByTitle(/Skip kitchen/i));
+
+    fireEvent.click(screen.getByRole('button', { name: /Complete Payment/i }));
+    expect(onConfirm).toHaveBeenCalledWith({ shouldPrintReceipt: true, sendToKitchen: true });
+  });
+
+  it('renders TableSelectModal in single compact view without Visual toggle and shows Seated', () => {
+    render(
+      <TableSelectModal
+        restaurantId="rest-1"
+        currency="INR"
+        tableOrders={{ t1: { id: 'ord-1', total: 1640, status: 'pending' } }}
+        onSelect={vi.fn()}
+        onClose={vi.fn()}
+      />
+    );
+
+    expect(screen.queryByText('Visual')).toBeNull();
+    expect(screen.getByText('Seated')).toBeTruthy();
+  });
+});

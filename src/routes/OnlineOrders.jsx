@@ -37,7 +37,7 @@ export default function OnlineOrders() {
   const { t } = useTranslation();
   const restaurant = useAuthStore(s => s.restaurant);
   const staffDoc = useAuthStore(s => s.staffDoc);
-  const userRole = staffDoc?.role ?? 'admin';
+  const userRole = staffDoc?.role ?? null;
   const canManageSettings = ['admin', 'super_admin', 'manager', 'owner'].includes(userRole);
 
   const activeOrders = useOrderStore(s => s.activeOrders);

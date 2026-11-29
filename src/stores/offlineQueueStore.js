@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { collection, doc, writeBatch, serverTimestamp, increment, Timestamp } from 'firebase/firestore';
+import { collection, doc, getDoc, writeBatch, serverTimestamp, increment, Timestamp } from 'firebase/firestore';
 import { db } from '../firebase';
 import { useShiftStore } from './shiftStore';
 import { useAuthStore } from './authStore';
@@ -199,72 +199,83 @@ export const useOfflineQueueStore = create((set, get) => {
           const orderDocRef = doc(db, 'restaurants', restaurantId, 'orders', targetOrderId);
           batch.set(orderDocRef, firestoreOrder, targetOrderId === order.id ? { merge: true } : undefined);
 
-          // Update active shift if this order was paid (skip when settlement already credited activeShift)
+          // Update active shift if this order was paid and the shift doc still exists
           const activeShift = useShiftStore.getState().activeShift;
           if (!order.skipShiftUpdate && activeShift?.id && order.paymentMethod !== 'unpaid' && (order.total ?? 0) > 0) {
             const shiftRef = doc(db, 'restaurants', restaurantId, 'shifts', activeShift.id);
-            const shiftUpdate = {
-              totalSalesAmount: increment(order.total)
-            };
-            if (order.paymentMethod === 'cash') {
-              shiftUpdate.cashSalesCount = increment(1);
-              shiftUpdate.cashSalesAmount = increment(order.total);
-              shiftUpdate.expectedCash = increment(order.total);
-            } else if (order.paymentMethod === 'card' || order.paymentMethod === 'terminal') {
-              shiftUpdate.cardSalesCount = increment(1);
-              shiftUpdate.cardSalesAmount = increment(order.total);
-            } else if (order.paymentMethod === 'upi') {
-              shiftUpdate.upiSalesCount = increment(1);
-              shiftUpdate.upiSalesAmount = increment(order.total);
-            } else if (order.paymentMethod === 'split' && Array.isArray(order.splitPayments)) {
-              let cashCount = 0;
-              let cashAmt = 0;
-              let cardCount = 0;
-              let cardAmt = 0;
-              let upiCount = 0;
-              let upiAmt = 0;
+            const shiftSnap = await getDoc(shiftRef).catch(() => null);
+            if (shiftSnap && shiftSnap.exists()) {
+              const shiftUpdate = {
+                totalSalesAmount: increment(order.total)
+              };
+              if (order.paymentMethod === 'cash') {
+                shiftUpdate.cashSalesCount = increment(1);
+                shiftUpdate.cashSalesAmount = increment(order.total);
+                shiftUpdate.expectedCash = increment(order.total);
+              } else if (order.paymentMethod === 'card' || order.paymentMethod === 'terminal') {
+                shiftUpdate.cardSalesCount = increment(1);
+                shiftUpdate.cardSalesAmount = increment(order.total);
+              } else if (order.paymentMethod === 'upi') {
+                shiftUpdate.upiSalesCount = increment(1);
+                shiftUpdate.upiSalesAmount = increment(order.total);
+              } else if (order.paymentMethod === 'split' && Array.isArray(order.splitPayments)) {
+                let cashCount = 0;
+                let cashAmt = 0;
+                let cardCount = 0;
+                let cardAmt = 0;
+                let upiCount = 0;
+                let upiAmt = 0;
 
-              order.splitPayments.forEach(p => {
-                const m = p.method ?? 'cash';
-                const amt = p.amount ?? 0;
-                if (m === 'cash') {
-                  cashCount += 1;
-                  cashAmt += amt;
-                } else if (m === 'card' || m === 'terminal') {
-                  cardCount += 1;
-                  cardAmt += amt;
-                } else if (m === 'upi') {
-                  upiCount += 1;
-                  upiAmt += amt;
+                order.splitPayments.forEach(p => {
+                  const m = p.method ?? 'cash';
+                  const amt = p.amount ?? 0;
+                  if (m === 'cash') {
+                    cashCount += 1;
+                    cashAmt += amt;
+                  } else if (m === 'card' || m === 'terminal') {
+                    cardCount += 1;
+                    cardAmt += amt;
+                  } else if (m === 'upi') {
+                    upiCount += 1;
+                    upiAmt += amt;
+                  }
+                });
+
+                if (cashCount > 0) {
+                  shiftUpdate.cashSalesCount = increment(cashCount);
+                  shiftUpdate.cashSalesAmount = increment(cashAmt);
+                  shiftUpdate.expectedCash = increment(cashAmt);
                 }
-              });
-
-              if (cashCount > 0) {
-                shiftUpdate.cashSalesCount = increment(cashCount);
-                shiftUpdate.cashSalesAmount = increment(cashAmt);
-                shiftUpdate.expectedCash = increment(cashAmt);
+                if (cardCount > 0) {
+                  shiftUpdate.cardSalesCount = increment(cardCount);
+                  shiftUpdate.cardSalesAmount = increment(cardAmt);
+                }
+                if (upiCount > 0) {
+                  shiftUpdate.upiSalesCount = increment(upiCount);
+                  shiftUpdate.upiSalesAmount = increment(upiAmt);
+                }
               }
-              if (cardCount > 0) {
-                shiftUpdate.cardSalesCount = increment(cardCount);
-                shiftUpdate.cardSalesAmount = increment(cardAmt);
-              }
-              if (upiCount > 0) {
-                shiftUpdate.upiSalesCount = increment(upiCount);
-                shiftUpdate.upiSalesAmount = increment(upiAmt);
-              }
+              batch.update(shiftRef, shiftUpdate);
             }
-            batch.update(shiftRef, shiftUpdate);
           }
 
-          // Deplete aggregated inventory for offline orders upon sync
+          // Deplete aggregated inventory only for ingredient docs that still exist
           const offlineUsage = aggregateRecipeUsage(order.items ?? []);
-          for (const [ingredientId, amt] of Object.entries(offlineUsage)) {
-            if (amt > 0) {
-              const ingDocRef = doc(db, 'restaurants', restaurantId, 'inventory', ingredientId);
-              batch.update(ingDocRef, {
-                qty: increment(-amt)
-              });
-            }
+          const usageEntries = Object.entries(offlineUsage).filter(([, amt]) => amt > 0);
+          if (usageEntries.length > 0) {
+            const ingSnaps = await Promise.all(
+              usageEntries.map(([ingredientId]) =>
+                getDoc(doc(db, 'restaurants', restaurantId, 'inventory', ingredientId)).catch(() => null)
+              )
+            );
+            usageEntries.forEach(([, amt], idx) => {
+              const ingSnap = ingSnaps[idx];
+              if (ingSnap && ingSnap.exists()) {
+                batch.update(ingSnap.ref, {
+                  qty: increment(-amt)
+                });
+              }
+            });
           }
 
           // Update customer profile with loyalty points, visit counts, and lifetime spends if paid
@@ -351,6 +362,28 @@ export const useOfflineQueueStore = create((set, get) => {
         }
       };
 
+      const hasRetryableQueuedOrders = () => {
+        const rest = useAuthStore.getState().restaurant;
+        if (rest?.localStorageOnly) return false;
+        const isPrivateSales = Boolean(rest?.privateSalesMode);
+        return (get().queue || []).some(o => {
+          if ((o.syncAttempts || 0) >= 3) return false;
+          if (typeof o.lastError === 'string' && o.lastError.includes('permission-denied')) return false;
+          const isPaid = o.paid === true || (o.paymentMethod && o.paymentMethod !== 'unpaid');
+          if (isPrivateSales && isPaid) return false;
+          return true;
+        });
+      };
+
+      let initialSyncTimer = null;
+      if ((typeof navigator === 'undefined' || navigator.onLine) && hasRetryableQueuedOrders()) {
+        initialSyncTimer = setTimeout(() => {
+          if (get().isOnline && hasRetryableQueuedOrders()) {
+            get().processQueue();
+          }
+        }, 2500);
+      }
+
       // Resume instant connectivity check when waiter unlocks device or switches back to tab
       const handleVisibilityChange = () => {
         if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
@@ -359,9 +392,9 @@ export const useOfflineQueueStore = create((set, get) => {
               const reachable = res !== null;
               if (reachable !== get().isOnline) {
                 set({ isOnline: reachable });
-                if (reachable && get().queue.length > 0) {
-                  get().processQueue();
-                }
+              }
+              if (reachable && hasRetryableQueuedOrders()) {
+                get().processQueue();
               }
             })
             .catch(() => {});
@@ -392,9 +425,9 @@ export const useOfflineQueueStore = create((set, get) => {
           const reachable = res !== null;
           if (reachable !== get().isOnline) {
             set({ isOnline: reachable });
-            if (reachable && get().queue.length > 0) {
-              get().processQueue();
-            }
+          }
+          if (reachable && hasRetryableQueuedOrders()) {
+            get().processQueue();
           }
         } catch {
           if (get().isOnline) set({ isOnline: false });
@@ -402,6 +435,7 @@ export const useOfflineQueueStore = create((set, get) => {
       }, 25000);
 
       return () => {
+        if (initialSyncTimer) clearTimeout(initialSyncTimer);
         window.removeEventListener('online', handleOnline);
         window.removeEventListener('offline', handleOffline);
         if (typeof document !== 'undefined') {

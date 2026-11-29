@@ -67,6 +67,9 @@ export const useMenuStore = create((set, get) => {
       search: typeof valOrFn === 'function' ? String(valOrFn(state.search) || '') : String(valOrFn || '')
     })),
 
+    searchModalOpen: false,
+    setSearchModalOpen: (searchModalOpen) => set({ searchModalOpen }),
+
     catFirstOverview: true,
     setCatFirstOverview: (catFirstOverview) => set({ catFirstOverview }),
 

@@ -24,12 +24,15 @@ export const useStaffStore = create((set) => {
     error: null,
 
     setStaffList: (list) => {
+      const sanitized = Array.isArray(list)
+        ? list.map(({ pin: _p, salaryRate: _sr, overtimeRate: _or, ...publicProfile }) => publicProfile)
+        : [];
       try {
         if (typeof localStorage !== 'undefined') {
-          localStorage.setItem('dineos_cached_staff', JSON.stringify(list));
+          localStorage.setItem('dineos_cached_staff', JSON.stringify(sanitized));
         }
       } catch {}
-      set({ staff: list });
+      set({ staff: sanitized });
     },
 
     subscribeStaff: (restaurantId) => {
