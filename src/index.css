@@ -32249,11 +32249,33 @@ html.dark #pos-spotlight-search-input:focus-visible,
   border-color: rgba(255, 255, 255, 0.25);
 }
 
+/* 2-column spacious layout for CartItemEditModal */
+.cime-body-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+}
+
+.cime-col-qty,
+.cime-col-options {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+@media (min-width: 640px) {
+  .cime-body-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+    align-items: start;
+  }
+}
+
 /* Inline numpad keys — used in CartItemEditModal (edit & pre-add) */
 .cime-pad-key {
-  height: 44px;
-  border-radius: 10px;
-  font-size: 20px;
+  height: 54px;
+  border-radius: 11px;
+  font-size: 21px;
   font-weight: 700;
   color: var(--color-label);
   background: var(--color-bg-secondary);
@@ -32268,6 +32290,14 @@ html.dark #pos-spotlight-search-input:focus-visible,
   user-select: none;
 }
 
+.cime-pad-key.is-clear {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: #dc2626;
+  background: rgba(239, 68, 68, 0.1);
+  border-color: rgba(239, 68, 68, 0.25);
+}
+
 .cime-pad-key:active {
   transform: scale(0.93);
   background: var(--color-bg-tertiary, rgba(0,0,0,0.08));
@@ -32277,6 +32307,12 @@ html.dark #pos-spotlight-search-input:focus-visible,
   background: rgba(255, 255, 255, 0.05);
   border-color: rgba(255, 255, 255, 0.09);
   color: #f1f5f9;
+}
+
+[data-theme="dark"] .cime-pad-key.is-clear {
+  color: #f87171;
+  background: rgba(239, 68, 68, 0.12);
+  border-color: rgba(239, 68, 68, 0.28);
 }
 
 [data-theme="dark"] .cime-pad-key:active {

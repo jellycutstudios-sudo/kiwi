@@ -161,13 +161,13 @@ export default function CartItemEditModal({
       <div
         className="modal cime-modal animate-slide-up"
         ref={modalRef}
-        style={{ maxWidth: 560, width: 'min(560px, 95vw)' }}
+        style={{ maxWidth: 760, width: 'min(760px, 95vw)' }}
         role="dialog"
         aria-modal="true"
         aria-label={isPreAdd ? `Quick add ${item.name}` : `Edit ${item.name}`}
       >
         {/* Header */}
-        <div className="modal-header cime-header" style={{ padding: '12px 18px' }}>
+        <div className="modal-header cime-header" style={{ padding: '14px 20px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
             <div
               className="dish-monogram-badge"
@@ -222,31 +222,28 @@ export default function CartItemEditModal({
           </button>
         </div>
 
-        {/* Body — Toast Neutral Charcoal Keys, Zero Green/Blue Visual Noise */}
+        {/* Body — 2-Column Spacious Layout on Tablet/Desktop, Stacked on Mobile */}
         <div
-          className="modal-body cime-body"
+          className="modal-body cime-body cime-body-grid"
           style={{
-            maxHeight: '82vh',
+            maxHeight: '80vh',
             overflowY: 'auto',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 10,
-            padding: '14px 18px',
+            padding: '18px 20px',
           }}
         >
-          {/* 1. Unified Quantity Display + Quick Presets + Inline Numpad */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: 'var(--color-bg-secondary)', borderRadius: 12, padding: '8px 14px' }}>
-              <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-label-secondary)' }}>Quantity</span>
+          {/* Left Column: Quantity Display + Quick Presets + Big Tactile Numpad */}
+          <div className="cime-col-qty">
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: 'var(--color-bg-secondary)', borderRadius: 12, padding: '10px 16px' }}>
+              <span style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--color-label-secondary)' }}>Quantity</span>
               <div style={{ display: 'flex', alignItems: 'baseline', gap: 10 }}>
-                <span data-testid="cime-qty-value" style={{ fontSize: 36, fontWeight: 800, color: 'var(--color-label)', lineHeight: 1, fontVariantNumeric: 'tabular-nums' }}>{effectiveQty}</span>
-                <span style={{ fontSize: 13.5, color: 'var(--color-label-secondary)', fontWeight: 600 }}>× {formatCurrency(unitPrice, currency).replace(/\.00$/, '')}</span>
-                <span style={{ fontSize: 15.5, fontWeight: 800, color: 'var(--color-tint, #22c55e)' }}>{formatCurrency(lineTotal, currency).replace(/\.00$/, '')}</span>
+                <span data-testid="cime-qty-value" style={{ fontSize: 38, fontWeight: 800, color: 'var(--color-label)', lineHeight: 1, fontVariantNumeric: 'tabular-nums' }}>{effectiveQty}</span>
+                <span style={{ fontSize: 14, color: 'var(--color-label-secondary)', fontWeight: 600 }}>× {formatCurrency(unitPrice, currency).replace(/\.00$/, '')}</span>
+                <span style={{ fontSize: 16, fontWeight: 800, color: 'var(--color-tint, #22c55e)' }}>{formatCurrency(lineTotal, currency).replace(/\.00$/, '')}</span>
               </div>
             </div>
 
             {/* Quick bulk presets */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 }}>
               {PAD_SET_PRESETS.map(n => (
                 <button
                   key={n}
@@ -254,7 +251,7 @@ export default function CartItemEditModal({
                   className={`cime-chip ${effectiveQty === n ? 'is-active' : ''}`}
                   onClick={() => handlePadSet(n)}
                   aria-label={`Set quantity to ${n}`}
-                  style={{ height: 36, fontSize: 14, fontWeight: 700 }}
+                  style={{ height: 42, fontSize: 15, fontWeight: 700 }}
                 >
                   {n}
                 </button>
@@ -262,17 +259,16 @@ export default function CartItemEditModal({
             </div>
 
             {/* Digit grid */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
               {PAD_DIGITS.map((d) => {
                 if (d === 'clear') {
                   return (
                     <button
                       key="clear"
                       type="button"
-                      className="cime-pad-key"
+                      className="cime-pad-key is-clear"
                       onClick={() => handlePadDigit('clear')}
                       aria-label="Clear quantity"
-                      style={{ fontSize: 14, fontWeight: 700, color: '#f87171', background: 'rgba(239, 68, 68, 0.1)', borderColor: 'rgba(239, 68, 68, 0.22)' }}
                     >
                       Clear
                     </button>
@@ -286,9 +282,8 @@ export default function CartItemEditModal({
                       className="cime-pad-key"
                       onClick={() => handlePadDigit('del')}
                       aria-label="Delete"
-                      style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}
                     >
-                      <Delete size={18} strokeWidth={2.2} />
+                      <Delete size={20} strokeWidth={2.2} />
                     </button>
                   );
                 }
@@ -306,14 +301,16 @@ export default function CartItemEditModal({
             </div>
           </div>
 
-          {/* 2. Fast 1-Tap Kitchen Toggles */}
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: orderType === 'dine-in' ? '1fr 1fr' : '1fr',
-              gap: 8,
-            }}
-          >
+          {/* Right Column: Kitchen Toggles, Note, Presets, Course & Seat */}
+          <div className="cime-col-options">
+            {/* Fast 1-Tap Kitchen Toggles */}
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: orderType === 'dine-in' ? '1fr 1fr' : '1fr',
+                gap: 10,
+              }}
+            >
             <button
               type="button"
               className={`cime-toggle-btn tint-hold ${prepState === 'hold' ? 'is-amber' : ''}`}
@@ -378,7 +375,7 @@ export default function CartItemEditModal({
               )}
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 7 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 8 }}>
               {QUICK_NOTE_PRESETS.map(preset => {
                 const active = hasPreset(preset);
                 return (
@@ -387,7 +384,7 @@ export default function CartItemEditModal({
                     type="button"
                     className={`cime-chip ${active ? 'is-active' : ''}`}
                     onClick={() => toggleNotePreset(preset)}
-                    style={{ height: 38, fontSize: 12.5 }}
+                    style={{ height: 42, fontSize: 13 }}
                   >
                     {active && <Check size={12} strokeWidth={3} />}
                     {preset}
@@ -466,6 +463,7 @@ export default function CartItemEditModal({
                 )}
               </div>
             )}
+          </div>
           </div>
         </div>
 
