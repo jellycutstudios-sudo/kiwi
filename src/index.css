@@ -33994,11 +33994,20 @@ html.dark #pos-spotlight-search-input:focus-visible,
 .pos-layout {
   flex: 1 1 0% !important;
   min-height: 0 !important;
-  height: auto !important;
+  max-height: 100% !important;
+  height: 0 !important;
+  grid-template-rows: minmax(0, 1fr);
 }
 
 .pos-layout .pos-menu-panel {
   height: 100%;
+  min-height: 0;
+  max-height: 100%;
+}
+
+.pos-layout .menu-grid,
+.pos-layout .menu-grid.dense,
+.pos-menu-panel.categories-left .pos-category-bar {
   min-height: 0;
 }
 
@@ -34006,6 +34015,7 @@ html.dark #pos-spotlight-search-input:focus-visible,
   .pos-layout .pos-cart-panel {
     height: 100%;
     min-height: 0;
+    max-height: 100%;
   }
 }
 
