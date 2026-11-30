@@ -161,7 +161,7 @@ export default function CartItemEditModal({
       <div
         className="modal cime-modal animate-slide-up"
         ref={modalRef}
-        style={{ maxWidth: 760, width: 'min(760px, 95vw)' }}
+        style={{ maxWidth: 860, width: 'min(860px, 95vw)' }}
         role="dialog"
         aria-modal="true"
         aria-label={isPreAdd ? `Quick add ${item.name}` : `Edit ${item.name}`}
@@ -243,7 +243,7 @@ export default function CartItemEditModal({
             </div>
 
             {/* Quick bulk presets */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 10 }}>
               {PAD_SET_PRESETS.map(n => (
                 <button
                   key={n}
@@ -251,7 +251,7 @@ export default function CartItemEditModal({
                   className={`cime-chip ${effectiveQty === n ? 'is-active' : ''}`}
                   onClick={() => handlePadSet(n)}
                   aria-label={`Set quantity to ${n}`}
-                  style={{ height: 42, fontSize: 15, fontWeight: 700 }}
+                  style={{ height: 46, fontSize: 16, fontWeight: 750 }}
                 >
                   {n}
                 </button>
@@ -259,7 +259,7 @@ export default function CartItemEditModal({
             </div>
 
             {/* Digit grid */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
               {PAD_DIGITS.map((d) => {
                 if (d === 'clear') {
                   return (
