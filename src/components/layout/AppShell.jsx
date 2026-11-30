@@ -1024,7 +1024,7 @@ export default function AppShell() {
         )}
 
         {/* Page content */}
-        <main className={isPOS || isKDS || isTableMap ? '' : 'page-content'} style={isPOS ? { flex: 1, overflow: 'hidden' } : (isKDS ? { flex: 1, overflow: 'auto', padding: '12px 16px' } : (isTableMap ? { flex: 1, overflow: 'hidden', padding: '10px 14px' } : {}))}>
+        <main className={isPOS || isKDS || isTableMap ? '' : 'page-content'} style={isPOS ? { flex: 1, overflow: 'hidden' } : (isKDS ? { flex: 1, overflow: 'auto', padding: '0 16px 16px' } : (isTableMap ? { flex: 1, overflow: 'hidden', padding: '0 14px 14px' } : {}))}>
           <ErrorBoundary isPageLevel resetKey={location.pathname}>
             <Outlet />
           </ErrorBoundary>

@@ -832,10 +832,20 @@ function ClassicModifierPicker({ item, currency, onConfirm, onClose }) {
 
   const hasMultiQtySelections = multiQtyGroup && activeOptionEntries.length > 0;
   const singleActiveOption = activeOptionEntries.length === 1 ? activeOptionEntries[0] : null;
+  // When basePrice === 0 and variation groups allow multi-select (each card has - 1 +),
+  // hide the redundant bottom QuantityBar so there's only one clear qty control per card.
+  const hasMultiVariationCards = basePrice === 0 && !multiQtyGroup && modifierGroups.some(
+    g => (g.maxSelect ?? 1) > 1 && !/side|addon|add-on|extra|topping|dip|sauce|chutney/i.test(g.name || '')
+  );
+  const selectedVariationCount = hasMultiVariationCards
+    ? Object.values(selections).reduce((sum, opts) => sum + opts.reduce((s, o) => s + (o.qty ?? 1), 0), 0)
+    : 0;
 
   const totalItemCount = hasMultiQtySelections
     ? activeOptionEntries.reduce((sum, e) => sum + e.qty, 0)
-    : effectiveQty;
+    : hasMultiVariationCards && selectedVariationCount > 0
+      ? selectedVariationCount
+      : effectiveQty;
 
   const totalPrice = hasMultiQtySelections
     ? activeOptionEntries.reduce(
@@ -1361,6 +1371,7 @@ function ClassicModifierPicker({ item, currency, onConfirm, onClose }) {
                         key={opt.id}
                         role="button"
                         tabIndex={0}
+                        className={`mod-opt-card ${isSelected ? 'is-selected' : ''} ${isSelected && isMultiAddon ? 'has-stepper' : ''}`}
                         onClick={() => handleSelect(group, opt)}
                         onKeyDown={(e) => {
                           if (e.key === 'Enter' || e.key === ' ') {
@@ -1368,57 +1379,16 @@ function ClassicModifierPicker({ item, currency, onConfirm, onClose }) {
                             handleSelect(group, opt);
                           }
                         }}
-                        style={{
-                          background: isSelected ? 'rgba(16, 185, 129, 0.12)' : 'var(--color-bg-elevated)',
-                          border: `1.5px solid ${isSelected ? '#10b981' : 'var(--color-separator)'}`,
-                          borderLeft: isSelected ? '4.5px solid #10b981' : '1.5px solid var(--color-separator)',
-                          borderRadius: 10,
-                          padding: isSelected && isMultiAddon ? '10px 10px 8px' : '12px 14px',
-                          minHeight: isMultiAddon ? 76 : 66,
-                          display: 'flex',
-                          flexDirection: 'column',
-                          justifyContent: 'center',
-                          alignItems: 'center',
-                          cursor: 'pointer',
-                          transition: 'all var(--duration-fast) var(--ease-out)',
-                          textAlign: 'center',
-                          fontFamily: 'var(--font-family)',
-                          touchAction: 'manipulation',
-                          position: 'relative',
-                          boxShadow: isSelected ? '0 4px 12px rgba(16, 185, 129, 0.22)' : 'var(--shadow-sm)',
-                          boxSizing: 'border-box',
-                          userSelect: 'none'
-                        }}
                       >
                         {isSelected && !isMultiAddon && (
-                          <div style={{
-                            position: 'absolute',
-                            top: 6,
-                            right: 6,
-                            width: 17,
-                            height: 17,
-                            borderRadius: '50%',
-                            background: '#10b981',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center'
-                          }}>
-                            <Check size={11} color="#ffffff" strokeWidth={3} />
+                          <div className="mod-opt-check">
+                            <Check size={11} strokeWidth={3} />
                           </div>
                         )}
-                        <span style={{
-                          fontSize: '14.5px',
-                          fontWeight: isSelected ? 800 : 700,
-                          color: isSelected ? '#10b981' : 'var(--color-label)',
-                          marginBottom: 2
-                        }}>
+                        <span className="mod-opt-name">
                           {isSelected && optQty > 1 ? `${optQty}× ${opt.name}` : opt.name}
                         </span>
-                        <span style={{
-                          fontSize: '12.5px',
-                          fontWeight: 800,
-                          color: isSelected ? '#10b981' : 'var(--color-label-secondary)'
-                        }}>
+                        <span className="mod-opt-price">
                           {unitAdd > 0
                             ? (basePrice === 0 ? formatCurrency(displayAdd, currency) : `+${formatCurrency(displayAdd, currency)}`)
                             : (basePrice === 0 ? formatCurrency(0, currency) : 'Included')}
@@ -1426,67 +1396,26 @@ function ClassicModifierPicker({ item, currency, onConfirm, onClose }) {
 
                         {isSelected && isMultiAddon && (
                           <div
+                            className="mod-opt-stepper"
                             onClick={e => e.stopPropagation()}
-                            style={{
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: 6,
-                              marginTop: 7,
-                              padding: '2px 4px',
-                              borderRadius: 16,
-                              background: 'rgba(16, 185, 129, 0.18)',
-                              border: '1px solid rgba(16, 185, 129, 0.4)'
-                            }}
                           >
                             <button
                               type="button"
+                              className="mod-opt-stepper-btn"
                               onClick={() => handleAdjustOptionQty(group, opt, -1)}
                               aria-label={`Decrease ${opt.name}`}
-                              style={{
-                                width: 24,
-                                height: 24,
-                                borderRadius: '50%',
-                                border: 'none',
-                                background: '#10b981',
-                                color: '#ffffff',
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                cursor: 'pointer',
-                                padding: 0,
-                                touchAction: 'manipulation'
-                              }}
                             >
                               <Minus size={12} strokeWidth={2.8} />
                             </button>
-                            <span style={{
-                              minWidth: 16,
-                              fontSize: 12.5,
-                              fontWeight: 800,
-                              color: '#10b981',
-                              textAlign: 'center'
-                            }}>
+                            <span className="mod-opt-stepper-qty">
                               {optQty}
                             </span>
                             <button
                               type="button"
+                              className="mod-opt-stepper-btn"
                               onClick={() => handleAdjustOptionQty(group, opt, 1)}
                               disabled={groupTotalQty >= maxSelect}
                               aria-label={`Increase ${opt.name}`}
-                              style={{
-                                width: 24,
-                                height: 24,
-                                borderRadius: '50%',
-                                border: 'none',
-                                background: groupTotalQty >= maxSelect ? 'rgba(16, 185, 129, 0.35)' : '#10b981',
-                                color: '#ffffff',
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                cursor: groupTotalQty >= maxSelect ? 'not-allowed' : 'pointer',
-                                padding: 0,
-                                touchAction: 'manipulation'
-                              }}
                             >
                               <Plus size={12} strokeWidth={2.8} />
                             </button>
@@ -1620,8 +1549,8 @@ function ClassicModifierPicker({ item, currency, onConfirm, onClose }) {
             </div>
           )}
 
-          {/* Classic QuantityBar when no multiQtyGroup (or optional multiQtyGroup with 0 chosen) */}
-          {(!multiQtyGroup || (!multiQtyGroup.required && activeOptionEntries.length === 0)) && (
+          {/* Classic QuantityBar — hidden when option cards already have per-card qty steppers */}
+          {!hasMultiVariationCards && (!multiQtyGroup || (!multiQtyGroup.required && activeOptionEntries.length === 0)) && (
             <QuantityBar
               qty={qty}
               setQty={setQty}

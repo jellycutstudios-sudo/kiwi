@@ -1047,7 +1047,7 @@ export default function KDS() {
               onClick={() => setViewTab('recent')}
               className={`kds-tab-btn ${viewTab === 'recent' ? 'active' : ''}`}
             >
-              <span>Ready &amp; Recall</span>
+              <span>Ready</span>
               <span className="kds-count-badge">
                 {recentReadyOrders.length}
               </span>
@@ -1066,26 +1066,6 @@ export default function KDS() {
               </button>
             )}
           </div>
-
-          {/* Quick Cycle Sort Button */}
-          {viewTab === 'active' && (
-            <button
-              type="button"
-              className="kds-sort-pill"
-              onClick={() => {
-                const nextSort = kdsSortOrder === 'oldest' ? 'newest' : (kdsSortOrder === 'newest' ? 'urgency' : 'oldest');
-                handleSortOrderChange(nextSort);
-              }}
-              title="Click to cycle ticket sorting (Oldest -> Newest -> Urgency)"
-            >
-              {kdsSortOrder === 'oldest' && <Clock size={13} />}
-              {kdsSortOrder === 'newest' && <Zap size={13} />}
-              {kdsSortOrder === 'urgency' && <Flame size={13} color="var(--color-red)" />}
-              <span>
-                {kdsSortOrder === 'oldest' ? 'Oldest' : (kdsSortOrder === 'newest' ? 'Newest' : 'Rush')}
-              </span>
-            </button>
-          )}
 
           {/* Unclipped Station Filters */}
           <div className="kds-header-stations no-scrollbar touch-scroll-x">
@@ -1125,11 +1105,9 @@ export default function KDS() {
             </button>
           )}
 
-          <KDSClock />
-
-          <div className={`kds-sync-beacon ${isOnline ? 'online' : 'offline'}`} title={isOnline ? 'Online' : 'Offline'}>
+          <div className={`kds-sync-beacon ${isOnline ? 'online' : 'offline'}`} title={isOnline ? 'Live Online' : 'Offline'}>
             <span className="kds-dot" />
-            <span className="desktop-only">{isOnline ? 'Live' : 'Offline'}</span>
+            {!isOnline && <span className="desktop-only">Offline</span>}
           </div>
 
           <div style={{ position: 'relative' }}>

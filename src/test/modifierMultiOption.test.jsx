@@ -472,7 +472,7 @@ describe('ModifierModal — Petpooja Style Variations & Sides workflow', () => {
     fireEvent.click(fullButtons[0]); // GREVY FULL ₹630
     fireEvent.click(halfButtons[1]); // PASTE HALF ₹350
 
-    fireEvent.click(screen.getByRole('button', { name: /Add to Cart · ₹980\.00/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Add 2 to Cart · ₹980\.00/i }));
 
     expect(onConfirm).toHaveBeenCalledTimes(1);
     const [bulkItems] = onConfirm.mock.calls[0];

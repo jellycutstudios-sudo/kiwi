@@ -13,7 +13,7 @@ import { sendWhatsAppReceipt } from '../services/whatsappService';
 import toast from 'react-hot-toast';
 import QRCode from 'qrcode';
 import {
-  LayoutGrid, Search, X, Plus, Minus, Printer,
+  LayoutGrid, X, Plus, Minus, Printer,
   ArrowRightLeft, GitMerge, DoorOpen, CheckCircle2, Utensils, Clock, TrendingUp,
   Users, Banknote, CreditCard, QrCode, Trash2, Sliders, Download,
   Copy, Wand2, Sparkles, Calendar, Zap, User, FileText, Star, Building2, AlertCircle,
@@ -157,8 +157,6 @@ export default function TableMap() {
 
   // Filters
   const [statusFilter, setStatusFilter] = useState('all');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [showMobileSectionModal, setShowMobileSectionModal] = useState(false);
   const [showMobileMoreMenu, setShowMobileMoreMenu] = useState(false);
   const [showDesktopMoreMenu, setShowDesktopMoreMenu] = useState(false);
@@ -795,15 +793,8 @@ export default function TableMap() {
     if (statusFilter === 'occupied' && effectiveStatus !== 'occupied') return false;
     if (statusFilter === 'reserved' && !isReserved) return false;
 
-    if (searchQuery) {
-      const q = searchQuery.toLowerCase();
-      const matchName = t.name.toLowerCase().includes(q);
-      const matchCap = String(t.capacity).includes(q);
-      const matchWaiter = order?.assignedWaiterName?.toLowerCase().includes(q) || order?.staffName?.toLowerCase().includes(q);
-      return matchName || matchCap || matchWaiter;
-    }
     return true;
-  }, [tableOrders, reservations, statusFilter, searchQuery]);
+  }, [tableOrders, reservations, statusFilter]);
 
   const renderTableCard = useCallback((t) => {
     const order = tableOrders[t.id];
@@ -1155,44 +1146,6 @@ export default function TableMap() {
                 </span>
                 <span>Reserved</span>
                 <span className="tm-pill-count">({floorMetrics.reserved})</span>
-              </button>
-            )}
-          </div>
-
-          {/* Search Table */}
-          <div className={`tm-search ${isSearchOpen || searchQuery ? 'tm-search--expanded' : ''}`}>
-            {(isSearchOpen || searchQuery) ? (
-              <>
-                <Search size={13} className="tm-search-icon" />
-                <input
-                  type="text"
-                  placeholder="Find table…"
-                  value={searchQuery}
-                  onChange={e => setSearchQuery(e.target.value)}
-                  className="tm-search-input"
-                  autoFocus
-                />
-                <button
-                  type="button"
-                  className="tm-search-clear"
-                  onClick={() => {
-                    setSearchQuery('');
-                    setIsSearchOpen(false);
-                  }}
-                  title="Close search"
-                >
-                  <X size={12} />
-                </button>
-              </>
-            ) : (
-              <button
-                type="button"
-                className="tm-search-trigger-btn"
-                onClick={() => setIsSearchOpen(true)}
-                title="Search tables"
-                aria-label="Search tables"
-              >
-                <Search size={14} />
               </button>
             )}
           </div>
@@ -1614,7 +1567,7 @@ export default function TableMap() {
                 .filter(filterTable)
                 .sort(compareTables);
 
-              if (floorTablesFiltered.length === 0 && searchQuery) return null;
+              if (floorTablesFiltered.length === 0) return null;
 
               let fFree = 0, fOccupied = 0, fReserved = 0;
               floorTablesRaw.forEach(t => {
