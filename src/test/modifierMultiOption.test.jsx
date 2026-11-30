@@ -425,4 +425,72 @@ describe('ModifierModal — Petpooja Style Variations & Sides workflow', () => {
       expect.objectContaining({ id: 'mayo', name: 'Mayo', priceAdd: 10 }),
     ]);
   });
+
+  it('splits multi-style priced variations (e.g. GREVY FULL + PASTE HALF) into separate cart items', () => {
+    const onConfirm = vi.fn();
+    const kondattam = {
+      id: 'item_kondattam',
+      name: 'CKN KONDATTAM',
+      price: 0,
+      modifierGroups: [
+        {
+          id: 'grp_grevy',
+          name: 'GREVY',
+          required: false,
+          maxSelect: 3,
+          options: [
+            { id: 'g_full', name: 'FULL', priceAdd: 630 },
+            { id: 'g_half', name: 'HALF', priceAdd: 350 },
+            { id: 'g_qtr', name: 'QTR', priceAdd: 200 },
+          ],
+        },
+        {
+          id: 'grp_paste',
+          name: 'PASTE',
+          required: false,
+          maxSelect: 3,
+          options: [
+            { id: 'p_full', name: 'FULL', priceAdd: 630 },
+            { id: 'p_half', name: 'HALF', priceAdd: 350 },
+            { id: 'p_qtr', name: 'QTR', priceAdd: 200 },
+          ],
+        },
+      ],
+    };
+
+    render(
+      <ModifierModal
+        item={kondattam}
+        currency="INR"
+        onConfirm={onConfirm}
+        onClose={vi.fn()}
+      />
+    );
+
+    const fullButtons = screen.getAllByRole('button', { name: /FULL/i });
+    const halfButtons = screen.getAllByRole('button', { name: /HALF/i });
+    fireEvent.click(fullButtons[0]); // GREVY FULL ₹630
+    fireEvent.click(halfButtons[1]); // PASTE HALF ₹350
+
+    fireEvent.click(screen.getByRole('button', { name: /Add to Cart · ₹980\.00/i }));
+
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+    const [bulkItems] = onConfirm.mock.calls[0];
+    expect(Array.isArray(bulkItems)).toBe(true);
+    expect(bulkItems).toHaveLength(2);
+    expect(bulkItems[0]).toMatchObject({
+      flatPrice: 630,
+      qty: 1,
+      selectedModifiers: [
+        expect.objectContaining({ modifierGroupName: 'GREVY', name: 'FULL', isVariantAxis: true }),
+      ],
+    });
+    expect(bulkItems[1]).toMatchObject({
+      flatPrice: 350,
+      qty: 1,
+      selectedModifiers: [
+        expect.objectContaining({ modifierGroupName: 'PASTE', name: 'HALF', isVariantAxis: true }),
+      ],
+    });
+  });
 });

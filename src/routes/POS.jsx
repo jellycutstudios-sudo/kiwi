@@ -3520,7 +3520,7 @@ export default function POS() {
                                   <div className="cart-toast-row-meta">
                                     {i.selectedModifiers?.length > 0 && (
                                       <span className="cart-toast-mod-inline">
-                                        {i.selectedModifiers.map(m => `+${m.name}`).join(', ')}
+                                        {i.selectedModifiers.map(m => m.modifierGroupName ? `${m.modifierGroupName}: ${m.name}` : `+${m.name}`).join(', ')}
                                       </span>
                                     )}
                                     {i.qty > 1 && (
@@ -4371,7 +4371,7 @@ export default function POS() {
                 const entryMods = entry.selectedModifiers || [];
                 const entryPrice = entry.flatPrice;
                 const entryQty = Math.max(1, parseInt(entry.qty, 10) || 1);
-                const customId = activeModifierItem.id + '-' + entryMods.map(m => (m.qty > 1 ? `${m.id}x${m.qty}` : m.id)).sort().join('-');
+                const customId = activeModifierItem.id + '-' + entryMods.map(m => `${m.modifierGroupId ? m.modifierGroupId + ':' : ''}${m.qty > 1 ? `${m.id}x${m.qty}` : m.id}`).sort().join('-');
                 const cartItem = {
                   ...activeModifierItem,
                   id: customId,

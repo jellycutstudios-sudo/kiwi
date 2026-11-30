@@ -920,6 +920,55 @@ function ClassicModifierPicker({ item, currency, onConfirm, onClose }) {
       return;
     }
 
+    // Multi-variation split (e.g. CKN KONDATTAM with GREVY: FULL + PASTE: HALF):
+    // When basePrice === 0 and 2+ priced variation options are selected (excluding Sides/Add-ons),
+    // split each into its own separate cart line so Kitchen KOT & Bill show them independently.
+    if (basePrice === 0 && !multiQtyGroup) {
+      const isSideOrAddonGroup = (name = '') => /side|addon|add-on|extra|topping|dip|sauce|chutney/i.test(name);
+      const variationEntries = [];
+      const nonVariationExtras = [];
+
+      Object.entries(selections).forEach(([groupId, opts]) => {
+        const group = modifierGroups.find(g => g.id === groupId);
+        const groupName = group?.name ?? '';
+        const isAddon = isSideOrAddonGroup(groupName);
+        opts.forEach(opt => {
+          const optQty = opt.qty ?? 1;
+          const unitAdd = opt.priceAdd ?? 0;
+          if (!isAddon && unitAdd > 0) {
+            variationEntries.push({ groupId, groupName, opt, optQty, unitAdd });
+          } else {
+            nonVariationExtras.push(
+              optQty > 1
+                ? { modifierGroupId: groupId, modifierGroupName: groupName, id: opt.id, name: `${optQty}× ${opt.name}`, baseName: opt.name, qty: optQty, priceAdd: unitAdd * optQty }
+                : { modifierGroupId: groupId, modifierGroupName: groupName, id: opt.id, name: opt.name, priceAdd: unitAdd }
+            );
+          }
+        });
+      });
+
+      if (variationEntries.length >= 2) {
+        const nonVarTotal = nonVariationExtras.reduce((s, m) => s + (m.priceAdd ?? 0), 0);
+        const bulkItems = variationEntries.map(({ groupId, groupName, opt, optQty, unitAdd }) => ({
+          selectedModifiers: [
+            {
+              modifierGroupId: groupId,
+              modifierGroupName: groupName,
+              id: opt.id,
+              name: opt.name,
+              priceAdd: unitAdd,
+              isVariantAxis: true,
+            },
+            ...nonVariationExtras,
+          ],
+          flatPrice: unitAdd + nonVarTotal,
+          qty: optQty * effectiveQty,
+        }));
+        onConfirm(bulkItems);
+        return;
+      }
+    }
+
     onConfirm(extraModifiers, null, effectiveQty);
   };
 

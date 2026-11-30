@@ -436,8 +436,9 @@ export function splitItemModifiersForBill(item) {
     const rawUnit = !m.isVariantAxis ? (Number(m.priceAdd ?? m.price) || 0) : 0;
     const addonPerItemUnit = rawUnit * modQty;
     addonUnitTotal += addonPerItemUnit;
+    const displayLabel = m.modifierGroupName ? `${m.modifierGroupName}: ${m.name}` : m.name;
     addons.push({
-      name: modQty > 1 ? `${modQty}x ${m.name}` : m.name,
+      name: modQty > 1 ? `${modQty}x ${displayLabel}` : displayLabel,
       unitPrice: addonPerItemUnit,
       lineAmount: Math.round(addonPerItemUnit * qtyNum * 100) / 100,
     });
