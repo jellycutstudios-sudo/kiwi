@@ -12,7 +12,6 @@ import ProtectedRoute from './components/layout/ProtectedRoute';
 
 import { isFirebaseConfigured } from './firebase';
 import FirebaseSetupWizard from './components/shared/FirebaseSetupWizard';
-import DesktopContextMenu from './components/shared/DesktopContextMenu';
 import { lazyWithRetry } from './utils/lazyWithRetry';
 
 // Lazy-loaded routes with deployment-resilient auto-recovery
@@ -92,7 +91,6 @@ export default function App() {
   return (
     <BrowserRouter>
       <PosToaster />
-      <DesktopContextMenu />
       <Suspense fallback={<LoadingScreen />}>
         <Routes>
           {/* Public routes — no auth needed */}
