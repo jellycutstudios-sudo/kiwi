@@ -34039,3 +34039,81 @@ html.dark #pos-spotlight-search-input:focus-visible,
   padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)) !important;
 }
 
+/* =====================================================================
+   POS HIGH-CONTRAST DARK THEME PASS
+   Deeper canvas, sharper borders, lifted cards & crisp white text/prices
+   ===================================================================== */
+[data-theme="dark"] .pos-menu-panel,
+[data-theme="dark"] .menu-grid,
+[data-theme="dark"] .menu-grid.dense {
+  background: #07090f !important;
+}
+
+[data-theme="dark"] .top-bar.pos-top-bar {
+  background: #0c0f18 !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14) !important;
+}
+
+[data-theme="dark"] .pos-menu-panel.categories-left .pos-category-bar {
+  background: #0f131f !important;
+  border-right: 1px solid rgba(255, 255, 255, 0.14) !important;
+}
+
+[data-theme="dark"] .pos-menu-panel.categories-left .category-chip {
+  color: #e2e8f0 !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+}
+
+[data-theme="dark"] .pos-cart-panel {
+  background: #0f131f !important;
+  border-left: 1px solid rgba(255, 255, 255, 0.14) !important;
+}
+
+[data-theme="dark"] .menu-item-card,
+[data-theme="dark"] .menu-key-card {
+  background: #1a2030 !important;
+  border: 1px solid rgba(255, 255, 255, 0.17) !important;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55) !important;
+}
+
+[data-theme="dark"] .menu-item-card .menu-item-body {
+  background: #1a2030 !important;
+}
+
+[data-theme="dark"] .menu-item-card:hover,
+[data-theme="dark"] .menu-key-card:hover {
+  background: #232b40 !important;
+  border-color: rgba(255, 255, 255, 0.30) !important;
+}
+
+[data-theme="dark"] .menu-item-card .menu-item-name,
+[data-theme="dark"] .menu-key-card .menu-key-name,
+[data-theme="dark"] .menu-item-card .menu-item-price,
+[data-theme="dark"] .menu-key-card .menu-key-price {
+  color: #ffffff !important;
+}
+
+[data-theme="dark"] .pos-top-bar .pos-topbar-brand-btn,
+[data-theme="dark"] .pos-top-bar .pos-topbar-search-btn,
+[data-theme="dark"] .pos-top-bar .pos-topbar-nav-btn,
+[data-theme="dark"] .pos-top-bar .pos-topbar-till-btn,
+[data-theme="dark"] .pos-top-bar .pos-topbar-more-btn,
+[data-theme="dark"] .pos-top-bar #network-outbox-status-btn {
+  background: #1a2030 !important;
+  border-color: rgba(255, 255, 255, 0.18) !important;
+  color: #f8fafc !important;
+}
+
+[data-theme="dark"] .pos-cart-panel .pos-cart-service-pill,
+[data-theme="dark"] .pos-cart-panel .pos-empty-action-btn,
+[data-theme="dark"] .pos-cart-panel .pos-empty-till-btn {
+  background: #1a2030 !important;
+  border-color: rgba(255, 255, 255, 0.18) !important;
+  color: #f8fafc !important;
+}
+
+[data-theme="dark"] .cart-action-buttons {
+  background: #0b0e17 !important;
+  border-top: 1px solid rgba(255, 255, 255, 0.14) !important;
+}
+
