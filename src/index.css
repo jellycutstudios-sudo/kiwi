@@ -33969,3 +33969,31 @@ html.dark #pos-spotlight-search-input:focus-visible,
   }
 }
 
+/* =====================================================================
+   POS VIEWPORT FIT & CART FOOTER BOTTOM BREATHING SPACE
+   Prevents cart footer buttons from clipping below 100vh when topbar grows
+   ===================================================================== */
+.main-content:has(.pos-layout) {
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.pos-layout {
+  flex: 1 1 0% !important;
+  min-height: 0 !important;
+  height: auto !important;
+}
+
+.pos-layout .pos-cart-panel,
+.pos-layout .pos-menu-panel {
+  height: 100%;
+  min-height: 0;
+}
+
+.cart-action-buttons {
+  padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)) !important;
+}
+
