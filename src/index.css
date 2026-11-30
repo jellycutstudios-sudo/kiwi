@@ -5589,6 +5589,21 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator:hover {
   box-shadow: var(--clay-press);
 }
 
+/* Long-press hold state — subtle pulse to show the hold is registering */
+.menu-item-card.is-holding,
+.menu-key-card.is-holding {
+  transform: scale(0.96);
+  box-shadow: 0 0 0 2.5px rgba(99, 102, 241, 0.55), 0 4px 16px rgba(99, 102, 241, 0.2);
+  border-color: rgba(99, 102, 241, 0.6);
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+[data-theme="dark"] .menu-item-card.is-holding,
+[data-theme="dark"] .menu-key-card.is-holding {
+  box-shadow: 0 0 0 2.5px rgba(129, 140, 248, 0.6), 0 4px 20px rgba(129, 140, 248, 0.25);
+  border-color: rgba(129, 140, 248, 0.65);
+}
+
 .menu-item-card.in-cart {
   background: #ffffff;
   border-color: #0f172a;

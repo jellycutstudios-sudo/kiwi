@@ -44,6 +44,7 @@ import SwipeToDeleteRow from '../components/pos/SwipeToDeleteRow';
 import PosSearchModal from '../components/pos/PosSearchModal';
 import CartAddonModal from '../components/pos/CartAddonModal';
 import { usePosTemplate } from '../utils/posTemplate';
+import { useLongPress } from '../hooks/useLongPress';
 import { useBusinessConfig } from '../hooks/useBusinessConfig';
 import { useWakeLock } from '../hooks/useWakeLock';
 import { hapticTap } from '../utils/soundNotifications';
@@ -122,20 +123,43 @@ const DenseMenuKeyCard = memo(function DenseMenuKeyCard({
   hasModifiers,
   onActivate,
   handleDecreaseItem,
+  onLongPress,
 }) {
+  const [isHolding, setIsHolding] = React.useState(false);
+
   const triggerActivate = () => {
     if (item.available === false) return;
     onActivate(item, hasModifiers);
   };
+
+  const longPressHandlers = useLongPress(
+    () => {
+      setIsHolding(false);
+      if (item.available === false) return;
+      if (onLongPress) onLongPress(item);
+    },
+    {
+      delay: 480,
+      onStart: () => setIsHolding(true),
+      onCancel: () => setIsHolding(false),
+    }
+  );
 
   return (
     <div
       id={`menu-item-${item.id}`}
       role="button"
       tabIndex={0}
-      className={`menu-key-card ${item.available === false ? 'unavailable' : ''} ${qty > 0 ? 'in-cart' : ''}`}
+      className={`menu-key-card ${item.available === false ? 'unavailable' : ''} ${qty > 0 ? 'in-cart' : ''} ${isHolding ? 'is-holding' : ''}`}
       style={{ '--key-cat-stripe': catColors.stripe }}
-      onPointerDown={(e) => fireInstantMouse(e, triggerActivate)}
+      onPointerDown={(e) => {
+        longPressHandlers.onPointerDown(e);
+        fireInstantMouse(e, triggerActivate);
+      }}
+      onPointerMove={longPressHandlers.onPointerMove}
+      onPointerUp={longPressHandlers.onPointerUp}
+      onPointerLeave={longPressHandlers.onPointerLeave}
+      onPointerCancel={longPressHandlers.onPointerCancel}
       onClick={(e) => fireClickIfNotHandled(e, triggerActivate)}
       onKeyDown={e => {
         if (item.available === false) return;
@@ -199,20 +223,43 @@ const VisualMenuItemCard = memo(function VisualMenuItemCard({
   visuals,
   onActivate,
   handleDecreaseItem,
+  onLongPress,
 }) {
+  const [isHolding, setIsHolding] = React.useState(false);
+
   const triggerActivate = () => {
     if (item.available === false) return;
     onActivate(item, hasModifiers);
   };
+
+  const longPressHandlers = useLongPress(
+    () => {
+      setIsHolding(false);
+      if (item.available === false) return;
+      if (onLongPress) onLongPress(item);
+    },
+    {
+      delay: 480,
+      onStart: () => setIsHolding(true),
+      onCancel: () => setIsHolding(false),
+    }
+  );
 
   return (
     <div
       id={`menu-item-${item.id}`}
       role="button"
       tabIndex={0}
-      className={`menu-item-card ${item.available === false ? 'unavailable' : ''} ${qty > 0 ? 'in-cart' : ''}`}
+      className={`menu-item-card ${item.available === false ? 'unavailable' : ''} ${qty > 0 ? 'in-cart' : ''} ${isHolding ? 'is-holding' : ''}`}
       style={{ '--key-cat-stripe': catColors.stripe }}
-      onPointerDown={(e) => fireInstantMouse(e, triggerActivate)}
+      onPointerDown={(e) => {
+        longPressHandlers.onPointerDown(e);
+        fireInstantMouse(e, triggerActivate);
+      }}
+      onPointerMove={longPressHandlers.onPointerMove}
+      onPointerUp={longPressHandlers.onPointerUp}
+      onPointerLeave={longPressHandlers.onPointerLeave}
+      onPointerCancel={longPressHandlers.onPointerCancel}
       onClick={(e) => fireClickIfNotHandled(e, triggerActivate)}
       onKeyDown={e => {
         if (item.available === false) return;
@@ -548,6 +595,7 @@ export default function POS() {
   const [activeModifierItem, setActiveModifierItem] = useState(null);
   const [touchKeypadTarget, setTouchKeypadTarget] = useState(null);
   const [editingCartItem, setEditingCartItem] = useState(null);
+  const [preAddItem, setPreAddItem] = useState(null); // long-press pre-add popup
   // Cache original order items when editing — avoids a Firestore getDoc on every cart tap
   const originalOrderItemsRef = useRef(null);
 
@@ -577,6 +625,22 @@ export default function POS() {
       handleAddItem(item);
     }
   }, [handleAddItem]);
+
+  /** Long-press on a menu card → open pre-add popup (skip for items with modifiers,
+   *  which already open the modifier modal — their modal has qty built in). */
+  const handleLongPressCard = useCallback((item) => {
+    const groups = item.modifierGroups ?? [];
+    const hasModifiers = groups.some(g => g.options?.length > 0);
+    if (hasModifiers) {
+      // Modifier items: long-press = same as tap (opens modifier picker which has qty)
+      hapticTap('light');
+      setActiveModifierItem(item);
+      return;
+    }
+    hapticTap('medium');
+    // Build a synthetic "cart-like" item shape for CartItemEditModal
+    setPreAddItem({ ...item, qty: 1, itemNote: '', prepState: 'fired', course: 'Mains', seatNumber: null, isTakeaway: false });
+  }, []);
 
   const [custSearch, setCustSearch] = useState('');
   const [mobileCartOpen, setMobileCartOpen] = useState(false);
@@ -2740,6 +2804,7 @@ export default function POS() {
                                     hasModifiers={hasModifiers}
                                     onActivate={handleActivateCard}
                                     handleDecreaseItem={handleDecreaseItem}
+                                    onLongPress={handleLongPressCard}
                                   />
                                 );
                               }
@@ -2762,6 +2827,7 @@ export default function POS() {
                                   visuals={meta?.visuals || getItemVisuals(item)}
                                   onActivate={handleActivateCard}
                                   handleDecreaseItem={handleDecreaseItem}
+                                  onLongPress={handleLongPressCard}
                                 />
                               );
                             });
@@ -5649,6 +5715,22 @@ export default function POS() {
           setEditingCartItem(null);
         }}
         onClose={() => setEditingCartItem(null)}
+      />
+
+      {/* Pre-add popup — opened by long-pressing a menu card (non-modifier items only) */}
+      <CartItemEditModal
+        item={preAddItem}
+        currency={currency}
+        orderType={orderType}
+        mode="pre-add"
+        onSave={({ qty, itemNote, prepState, course, seatNumber, isTakeaway }) => {
+          if (!preAddItem) return;
+          hapticTap('medium');
+          addItem({ ...preAddItem, qty, itemNote, prepState, course, seatNumber, isTakeaway });
+          setPreAddItem(null);
+        }}
+        onRemove={() => setPreAddItem(null)}
+        onClose={() => setPreAddItem(null)}
       />
 
       {/* POS Touch Quantity Pad Modal */}

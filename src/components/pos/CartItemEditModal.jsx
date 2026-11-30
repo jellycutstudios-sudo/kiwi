@@ -22,7 +22,11 @@ export default function CartItemEditModal({
   onSave,
   onRemove,
   onClose,
+  /** pre-add mode: opened from menu card long-press before item is in cart.
+   *  Hides Remove, changes Save label to "Add to Cart". */
+  mode = 'edit',
 }) {
+  const isPreAdd = mode === 'pre-add';
   const [prevItem, setPrevItem] = useState(item);
   const [qty, setQty] = useState(item?.qty ?? 1);
   const [itemNote, setItemNote] = useState(item?.itemNote || item?.notes || '');
@@ -163,7 +167,7 @@ export default function CartItemEditModal({
         style={{ maxWidth: 520, width: 'min(520px, 94vw)' }}
         role="dialog"
         aria-modal="true"
-        aria-label={`Edit ${item.name}`}
+        aria-label={isPreAdd ? `Quick add ${item.name}` : `Edit ${item.name}`}
       >
         {/* Header */}
         <div className="modal-header cime-header" style={{ padding: '16px 20px' }}>
@@ -472,26 +476,28 @@ export default function CartItemEditModal({
 
         {/* Footer */}
         <div className="modal-footer" style={{ padding: '14px 20px', gap: 10 }}>
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={handleRemove}
-            style={{
-              height: 52,
-              padding: '0 18px',
-              fontSize: 14.5,
-              fontWeight: 700,
-              borderRadius: 11,
-              color: '#ef4444',
-              borderColor: 'transparent',
-              background: 'rgba(239, 68, 68, 0.12)',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 6,
-            }}
-          >
-            <Trash2 size={16} /> Remove
-          </button>
+          {!isPreAdd && (
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={handleRemove}
+              style={{
+                height: 52,
+                padding: '0 18px',
+                fontSize: 14.5,
+                fontWeight: 700,
+                borderRadius: 11,
+                color: '#ef4444',
+                borderColor: 'transparent',
+                background: 'rgba(239, 68, 68, 0.12)',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+              }}
+            >
+              <Trash2 size={16} /> Remove
+            </button>
+          )}
 
           <button
             type="button"
@@ -506,7 +512,9 @@ export default function CartItemEditModal({
               flex: 1,
             }}
           >
-            Save · {formatCurrency(lineTotal, currency)}
+            {isPreAdd
+              ? `Add to Cart · ${formatCurrency(lineTotal, currency)}`
+              : `Save · ${formatCurrency(lineTotal, currency)}`}
           </button>
         </div>
       </div>
