@@ -14,7 +14,7 @@ import { collection, doc, getDoc, query, where, getDocs, addDoc, limit } from 'f
 import { db, functions } from '../firebase';
 import { httpsCallable } from 'firebase/functions';
 import { formatCurrency } from '../utils/formatCurrency';
-import { printReceipt, printReceiptSingle, printTokenTicket, printKitchenTickets, printKitchenVoidTicket, printInvoiceA4 } from '../utils/print';
+import { printReceipt, printReceiptSingle, printTokenTicket, printKitchenTickets, printKitchenVoidTicket, printInvoiceA4, computeDeltaKotItems } from '../utils/print';
 import toast from 'react-hot-toast';
 import {
   ShoppingCart, ShoppingBag, UtensilsCrossed, Bike, Trash2, Plus, X,
@@ -496,6 +496,15 @@ export default function POS() {
   );
 
   const { isBistro, isCategoryFirst } = usePosTemplate();
+  const isModernGrid = !isBistro && !isCategoryFirst;
+  const toastWheelTargetRef = useRef(null);
+  const toastWheelRafRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (toastWheelRafRef.current) cancelAnimationFrame(toastWheelRafRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     if (isCategoryFirst) {
@@ -516,6 +525,12 @@ export default function POS() {
   const [adminBypassShift, setAdminBypassShift] = useState(false);
   const [activeCat, setActiveCat] = useState('all');
   const [activeSubCat, setActiveSubCat] = useState('all');
+
+  useEffect(() => {
+    if (isModernGrid && activeCat !== 'all') {
+      setActiveCat('all');
+    }
+  }, [isModernGrid, activeCat]);
 
   // Reset subcategory filter whenever main category changes
   useEffect(() => {
@@ -1739,6 +1754,8 @@ export default function POS() {
     const snapStaffName = staffDoc?.name || 'Waiter';
     const isEdit = Boolean(editingOrderId);
     const snapEditingOrderId = editingOrderId;
+    const previousOrder = snapEditingOrderId ? (activeOrders || []).find(o => o.id === snapEditingOrderId) : null;
+    const kotItems = isEdit ? computeDeltaKotItems(snapItems, previousOrder?.items) : computeDeltaKotItems(snapItems, null);
 
     setPaymentMethod('unpaid');
     const res = await submitOrder(restaurant, staffDoc?.id, { optimistic: true });
@@ -1756,11 +1773,12 @@ export default function POS() {
     }
 
     // Print kitchen tickets (KOT) immediately on next tick when not in display-only (KDS paperless) mode
+    // For running order edits, print only newly added / increased items as ADD-ON KOT
     const shouldPrintKot = snapOrderType === 'dine-in'
       ? (kitchenConfig?.autoPrintOnDineIn !== false)
       : (kitchenConfig?.autoPrintOnTakeaway !== false);
 
-    if (kitchenMode !== 'display_only' && kitchenMode !== 'disabled' && shouldPrintKot) {
+    if (kitchenMode !== 'display_only' && kitchenMode !== 'disabled' && shouldPrintKot && kotItems.length > 0) {
       setTimeout(() => {
         printKitchenTickets({
           restaurant,
@@ -1774,8 +1792,9 @@ export default function POS() {
             customerName: snapCustomerName,
             note: snapNote,
           },
-          items: snapItems,
-          staffName: snapStaffName
+          items: kotItems,
+          staffName: snapStaffName,
+          ticketTitle: isEdit ? 'ADD-ON KOT' : undefined,
         });
       }, 0);
     }
@@ -2262,15 +2281,16 @@ export default function POS() {
 
   return (
     <>
-      <div className="pos-layout">
+      <div className={`pos-layout ${isModernGrid ? 'is-modern-grid' : ''}`}>
         {/* ── Menu Panel ─────────────────────────────── */}
         <div className={`pos-menu-panel ${isBistro ? 'categories-left' : ''}`}>
 
           {/* ── Category Chips Bar (Hidden on Category Cards Overview) ─────────── */}
           {!isShowingCategoryCards && (
             <div className="pos-category-bar" role="tablist" aria-label="Menu Categories">
-              {/* Pinned Quick Operations (Floor Map, Active Orders & All Categories Launcher) */}
-              <div className="pos-category-bar-pinned">
+              {/* Pinned Quick Operations (Hidden in Modern Grid & Category First since TopBar already has Floor Map, Orders & All Categories) */}
+              {!isModernGrid && !isCategoryFirst && (
+                <div className="pos-category-bar-pinned">
                 {/* Floor Map / Tables Pill */}
                 {(restaurant?.features?.table || modes.includes('table')) && !isBillOnly && (
                   <button
@@ -2342,8 +2362,9 @@ export default function POS() {
                   <span className="pos-op-cat-count">{categories.length}</span>
                   <ChevronDown size={13} style={{ opacity: 0.7, marginLeft: -2 }} />
                 </button>
-              </div>
-              {!isBistro && <div className="pos-bar-divider" />}
+                </div>
+              )}
+              {!isBistro && !isModernGrid && !isCategoryFirst && <div className="pos-bar-divider" />}
 
               {/* Category Display (Horizontal Scrollable Chromatic Bar for Template 1, Vertical Rail for Template 2) */}
               <div className="pos-category-scroll" role="tablist">
@@ -2428,8 +2449,8 @@ export default function POS() {
                   );
                 })}
 
-                {/* Custom Item Chip */}
-                {(() => {
+                {/* Custom Item Chip (hidden in Modern Grid to keep the 5-col category grid balanced) */}
+                {!isModernGrid && (() => {
                   const colors = getCategoryChromaticColors('custom');
                   return (
                     <button
@@ -2644,13 +2665,47 @@ export default function POS() {
                       </div>
                     )}
 
-                    <div className={`menu-grid ${menuDensity === 'dense' ? 'dense' : ''}`}>
+                    <div
+                      className={`menu-grid ${menuDensity === 'dense' ? 'dense' : ''} ${isModernGrid && !trimmedSearch ? 'toast-board' : ''}`}
+                      onWheel={isModernGrid && !trimmedSearch ? (e) => {
+                        const board = e.currentTarget;
+                        if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+                        const colItems = e.target.closest?.('.toast-col-items');
+                        if (colItems && colItems.scrollHeight > colItems.clientHeight) {
+                          const atTop = colItems.scrollTop <= 0 && e.deltaY < 0;
+                          const atBottom = colItems.scrollTop + colItems.clientHeight >= colItems.scrollHeight - 1 && e.deltaY > 0;
+                          if (!atTop && !atBottom) return;
+                        }
+                        if (board.scrollWidth <= board.clientWidth) return;
+                        const maxScroll = board.scrollWidth - board.clientWidth;
+                        const base = toastWheelTargetRef.current !== null ? toastWheelTargetRef.current : board.scrollLeft;
+                        toastWheelTargetRef.current = Math.max(0, Math.min(maxScroll, base + e.deltaY));
+                        if (!toastWheelRafRef.current) {
+                          const step = () => {
+                            const target = toastWheelTargetRef.current;
+                            if (target === null) {
+                              toastWheelRafRef.current = null;
+                              return;
+                            }
+                            const diff = target - board.scrollLeft;
+                            if (Math.abs(diff) < 0.75) {
+                              board.scrollLeft = target;
+                              toastWheelTargetRef.current = null;
+                              toastWheelRafRef.current = null;
+                              return;
+                            }
+                            board.scrollLeft += diff * 0.24;
+                            toastWheelRafRef.current = requestAnimationFrame(step);
+                          };
+                          toastWheelRafRef.current = requestAnimationFrame(step);
+                        }
+                      } : undefined}
+                    >
                       {groupedDisplayItems.map(group => {
                         const { category, items: groupItems } = group;
+                        if (isModernGrid && !trimmedSearch && groupItems.length === 0) return null;
 
-                        return (
-                          <Fragment key={category ? category.id : 'all-flat'}>
-                            {groupItems.map(item => {
+                        const renderedItems = groupItems.map(item => {
                               const qty = itemQtyMap[item.id] || 0;
                               const meta = itemCardMetaById.get(item.id);
                               const catColors = meta ? meta.catColors : getCategoryChromaticColors(item.categoryId || 'default', 0);
@@ -2709,7 +2764,27 @@ export default function POS() {
                                   handleDecreaseItem={handleDecreaseItem}
                                 />
                               );
-                            })}
+                            });
+
+                        if (isModernGrid && !trimmedSearch) {
+                          return (
+                            <div
+                              key={category ? category.id : 'all-flat'}
+                              className={`toast-col ${groupItems.length >= 7 ? 'is-wide' : ''}`}
+                            >
+                              <div className="toast-col-header">
+                                {category?.name || 'Menu'}
+                              </div>
+                              <div className="toast-col-items">
+                                {renderedItems}
+                              </div>
+                            </div>
+                          );
+                        }
+
+                        return (
+                          <Fragment key={category ? category.id : 'all-flat'}>
+                            {renderedItems}
                           </Fragment>
                         );
                       })}

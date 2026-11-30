@@ -4,7 +4,7 @@ import { useMenuStore } from '../../stores/menuStore';
 import { useBusinessConfig } from '../../hooks/useBusinessConfig';
 import { collection, addDoc, updateDoc, deleteDoc, doc, getDocs } from 'firebase/firestore';
 import { db, auth } from '../../firebase';
-import { Plus, Edit2, Trash2, X, LayoutGrid, List, Search, ChevronDown, ChevronUp, ChevronsUpDown, Camera, ChevronRight, FileSpreadsheet, Languages, Sparkles, GripVertical, ArrowRight, ArrowUpDown, Check, ChevronLeft } from 'lucide-react';
+import { Plus, Edit2, Trash2, X, LayoutGrid, List, Search, ChevronDown, ChevronUp, ChevronsUpDown, Camera, ChevronRight, FileSpreadsheet, Languages, Sparkles, GripVertical, ArrowRight, ArrowUpDown, Check, ChevronLeft, Layers, Maximize2, Flame } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { formatCurrency } from '../../utils/formatCurrency';
 import { getKitchenStations } from '../../utils/stations';
@@ -2449,7 +2449,6 @@ export default function MenuEditor() {
             {/* Modal Header */}
             <div className="modal-header">
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <span style={{ fontSize: 24, lineHeight: 1 }}>{itemForm.emoji || '🍽️'}</span>
                 <div>
                   <h2 className="modal-title" style={{ margin: 0, fontSize: '17px' }}>
                     {editItem ? `Edit: ${editItem.name || 'Item'}` : `Add New ${terms.item || 'Item'}`}
@@ -2457,7 +2456,7 @@ export default function MenuEditor() {
                   <span style={{ fontSize: '11px', color: 'var(--color-label-secondary)' }}>
                     {(() => {
                       const selectedCat = categories.find(c => c.id === itemForm.categoryId);
-                      return selectedCat ? `${selectedCat.emoji || '🍽️'} ${selectedCat.name}` : (activeCatData ? `${activeCatData.emoji} ${activeCatData.name}` : 'Menu Item');
+                      return selectedCat ? selectedCat.name : (activeCatData ? activeCatData.name : 'Menu Item');
                     })()}
                   </span>
                 </div>
@@ -2506,13 +2505,13 @@ export default function MenuEditor() {
               </div>
             </div>
 
-            {/* Tab 1: General Info (Ergonomically Organized for Touch & POS Terminals) */}
+            {/* Tab 1: General Info (Compact, Touch-Friendly, Zero-Scroll Essentials) */}
             {activeTab === 'general' && (
-              <div className="modal-body" ref={modalBodyRef} style={{ display: 'flex', flexDirection: 'column', gap: '16px', minHeight: 0 }}>
-                {/* 1. Item Name Hero & Availability Toggle */}
+              <div className="modal-body" ref={modalBodyRef} style={{ display: 'flex', flexDirection: 'column', gap: '12px', minHeight: 0, padding: '16px 20px' }}>
+                {/* 1. Item Name & Availability */}
                 <div className="form-group" style={{ margin: 0 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
-                    <label className="form-label" style={{ fontWeight: 700, margin: 0, fontSize: '12.5px' }}>Item Name</label>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '5px' }}>
+                    <label className="form-label" style={{ fontWeight: 700, margin: 0, fontSize: '12px' }}>Item Name</label>
                     <button
                       type="button"
                       onClick={() => setItemForm(f => ({ ...f, available: !f.available }))}
@@ -2529,19 +2528,18 @@ export default function MenuEditor() {
                     placeholder="e.g. Grilled Chicken"
                     value={itemForm.name}
                     onChange={e => setItemForm(f => ({ ...f, name: e.target.value }))}
-                    style={{ height: 46, fontSize: '15px', borderRadius: '10px' }}
+                    style={{ height: 42, fontSize: '14.5px', borderRadius: '10px' }}
                   />
                 </div>
 
-                {/* 2. Core Essentials: Price & Category */}
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                  {/* Price */}
+                {/* 2. Price & Category */}
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
                   <div className="form-group" style={{ margin: 0 }}>
-                    <label className="form-label" style={{ fontWeight: 800, margin: '0 0 6px 0', fontSize: '12px' }}>
+                    <label className="form-label" style={{ fontWeight: 700, margin: '0 0 5px 0', fontSize: '12px' }}>
                       Price ({restaurant?.currency ?? 'INR'})
                     </label>
                     <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-                      <span style={{ position: 'absolute', left: 14, fontSize: '16px', fontWeight: 800, color: '#38bdf8', pointerEvents: 'none' }}>
+                      <span style={{ position: 'absolute', left: 12, fontSize: '14px', fontWeight: 700, color: 'var(--color-label-secondary)', pointerEvents: 'none' }}>
                         {restaurant?.currency === 'INR' ? '₹' : (restaurant?.currency ?? '$')}
                       </span>
                       <input
@@ -2553,65 +2551,39 @@ export default function MenuEditor() {
                         placeholder="0.00"
                         value={itemForm.price}
                         onChange={e => setItemForm(f => ({ ...f, price: e.target.value }))}
-                        style={{ paddingLeft: 30, height: 46, fontSize: '15px', fontWeight: 600, borderRadius: '10px' }}
+                        style={{ paddingLeft: 28, height: 42, fontSize: '14.5px', fontWeight: 600, borderRadius: '10px' }}
                       />
                     </div>
                   </div>
 
-                  {/* Category */}
                   <div className="form-group" style={{ margin: 0 }}>
-                    <label className="form-label" style={{ fontWeight: 700, margin: '0 0 6px 0', fontSize: '12px' }}>Category</label>
+                    <label className="form-label" style={{ fontWeight: 700, margin: '0 0 5px 0', fontSize: '12px' }}>Category</label>
                     <select
                       id="item-category-select"
                       className="form-select"
                       value={itemForm.categoryId || (categories[0]?.id ?? '')}
                       onChange={e => setItemForm(f => ({ ...f, categoryId: e.target.value }))}
-                      style={{ height: 46, fontSize: '14px', borderRadius: '10px' }}
+                      style={{ height: 42, fontSize: '13.5px', borderRadius: '10px' }}
                     >
                       {categories.map(c => (
                         <option key={c.id} value={c.id}>
-                          {c.emoji || '🍽️'} {c.name}
+                          {c.name}
                         </option>
                       ))}
                     </select>
                   </div>
                 </div>
 
-                {/* 3. Routing & Tagging: Kitchen Station & Sub-Category */}
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                  {/* Kitchen Station */}
+                {/* 3. Kitchen Station & Sub-Category */}
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', alignItems: 'start' }}>
                   <div className="form-group" style={{ margin: 0 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
-                      <label className="form-label" style={{ fontWeight: 700, margin: 0, fontSize: '12px' }}>Kitchen Station</label>
-                      {!isAddingCustomStation && (
-                        <button
-                          type="button"
-                          onClick={() => setIsAddingCustomStation(true)}
-                          style={{
-                            background: 'rgba(16, 185, 129, 0.12)',
-                            border: '1px solid rgba(16, 185, 129, 0.28)',
-                            color: 'var(--color-accent, #10b981)',
-                            fontSize: '11px',
-                            fontWeight: 700,
-                            cursor: 'pointer',
-                            padding: '3px 8px',
-                            borderRadius: '6px',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '3px',
-                            touchAction: 'manipulation'
-                          }}
-                        >
-                          + Custom
-                        </button>
-                      )}
-                    </div>
+                    <label className="form-label" style={{ fontWeight: 700, margin: '0 0 5px 0', fontSize: '12px', display: 'block' }}>Kitchen Station</label>
                     {isAddingCustomStation ? (
                       <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
                         <input
                           type="text"
                           className="form-input"
-                          style={{ height: 46, padding: '0 12px', fontSize: '13.5px', flex: 1, borderRadius: '10px' }}
+                          style={{ height: 42, padding: '0 10px', fontSize: '13px', flex: 1, borderRadius: '10px' }}
                           placeholder="e.g. Pizza Oven, Bar"
                           value={newCustomStation}
                           onChange={e => setNewCustomStation(e.target.value)}
@@ -2629,7 +2601,7 @@ export default function MenuEditor() {
                         <button
                           type="button"
                           className="btn btn-primary btn-sm"
-                          style={{ height: 46, padding: '0 14px', flexShrink: 0, borderRadius: '10px' }}
+                          style={{ height: 42, padding: '0 12px', flexShrink: 0, borderRadius: '10px' }}
                           onClick={handleCreateCustomStation}
                         >
                           Add
@@ -2637,7 +2609,7 @@ export default function MenuEditor() {
                         <button
                           type="button"
                           className="btn btn-ghost btn-sm"
-                          style={{ height: 46, padding: '0 10px', flexShrink: 0, borderRadius: '10px' }}
+                          style={{ height: 42, padding: '0 8px', flexShrink: 0, borderRadius: '10px' }}
                           onClick={() => {
                             setIsAddingCustomStation(false);
                             setNewCustomStation('');
@@ -2658,7 +2630,7 @@ export default function MenuEditor() {
                             setItemForm(f => ({ ...f, station: e.target.value }));
                           }
                         }}
-                        style={{ height: 46, padding: '0 12px', fontSize: '14px', borderRadius: '10px' }}
+                        style={{ height: 42, padding: '0 10px', fontSize: '13.5px', borderRadius: '10px' }}
                       >
                         {availableStations.map(st => (
                           <option key={st} value={st}>{st}</option>
@@ -2668,9 +2640,8 @@ export default function MenuEditor() {
                     )}
                   </div>
 
-                  {/* Sub-Category (Optional) */}
                   <div className="form-group" style={{ margin: 0 }}>
-                    <label className="form-label" style={{ fontWeight: 700, margin: '0 0 6px 0', fontSize: '12px' }}>
+                    <label className="form-label" style={{ fontWeight: 700, margin: '0 0 5px 0', fontSize: '12px', display: 'block' }}>
                       Sub-Category (Optional)
                     </label>
                     <input
@@ -2680,188 +2651,170 @@ export default function MenuEditor() {
                       value={itemForm.subCategory || ''}
                       onChange={e => setItemForm(f => ({ ...f, subCategory: e.target.value }))}
                       list="existing-subcategories-list"
-                      style={{ height: 46, fontSize: '13.5px', borderRadius: '10px' }}
+                      style={{ height: 42, fontSize: '13px', borderRadius: '10px' }}
                     />
                     <datalist id="existing-subcategories-list">
                       {existingSubCategories.map((sub, sIdx) => (
                         <option key={sIdx} value={sub} />
                       ))}
                     </datalist>
-                  </div>
-                </div>
-
-                {/* Sub-Category Touch Chips (if predefined subcategories exist) */}
-                {existingSubCategories.length > 0 && (
-                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: -4 }}>
-                    {existingSubCategories.map((sub, sIdx) => {
-                      const isSelected = (itemForm.subCategory || '').trim().toLowerCase() === sub.trim().toLowerCase();
-                      return (
-                        <button
-                          key={sIdx}
-                          type="button"
-                          onClick={() => setItemForm(f => ({ ...f, subCategory: isSelected ? '' : sub }))}
-                          style={{
-                            border: isSelected ? '2px solid #10b981' : '1.5px solid rgba(255, 255, 255, 0.24)',
-                            background: isSelected ? 'rgba(16, 185, 129, 0.25)' : '#182030',
-                            color: isSelected ? '#34d399' : '#cbd5e1',
-                            fontWeight: isSelected ? 800 : 600,
-                            fontSize: '12px',
-                            borderRadius: '8px',
-                            padding: '6px 12px',
-                            minHeight: '32px',
-                            cursor: 'pointer',
-                            touchAction: 'manipulation',
-                            transition: 'all 0.15s ease'
-                          }}
-                        >
-                          {isSelected ? '✓ ' : '+ '}{sub}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-
-                {/* 4. Food Type (Dietary: Veg / Non-Veg Toggle Switch) */}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                    <label className="form-label" style={{ fontSize: '11.5px', fontWeight: 800, textTransform: 'uppercase', color: '#f1f5f9', letterSpacing: '0.05em', margin: 0 }}>
-                      Food Type (Dietary)
-                    </label>
-                    <span style={{ fontSize: '11.5px', fontWeight: 800, color: itemForm.isVeg ? '#34d399' : '#f87171' }}>
-                      {itemForm.isVeg ? 'Vegetarian' : 'Non-Vegetarian'}
-                    </span>
-                  </div>
-
-                  <div
-                    id="item-dietary-toggle-card"
-                    onClick={() => setItemForm(f => ({ ...f, isVeg: !f.isVeg, dietary: !f.isVeg ? 'veg' : 'non-veg' }))}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      padding: '12px 16px',
-                      borderRadius: '12px',
-                      cursor: 'pointer',
-                      userSelect: 'none',
-                      touchAction: 'manipulation',
-                      background: itemForm.isVeg ? 'rgba(16, 185, 129, 0.16)' : 'rgba(239, 68, 68, 0.16)',
-                      border: itemForm.isVeg ? '2px solid #10b981' : '2px solid #ef4444',
-                      boxShadow: itemForm.isVeg ? '0 0 16px rgba(16, 185, 129, 0.22)' : '0 0 16px rgba(239, 68, 68, 0.22)',
-                      transition: 'all 0.2s cubic-bezier(0.16, 1, 0.3, 1)'
-                    }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                      <span
-                        className={itemForm.isVeg ? 'food-badge-veg' : 'food-badge-nonveg'}
-                        style={{ width: 22, height: 22, flexShrink: 0 }}
-                      />
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                        <span style={{ fontSize: '14px', fontWeight: 800, color: itemForm.isVeg ? '#34d399' : '#f87171' }}>
-                          {itemForm.isVeg ? 'Vegetarian (Veg)' : 'Non-Vegetarian'}
-                        </span>
-                        <span style={{ fontSize: '11px', color: itemForm.isVeg ? '#a7f3d0' : '#fca5a5' }}>
-                          {itemForm.isVeg ? 'Pure veg dish • Green dot shown to customers & kitchen' : 'Contains meat/egg • Red triangle shown to customers & kitchen'}
-                        </span>
+                    {existingSubCategories.length > 0 && (
+                      <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', marginTop: 6 }}>
+                        {existingSubCategories.map((sub, sIdx) => {
+                          const isSelected = (itemForm.subCategory || '').trim().toLowerCase() === sub.trim().toLowerCase();
+                          return (
+                            <button
+                              key={sIdx}
+                              type="button"
+                              onClick={() => setItemForm(f => ({ ...f, subCategory: isSelected ? '' : sub }))}
+                              style={{
+                                height: 26,
+                                padding: '0 9px',
+                                borderRadius: '999px',
+                                fontSize: '11px',
+                                fontWeight: 600,
+                                cursor: 'pointer',
+                                touchAction: 'manipulation',
+                                background: isSelected ? '#ffffff' : 'var(--color-bg)',
+                                border: isSelected ? '1px solid #ffffff' : '1px solid var(--color-separator)',
+                                color: isSelected ? '#09090b' : 'var(--color-label-secondary)',
+                                transition: 'all 0.12s ease'
+                              }}
+                            >
+                              {isSelected ? `✓ ${sub}` : `+ ${sub}`}
+                            </button>
+                          );
+                        })}
                       </div>
-                    </div>
-
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }} onClick={e => e.stopPropagation()}>
-                      <ToggleSwitch
-                        id="item-veg-toggle-switch"
-                        className="dietary-toggle-switch"
-                        size="md"
-                        checked={itemForm.isVeg}
-                        onChange={e => setItemForm(f => ({ ...f, isVeg: e.target.checked, dietary: e.target.checked ? 'veg' : 'non-veg' }))}
-                        title={itemForm.isVeg ? 'Switch to Non-Vegetarian' : 'Switch to Vegetarian'}
-                      />
-                    </div>
-                  </div>
-
-                  {/* Hidden buttons for backward compatibility with existing tests */}
-                  <button
-                    type="button"
-                    id="item-veg-toggle"
-                    style={{ display: 'none' }}
-                    onClick={() => setItemForm(f => ({ ...f, isVeg: true, dietary: 'veg' }))}
-                  />
-                  <button
-                    type="button"
-                    id="item-nonveg-toggle"
-                    style={{ display: 'none' }}
-                    onClick={() => setItemForm(f => ({ ...f, isVeg: false, dietary: 'non-veg' }))}
-                  />
-                </div>
-
-                {/* 5. Highlights & Badges Section (Touch-friendly 44px buttons) */}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                  <label className="form-label" style={{ fontSize: '11.5px', fontWeight: 800, textTransform: 'uppercase', color: '#f1f5f9', letterSpacing: '0.05em', margin: 0 }}>
-                    Badges & Highlights
-                  </label>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-                    <button
-                      type="button"
-                      onClick={() => setItemForm(f => ({ ...f, highMargin: !f.highMargin }))}
-                      className={`high-margin-chip ${itemForm.highMargin ? 'is-active' : ''}`}
-                      style={{ height: 44, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '8px', fontSize: '13px', borderRadius: '10px', touchAction: 'manipulation' }}
-                    >
-                      <span style={{ fontSize: '15px' }}>⭐</span>
-                      <span>High Margin</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      id="item-bestseller-toggle"
-                      onClick={() => setItemForm(f => ({ ...f, isBestseller: !f.isBestseller }))}
-                      className={`bestseller-chip ${itemForm.isBestseller ? 'is-active' : ''}`}
-                      style={{ height: 44, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '8px', fontSize: '13px', borderRadius: '10px', touchAction: 'manipulation' }}
-                    >
-                      <span style={{ fontSize: '15px' }}>🔥</span>
-                      <span>Bestseller</span>
-                    </button>
+                    )}
                   </div>
                 </div>
 
-                {/* 6. Photo & Emoji Card (High-Contrast Deck) */}
+                {/* 4. Dietary & Highlights (Single Compact Row) */}
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
+                    <label className="form-label" style={{ fontSize: '11.5px', fontWeight: 700, margin: 0 }}>
+                      Dietary
+                    </label>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
+                      <button
+                        type="button"
+                        id="item-veg-toggle"
+                        onClick={() => setItemForm(f => ({ ...f, isVeg: true, dietary: 'veg' }))}
+                        style={{
+                          height: 42,
+                          borderRadius: '10px',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: '6px',
+                          fontSize: '12.5px',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                          touchAction: 'manipulation',
+                          background: itemForm.isVeg ? 'rgba(16, 185, 129, 0.14)' : 'var(--color-bg)',
+                          border: itemForm.isVeg ? '1.5px solid #10b981' : '1px solid var(--color-separator)',
+                          color: itemForm.isVeg ? '#10b981' : 'var(--color-label-secondary)'
+                        }}
+                      >
+                        <span className="food-badge-veg" style={{ width: 12, height: 12, flexShrink: 0 }} />
+                        <span>Veg</span>
+                      </button>
+                      <button
+                        type="button"
+                        id="item-nonveg-toggle"
+                        onClick={() => setItemForm(f => ({ ...f, isVeg: false, dietary: 'non-veg' }))}
+                        style={{
+                          height: 42,
+                          borderRadius: '10px',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: '6px',
+                          fontSize: '12.5px',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                          touchAction: 'manipulation',
+                          background: !itemForm.isVeg ? 'rgba(239, 68, 68, 0.14)' : 'var(--color-bg)',
+                          border: !itemForm.isVeg ? '1.5px solid #ef4444' : '1px solid var(--color-separator)',
+                          color: !itemForm.isVeg ? '#ef4444' : 'var(--color-label-secondary)'
+                        }}
+                      >
+                        <span className="food-badge-nonveg" style={{ width: 12, height: 12, flexShrink: 0 }} />
+                        <span>Non-Veg</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
+                    <label className="form-label" style={{ fontSize: '11.5px', fontWeight: 700, margin: 0 }}>
+                      Highlights
+                    </label>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
+                      <button
+                        type="button"
+                        onClick={() => setItemForm(f => ({ ...f, highMargin: !f.highMargin }))}
+                        className={`high-margin-chip ${itemForm.highMargin ? 'is-active' : ''}`}
+                        style={{ height: 42, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '5px', fontSize: '12px', fontWeight: 700, borderRadius: '10px', touchAction: 'manipulation', padding: '0 6px' }}
+                      >
+                        <Sparkles size={13} />
+                        <span>High Margin</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        id="item-bestseller-toggle"
+                        onClick={() => setItemForm(f => ({ ...f, isBestseller: !f.isBestseller }))}
+                        className={`bestseller-chip ${itemForm.isBestseller ? 'is-active' : ''}`}
+                        style={{ height: 42, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '5px', fontSize: '12px', fontWeight: 700, borderRadius: '10px', touchAction: 'manipulation', padding: '0 6px' }}
+                      >
+                        <Flame size={13} />
+                        <span>Bestseller</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {/* 6. Photo Card (Minimal) */}
                 <div
                   className="item-editor-media-deck"
                   style={{
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
-                    gap: '14px',
-                    background: '#0a0d15',
-                    padding: '12px 16px',
+                    gap: '12px',
+                    background: 'var(--color-bg)',
+                    padding: '10px 14px',
                     borderRadius: '12px',
-                    border: '1.5px solid rgba(255, 255, 255, 0.22)'
+                    border: '1px solid var(--color-separator)'
                   }}
                 >
-                  {/* Photo Uploader (Left) */}
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flex: 1, minWidth: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flex: 1, minWidth: 0 }}>
                     {itemForm.imageUrl ? (
-                      <div style={{ position: 'relative', width: 52, height: 52, borderRadius: '10px', overflow: 'hidden', border: '1px solid var(--color-separator)', flexShrink: 0, boxShadow: '0 2px 6px rgba(0,0,0,0.2)' }}>
+                      <div style={{ position: 'relative', width: 46, height: 46, borderRadius: '10px', overflow: 'hidden', border: '1px solid var(--color-separator)', flexShrink: 0 }}>
                         <img src={itemForm.imageUrl} alt="preview" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                         <button
                           type="button"
                           onClick={() => setItemForm(f => ({ ...f, imageUrl: '' }))}
                           style={{
-                            position: 'absolute', top: 3, right: 3,
+                            position: 'absolute', top: 2, right: 2,
                             background: 'rgba(239, 68, 68, 0.95)', color: '#fff',
                             border: 'none', borderRadius: '50%',
-                            width: 22, height: 22, display: 'flex', alignItems: 'center', justifyContent: 'center',
+                            width: 20, height: 20, display: 'flex', alignItems: 'center', justifyContent: 'center',
                             fontSize: 10, cursor: 'pointer', fontWeight: 'bold',
                             touchAction: 'manipulation'
                           }}
                           title="Remove photo"
                         >
-                          ✕
+                          <X size={11} />
                         </button>
                       </div>
                     ) : (
-                      <div style={{ width: 52, height: 52, borderRadius: '10px', border: '1.5px dashed rgba(255, 255, 255, 0.28)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 22, background: '#05070c', flexShrink: 0 }}>
-                        📷
+                      <div style={{ width: 46, height: 46, borderRadius: '10px', border: '1px dashed var(--color-separator)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--color-label-tertiary)', background: 'var(--color-bg-secondary)', flexShrink: 0 }}>
+                        <Camera size={18} />
                       </div>
                     )}
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', minWidth: 0 }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', minWidth: 0 }}>
                       <input
                         type="file"
                         accept="image/*"
@@ -2874,31 +2827,12 @@ export default function MenuEditor() {
                         className="btn btn-secondary btn-sm"
                         onClick={() => document.getElementById('item-image-file').click()}
                         disabled={uploadingImage}
-                        style={{ height: 38, padding: '0 14px', fontSize: '12px', fontWeight: 700, background: '#232c40', color: '#ffffff', border: '1.5px solid rgba(255, 255, 255, 0.25)', display: 'inline-flex', alignItems: 'center', gap: 6, alignSelf: 'flex-start', borderRadius: '8px', touchAction: 'manipulation' }}
+                        style={{ height: 36, padding: '0 12px', fontSize: '12px', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 6, alignSelf: 'flex-start', borderRadius: '8px', touchAction: 'manipulation' }}
                       >
                         <Camera size={14} />
                         <span>{uploadingImage ? 'Optimizing...' : (itemForm.imageUrl ? 'Change Photo' : 'Upload Photo')}</span>
                       </button>
-                      <span style={{ fontSize: '10.5px', color: '#94a3b8', lineHeight: 1 }}>
-                        Auto-compressed
-                      </span>
                     </div>
-                  </div>
-
-                  {/* Vertical Divider */}
-                  <div style={{ width: 1, height: 40, background: 'rgba(255, 255, 255, 0.16)', flexShrink: 0 }} />
-
-                  {/* Emoji input (Right) */}
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexShrink: 0 }}>
-                    <span style={{ fontSize: '12px', fontWeight: 800, color: '#f1f5f9' }}>Emoji</span>
-                    <input
-                      id="item-emoji-input"
-                      className="form-input"
-                      placeholder="🍽️"
-                      value={itemForm.emoji}
-                      onChange={e => setItemForm(f => ({ ...f, emoji: e.target.value }))}
-                      style={{ width: 48, height: 44, textAlign: 'center', fontSize: 20, padding: '0 4px', borderRadius: '10px' }}
-                    />
                   </div>
                 </div>
 
@@ -2945,8 +2879,8 @@ export default function MenuEditor() {
                         <ChevronDown size={14} />
                       </span>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
-                        <Languages size={15} style={{ color: '#38bdf8' }} />
-                        <span style={{ fontSize: '12px', fontWeight: 800, color: '#f8fafc' }}>
+                        <Languages size={15} style={{ color: 'var(--color-label-secondary)' }} />
+                        <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--color-label)' }}>
                           Waiter Pronunciation Script
                         </span>
                       </div>
@@ -2954,11 +2888,11 @@ export default function MenuEditor() {
                         <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 }}>
                           <span style={{
                             fontSize: '9.5px',
-                            fontWeight: 800,
+                            fontWeight: 700,
                             padding: '2px 8px',
                             borderRadius: '999px',
-                            background: 'rgba(56, 189, 248, 0.2)',
-                            color: '#38bdf8',
+                            background: 'rgba(148, 163, 184, 0.16)',
+                            color: 'var(--color-label)',
                             border: '1px solid rgba(56, 189, 248, 0.45)',
                             letterSpacing: '0.02em',
                             flexShrink: 0
@@ -3070,7 +3004,7 @@ export default function MenuEditor() {
                       <span style={{ fontSize: '12px', fontWeight: 800, color: '#f8fafc' }}>{showAdvancedDetails ? 'Hide Optional Details' : 'Optional Details (SKU, Tax, Description)'}</span>
                     </span>
                     {(itemForm.code || itemForm.barcode || itemForm.description || itemForm.taxRate !== '' || itemForm.packagingCharge !== '' || (itemForm.unit && itemForm.unit !== 'pcs')) && (
-                      <span className="optional-details-configured-badge" style={{ background: 'rgba(56, 189, 248, 0.2)', color: '#38bdf8', border: '1px solid rgba(56, 189, 248, 0.45)', fontWeight: 800 }}>Configured</span>
+                      <span className="optional-details-configured-badge" style={{ background: 'rgba(148, 163, 184, 0.16)', color: 'var(--color-label)', border: '1px solid var(--color-separator)', fontWeight: 700 }}>Configured</span>
                     )}
                   </button>
 
@@ -3223,35 +3157,35 @@ export default function MenuEditor() {
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                     <span style={{ fontSize: '11px', fontWeight: 800, textTransform: 'uppercase', color: 'var(--color-label-secondary)', letterSpacing: '0.5px' }}>
-                      ⚡ 1-Click Quick Presets
+                      1-Click Quick Presets
                     </span>
                     <span style={{ fontSize: '11px', color: 'var(--color-label-tertiary)' }}>Tap to instantly add template</span>
                   </div>
                   <div className="modifier-presets-grid">
                     <button type="button" className="modifier-preset-card" onClick={() => addModifierPreset('portions')}>
                       <div className="preset-card-top">
-                        <span style={{ fontSize: '18px' }}>🍗</span>
+                        <Layers size={15} style={{ color: 'var(--color-label-secondary)' }} />
                         <span>Portions</span>
                       </div>
                       <span className="preset-card-desc">Quarter · Half · Full</span>
                     </button>
                     <button type="button" className="modifier-preset-card" onClick={() => addModifierPreset('sizes')}>
                       <div className="preset-card-top">
-                        <span style={{ fontSize: '18px' }}>📏</span>
+                        <Maximize2 size={15} style={{ color: 'var(--color-label-secondary)' }} />
                         <span>Sizes</span>
                       </div>
                       <span className="preset-card-desc">Small · Med · Large</span>
                     </button>
                     <button type="button" className="modifier-preset-card" onClick={() => addModifierPreset('spice')}>
                       <div className="preset-card-top">
-                        <span style={{ fontSize: '18px' }}>🌶️</span>
+                        <Flame size={15} style={{ color: 'var(--color-label-secondary)' }} />
                         <span>Spice Level</span>
                       </div>
                       <span className="preset-card-desc">Mild · Med · Hot</span>
                     </button>
                     <button type="button" className="modifier-preset-card" onClick={() => addModifierPreset('addons')}>
                       <div className="preset-card-top">
-                        <span style={{ fontSize: '18px' }}>🧀</span>
+                        <Plus size={15} style={{ color: 'var(--color-label-secondary)' }} />
                         <span>Add-ons</span>
                       </div>
                       <span className="preset-card-desc">Extras & Sides</span>
@@ -3287,7 +3221,7 @@ export default function MenuEditor() {
                               </span>
 
                               <span className={`modifier-type-badge ${isPortionType ? 'portion' : 'addon'}`}>
-                                {isPortionType ? '🎯 Portion (Pick 1)' : '➕ Optional Extras'}
+                                {isPortionType ? 'Portion (Pick 1)' : 'Optional Extras'}
                               </span>
 
                               {isCollapsed && (
@@ -3356,7 +3290,7 @@ export default function MenuEditor() {
                                     }}
                                     className={`modifier-rule-btn ${isPortionType ? 'active portion' : ''}`}
                                   >
-                                    🎯 Portion (Pick 1)
+                                    Portion (Pick 1)
                                   </button>
                                   <button
                                     type="button"
@@ -3366,7 +3300,7 @@ export default function MenuEditor() {
                                     }}
                                     className={`modifier-rule-btn ${!isPortionType ? 'active extra' : ''}`}
                                   >
-                                    ➕ Optional Extras
+                                    Optional Extras
                                   </button>
                                 </div>
                               </div>
@@ -3459,7 +3393,8 @@ export default function MenuEditor() {
                                         border: '1px solid var(--color-separator)',
                                         fontSize: 11.5,
                                         fontWeight: 600,
-                                        color: 'var(--color-accent)',
+                                        color: 'var(--color-label)',
+                                        fontVariantNumeric: 'tabular-nums',
                                         height: 32,
                                         whiteSpace: 'nowrap'
                                       }}>

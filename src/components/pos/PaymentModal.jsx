@@ -25,6 +25,12 @@ const METHODS = [
 export default function PaymentModal({ total, currency, onConfirm, onClose, onOpenSplitManager, isExistingOrder = false, kitchenEnabled = true }) {
   const { t } = useTranslation();
   const { restaurant } = useAuthStore();
+  const hasTerminal = Boolean(
+    restaurant?.terminalConfig?.enabled &&
+    restaurant?.terminalConfig?.provider &&
+    restaurant.terminalConfig.provider !== 'manual'
+  ) || Boolean(restaurant?.stripePublishableKey);
+  const visibleMethods = hasTerminal ? METHODS : METHODS.filter(m => m.key !== 'terminal');
   const modalRef = useRef(null);
   const isMountedRef = useRef(true);
   const terminalTimersRef = useRef([]);
@@ -130,11 +136,11 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
   // and ensure paymentMethod never stays stuck at 'unpaid' when opening PaymentModal.
   useEffect(() => {
     const pm = String(paymentMethod || '').toLowerCase();
-    const isValid = METHODS.some(m => m.key === pm) || pm === 'khata';
+    const isValid = visibleMethods.some(m => m.key === pm) || pm === 'khata';
     if (!isValid) {
       setPaymentMethod('cash');
     }
-  }, [paymentMethod, setPaymentMethod]);
+  }, [paymentMethod, setPaymentMethod, visibleMethods]);
 
   useEffect(() => {
     if (paymentMethod === 'cash') {
@@ -225,11 +231,15 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
 
   const [qrDataUrl, setQrDataUrl] = useState('');
 
-  // Generate UPI QR Code URL dynamically
+  // Generate UPI QR Code URL dynamically (only when merchant VPA is configured)
   useEffect(() => {
     if (paymentMethod === 'upi') {
-      const vpa = restaurant?.upiConfig?.vpa || 'demo@upi';
-      const name = restaurant?.upiConfig?.name || 'DineOS Demo';
+      const vpa = restaurant?.upiConfig?.vpa?.trim();
+      if (!vpa) {
+        setQrDataUrl('');
+        return;
+      }
+      const name = restaurant?.upiConfig?.name || restaurant?.name || 'Merchant';
       // Sanitize order ref note
       const noteBase = tableName ? `Table ${tableName}` : (tokenNumber ? `Token ${tokenNumber}` : 'POS Order');
       const sanitizedNote = noteBase.replace(/[^a-zA-Z0-9]/g, '_');
@@ -1013,8 +1023,8 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
 
           {/* 2. Payment Methods (Clean Responsive Grid) */}
           <div style={{ flexShrink: 0 }}>
-            <div className="payment-methods-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: 6 }}>
-              {METHODS.map(m => {
+            <div className="payment-methods-grid" style={{ display: 'grid', gridTemplateColumns: `repeat(${visibleMethods.length}, minmax(0, 1fr))`, gap: 6 }}>
+              {visibleMethods.map(m => {
                 const isSelected = paymentMethod === m.key;
                 return (
                   <button
@@ -1205,7 +1215,7 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
                             >
                               <option value="cash">Cash</option>
                               <option value="card">Card</option>
-                              <option value="terminal">Terminal</option>
+                              {hasTerminal && <option value="terminal">Terminal</option>}
                               <option value="upi">UPI</option>
                             </select>
                           )}
@@ -1247,7 +1257,7 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
                     >
                       <option value="cash">Cash</option>
                       <option value="card">Card</option>
-                      <option value="terminal">Terminal</option>
+                      {hasTerminal && <option value="terminal">Terminal</option>}
                       <option value="upi">UPI</option>
                     </select>
                     <button
@@ -1636,101 +1646,102 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
               gap: 'var(--space-4)',
               textAlign: 'center'
             }}>
-              {/* QR Container */}
-              <div style={{
-                background: '#ffffff',
-                padding: 'var(--space-3)',
-                borderRadius: 'var(--radius-lg)',
-                boxShadow: '0 4px 12px rgba(0, 0, 0, 0.05)',
-                border: '1px solid var(--color-separator)',
-                display: 'flex',
-                justifyContent: 'center',
-                alignItems: 'center',
-                width: 236,
-                height: 236
-              }}>
-                {qrDataUrl ? (
-                  <img src={qrDataUrl} alt="UPI QR Code" style={{ width: 212, height: 212, display: 'block' }} />
-                ) : (
-                  <div style={{ color: 'var(--color-label-tertiary)', fontSize: 11 }}>Generating QR Code...</div>
-                )}
-              </div>
-
-              {/* Merchant Details & Instructions */}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <div style={{ fontSize: 12, fontWeight: 'var(--weight-bold)', color: 'var(--color-label)' }}>
-                  SCAN TO PAY WITH ANY UPI APP
-                </div>
-                <div style={{ fontSize: 11, color: 'var(--color-label-secondary)' }}>
-                  Merchant VPA: <strong style={{ color: 'var(--color-accent)' }}>{restaurant?.upiConfig?.vpa || 'demo@upi'}</strong>
-                </div>
-                {restaurant?.upiConfig?.name && (
-                  <div style={{ fontSize: 11, color: 'var(--color-label-secondary)' }}>
-                    Name: <strong>{restaurant.upiConfig.name}</strong>
-                  </div>
-                )}
-                {!restaurant?.upiConfig?.vpa && (
+              {restaurant?.upiConfig?.vpa?.trim() ? (
+                <>
+                  {/* QR Container */}
                   <div style={{
-                    fontSize: 9,
-                    color: 'var(--color-orange)',
-                    background: 'rgba(255,149,0,0.1)',
-                    padding: '2px 8px',
-                    borderRadius: 'var(--radius-sm)',
-                    marginTop: 4
+                    background: '#ffffff',
+                    padding: 'var(--space-3)',
+                    borderRadius: 'var(--radius-lg)',
+                    boxShadow: '0 4px 12px rgba(0, 0, 0, 0.05)',
+                    border: '1px solid var(--color-separator)',
+                    display: 'flex',
+                    justifyContent: 'center',
+                    alignItems: 'center',
+                    width: 236,
+                    height: 236
                   }}>
-                    Using demo VPA fallback. Configure custom UPI VPA in Settings.
+                    {qrDataUrl ? (
+                      <img src={qrDataUrl} alt="UPI QR Code" style={{ width: 212, height: 212, display: 'block' }} />
+                    ) : (
+                      <div style={{ color: 'var(--color-label-tertiary)', fontSize: 11 }}>Generating QR Code...</div>
+                    )}
                   </div>
-                )}
-              </div>
 
-              {/* Supported apps */}
-              <div style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 8,
-                marginTop: 2,
-                opacity: 0.85
-              }}>
-                {['Google Pay', 'PhonePe', 'Paytm', 'BHIM'].map(app => (
-                  <span key={app} style={{
-                    fontSize: 9,
-                    fontWeight: 'var(--weight-bold)',
-                    color: 'var(--color-label-secondary)',
-                    padding: '2px 6px',
-                    background: 'var(--color-bg-tertiary)',
-                    borderRadius: 'var(--radius-sm)',
-                    border: '1px solid var(--color-separator-opaque)'
+                  {/* Merchant Details & Instructions */}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    <div style={{ fontSize: 12, fontWeight: 'var(--weight-bold)', color: 'var(--color-label)' }}>
+                      SCAN TO PAY WITH ANY UPI APP
+                    </div>
+                    <div style={{ fontSize: 11, color: 'var(--color-label-secondary)' }}>
+                      Merchant VPA: <strong style={{ color: 'var(--color-accent)' }}>{restaurant.upiConfig.vpa.trim()}</strong>
+                    </div>
+                    {restaurant?.upiConfig?.name && (
+                      <div style={{ fontSize: 11, color: 'var(--color-label-secondary)' }}>
+                        Name: <strong>{restaurant.upiConfig.name}</strong>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Supported apps */}
+                  <div style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 8,
+                    marginTop: 2,
+                    opacity: 0.85
                   }}>
-                    {app}
-                  </span>
-                ))}
-              </div>
+                    {['Google Pay', 'PhonePe', 'Paytm', 'BHIM'].map(app => (
+                      <span key={app} style={{
+                        fontSize: 9,
+                        fontWeight: 'var(--weight-bold)',
+                        color: 'var(--color-label-secondary)',
+                        padding: '2px 6px',
+                        background: 'var(--color-bg-tertiary)',
+                        borderRadius: 'var(--radius-sm)',
+                        border: '1px solid var(--color-separator-opaque)'
+                      }}>
+                        {app}
+                      </span>
+                    ))}
+                  </div>
 
-              {/* Action buttons */}
-              <div style={{ display: 'flex', gap: 8, width: '100%' }}>
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-xs"
-                  onClick={() => {
-                    const vpa = restaurant?.upiConfig?.vpa || 'demo@upi';
-                    const name = restaurant?.upiConfig?.name || 'DineOS Demo';
-                    const noteBase = tableName ? `Table ${tableName}` : (tokenNumber ? `Token ${tokenNumber}` : 'POS Order');
-                    const sanitizedNote = noteBase.replace(/[^a-zA-Z0-9]/g, '_');
-                    const upiUrl = `upi://pay?pa=${vpa}&pn=${encodeURIComponent(name)}&am=${total.toFixed(2)}&cu=${currency || 'INR'}&tn=${sanitizedNote}`;
-                    if (navigator.clipboard && navigator.clipboard.writeText) {
-                      navigator.clipboard.writeText(upiUrl)
-                        .then(() => toast.success('UPI link copied!'))
-                        .catch(() => toast.error('Could not copy link to clipboard'));
-                    } else {
-                      toast.error('Clipboard access not supported');
-                    }
-                  }}
-                  style={{ flex: 1, fontSize: 10, padding: '6px 0', height: 28 }}
-                >
-                  Copy UPI Link
-                </button>
-              </div>
+                  {/* Action buttons */}
+                  <div style={{ display: 'flex', gap: 8, width: '100%' }}>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-xs"
+                      onClick={() => {
+                        const vpa = restaurant.upiConfig.vpa.trim();
+                        const name = restaurant?.upiConfig?.name || restaurant?.name || 'Merchant';
+                        const noteBase = tableName ? `Table ${tableName}` : (tokenNumber ? `Token ${tokenNumber}` : 'POS Order');
+                        const sanitizedNote = noteBase.replace(/[^a-zA-Z0-9]/g, '_');
+                        const upiUrl = `upi://pay?pa=${vpa}&pn=${encodeURIComponent(name)}&am=${total.toFixed(2)}&cu=${currency || 'INR'}&tn=${sanitizedNote}`;
+                        if (navigator.clipboard && navigator.clipboard.writeText) {
+                          navigator.clipboard.writeText(upiUrl)
+                            .then(() => toast.success('UPI link copied!'))
+                            .catch(() => toast.error('Could not copy link to clipboard'));
+                        } else {
+                          toast.error('Clipboard access not supported');
+                        }
+                      }}
+                      style={{ flex: 1, fontSize: 10, padding: '6px 0', height: 28 }}
+                    >
+                      Copy UPI Link
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '8px 4px' }}>
+                  <div style={{ fontSize: 12, fontWeight: 'var(--weight-bold)', color: 'var(--color-label)' }}>
+                    COLLECT VIA COUNTER UPI QR
+                  </div>
+                  <div style={{ fontSize: 11, color: 'var(--color-label-secondary)', lineHeight: 1.45 }}>
+                    No UPI ID configured in Settings — ask the customer to scan your restaurant&apos;s counter QR.
+                  </div>
+                </div>
+              )}
 
               {/* Cashier input for reference ID */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6, width: '100%', textAlign: 'left', borderTop: '1px solid var(--color-separator)', paddingTop: 'var(--space-3)' }}>

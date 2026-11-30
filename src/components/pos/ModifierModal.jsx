@@ -9,8 +9,8 @@ import TouchQuantityPadModal from './TouchQuantityPadModal';
 /* ─────────────────────────────────────────────────────────────
    QUANTITY SELECTOR BAR (Stepper + Direct Input + Bulk Chips + Touch Keypad)
 ────────────────────────────────────────────────────────────── */
-function QuantityBar({ qty, setQty, onOpenKeypad }) {
-  const quickPresets = [1, 2, 3, 5, 10, 20, 50];
+function QuantityBar({ qty, setQty }) {
+  const quickPresets = [2, 3, 5];
 
   const handleDec = () => {
     hapticTap('light');
@@ -127,32 +127,11 @@ function QuantityBar({ qty, setQty, onOpenKeypad }) {
           >
             <Plus size={15} strokeWidth={2.5} />
           </button>
-          {onOpenKeypad && (
-            <button
-              type="button"
-              className="btn btn-secondary btn-icon"
-              onClick={onOpenKeypad}
-              style={{
-                width: 36,
-                height: 36,
-                borderRadius: 8,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                padding: 0,
-                color: 'var(--color-accent)'
-              }}
-              title="Open Touch Keypad"
-              aria-label="Open Touch Keypad"
-            >
-              <Hash size={16} strokeWidth={2.5} />
-            </button>
-          )}
         </div>
       </div>
 
       {/* Quick Quantity Chips */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 5, overflowX: 'auto', scrollbarWidth: 'none', WebkitOverflowScrolling: 'touch', maxWidth: '100%' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
         {quickPresets.map(n => {
           const isSelected = Number(qty) === n;
           return (
@@ -166,13 +145,13 @@ function QuantityBar({ qty, setQty, onOpenKeypad }) {
               style={{
                 minWidth: 32,
                 height: 32,
-                padding: '0 6px',
+                padding: '0 8px',
                 borderRadius: 8,
                 fontSize: 12.5,
                 fontWeight: isSelected ? 800 : 600,
-                border: isSelected ? '1.5px solid var(--color-accent)' : '1px solid var(--color-separator)',
-                background: isSelected ? 'var(--color-accent-light, rgba(56, 189, 248, 0.15))' : 'var(--color-bg)',
-                color: isSelected ? 'var(--color-accent)' : 'var(--color-label-secondary)',
+                border: isSelected ? '1px solid #ffffff' : '1px solid var(--color-separator)',
+                background: isSelected ? '#ffffff' : 'var(--color-bg)',
+                color: isSelected ? '#09090b' : 'var(--color-label-secondary)',
                 cursor: 'pointer',
                 display: 'flex',
                 alignItems: 'center',
@@ -535,7 +514,7 @@ function VariantMatrixPicker({ item, matrix: passedMatrix, currency, onConfirm, 
                             minWidth: 40,
                             height: 32,
                             borderRadius: 8,
-                            border: '1.5px solid var(--color-accent)',
+                            border: '1px solid var(--color-separator)',
                             background: 'var(--color-bg)',
                             color: 'var(--color-label)',
                             fontWeight: 900,
@@ -592,34 +571,6 @@ function VariantMatrixPicker({ item, matrix: passedMatrix, currency, onConfirm, 
               })}
             </div>
           </div>
-
-          {/* If single combo is selected on the active tab: show QuantityBar with bulk presets and keypad */}
-          {showSingleQuantityBar && (
-            <QuantityBar
-              qty={singleCombo.rawQty}
-              setQty={(newQ) => {
-                setComboQuantities(prev => {
-                  const current = prev[singleCombo.key] ?? 1;
-                  const resolved = typeof newQ === 'function' ? newQ(current) : newQ;
-                  if (resolved === '') {
-                    return { ...prev, [singleCombo.key]: '' };
-                  }
-                  const safeNum = Math.max(1, parseInt(resolved, 10) || 1);
-                  return { ...prev, [singleCombo.key]: safeNum };
-                });
-              }}
-              onOpenKeypad={() => {
-                setKeypadTarget({
-                  name: `${item.name} (${singleCombo.style} · ${singleCombo.portion})`,
-                  qty: singleCombo.qty,
-                  unitPrice: singleCombo.price,
-                  onConfirm: (newQ) => {
-                    setComboQuantities(prev => ({ ...prev, [singleCombo.key]: newQ }));
-                  }
-                });
-              }}
-            />
-          )}
 
           {/* If multiple portions or styles are selected: show interactive breakdown bar */}
           {activeComboEntries.length > 1 && (
@@ -701,28 +652,9 @@ function VariantMatrixPicker({ item, matrix: passedMatrix, currency, onConfirm, 
               </div>
             </div>
           )}
-
-          {/* Summary pill */}
-          {canConfirm && (
-            <div className="vm-summary">
-              <span className="vm-summary-combo">
-                {summaryText}
-              </span>
-              <ChevronRight size={14} style={{ color: 'var(--color-label-tertiary)' }} />
-              <span className="vm-summary-price">{formatCurrency(totalPrice, currency)}</span>
-            </div>
-          )}
         </div>
 
-        <div className="modal-footer modifier-modal-footer">
-          <div className="modifier-modal-total">
-            <span style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--color-label-tertiary)' }}>
-              Total
-            </span>
-            <span style={{ fontSize: 22, fontWeight: 900, color: 'var(--color-label)', letterSpacing: '-0.02em', lineHeight: 1.1 }}>
-              {formatCurrency(totalPrice, currency)}
-            </span>
-          </div>
+        <div className="modal-footer modifier-modal-footer" style={{ justifyContent: 'flex-end' }}>
           <div className="modifier-modal-actions">
             <button
               type="button"
@@ -1295,8 +1227,8 @@ function ClassicModifierPicker({ item, currency, onConfirm, onClose }) {
 
             return (
               <div key={group.id} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                {/* Search addon item bar rendered right before the first addon group */}
-                {hasAddonGroups && (groupIdx === 0 || (multiQtyGroup && groupIdx === 1)) && (
+                {/* Search addon item bar rendered only when there are 4+ addon options */}
+                {hasAddonGroups && (groupIdx === 0 || (multiQtyGroup && groupIdx === 1)) && (item.modifierGroups ?? []).filter(g => g !== multiQtyGroup).reduce((sum, g) => sum + (g.options?.length || 0), 0) >= 4 && (
                   <div style={{ position: 'relative', marginTop: 2, marginBottom: 2 }}>
                     <Search
                       size={16}
@@ -1656,15 +1588,7 @@ function ClassicModifierPicker({ item, currency, onConfirm, onClose }) {
           )}
         </div>
 
-        <div className="modal-footer modifier-modal-footer">
-          <div className="modifier-modal-total">
-            <span style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--color-label-tertiary)' }}>
-              Total
-            </span>
-            <span style={{ fontSize: 22, fontWeight: 900, color: 'var(--color-label)', letterSpacing: '-0.02em', lineHeight: 1.1 }}>
-              {formatCurrency(totalPrice, currency)}
-            </span>
-          </div>
+        <div className="modal-footer modifier-modal-footer" style={{ justifyContent: 'flex-end' }}>
           <div className="modifier-modal-actions">
             <button
               type="button"

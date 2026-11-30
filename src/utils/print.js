@@ -851,7 +851,59 @@ export function printReceiptSingle({ restaurant, order, items, taxInfo, staffNam
 }
 
 // Loop through all kitchen printers, filter items by category, and send ticket
-export function printKitchenTickets({ restaurant, order, items, staffName }) {
+function getKotItemKey(item) {
+  if (item?.cartKey) return item.cartKey;
+  const id = item?.menuItemId || item?.id || item?.name || '';
+  const mods = (item?.modifiers || item?.selectedModifiers || [])
+    .map(m => m?.name || m?.id || '')
+    .filter(Boolean)
+    .sort()
+    .join('|');
+  const note = (item?.note || '').trim();
+  const pack = item?.isTakeaway ? 'pack' : 'dine';
+  return `${id}::${mods}::${note}::${pack}`;
+}
+
+/**
+ * Computes only newly added or quantity-increased active items for a running order KOT.
+ * Held items (prepState === 'hold') and voided/cancelled items are excluded.
+ */
+export function computeDeltaKotItems(currentItems = [], previousItems = null) {
+  const isActiveForKot = (item) =>
+    item && item.prepState !== 'hold' && item.status !== 'cancelled' && item.status !== 'void';
+
+  const activeCurrent = (currentItems || []).filter(isActiveForKot);
+  if (!previousItems || previousItems.length === 0) {
+    return activeCurrent;
+  }
+
+  const prevQtyMap = new Map();
+  previousItems.filter(isActiveForKot).forEach(item => {
+    const key = getKotItemKey(item);
+    prevQtyMap.set(key, (prevQtyMap.get(key) || 0) + (Number(item.qty) || 1));
+  });
+
+  const deltaItems = [];
+  activeCurrent.forEach(item => {
+    const key = getKotItemKey(item);
+    const qty = Number(item.qty) || 1;
+    const prevQty = prevQtyMap.get(key) || 0;
+    if (prevQty >= qty) {
+      prevQtyMap.set(key, prevQty - qty);
+      return;
+    }
+    if (prevQty > 0) {
+      prevQtyMap.set(key, 0);
+      deltaItems.push({ ...item, qty: qty - prevQty });
+    } else {
+      deltaItems.push(item);
+    }
+  });
+
+  return deltaItems;
+}
+
+export function printKitchenTickets({ restaurant, order, items, staffName, ticketTitle: overrideTitle }) {
   if (restaurant?.businessType === 'bill_only' || restaurant?.businessType === 'retail' || restaurant?.businessType === 'service') return;
   const kitchenConfig = restaurant?.kitchenConfig;
   const activeModes = getActiveModes(restaurant);
@@ -868,7 +920,7 @@ export function printKitchenTickets({ restaurant, order, items, staffName }) {
   }
 
   const paperSize = kitchenConfig?.paperSize || '80mm';
-  const ticketTitle = kitchenConfig?.ticketTitle || 'KITCHEN TICKET';
+  const ticketTitle = overrideTitle || kitchenConfig?.ticketTitle || 'KITCHEN TICKET';
 
   // Fallback to default 3-inch (80mm) thermal browser print if no specific kitchen printer is registered
   if (kitchenPrinters.length === 0) {

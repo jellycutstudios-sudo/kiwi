@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { printKitchenTickets, printSingleKitchenTicket, compileEscPosVoidTicket, printKitchenVoidTicket } from '../utils/print';
+import { printKitchenTickets, printSingleKitchenTicket, compileEscPosVoidTicket, printKitchenVoidTicket, computeDeltaKotItems } from '../utils/print';
 
 describe('Kitchen Printing & Routing Suite', () => {
   let mockWindowOpen;
@@ -192,5 +192,46 @@ describe('Kitchen Printing & Routing Suite', () => {
     });
 
     expect(mockWindowOpen).not.toHaveBeenCalled();
+  });
+
+  it('computes delta KOT items for newly added items and increased quantities only', () => {
+    const previousItems = [
+      { id: 'i1', name: 'Buffalo Wings', qty: 1 },
+      { id: 'i2', name: 'Garlic Bread', qty: 2 },
+      { id: 'i3', name: 'Held Dessert', qty: 1, prepState: 'hold' },
+    ];
+    const currentItems = [
+      { id: 'i1', name: 'Buffalo Wings', qty: 1 }, // unchanged
+      { id: 'i2', name: 'Garlic Bread', qty: 3 },  // +1 added
+      { id: 'i3', name: 'Held Dessert', qty: 1, prepState: 'fired' }, // released from hold
+      { id: 'i4', name: 'Margherita', qty: 2 },    // brand new item
+    ];
+
+    const delta = computeDeltaKotItems(currentItems, previousItems);
+    expect(delta).toEqual([
+      { id: 'i2', name: 'Garlic Bread', qty: 1 },
+      { id: 'i3', name: 'Held Dessert', qty: 1, prepState: 'fired' },
+      { id: 'i4', name: 'Margherita', qty: 2 },
+    ]);
+  });
+
+  it('prints ADD-ON KOT title when ticketTitle override is passed', () => {
+    const restaurant = {
+      id: 'rest-1',
+      kitchenConfig: { mode: 'printer_only', paperSize: '80mm' },
+      peripheralConfig: { printers: [] }
+    };
+
+    printKitchenTickets({
+      restaurant,
+      order: sampleOrder,
+      items: [{ id: 'i4', name: 'Margherita', qty: 1 }],
+      staffName: 'Waiter',
+      ticketTitle: 'ADD-ON KOT'
+    });
+
+    expect(mockWindowOpen).toHaveBeenCalled();
+    const html = mockDocumentWrite.mock.calls[0][0];
+    expect(html).toContain('ADD-ON KOT');
   });
 });

@@ -993,7 +993,7 @@ export default function ActiveOrdersModal({
                             >
                               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, width: '100%' }}>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0, flexWrap: 'wrap' }}>
-                                  <span style={{ fontFamily: 'var(--font-mono, monospace)', fontWeight: 800, fontSize: 13.5, color: '#38bdf8' }}>
+                                  <span style={{ fontFamily: 'var(--font-mono, monospace)', fontWeight: 800, fontSize: 13.5, color: '#e2e8f0' }}>
                                     {ticketNum}
                                   </span>
                                   <span style={{ fontWeight: 800, fontSize: 15, color: '#ffffff', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
@@ -1066,7 +1066,7 @@ export default function ActiveOrdersModal({
                                   <span style={{
                                     fontSize: 11.5,
                                     fontWeight: 800,
-                                    color: needsApproval ? '#c084fc' : isReady ? '#34d399' : (order.status === 'completed' && isUnpaid ? '#f87171' : (isServed ? '#38bdf8' : (isPreparing ? '#60a5fa' : '#fbbf24')))
+                                    color: needsApproval ? '#c084fc' : isReady ? '#34d399' : (order.status === 'completed' && isUnpaid ? '#f87171' : (isServed ? '#e2e8f0' : '#fbbf24'))
                                   }}>
                                     {needsApproval ? 'Needs Approval' : isReady ? 'Order Ready' : (order.status === 'completed' && isUnpaid ? 'SERVED DUE' : isServed ? 'Served' : isPreparing ? 'Preparing' : 'In Kitchen')}
                                   </span>
@@ -1225,9 +1225,9 @@ export default function ActiveOrdersModal({
                                     justifyContent: 'center',
                                     gap: 5,
                                     cursor: 'pointer',
-                                    background: selectedOrder.billPrinted ? 'rgba(56, 189, 248, 0.16)' : 'rgba(255, 255, 255, 0.08)',
-                                    border: selectedOrder.billPrinted ? '1px solid rgba(56, 189, 248, 0.45)' : '1px solid rgba(255, 255, 255, 0.18)',
-                                    color: selectedOrder.billPrinted ? '#38bdf8' : '#f8fafc',
+                                    background: selectedOrder.billPrinted ? 'rgba(255, 255, 255, 0.14)' : 'rgba(255, 255, 255, 0.08)',
+                                    border: selectedOrder.billPrinted ? '1px solid rgba(255, 255, 255, 0.3)' : '1px solid rgba(255, 255, 255, 0.18)',
+                                    color: '#f8fafc',
                                     touchAction: 'manipulation'
                                   }}
                                 >
@@ -1282,9 +1282,9 @@ export default function ActiveOrdersModal({
                                       justifyContent: 'center',
                                       gap: 5,
                                       cursor: 'pointer',
-                                      background: 'rgba(59, 130, 246, 0.16)',
-                                      border: '1px solid rgba(59, 130, 246, 0.4)',
-                                      color: '#60a5fa',
+                                      background: 'rgba(255, 255, 255, 0.08)',
+                                      border: '1px solid rgba(255, 255, 255, 0.18)',
+                                      color: '#ffffff',
                                       touchAction: 'manipulation'
                                     }}
                                   >
@@ -1341,7 +1341,7 @@ export default function ActiveOrdersModal({
                                       handleAdvanceStatus(selectedOrder, 'ready', 'Order marked Ready ✓');
                                     }
                                   }}
-                                  style={{ width: '100%', height: 44, borderRadius: 10, background: 'linear-gradient(135deg, #60a5fa 0%, #3b82f6 100%)', border: 'none', color: '#ffffff', fontSize: 14, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, cursor: 'pointer', touchAction: 'manipulation' }}
+                                  style={{ width: '100%', height: 44, borderRadius: 10, background: '#ffffff', border: 'none', color: '#09090b', fontSize: 14, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, cursor: 'pointer', touchAction: 'manipulation' }}
                                 >
                                   <Bell size={16} /> Order Ready
                                 </button>
@@ -1349,7 +1349,7 @@ export default function ActiveOrdersModal({
                                 <button
                                   type="button"
                                   onClick={() => handleAdvanceStatus(selectedOrder, 'served', 'Order marked Served ✓')}
-                                  style={{ width: '100%', height: 44, borderRadius: 10, background: 'linear-gradient(135deg, #38bdf8 0%, #0284c7 100%)', border: 'none', color: '#ffffff', fontSize: 14, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, cursor: 'pointer', touchAction: 'manipulation' }}
+                                  style={{ width: '100%', height: 44, borderRadius: 10, background: '#ffffff', border: 'none', color: '#09090b', fontSize: 14, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, cursor: 'pointer', touchAction: 'manipulation' }}
                                 >
                                   <ChefHat size={16} /> Mark Served
                                 </button>

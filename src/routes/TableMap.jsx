@@ -645,8 +645,12 @@ export default function TableMap() {
 
   useEffect(() => {
     if (!upiOrderToSettle) return;
-    const vpa = restaurant?.upiConfig?.vpa || 'demo@upi';
-    const name = restaurant?.upiConfig?.name || 'DineOS';
+    const vpa = restaurant?.upiConfig?.vpa?.trim();
+    if (!vpa) {
+      setQrDataUrl('');
+      return;
+    }
+    const name = restaurant?.upiConfig?.name || restaurant?.name || 'Merchant';
     const note = upiOrderToSettle.tableName ? `Table_${upiOrderToSettle.tableName}` : 'TableOrder';
     const url = `upi://pay?pa=${vpa}&pn=${encodeURIComponent(name)}&am=${(upiOrderToSettle.order?.total ?? 0).toFixed(2)}&cu=${currency}&tn=${note}`;
     QRCode.toDataURL(url, { width: 220, margin: 1, color: { dark: '#0a0a0a', light: '#ffffff' } })
@@ -2799,30 +2803,38 @@ export default function TableMap() {
                 <div style={{ fontSize: 30, fontWeight: 800, color: '#fff', letterSpacing: '-0.02em' }}>{formatCurrency(upiOrderToSettle.order?.total ?? 0, currency)}</div>
               </div>
 
-              {/* QR Code */}
-              <div style={{ background: '#fff', padding: 12, borderRadius: 'var(--radius-lg)', boxShadow: '0 2px 12px rgba(0,0,0,0.08)', border: '1px solid rgba(0,0,0,0.06)', width: 220, height: 220, display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
-                {qrDataUrl
-                  ? <img src={qrDataUrl} alt="UPI QR" style={{ width: 196, height: 196, display: 'block', borderRadius: 4 }} />
-                  : <div style={{ display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'center' }}>
-                      <div style={{ width: 28, height: 28, border: '3px solid var(--color-accent)', borderTopColor: 'transparent', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
-                      <span style={{ color: 'var(--color-label-tertiary)', fontSize: 11 }}>Generating QR…</span>
-                    </div>
-                }
-              </div>
+              {restaurant?.upiConfig?.vpa?.trim() ? (
+                <>
+                  {/* QR Code */}
+                  <div style={{ background: '#fff', padding: 12, borderRadius: 'var(--radius-lg)', boxShadow: '0 2px 12px rgba(0,0,0,0.08)', border: '1px solid rgba(0,0,0,0.06)', width: 220, height: 220, display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
+                    {qrDataUrl
+                      ? <img src={qrDataUrl} alt="UPI QR" style={{ width: 196, height: 196, display: 'block', borderRadius: 4 }} />
+                      : <div style={{ display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'center' }}>
+                          <div style={{ width: 28, height: 28, border: '3px solid var(--color-accent)', borderTopColor: 'transparent', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
+                          <span style={{ color: 'var(--color-label-tertiary)', fontSize: 11 }}>Generating QR…</span>
+                        </div>
+                    }
+                  </div>
 
-              {/* App logos & VPA */}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'center' }}>
-                <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--color-label)' }}>Scan with any UPI app</div>
-                <div style={{ display: 'flex', gap: 6 }}>
-                  {['GPay', 'PhonePe', 'Paytm', 'BHIM'].map(app => (
-                    <span key={app} style={{ fontSize: 9, fontWeight: 700, color: 'var(--color-label-secondary)', padding: '2px 6px', background: 'var(--color-bg-tertiary)', borderRadius: 'var(--radius-sm)', border: '1px solid var(--color-separator-opaque)' }}>{app}</span>
-                  ))}
+                  {/* App logos & VPA */}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'center' }}>
+                    <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--color-label)' }}>Scan with any UPI app</div>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      {['GPay', 'PhonePe', 'Paytm', 'BHIM'].map(app => (
+                        <span key={app} style={{ fontSize: 9, fontWeight: 700, color: 'var(--color-label-secondary)', padding: '2px 6px', background: 'var(--color-bg-tertiary)', borderRadius: 'var(--radius-sm)', border: '1px solid var(--color-separator-opaque)' }}>{app}</span>
+                      ))}
+                    </div>
+                    <div style={{ fontSize: 11, color: 'var(--color-label-secondary)' }}>VPA: <strong style={{ color: 'var(--color-accent)' }}>{restaurant.upiConfig.vpa.trim()}</strong></div>
+                  </div>
+                </>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '8px 4px' }}>
+                  <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--color-label)' }}>Collect via Counter UPI QR</div>
+                  <div style={{ fontSize: 11, color: 'var(--color-label-secondary)', lineHeight: 1.45 }}>
+                    No UPI ID configured in Settings — ask the customer to scan your restaurant&apos;s counter QR.
+                  </div>
                 </div>
-                <div style={{ fontSize: 11, color: 'var(--color-label-secondary)' }}>VPA: <strong style={{ color: 'var(--color-accent)' }}>{restaurant?.upiConfig?.vpa || 'demo@upi'}</strong></div>
-                {!restaurant?.upiConfig?.vpa && (
-                  <div style={{ fontSize: 9, color: 'var(--color-orange)', background: 'rgba(255,149,0,0.1)', padding: '2px 8px', borderRadius: 'var(--radius-sm)' }}>Demo VPA — configure in Settings</div>
-                )}
-              </div>
+              )}
 
               {/* Ref input */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4, width: '100%', textAlign: 'left', borderTop: '1px solid var(--color-separator)', paddingTop: 12 }}>

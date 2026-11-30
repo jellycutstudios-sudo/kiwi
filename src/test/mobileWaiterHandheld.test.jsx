@@ -336,31 +336,19 @@ describe('Pillar 3: Mobile Waiter Handheld & Course Engine', () => {
     fireEvent.click(screen.getByText('Gravy'));
     fireEvent.click(screen.getByText('Full'));
 
-    // Check stepper buttons and quantity chips exist
-    const decBtn = screen.getByRole('button', { name: /Decrease quantity/i });
-    const incBtn = screen.getByRole('button', { name: /Increase quantity/i });
-    const qtyInput = screen.getByLabelText('Quantity');
+    // Check inline portion stepper buttons exist
+    const decBtn = screen.getByRole('button', { name: /Decrease Full quantity/i });
+    const incBtn = screen.getByRole('button', { name: /Increase Full quantity/i });
     expect(decBtn).toBeTruthy();
     expect(incBtn).toBeTruthy();
-    expect(qtyInput).toBeTruthy();
-    expect(qtyInput.value).toBe('1');
 
     // Tap '+' to increase quantity to 2
     fireEvent.click(incBtn);
-    expect(qtyInput.value).toBe('2');
     expect(screen.getByText('Pick style then portion — 2 items')).toBeTruthy();
 
     // Confirm button updates to "Add 2 to Cart · ₹1,500.00"
-    const confirmBtn = screen.getByRole('button', { name: /Add 2 to Cart · ₹1,500.00/i });
+    const confirmBtn = screen.getByRole('button', { name: /Add 2 to Cart · ₹1,500\.00/i });
     expect(confirmBtn).toBeTruthy();
-
-    // Tap chip '3'
-    fireEvent.click(screen.getByRole('button', { name: '3' }));
-    expect(qtyInput.value).toBe('3');
-
-    // Or type directly '2' into the input field
-    fireEvent.change(qtyInput, { target: { value: '2' } });
-    expect(qtyInput.value).toBe('2');
 
     // Confirm and add to cart
     fireEvent.click(confirmBtn);

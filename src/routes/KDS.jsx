@@ -697,16 +697,46 @@ export default function KDS() {
     return () => clearInterval(timer);
   }, []);
 
+  // Locally dismissed stale KDS tickets (keeps POS billing intact while clearing forgotten KDS clutter)
+  const dismissedStorageKey = restaurant?.id ? `kds_dismissed_${restaurant.id}` : 'kds_dismissed_default';
+  const [dismissedKdsMap, setDismissedKdsMap] = useState(() => {
+    try {
+      const raw = localStorage.getItem(dismissedStorageKey);
+      if (!raw) return {};
+      const parsed = JSON.parse(raw);
+      const cutoff = Date.now() - 24 * 60 * 60 * 1000;
+      const pruned = {};
+      for (const [id, ts] of Object.entries(parsed)) {
+        if (typeof ts === 'number' && ts > cutoff) pruned[id] = ts;
+      }
+      return pruned;
+    } catch {
+      return {};
+    }
+  });
+
+  const dismissOrdersFromKds = useCallback((ids) => {
+    const now = Date.now();
+    setDismissedKdsMap(prev => {
+      const next = { ...prev };
+      ids.forEach(id => { next[id] = now; });
+      try { localStorage.setItem(dismissedStorageKey, JSON.stringify(next)); } catch {}
+      return next;
+    });
+  }, [dismissedStorageKey]);
+
+  const LIVE_KDS_MS = 3 * 60 * 60 * 1000;
+  const STALE_KDS_MS = 12 * 60 * 60 * 1000;
+
   const kdsOrders = useMemo(() => {
     void expiryTick; // Re-evaluates on low-frequency expiryTick
-    // Filter out orders older than 12 hours from live kitchen queue
-    const STALE_KDS_MS = 12 * 60 * 60 * 1000;
     const now = Date.now();
     const list = activeOrders
       .filter(o => ['pending', 'preparing'].includes(o.status))
+      .filter(o => !dismissedKdsMap[o.id])
       .filter(o => {
         const orderTime = getOrderTimestampMs(o);
-        if (orderTime && (now - orderTime) > STALE_KDS_MS) return false;
+        if (orderTime && (now - orderTime) > LIVE_KDS_MS) return false;
         const activeItems = (o.items || []).filter(i => i.prepState !== 'hold' && i.status !== 'cancelled' && i.status !== 'void');
         if (activeStation === 'All') {
           return activeItems.length > 0;
@@ -736,7 +766,33 @@ export default function KDS() {
       // Default: 'oldest' (FIFO standard kitchen queue - oldest orders at top-left)
       return timeA - timeB;
     });
-  }, [activeOrders, activeStation, kdsSortOrder, expiryTick]);
+  }, [activeOrders, activeStation, kdsSortOrder, expiryTick, dismissedKdsMap]);
+
+  const staleKdsOrders = useMemo(() => {
+    void expiryTick;
+    const now = Date.now();
+    return activeOrders
+      .filter(o => ['pending', 'preparing'].includes(o.status))
+      .filter(o => !dismissedKdsMap[o.id])
+      .filter(o => {
+        const orderTime = getOrderTimestampMs(o);
+        if (!orderTime) return false;
+        const age = now - orderTime;
+        return age > LIVE_KDS_MS && age <= STALE_KDS_MS;
+      })
+      .filter(o => {
+        const activeItems = (o.items || []).filter(i => i.prepState !== 'hold' && i.status !== 'cancelled' && i.status !== 'void');
+        return activeStation === 'All' ? activeItems.length > 0 : activeItems.some(i => i.station === activeStation);
+      })
+      .slice()
+      .sort((a, b) => (getOrderTimestampMs(b) || 0) - (getOrderTimestampMs(a) || 0));
+  }, [activeOrders, activeStation, expiryTick, dismissedKdsMap]);
+
+  useEffect(() => {
+    if (viewTab === 'stale' && staleKdsOrders.length === 0) {
+      setViewTab('active');
+    }
+  }, [viewTab, staleKdsOrders.length]);
 
   const recentReadyOrders = useMemo(() => {
     void expiryTick; // Re-evaluates on low-frequency expiryTick
@@ -996,6 +1052,19 @@ export default function KDS() {
                 {recentReadyOrders.length}
               </span>
             </button>
+            {staleKdsOrders.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setViewTab('stale')}
+                className={`kds-tab-btn ${viewTab === 'stale' ? 'active' : ''}`}
+                title="Unbumped tickets older than 3 hours"
+              >
+                <span>Stale</span>
+                <span className="kds-count-badge" style={{ background: 'rgba(245, 158, 11, 0.2)', color: '#fbbf24' }}>
+                  {staleKdsOrders.length}
+                </span>
+              </button>
+            )}
           </div>
 
           {/* Quick Cycle Sort Button */}
@@ -1311,6 +1380,79 @@ export default function KDS() {
             ))}
           </div>
         )
+      ) : viewTab === 'stale' ? (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 12,
+            flexWrap: 'wrap',
+            padding: '10px 14px',
+            borderRadius: 'var(--radius-lg)',
+            background: 'var(--color-bg-elevated)',
+            border: '1px solid var(--color-separator-opaque)'
+          }}>
+            <span style={{ fontSize: 12.5, color: 'var(--color-label-secondary)' }}>
+              Unbumped tickets older than 3 hours. Dismissing hides them from KDS without affecting POS billing.
+            </span>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => {
+                dismissOrdersFromKds(staleKdsOrders.map(o => o.id));
+                toast.success('Cleared stale tickets from KDS');
+              }}
+              style={{ height: 34, padding: '0 14px', fontSize: 12, fontWeight: 700 }}
+            >
+              Clear All ({staleKdsOrders.length})
+            </button>
+          </div>
+          <div className="kds-grid">
+            {staleKdsOrders.map(order => (
+              <div key={order.id} className="kds-order-card status-normal">
+                <div className="kds-order-header">
+                  <div>
+                    <div className="kds-order-title">
+                      {order.tableName ? `Table ${order.tableName}` : (order.token ? `#${order.token}` : `#${order.id.slice(-4).toUpperCase()}`)}
+                    </div>
+                    <div style={{ fontSize: 11.5, color: 'var(--color-label-tertiary)' }}>
+                      {Math.floor(getOrderElapsedSeconds(order, Date.now()) / 3600)}h+ old · {(order.items || []).length} items
+                    </div>
+                  </div>
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4, padding: '6px 0' }}>
+                  {(order.items || []).filter(i => i.status !== 'cancelled' && i.status !== 'void').map((it, idx) => (
+                    <div key={idx} style={{ fontSize: 12.5, color: 'var(--color-label-secondary)', display: 'flex', justifyContent: 'space-between' }}>
+                      <span>{it.qty || 1}x {it.name}</span>
+                    </div>
+                  ))}
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 'auto', paddingTop: 10 }}>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => {
+                      dismissOrdersFromKds([order.id]);
+                      toast.success('Dismissed from KDS');
+                    }}
+                    style={{ height: 36, fontSize: 12, fontWeight: 700 }}
+                  >
+                    Dismiss
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={() => handleMarkReady(order, activeStation)}
+                    style={{ height: 36, fontSize: 12, fontWeight: 700 }}
+                  >
+                    Mark Ready
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
       ) : (
         kdsOrders.length === 0 ? (
           <div style={{

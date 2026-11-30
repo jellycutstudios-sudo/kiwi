@@ -317,7 +317,7 @@ export default function CartItemEditModal({
           >
             <button
               type="button"
-              className={`cime-toggle-btn ${prepState === 'hold' ? 'is-amber' : ''}`}
+              className={`cime-toggle-btn tint-hold ${prepState === 'hold' ? 'is-amber' : ''}`}
               onClick={() => {
                 hapticTap('light');
                 setPrepState(prev => (prev === 'hold' ? 'fired' : 'hold'));
@@ -330,7 +330,7 @@ export default function CartItemEditModal({
             {orderType === 'dine-in' && (
               <button
                 type="button"
-                className={`cime-toggle-btn ${isTakeaway ? 'is-amber' : ''}`}
+                className={`cime-toggle-btn tint-pack ${isTakeaway ? 'is-teal' : ''}`}
                 disabled={isAlreadyCooked}
                 onClick={() => {
                   hapticTap('light');

@@ -12,7 +12,7 @@ import { useTableStore } from '../../stores/tableStore';
 import {
   Bell, Menu, Search, X, Download, Minimize2, Maximize2,
   RefreshCw, LayoutGrid, ArrowLeft, Flame, Zap, Banknote, Languages, MoreHorizontal, Moon, Sun,
-  Armchair, FileText
+  Receipt
 } from 'lucide-react';
 import { SUPPORTED_WAITER_LANGUAGES } from '../../utils/foodTransliteration';
 import { useThemeStore } from '../../stores/themeStore';
@@ -488,7 +488,7 @@ export default function AppShell() {
                   </button>
                 )}
 
-                {/* Big Touch Quick Access: Floor Map & Active Orders (frees left rail for categories only) */}
+                {/* Minimal CAPS Quick Access: Tables & Orders */}
                 <div className="pos-topbar-quick-nav">
                   {(restaurant?.features?.table || modes.includes('table')) && !isBillOnly && (
                     <button
@@ -498,8 +498,8 @@ export default function AppShell() {
                       onClick={() => navigate('/tables')}
                       title="Open Floor Map & Tables"
                     >
-                      <Armchair size={16} strokeWidth={2.2} />
-                      <span>{cartTableName ? `Table ${cartTableName}` : 'Floor Map'}</span>
+                      <LayoutGrid size={14} strokeWidth={2.2} />
+                      <span>{cartTableName ? `T·${cartTableName}` : 'TABLES'}</span>
                     </button>
                   )}
 
@@ -511,18 +511,18 @@ export default function AppShell() {
                     title="Open Active Orders, Bills & Voids (F9)"
                   >
                     {readyOrdersCount > 0 ? (
-                      <Bell size={16} strokeWidth={2.2} />
+                      <Bell size={14} strokeWidth={2.2} />
                     ) : (
-                      <FileText size={16} strokeWidth={2.2} />
+                      <Receipt size={14} strokeWidth={2.2} />
                     )}
                     <span>
                       {readyOrdersCount > 0
-                        ? `${readyOrdersCount} Ready`
+                        ? `${readyOrdersCount} READY`
                         : pendingOnlineOrdersCount > 0
-                          ? `${pendingOnlineOrdersCount} Online`
+                          ? `${pendingOnlineOrdersCount} ONLINE`
                           : runningOrders.length > 0
-                            ? `Orders (${runningOrders.length})`
-                            : 'Orders'}
+                            ? `ORDERS · ${runningOrders.length}`
+                            : 'ORDERS'}
                     </span>
                     {readyOrdersCount > 0 ? (
                       <span className="pos-op-pulse-dot" />
