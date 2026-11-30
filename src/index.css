@@ -33689,9 +33689,14 @@ html.dark #pos-spotlight-search-input:focus-visible,
 }
 
 /* Compact, balanced visual menu cards (Name + Price, top-right qty pill) */
+.menu-grid:not(.toast-board):not(.dense) {
+  grid-auto-rows: auto !important;
+  align-items: stretch !important;
+}
+
 .menu-item-card {
-  height: auto !important;
-  min-height: 146px !important;
+  height: 100% !important;
+  min-height: 148px !important;
 }
 
 .menu-item-card .menu-item-body,
@@ -33700,10 +33705,15 @@ html.dark #pos-spotlight-search-input:focus-visible,
 :root:not([data-theme="dark"]) .menu-item-card .menu-item-body {
   flex: 1 0 auto !important;
   height: auto !important;
-  min-height: 66px !important;
-  padding: 8px 11px 10px !important;
-  gap: 4px !important;
-  justify-content: space-between !important;
+  min-height: 0 !important;
+  padding: 10px 11px 11px !important;
+  gap: 6px !important;
+  justify-content: flex-start !important;
+}
+
+.menu-item-card .menu-item-name {
+  min-height: 0 !important;
+  align-items: flex-start !important;
 }
 
 .menu-item-card .menu-item-price {
@@ -33813,9 +33823,9 @@ html.dark #pos-spotlight-search-input:focus-visible,
   .menu-item-card .menu-item-body,
   [data-theme="dark"] .menu-item-card .menu-item-body,
   [data-theme="light"] .menu-item-card .menu-item-body {
-    min-height: 76px !important;
-    padding: 10px 13px 12px !important;
-    gap: 6px !important;
+    min-height: 0 !important;
+    padding: 11px 13px 13px !important;
+    gap: 7px !important;
   }
 
   .menu-item-card .menu-item-name {
