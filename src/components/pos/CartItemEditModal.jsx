@@ -233,13 +233,9 @@ export default function CartItemEditModal({
         >
           {/* Left Column: Quantity Display + Quick Presets + Big Tactile Numpad */}
           <div className="cime-col-qty">
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: 'var(--color-bg-secondary)', borderRadius: 12, padding: '10px 16px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: 'var(--color-bg-secondary)', borderRadius: 12, padding: '12px 18px' }}>
               <span style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--color-label-secondary)' }}>Quantity</span>
-              <div style={{ display: 'flex', alignItems: 'baseline', gap: 10 }}>
-                <span data-testid="cime-qty-value" style={{ fontSize: 38, fontWeight: 800, color: 'var(--color-label)', lineHeight: 1, fontVariantNumeric: 'tabular-nums' }}>{effectiveQty}</span>
-                <span style={{ fontSize: 14, color: 'var(--color-label-secondary)', fontWeight: 600 }}>× {formatCurrency(unitPrice, currency).replace(/\.00$/, '')}</span>
-                <span style={{ fontSize: 16, fontWeight: 800, color: 'var(--color-tint, #22c55e)' }}>{formatCurrency(lineTotal, currency).replace(/\.00$/, '')}</span>
-              </div>
+              <span data-testid="cime-qty-value" style={{ fontSize: 38, fontWeight: 800, color: 'var(--color-label)', lineHeight: 1, fontVariantNumeric: 'tabular-nums' }}>{effectiveQty}</span>
             </div>
 
             {/* Quick bulk presets */}
