@@ -32249,11 +32249,11 @@ html.dark #pos-spotlight-search-input:focus-visible,
   border-color: rgba(255, 255, 255, 0.25);
 }
 
-/* Inline numpad keys — used in pre-add mode of CartItemEditModal */
+/* Inline numpad keys — used in CartItemEditModal (edit & pre-add) */
 .cime-pad-key {
-  height: 54px;
+  height: 44px;
   border-radius: 10px;
-  font-size: 22px;
+  font-size: 20px;
   font-weight: 700;
   color: var(--color-label);
   background: var(--color-bg-secondary);

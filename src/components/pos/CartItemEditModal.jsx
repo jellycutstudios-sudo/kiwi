@@ -1,13 +1,10 @@
 import { useState, useEffect, useRef } from 'react';
-import { X, Minus, Plus, Hash, Trash2, Clock, Check, ShoppingBag, ChevronDown, Delete } from 'lucide-react';
+import { X, Trash2, Clock, Check, ShoppingBag, ChevronDown, Delete } from 'lucide-react';
 import { formatCurrency } from '../../utils/formatCurrency';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { getItemVisuals } from '../../utils/itemVisuals';
 import { hapticTap } from '../../utils/soundNotifications';
-import TouchQuantityPadModal from './TouchQuantityPadModal';
 
-const QUICK_QTY_PRESETS = [2, 3, 5, 10];
-// Pre-add mode uses a compact 4-preset row + inline 3x4 numpad
 const PAD_SET_PRESETS = [2, 5, 10, 20];
 const PAD_DIGITS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 'clear', 0, 'del'];
 const QUICK_NOTE_PRESETS = [
@@ -37,12 +34,11 @@ export default function CartItemEditModal({
   const [course, setCourse] = useState(item?.course || 'Mains');
   const [seatNumber, setSeatNumber] = useState(item?.seatNumber ?? null);
   const [isTakeaway, setIsTakeaway] = useState(Boolean(item?.isTakeaway));
-  const [isKeypadOpen, setIsKeypadOpen] = useState(false);
   const [showMore, setShowMore] = useState(Boolean(item?.seatNumber));
   const [padPristine, setPadPristine] = useState(true);
 
   const modalRef = useRef(null);
-  useFocusTrap(modalRef, !!item && !isKeypadOpen);
+  useFocusTrap(modalRef, !!item);
 
   if (item !== prevItem) {
     setPrevItem(item);
@@ -53,14 +49,13 @@ export default function CartItemEditModal({
       setCourse(item.course || 'Mains');
       setSeatNumber(item.seatNumber ?? null);
       setIsTakeaway(Boolean(item.isTakeaway));
-      setIsKeypadOpen(false);
       setShowMore(Boolean(item.seatNumber));
       setPadPristine(true);
     }
   }
 
   useEffect(() => {
-    if (!item || isKeypadOpen) return;
+    if (!item) return;
     const handleKeyDown = (e) => {
       if (e.key === 'Escape') {
         e.preventDefault();
@@ -69,7 +64,7 @@ export default function CartItemEditModal({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [item, isKeypadOpen, onClose]);
+  }, [item, onClose]);
 
   if (!item) return null;
 
@@ -78,31 +73,7 @@ export default function CartItemEditModal({
   const lineTotal = unitPrice * effectiveQty;
   const visuals = getItemVisuals(item);
 
-  const handleDec = () => {
-    hapticTap('light');
-    setQty(prev => Math.max(1, (parseInt(prev, 10) || 1) - 1));
-  };
-
-  const handleInc = () => {
-    hapticTap('light');
-    setQty(prev => Math.min(999, (parseInt(prev, 10) || 1) + 1));
-  };
-
-  const handleQtyChange = (e) => {
-    const val = e.target.value;
-    if (val === '') { setQty(''); return; }
-    const clean = val.replace(/[^0-9]/g, '');
-    if (clean === '') { setQty(''); return; }
-    const parsed = parseInt(clean, 10);
-    if (!isNaN(parsed)) setQty(Math.min(999, parsed));
-  };
-
-  const handleQtyBlur = () => {
-    const parsed = parseInt(qty, 10);
-    if (isNaN(parsed) || parsed < 1) setQty(1);
-  };
-
-  // Inline numpad handlers (pre-add mode only)
+  // Inline numpad handlers (used for both cart edit & pre-add)
   const handlePadDigit = (d) => {
     hapticTap('light');
     if (d === 'clear') {
@@ -190,13 +161,13 @@ export default function CartItemEditModal({
       <div
         className="modal cime-modal animate-slide-up"
         ref={modalRef}
-        style={{ maxWidth: isPreAdd ? 580 : 520, width: isPreAdd ? 'min(580px, 95vw)' : 'min(520px, 94vw)' }}
+        style={{ maxWidth: 560, width: 'min(560px, 95vw)' }}
         role="dialog"
         aria-modal="true"
         aria-label={isPreAdd ? `Quick add ${item.name}` : `Edit ${item.name}`}
       >
         {/* Header */}
-        <div className="modal-header cime-header" style={{ padding: '16px 20px' }}>
+        <div className="modal-header cime-header" style={{ padding: '12px 18px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
             <div
               className="dish-monogram-badge"
@@ -255,162 +226,85 @@ export default function CartItemEditModal({
         <div
           className="modal-body cime-body"
           style={{
-            maxHeight: '78vh',
+            maxHeight: '82vh',
             overflowY: 'auto',
             display: 'flex',
             flexDirection: 'column',
-            gap: 14,
-            padding: '18px 20px',
+            gap: 10,
+            padding: '14px 18px',
           }}
         >
-          {/* 1. Quantity — inline numpad for pre-add, compact stepper for edit */}
-          {isPreAdd ? (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              {/* Big qty display */}
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: 'var(--color-bg-secondary)', borderRadius: 12, padding: '10px 16px' }}>
-                <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-label-secondary)' }}>Quantity</span>
-                <div style={{ display: 'flex', alignItems: 'baseline', gap: 10 }}>
-                  <span style={{ fontSize: 42, fontWeight: 800, color: 'var(--color-label)', lineHeight: 1, fontVariantNumeric: 'tabular-nums' }}>{effectiveQty}</span>
-                  <span style={{ fontSize: 14, color: 'var(--color-label-secondary)', fontWeight: 600 }}>× {formatCurrency(unitPrice, currency).replace(/\.00$/, '')}</span>
-                  <span style={{ fontSize: 16, fontWeight: 800, color: 'var(--color-tint, #22c55e)' }}>{formatCurrency(lineTotal, currency).replace(/\.00$/, '')}</span>
-                </div>
+          {/* 1. Unified Quantity Display + Quick Presets + Inline Numpad */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: 'var(--color-bg-secondary)', borderRadius: 12, padding: '8px 14px' }}>
+              <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-label-secondary)' }}>Quantity</span>
+              <div style={{ display: 'flex', alignItems: 'baseline', gap: 10 }}>
+                <span data-testid="cime-qty-value" style={{ fontSize: 36, fontWeight: 800, color: 'var(--color-label)', lineHeight: 1, fontVariantNumeric: 'tabular-nums' }}>{effectiveQty}</span>
+                <span style={{ fontSize: 13.5, color: 'var(--color-label-secondary)', fontWeight: 600 }}>× {formatCurrency(unitPrice, currency).replace(/\.00$/, '')}</span>
+                <span style={{ fontSize: 15.5, fontWeight: 800, color: 'var(--color-tint, #22c55e)' }}>{formatCurrency(lineTotal, currency).replace(/\.00$/, '')}</span>
               </div>
+            </div>
 
-              {/* Quick bulk presets */}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6 }}>
-                {PAD_SET_PRESETS.map(n => (
-                  <button
-                    key={n}
-                    type="button"
-                    className={`cime-chip ${effectiveQty === n ? 'is-active' : ''}`}
-                    onClick={() => handlePadSet(n)}
-                    style={{ height: 38, fontSize: 14, fontWeight: 700 }}
-                  >
-                    {n}
-                  </button>
-                ))}
-              </div>
+            {/* Quick bulk presets */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6 }}>
+              {PAD_SET_PRESETS.map(n => (
+                <button
+                  key={n}
+                  type="button"
+                  className={`cime-chip ${effectiveQty === n ? 'is-active' : ''}`}
+                  onClick={() => handlePadSet(n)}
+                  aria-label={`Set quantity to ${n}`}
+                  style={{ height: 36, fontSize: 14, fontWeight: 700 }}
+                >
+                  {n}
+                </button>
+              ))}
+            </div>
 
-              {/* Digit grid */}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
-                {PAD_DIGITS.map((d) => {
-                  if (d === 'clear') {
-                    return (
-                      <button
-                        key="clear"
-                        type="button"
-                        className="cime-pad-key"
-                        onClick={() => handlePadDigit('clear')}
-                        aria-label="Clear quantity"
-                        style={{ fontSize: 14, fontWeight: 700, color: '#f87171', background: 'rgba(239, 68, 68, 0.1)', borderColor: 'rgba(239, 68, 68, 0.22)' }}
-                      >
-                        Clear
-                      </button>
-                    );
-                  }
-                  if (d === 'del') {
-                    return (
-                      <button
-                        key="del"
-                        type="button"
-                        className="cime-pad-key"
-                        onClick={() => handlePadDigit('del')}
-                        aria-label="Delete"
-                        style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-                      >
-                        <Delete size={18} strokeWidth={2.2} />
-                      </button>
-                    );
-                  }
+            {/* Digit grid */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
+              {PAD_DIGITS.map((d) => {
+                if (d === 'clear') {
                   return (
                     <button
-                      key={d}
+                      key="clear"
                       type="button"
                       className="cime-pad-key"
-                      onClick={() => handlePadDigit(d)}
-                      style={{ fontSize: 22, fontWeight: 700 }}
+                      onClick={() => handlePadDigit('clear')}
+                      aria-label="Clear quantity"
+                      style={{ fontSize: 14, fontWeight: 700, color: '#f87171', background: 'rgba(239, 68, 68, 0.1)', borderColor: 'rgba(239, 68, 68, 0.22)' }}
                     >
-                      {d}
+                      Clear
                     </button>
                   );
-                })}
-              </div>
-            </div>
-          ) : (
-            /* Edit mode — compact stepper */
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <button
-                  type="button"
-                  className="cime-stepper-btn"
-                  onClick={handleDec}
-                  disabled={effectiveQty <= 1}
-                  aria-label="Decrease item quantity"
-                >
-                  <Minus size={18} strokeWidth={2.6} />
-                </button>
-
-                <input
-                  type="text"
-                  inputMode="none"
-                  pattern="[0-9]*"
-                  className="cime-qty-input"
-                  value={qty}
-                  readOnly
-                  tabIndex={-1}
-                  onFocus={e => e.target.blur()}
-                  onClick={() => {
-                    hapticTap('light');
-                    setIsKeypadOpen(true);
-                  }}
-                  aria-label="Edit item quantity"
-                  style={{ cursor: 'pointer' }}
-                />
-
-                <button
-                  type="button"
-                  className="cime-stepper-btn"
-                  onClick={handleInc}
-                  aria-label="Increase item quantity"
-                >
-                  <Plus size={18} strokeWidth={2.6} />
-                </button>
-
-                <button
-                  type="button"
-                  className="cime-stepper-btn"
-                  onClick={() => {
-                    hapticTap('light');
-                    setIsKeypadOpen(true);
-                  }}
-                  title="Open Touch Number Pad"
-                  aria-label="Open Touch Number Pad"
-                >
-                  <Hash size={17} strokeWidth={2.4} />
-                </button>
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 }}>
-                {QUICK_QTY_PRESETS.map(n => {
-                  const isSelected = effectiveQty === n;
+                }
+                if (d === 'del') {
                   return (
                     <button
-                      key={n}
+                      key="del"
                       type="button"
-                      className={`cime-chip ${isSelected ? 'is-active' : ''}`}
-                      onClick={() => {
-                        hapticTap('light');
-                        setQty(n);
-                      }}
-                      style={{ height: 42, fontSize: 14.5 }}
+                      className="cime-pad-key"
+                      onClick={() => handlePadDigit('del')}
+                      aria-label="Delete"
+                      style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}
                     >
-                      {n}
+                      <Delete size={18} strokeWidth={2.2} />
                     </button>
                   );
-                })}
-              </div>
+                }
+                return (
+                  <button
+                    key={d}
+                    type="button"
+                    className="cime-pad-key"
+                    onClick={() => handlePadDigit(d)}
+                  >
+                    {d}
+                  </button>
+                );
+              })}
             </div>
-          )}
+          </div>
 
           {/* 2. Fast 1-Tap Kitchen Toggles */}
           <div
@@ -619,17 +513,6 @@ export default function CartItemEditModal({
           </button>
         </div>
       </div>
-
-      {/* Nested Touch Number Pad for high bulk counts */}
-      <TouchQuantityPadModal
-        isOpen={isKeypadOpen}
-        itemName={item.name}
-        initialQty={effectiveQty}
-        unitPrice={unitPrice}
-        currency={currency}
-        onConfirm={(newQ) => setQty(newQ)}
-        onClose={() => setIsKeypadOpen(false)}
-      />
     </div>
   );
 }

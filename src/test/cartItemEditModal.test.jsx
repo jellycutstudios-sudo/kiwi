@@ -25,7 +25,7 @@ describe('CartItemEditModal — accessible cart item customization popup', () =>
     vi.clearAllMocks();
   });
 
-  it('updates quantity via stepper, quick presets, and saves updated details', () => {
+  it('updates quantity via inline numpad, quick presets, and saves updated details', () => {
     const onSave = vi.fn();
     render(
       <CartItemEditModal
@@ -43,13 +43,13 @@ describe('CartItemEditModal — accessible cart item customization popup', () =>
     expect(screen.getByText('+Large')).toBeTruthy();
     expect(screen.getByText(/₹180\.00 each/i)).toBeTruthy();
 
-    // Tap '+' to increase qty to 2
-    fireEvent.click(screen.getByRole('button', { name: /Increase item quantity/i }));
-    expect(screen.getByLabelText('Edit item quantity').value).toBe('2');
+    // Tap numpad digit '2' to set qty to 2
+    fireEvent.click(screen.getByRole('button', { name: '2' }));
+    expect(screen.getByTestId('cime-qty-value').textContent).toBe('2');
 
     // Tap quick preset '5'
-    fireEvent.click(screen.getByRole('button', { name: '5' }));
-    expect(screen.getByLabelText('Edit item quantity').value).toBe('5');
+    fireEvent.click(screen.getByRole('button', { name: 'Set quantity to 5' }));
+    expect(screen.getByTestId('cime-qty-value').textContent).toBe('5');
 
     // Toggle kitchen note presets
     fireEvent.click(screen.getByRole('button', { name: 'Less Spicy' }));
@@ -77,7 +77,7 @@ describe('CartItemEditModal — accessible cart item customization popup', () =>
     });
   });
 
-  it('opens Touch Number Pad for high bulk quantities (e.g. 50)', () => {
+  it('supports typing multi-digit bulk quantities directly on the inline numpad (e.g. 25)', () => {
     const onSave = vi.fn();
     render(
       <CartItemEditModal
@@ -94,16 +94,15 @@ describe('CartItemEditModal — accessible cart item customization popup', () =>
     fireEvent.click(screen.getByRole('button', { name: /Course/i }));
     expect(screen.queryByRole('button', { name: 'Seat 1' })).toBeNull();
 
-    // Open Touch Number Pad and tap preset '100' (unique to keypad)
-    fireEvent.click(screen.getByRole('button', { name: /Open Touch Number Pad/i }));
-    fireEvent.click(screen.getByRole('button', { name: '100' }));
-    fireEvent.click(screen.getByRole('button', { name: /Confirm: 100/i }));
+    // Tap '2' then '5' directly on the inline numpad
+    fireEvent.click(screen.getByRole('button', { name: '2' }));
+    fireEvent.click(screen.getByRole('button', { name: '5' }));
 
-    expect(screen.getByLabelText('Edit item quantity').value).toBe('100');
-    fireEvent.click(screen.getByRole('button', { name: /Save · ₹18,000\.00/i }));
+    expect(screen.getByTestId('cime-qty-value').textContent).toBe('25');
+    fireEvent.click(screen.getByRole('button', { name: /Save · ₹4,500\.00/i }));
 
     expect(onSave).toHaveBeenCalledWith({
-      qty: 100,
+      qty: 25,
       itemNote: '',
       prepState: 'fired',
       course: 'Mains',
