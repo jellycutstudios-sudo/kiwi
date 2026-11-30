@@ -152,15 +152,16 @@ const DenseMenuKeyCard = memo(function DenseMenuKeyCard({
       tabIndex={0}
       className={`menu-key-card ${item.available === false ? 'unavailable' : ''} ${qty > 0 ? 'in-cart' : ''} ${isHolding ? 'is-holding' : ''}`}
       style={{ '--key-cat-stripe': catColors.stripe }}
-      onPointerDown={(e) => {
-        longPressHandlers.onPointerDown(e);
-        fireInstantMouse(e, triggerActivate);
-      }}
+      onPointerDown={longPressHandlers.onPointerDown}
       onPointerMove={longPressHandlers.onPointerMove}
       onPointerUp={longPressHandlers.onPointerUp}
       onPointerLeave={longPressHandlers.onPointerLeave}
       onPointerCancel={longPressHandlers.onPointerCancel}
-      onClick={(e) => fireClickIfNotHandled(e, triggerActivate)}
+      onContextMenu={(e) => e.preventDefault()}
+      onClick={() => {
+        if (longPressHandlers.consumeClick()) return;
+        triggerActivate();
+      }}
       onKeyDown={e => {
         if (item.available === false) return;
         if (e.key === 'Enter' || e.key === ' ') {
@@ -252,15 +253,16 @@ const VisualMenuItemCard = memo(function VisualMenuItemCard({
       tabIndex={0}
       className={`menu-item-card ${item.available === false ? 'unavailable' : ''} ${qty > 0 ? 'in-cart' : ''} ${isHolding ? 'is-holding' : ''}`}
       style={{ '--key-cat-stripe': catColors.stripe }}
-      onPointerDown={(e) => {
-        longPressHandlers.onPointerDown(e);
-        fireInstantMouse(e, triggerActivate);
-      }}
+      onPointerDown={longPressHandlers.onPointerDown}
       onPointerMove={longPressHandlers.onPointerMove}
       onPointerUp={longPressHandlers.onPointerUp}
       onPointerLeave={longPressHandlers.onPointerLeave}
       onPointerCancel={longPressHandlers.onPointerCancel}
-      onClick={(e) => fireClickIfNotHandled(e, triggerActivate)}
+      onContextMenu={(e) => e.preventDefault()}
+      onClick={() => {
+        if (longPressHandlers.consumeClick()) return;
+        triggerActivate();
+      }}
       onKeyDown={e => {
         if (item.available === false) return;
         if (e.key === 'Enter' || e.key === ' ') {
@@ -626,20 +628,28 @@ export default function POS() {
     }
   }, [handleAddItem]);
 
-  /** Long-press on a menu card → open pre-add popup (skip for items with modifiers,
-   *  which already open the modifier modal — their modal has qty built in). */
+  /** Long-press on a menu card:
+   *  - Items with modifiers: opens modifier modal (has qty built in)
+   *  - Items already in cart: opens CartItemEditModal for that cart item (preserves existing qty/notes)
+   *  - Items not in cart: opens pre-add popup at qty 1 */
   const handleLongPressCard = useCallback((item) => {
     const groups = item.modifierGroups ?? [];
     const hasModifiers = groups.some(g => g.options?.length > 0);
     if (hasModifiers) {
-      // Modifier items: long-press = same as tap (opens modifier picker which has qty)
       hapticTap('light');
       setActiveModifierItem(item);
       return;
     }
     hapticTap('medium');
-    // Build a synthetic "cart-like" item shape for CartItemEditModal
-    setPreAddItem({ ...item, qty: 1, itemNote: '', prepState: 'fired', course: 'Mains', seatNumber: null, isTakeaway: false });
+    const currentItems = useOrderStore.getState().items;
+    const existing = currentItems.find(
+      it => (it.id === item.id || it.menuItemId === item.id) && !(it.selectedModifiers?.length > 0)
+    );
+    if (existing) {
+      setEditingCartItem(existing);
+    } else {
+      setPreAddItem({ ...item, qty: 1, itemNote: '', prepState: 'fired', course: 'Mains', seatNumber: null, isTakeaway: false });
+    }
   }, []);
 
   const [custSearch, setCustSearch] = useState('');

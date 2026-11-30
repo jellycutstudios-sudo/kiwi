@@ -1,51 +1,68 @@
 import { useRef, useCallback } from 'react';
 
 /**
- * useLongPress — returns onPointerDown / onPointerUp / onPointerLeave / onPointerCancel
- * handlers to attach to any element.
+ * useLongPress — returns pointer & click-suppression handlers for smooth touch/mouse long-press.
  *
- * @param {Function} onLongPress  — called after `delay` ms of continuous hold
- * @param {object}   options
- *   delay        {number}   ms before firing (default 480)
- *   moveThreshold {number}  px pointer may drift before cancelling (default 10)
- *   onStart      {Function} called immediately on pointer down
- *   onCancel     {Function} called if the hold is cancelled before firing
+ * - Normal tap (< delay): fires regular `onClick` cleanly on release without double-firing.
+ * - Hold (>= delay): fires `onLongPress` and suppresses the trailing `click` / `contextmenu` event.
+ * - Scroll/drag (> moveThreshold px): cancels hold immediately so scrolling never triggers it.
  */
 export function useLongPress(onLongPress, {
-  delay = 480,
+  delay = 450,
+  holdIndicatorDelay = 120,
   moveThreshold = 10,
   onStart,
   onCancel,
 } = {}) {
   const timerRef = useRef(null);
+  const indicatorTimerRef = useRef(null);
   const startPosRef = useRef(null);
   const firedRef = useRef(false);
+  const suppressClickRef = useRef(false);
 
-  const clear = useCallback((cancelled = false) => {
+  const clearTimers = useCallback(() => {
     if (timerRef.current) {
       clearTimeout(timerRef.current);
       timerRef.current = null;
     }
+    if (indicatorTimerRef.current) {
+      clearTimeout(indicatorTimerRef.current);
+      indicatorTimerRef.current = null;
+    }
+  }, []);
+
+  const clear = useCallback((cancelled = false) => {
+    clearTimers();
     if (cancelled && !firedRef.current && onCancel) {
       onCancel();
     }
     startPosRef.current = null;
     firedRef.current = false;
-  }, [onCancel]);
+  }, [clearTimers, onCancel]);
 
   const handlePointerDown = useCallback((e) => {
-    // Only primary pointer (finger or left-click); ignore stylus/right-click
     if (e.button !== undefined && e.button !== 0) return;
+    clearTimers();
     firedRef.current = false;
+    suppressClickRef.current = false;
     startPosRef.current = { x: e.clientX, y: e.clientY };
-    if (onStart) onStart(e);
+
+    if (onStart) {
+      indicatorTimerRef.current = setTimeout(() => {
+        indicatorTimerRef.current = null;
+        if (startPosRef.current && !firedRef.current) {
+          onStart(e);
+        }
+      }, holdIndicatorDelay);
+    }
 
     timerRef.current = setTimeout(() => {
       firedRef.current = true;
-      timerRef.current = null;
+      suppressClickRef.current = true;
+      clearTimers();
       onLongPress(e);
     }, delay);
-  }, [onLongPress, delay, onStart]);
+  }, [onLongPress, delay, holdIndicatorDelay, onStart, clearTimers]);
 
   const handlePointerMove = useCallback((e) => {
     if (!startPosRef.current || firedRef.current) return;
@@ -57,13 +74,25 @@ export function useLongPress(onLongPress, {
   }, [clear, moveThreshold]);
 
   const handlePointerUp = useCallback(() => {
-    if (!firedRef.current) clear(true);
-    else { startPosRef.current = null; firedRef.current = false; }
+    if (!firedRef.current) {
+      clear(true);
+    } else {
+      startPosRef.current = null;
+      firedRef.current = false;
+    }
   }, [clear]);
 
   const handlePointerLeave = useCallback(() => {
     clear(true);
   }, [clear]);
+
+  const consumeClick = useCallback(() => {
+    if (suppressClickRef.current) {
+      suppressClickRef.current = false;
+      return true;
+    }
+    return false;
+  }, []);
 
   return {
     onPointerDown: handlePointerDown,
@@ -71,5 +100,6 @@ export function useLongPress(onLongPress, {
     onPointerUp: handlePointerUp,
     onPointerLeave: handlePointerLeave,
     onPointerCancel: handlePointerLeave,
+    consumeClick,
   };
 }
