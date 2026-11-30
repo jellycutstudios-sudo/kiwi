@@ -7,9 +7,8 @@ import { hapticTap } from '../../utils/soundNotifications';
 import TouchQuantityPadModal from './TouchQuantityPadModal';
 
 const QUICK_QTY_PRESETS = [2, 3, 5, 10];
-// Pre-add mode uses a richer numpad — Set presets + Add presets
-const PAD_SET_PRESETS = [1, 2, 5, 10, 20, 50, 100];
-const PAD_ADD_PRESETS = [1, 5, 10, 20];
+// Pre-add mode uses a compact 4-preset row + inline 3x4 numpad
+const PAD_SET_PRESETS = [2, 5, 10, 20];
 const PAD_DIGITS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 'clear', 0, 'del'];
 const QUICK_NOTE_PRESETS = [
   'Less Spicy',
@@ -131,12 +130,6 @@ export default function CartItemEditModal({
   const handlePadSet = (n) => {
     hapticTap('light');
     setQty(n);
-    setPadPristine(false);
-  };
-
-  const handlePadAdd = (n) => {
-    hapticTap('light');
-    setQty(prev => Math.min(999, (parseInt(prev, 10) || 1) + n));
     setPadPristine(false);
   };
 
@@ -283,40 +276,19 @@ export default function CartItemEditModal({
                 </div>
               </div>
 
-              {/* Set row */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--color-label-secondary)', textTransform: 'uppercase', letterSpacing: '0.5px', flexShrink: 0 }}>Set</span>
-                <div style={{ display: 'flex', gap: 5, flex: 1, flexWrap: 'wrap' }}>
-                  {PAD_SET_PRESETS.map(n => (
-                    <button
-                      key={n}
-                      type="button"
-                      className={`cime-chip ${effectiveQty === n ? 'is-active' : ''}`}
-                      onClick={() => handlePadSet(n)}
-                      style={{ height: 36, fontSize: 13.5, fontWeight: 700, flex: '1 0 auto', minWidth: 36 }}
-                    >
-                      {n}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Add row */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--color-label-secondary)', textTransform: 'uppercase', letterSpacing: '0.5px', flexShrink: 0 }}>Add</span>
-                <div style={{ display: 'flex', gap: 5, flex: 1 }}>
-                  {PAD_ADD_PRESETS.map(n => (
-                    <button
-                      key={n}
-                      type="button"
-                      className="cime-chip"
-                      onClick={() => handlePadAdd(n)}
-                      style={{ height: 36, fontSize: 13.5, fontWeight: 700, flex: 1 }}
-                    >
-                      +{n}
-                    </button>
-                  ))}
-                </div>
+              {/* Quick bulk presets */}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6 }}>
+                {PAD_SET_PRESETS.map(n => (
+                  <button
+                    key={n}
+                    type="button"
+                    className={`cime-chip ${effectiveQty === n ? 'is-active' : ''}`}
+                    onClick={() => handlePadSet(n)}
+                    style={{ height: 38, fontSize: 14, fontWeight: 700 }}
+                  >
+                    {n}
+                  </button>
+                ))}
               </div>
 
               {/* Digit grid */}
