@@ -33997,10 +33997,32 @@ html.dark #pos-spotlight-search-input:focus-visible,
   height: auto !important;
 }
 
-.pos-layout .pos-cart-panel,
 .pos-layout .pos-menu-panel {
   height: 100%;
   min-height: 0;
+}
+
+@media (min-width: 769px) {
+  .pos-layout .pos-cart-panel {
+    height: 100%;
+    min-height: 0;
+  }
+}
+
+.pos-empty-cart-minimal {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+@media (max-height: 760px) {
+  .pos-empty-cart-minimal {
+    padding: 18px 16px;
+  }
+}
+
+.pos-cart-footer,
+.cart-action-buttons {
+  flex-shrink: 0;
 }
 
 .cart-action-buttons {
