@@ -32249,6 +32249,40 @@ html.dark #pos-spotlight-search-input:focus-visible,
   border-color: rgba(255, 255, 255, 0.25);
 }
 
+/* Inline numpad keys — used in pre-add mode of CartItemEditModal */
+.cime-pad-key {
+  height: 54px;
+  border-radius: 10px;
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--color-label);
+  background: var(--color-bg-secondary);
+  border: 1px solid var(--color-separator-opaque);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.08s ease, transform 0.07s ease;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+
+.cime-pad-key:active {
+  transform: scale(0.93);
+  background: var(--color-bg-tertiary, rgba(0,0,0,0.08));
+}
+
+[data-theme="dark"] .cime-pad-key {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.09);
+  color: #f1f5f9;
+}
+
+[data-theme="dark"] .cime-pad-key:active {
+  background: rgba(255, 255, 255, 0.11);
+}
+
 /* =====================================================================
    SELECT TABLE MODAL — Toast Neutral Charcoal Palette (No Green Sea)
    ===================================================================== */
