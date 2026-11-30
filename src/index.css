@@ -32269,6 +32269,15 @@ html.dark #pos-spotlight-search-input:focus-visible,
     gap: 20px;
     align-items: start;
   }
+
+  /* Put numpad on the right for natural right-hand POS ergonomics */
+  .cime-col-options {
+    order: 1;
+  }
+
+  .cime-col-qty {
+    order: 2;
+  }
 }
 
 /* Inline numpad keys — used in CartItemEditModal (edit & pre-add) */
