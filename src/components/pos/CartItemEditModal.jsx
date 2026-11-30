@@ -207,7 +207,7 @@ export default function CartItemEditModal({
                 )}
               </div>
               <div style={{ fontSize: 12.5, color: 'var(--color-label-secondary)', marginTop: 1 }}>
-                {formatCurrency(unitPrice, currency)} each
+                {formatCurrency(unitPrice, currency).replace(/\.00$/, '')} each
               </div>
             </div>
           </div>
@@ -384,7 +384,7 @@ export default function CartItemEditModal({
                     type="button"
                     className={`cime-chip ${active ? 'is-active' : ''}`}
                     onClick={() => toggleNotePreset(preset)}
-                    style={{ height: 42, fontSize: 13 }}
+                    style={{ height: 46, fontSize: 13.5 }}
                   >
                     {active && <Check size={12} strokeWidth={3} />}
                     {preset}
@@ -506,8 +506,8 @@ export default function CartItemEditModal({
             }}
           >
             {isPreAdd
-              ? `Add to Cart · ${formatCurrency(lineTotal, currency)}`
-              : `Save · ${formatCurrency(lineTotal, currency)}`}
+              ? `Add to Cart · ${formatCurrency(lineTotal, currency).replace(/\.00$/, '')}`
+              : `Save · ${formatCurrency(lineTotal, currency).replace(/\.00$/, '')}`}
           </button>
         </div>
       </div>

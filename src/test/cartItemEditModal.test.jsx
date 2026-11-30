@@ -41,7 +41,7 @@ describe('CartItemEditModal — accessible cart item customization popup', () =>
     // Displays item name, modifier chip, and unit price
     expect(screen.getByText('Truffle Parmesan Fries')).toBeTruthy();
     expect(screen.getByText('+Large')).toBeTruthy();
-    expect(screen.getByText(/₹180\.00 each/i)).toBeTruthy();
+    expect(screen.getByText(/₹180 each/i)).toBeTruthy();
 
     // Tap numpad digit '2' to set qty to 2
     fireEvent.click(screen.getByRole('button', { name: '2' }));
@@ -62,8 +62,8 @@ describe('CartItemEditModal — accessible cart item customization popup', () =>
     fireEvent.click(screen.getByRole('button', { name: 'Starters' }));
     fireEvent.click(screen.getByRole('button', { name: 'Seat 2' }));
 
-    // Save button shows updated live total (5 * 180 = ₹900.00)
-    const saveBtn = screen.getByRole('button', { name: /Save · ₹900\.00/i });
+    // Save button shows updated live total (5 * 180 = ₹900)
+    const saveBtn = screen.getByRole('button', { name: /Save · ₹900/i });
     fireEvent.click(saveBtn);
 
     expect(onSave).toHaveBeenCalledTimes(1);
@@ -99,7 +99,7 @@ describe('CartItemEditModal — accessible cart item customization popup', () =>
     fireEvent.click(screen.getByRole('button', { name: '5' }));
 
     expect(screen.getByTestId('cime-qty-value').textContent).toBe('25');
-    fireEvent.click(screen.getByRole('button', { name: /Save · ₹4,500\.00/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Save · ₹4,500/i }));
 
     expect(onSave).toHaveBeenCalledWith({
       qty: 25,
@@ -127,7 +127,7 @@ describe('CartItemEditModal — accessible cart item customization popup', () =>
     const packBtn = screen.getByRole('button', { name: /Pack \/ Takeaway/i });
     expect(packBtn.disabled).toBe(false);
     fireEvent.click(packBtn);
-    fireEvent.click(screen.getByRole('button', { name: /Save · ₹180\.00/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Save · ₹180/i }));
     expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ isTakeaway: true }));
 
     rerender(
