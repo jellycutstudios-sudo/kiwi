@@ -33900,3 +33900,72 @@ html.dark #pos-spotlight-search-input:focus-visible,
   border: 1.5px solid rgba(255, 255, 255, 0.45) !important;
 }
 
+/* =====================================================================
+   POS TOPBAR TOUCH TARGETS & TOP SAFE-AREA BREATHING SPACE
+   ===================================================================== */
+.top-bar.pos-top-bar {
+  height: auto !important;
+  min-height: calc(68px + env(safe-area-inset-top, 0px)) !important;
+  padding: calc(14px + env(safe-area-inset-top, 0px)) 18px 12px !important;
+}
+
+.pos-top-bar .pos-topbar-brand-btn {
+  height: 42px;
+  min-height: 42px;
+  padding: 0 13px 0 11px;
+  border-radius: 10px;
+}
+
+.pos-top-bar .pos-topbar-search-btn {
+  height: 42px;
+  padding: 0 14px;
+  border-radius: 10px;
+  font-size: 13.5px;
+}
+
+.pos-top-bar .pos-topbar-nav-btn {
+  height: 42px;
+  padding: 0 14px;
+  border-radius: 10px;
+  font-size: 12px;
+}
+
+.pos-top-bar .pos-topbar-till-btn {
+  height: 42px !important;
+  min-height: 42px !important;
+  padding: 0 14px !important;
+  border-radius: 10px !important;
+}
+
+.pos-top-bar .theme-toggle-btn,
+.pos-top-bar .pos-topbar-bell,
+.pos-top-bar .pos-topbar-lang-btn,
+.pos-top-bar .pos-topbar-more-btn,
+.pos-top-bar #network-outbox-status-btn.is-clean-online {
+  width: 42px !important;
+  height: 42px !important;
+  border-radius: 10px !important;
+}
+
+@media (max-width: 768px) {
+  .top-bar.pos-top-bar {
+    min-height: calc(60px + env(safe-area-inset-top, 0px)) !important;
+    padding: calc(10px + env(safe-area-inset-top, 0px)) 12px 10px !important;
+  }
+
+  .pos-top-bar .pos-topbar-brand-btn,
+  .pos-top-bar .pos-topbar-search-btn,
+  .pos-top-bar .pos-topbar-nav-btn {
+    height: 40px;
+    min-height: 40px;
+  }
+
+  .pos-top-bar .theme-toggle-btn,
+  .pos-top-bar .pos-topbar-bell,
+  .pos-top-bar .pos-topbar-lang-btn,
+  .pos-top-bar .pos-topbar-more-btn {
+    width: 40px !important;
+    height: 40px !important;
+  }
+}
+
