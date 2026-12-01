@@ -72,16 +72,34 @@ if (typeof window !== 'undefined') {
       }
     });
 
-    // Handle stale bundle chunks gracefully upon new deployments (prevents 404 on outdated chunks)
-    window.addEventListener('vite:preloadError', (event) => {
-      event.preventDefault();
+    // Handle stale bundle chunks & stylesheets gracefully upon new deployments
+    const triggerSafeReload = () => {
       const lastReload = sessionStorage.getItem('dineos_preload_reload');
       const now = Date.now();
       if (!lastReload || now - parseInt(lastReload, 10) > 10000) {
         sessionStorage.setItem('dineos_preload_reload', String(now));
-        window.location.reload();
+        if ('caches' in window) {
+          caches.keys()
+            .then(keys => Promise.all(keys.map(k => caches.delete(k))))
+            .finally(() => window.location.reload());
+        } else {
+          window.location.reload();
+        }
       }
+    };
+
+    window.addEventListener('vite:preloadError', (event) => {
+      event.preventDefault();
+      triggerSafeReload();
     });
+
+    // Recover if an old cached index.html references a deleted hashed CSS file
+    window.addEventListener('error', (event) => {
+      const target = event?.target;
+      if (target && target.tagName === 'LINK' && target.rel === 'stylesheet') {
+        triggerSafeReload();
+      }
+    }, true);
   }
 
   // Request persistent storage so the browser/OS never purges offline IndexedDB & cache under disk pressure
