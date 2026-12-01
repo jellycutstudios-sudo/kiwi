@@ -41,7 +41,7 @@ export default function HeldOrdersModal({
         position: 'fixed',
         inset: 0,
         zIndex: 999999,
-        backgroundColor: 'rgba(0, 0, 0, 0.78)',
+        backgroundColor: 'var(--modal-backdrop)',
         backdropFilter: 'blur(6px)',
         WebkitBackdropFilter: 'blur(6px)',
         display: 'flex',
@@ -56,15 +56,15 @@ export default function HeldOrdersModal({
     >
       <div
         style={{
-          backgroundColor: 'var(--color-bg-card, #1e293b)',
-          border: '1px solid var(--color-separator, #334155)',
+          backgroundColor: 'var(--surface-card)',
+          border: '1px solid var(--border-default)',
           borderRadius: '16px',
           width: '100%',
           maxWidth: '560px',
           maxHeight: 'min(90vh, 760px)',
           display: 'flex',
           flexDirection: 'column',
-          boxShadow: '0 25px 60px -12px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(255, 255, 255, 0.08)',
+          boxShadow: 'var(--shadow-xl)',
           overflow: 'hidden'
         }}
         onClick={(e) => e.stopPropagation()}
@@ -148,9 +148,9 @@ export default function HeldOrdersModal({
             }}>
               <div style={{
                 width: 54, height: 54, borderRadius: '50%',
-                background: 'rgba(255, 255, 255, 0.04)',
+                background: 'var(--surface-subtle)',
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
-                color: 'var(--color-label-tertiary)'
+                color: 'var(--text-muted)'
               }}>
                 <PauseCircle size={28} />
               </div>
@@ -172,8 +172,8 @@ export default function HeldOrdersModal({
                 <div
                   key={held.id}
                   style={{
-                    background: 'var(--color-bg-base, #131722)',
-                    border: '1px solid var(--color-separator, #334155)',
+                    background: 'var(--surface-canvas)',
+                    border: '1px solid var(--border-default)',
                     borderRadius: '12px',
                     padding: '14px 16px',
                     display: 'flex',
@@ -247,8 +247,8 @@ export default function HeldOrdersModal({
                   {/* Items summary */}
                   <div style={{
                     fontSize: '12px',
-                    color: 'var(--color-label-primary)',
-                    background: 'rgba(255, 255, 255, 0.03)',
+                    color: 'var(--text-primary)',
+                    background: 'var(--surface-subtle)',
                     padding: '8px 10px',
                     borderRadius: 8,
                     display: 'flex',
@@ -259,7 +259,8 @@ export default function HeldOrdersModal({
                       <span
                         key={iIdx}
                         style={{
-                          background: 'rgba(255, 255, 255, 0.06)',
+                          background: 'var(--surface-card)',
+                          border: '1px solid var(--border-default)',
                           padding: '2px 6px',
                           borderRadius: 4,
                           fontSize: '11px'
@@ -272,7 +273,7 @@ export default function HeldOrdersModal({
 
                   {/* Note (if present) */}
                   {held.note && (
-                    <div style={{ fontSize: '11px', fontStyle: 'italic', color: 'var(--color-label-tertiary)' }}>
+                    <div style={{ fontSize: '11px', fontStyle: 'italic', color: 'var(--text-muted)' }}>
                       Note: "{held.note}"
                     </div>
                   )}
@@ -282,7 +283,7 @@ export default function HeldOrdersModal({
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
-                    borderTop: '1px solid rgba(255, 255, 255, 0.06)',
+                    borderTop: '1px solid var(--border-default)',
                     paddingTop: '8px',
                     marginTop: '2px'
                   }}>

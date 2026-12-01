@@ -59,7 +59,7 @@ export default function PwaInstallModal({
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        backgroundColor: 'rgba(5, 7, 10, 0.78)',
+        backgroundColor: 'var(--modal-backdrop)',
         backdropFilter: 'blur(10px)',
         WebkitBackdropFilter: 'blur(10px)',
         padding: '16px'
@@ -74,12 +74,12 @@ export default function PwaInstallModal({
         style={{
           width: '100%',
           maxWidth: '480px',
-          background: 'linear-gradient(180deg, #131620 0%, #0d0f17 100%)',
+          background: 'var(--surface-card)',
           borderRadius: '24px',
-          border: '1px solid rgba(255, 255, 255, 0.12)',
-          boxShadow: '0 24px 60px rgba(0, 0, 0, 0.65), 0 0 40px rgba(16, 185, 129, 0.15)',
+          border: '1px solid var(--border-default)',
+          boxShadow: 'var(--shadow-xl)',
           padding: '24px',
-          color: '#ffffff',
+          color: 'var(--text-primary)',
           position: 'relative',
           overflow: 'hidden'
         }}
@@ -93,7 +93,7 @@ export default function PwaInstallModal({
             transform: 'translateX(-50%)',
             width: '260px',
             height: '180px',
-            background: 'radial-gradient(ellipse at center, rgba(16, 185, 129, 0.22) 0%, rgba(16, 185, 129, 0) 70%)',
+            background: 'radial-gradient(ellipse at center, rgba(16, 185, 129, 0.16) 0%, rgba(16, 185, 129, 0) 70%)',
             pointerEvents: 'none',
             zIndex: 0
           }} 
@@ -110,9 +110,9 @@ export default function PwaInstallModal({
               width: '36px',
               height: '36px',
               borderRadius: '12px',
-              background: 'rgba(255, 255, 255, 0.06)',
-              border: '1px solid rgba(255, 255, 255, 0.08)',
-              color: 'rgba(255, 255, 255, 0.75)',
+              background: 'var(--surface-subtle)',
+              border: '1px solid var(--border-default)',
+              color: 'var(--text-secondary)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -134,8 +134,8 @@ export default function PwaInstallModal({
                 height: '80px',
                 borderRadius: '20px',
                 display: 'block',
-                boxShadow: '0 12px 32px rgba(0, 0, 0, 0.5), 0 0 24px rgba(16, 185, 129, 0.35)',
-                border: '1.5px solid rgba(255, 255, 255, 0.16)'
+                boxShadow: 'var(--shadow-lg)',
+                border: '1.5px solid var(--border-default)'
               }}
               onError={(e) => {
                 e.target.onerror = null;
@@ -151,7 +151,7 @@ export default function PwaInstallModal({
               fontWeight: 800, 
               letterSpacing: '-0.02em', 
               margin: '0 0 6px 0',
-              color: '#ffffff'
+              color: 'var(--text-primary)'
             }}
           >
             Install DineOS POS
@@ -161,7 +161,7 @@ export default function PwaInstallModal({
             style={{ 
               fontSize: '13px', 
               lineHeight: 1.5, 
-              color: 'rgba(255, 255, 255, 0.65)', 
+              color: 'var(--text-secondary)', 
               margin: '0 auto',
               maxWidth: '360px'
             }}
@@ -183,8 +183,8 @@ export default function PwaInstallModal({
         >
           <div 
             style={{
-              background: 'rgba(255, 255, 255, 0.04)',
-              border: '1px solid rgba(255, 255, 255, 0.07)',
+              background: 'var(--surface-subtle)',
+              border: '1px solid var(--border-default)',
               borderRadius: '14px',
               padding: '12px',
               display: 'flex',
@@ -194,17 +194,17 @@ export default function PwaInstallModal({
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#10b981' }}>
               <WifiOff size={16} />
-              <span style={{ fontSize: '12px', fontWeight: 700, color: '#f3f4f6' }}>Works Offline</span>
+              <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-primary)' }}>Works Offline</span>
             </div>
-            <span style={{ fontSize: '11px', color: 'rgba(255, 255, 255, 0.5)', lineHeight: 1.4 }}>
+            <span style={{ fontSize: '11px', color: 'var(--text-muted)', lineHeight: 1.4 }}>
               Take orders and bill without internet drops.
             </span>
           </div>
 
           <div 
             style={{
-              background: 'rgba(255, 255, 255, 0.04)',
-              border: '1px solid rgba(255, 255, 255, 0.07)',
+              background: 'var(--surface-subtle)',
+              border: '1px solid var(--border-default)',
               borderRadius: '14px',
               padding: '12px',
               display: 'flex',
@@ -214,17 +214,17 @@ export default function PwaInstallModal({
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#38bdf8' }}>
               <Monitor size={16} />
-              <span style={{ fontSize: '12px', fontWeight: 700, color: '#f3f4f6' }}>Fullscreen View</span>
+              <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-primary)' }}>Fullscreen View</span>
             </div>
-            <span style={{ fontSize: '11px', color: 'rgba(255, 255, 255, 0.5)', lineHeight: 1.4 }}>
+            <span style={{ fontSize: '11px', color: 'var(--text-muted)', lineHeight: 1.4 }}>
               Zero tabs, no URL bar, distraction-free.
             </span>
           </div>
 
           <div 
             style={{
-              background: 'rgba(255, 255, 255, 0.04)',
-              border: '1px solid rgba(255, 255, 255, 0.07)',
+              background: 'var(--surface-subtle)',
+              border: '1px solid var(--border-default)',
               borderRadius: '14px',
               padding: '12px',
               display: 'flex',
@@ -234,17 +234,17 @@ export default function PwaInstallModal({
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#a78bfa' }}>
               <Printer size={16} />
-              <span style={{ fontSize: '12px', fontWeight: 700, color: '#f3f4f6' }}>Hardware Printing</span>
+              <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-primary)' }}>Hardware Printing</span>
             </div>
-            <span style={{ fontSize: '11px', color: 'rgba(255, 255, 255, 0.5)', lineHeight: 1.4 }}>
+            <span style={{ fontSize: '11px', color: 'var(--text-muted)', lineHeight: 1.4 }}>
               Direct thermal KOTs & auto-cut receipts.
             </span>
           </div>
 
           <div 
             style={{
-              background: 'rgba(255, 255, 255, 0.04)',
-              border: '1px solid rgba(255, 255, 255, 0.07)',
+              background: 'var(--surface-subtle)',
+              border: '1px solid var(--border-default)',
               borderRadius: '14px',
               padding: '12px',
               display: 'flex',
@@ -254,9 +254,9 @@ export default function PwaInstallModal({
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#f59e0b' }}>
               <Zap size={16} />
-              <span style={{ fontSize: '12px', fontWeight: 700, color: '#f3f4f6' }}>1-Tap Launch</span>
+              <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-primary)' }}>1-Tap Launch</span>
             </div>
-            <span style={{ fontSize: '11px', color: 'rgba(255, 255, 255, 0.5)', lineHeight: 1.4 }}>
+            <span style={{ fontSize: '11px', color: 'var(--text-muted)', lineHeight: 1.4 }}>
               Dock, Taskbar & Home Screen access.
             </span>
           </div>
@@ -273,9 +273,9 @@ export default function PwaInstallModal({
                 gap: '8px',
                 padding: '14px',
                 borderRadius: '14px',
-                background: 'rgba(16, 185, 129, 0.12)',
-                border: '1px solid rgba(16, 185, 129, 0.3)',
-                color: '#34d399',
+                background: 'var(--status-success-tint)',
+                border: '1px solid rgba(16, 185, 129, 0.35)',
+                color: 'var(--status-success-dark)',
                 fontSize: '14px',
                 fontWeight: 600,
                 marginBottom: '12px'
@@ -287,25 +287,25 @@ export default function PwaInstallModal({
           ) : isIOS ? (
             <div 
               style={{
-                background: 'rgba(255, 255, 255, 0.04)',
-                border: '1px solid rgba(255, 255, 255, 0.08)',
+                background: 'var(--surface-subtle)',
+                border: '1px solid var(--border-default)',
                 borderRadius: '16px',
                 padding: '16px',
                 marginBottom: '14px'
               }}
             >
-              <div style={{ fontSize: '12px', fontWeight: 700, color: '#e2e8f0', marginBottom: '10px' }}>
+              <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '10px' }}>
                 How to install on iOS / iPadOS Safari:
               </div>
-              <ol style={{ margin: 0, paddingLeft: '20px', display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '12px', color: 'rgba(255, 255, 255, 0.75)' }}>
+              <ol style={{ margin: 0, paddingLeft: '20px', display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '12px', color: 'var(--text-secondary)' }}>
                 <li>
-                  Tap the <strong style={{ color: '#ffffff' }}>Share</strong> button in Safari's bottom toolbar (<Share size={13} style={{ display: 'inline', verticalAlign: '-1px' }} />).
+                  Tap the <strong style={{ color: 'var(--text-primary)' }}>Share</strong> button in Safari's bottom toolbar (<Share size={13} style={{ display: 'inline', verticalAlign: '-1px' }} />).
                 </li>
                 <li>
-                  Scroll down and choose <strong style={{ color: '#ffffff' }}>Add to Home Screen</strong> (<PlusSquare size={13} style={{ display: 'inline', verticalAlign: '-1px' }} />).
+                  Scroll down and choose <strong style={{ color: 'var(--text-primary)' }}>Add to Home Screen</strong> (<PlusSquare size={13} style={{ display: 'inline', verticalAlign: '-1px' }} />).
                 </li>
                 <li>
-                  Tap <strong style={{ color: '#ffffff' }}>Add</strong> in the top-right corner.
+                  Tap <strong style={{ color: 'var(--text-primary)' }}>Add</strong> in the top-right corner.
                 </li>
               </ol>
             </div>
@@ -317,7 +317,7 @@ export default function PwaInstallModal({
               style={{
                 width: '100%',
                 height: '48px',
-                background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                background: 'var(--accent-primary)',
                 border: 'none',
                 borderRadius: '14px',
                 color: '#ffffff',
@@ -328,7 +328,7 @@ export default function PwaInstallModal({
                 justifyContent: 'center',
                 gap: '8px',
                 cursor: 'pointer',
-                boxShadow: '0 6px 20px rgba(16, 185, 129, 0.4)',
+                boxShadow: 'var(--shadow-sm)',
                 marginBottom: '10px',
                 transition: 'transform 0.15s ease, box-shadow 0.15s ease'
               }}
@@ -339,18 +339,18 @@ export default function PwaInstallModal({
           ) : (
             <div 
               style={{
-                background: 'rgba(255, 255, 255, 0.04)',
-                border: '1px solid rgba(255, 255, 255, 0.08)',
+                background: 'var(--surface-subtle)',
+                border: '1px solid var(--border-default)',
                 borderRadius: '14px',
                 padding: '14px',
                 fontSize: '12px',
                 lineHeight: 1.5,
-                color: 'rgba(255, 255, 255, 0.7)',
+                color: 'var(--text-secondary)',
                 marginBottom: '12px',
                 textAlign: 'center'
               }}
             >
-              To install on desktop, click the <strong style={{ color: '#ffffff' }}>Install icon (⊕)</strong> in your browser address bar, or open browser menu → <strong style={{ color: '#ffffff' }}>Save and share</strong> → <strong style={{ color: '#ffffff' }}>Install page as app</strong>.
+              To install on desktop, click the <strong style={{ color: 'var(--text-primary)' }}>Install icon (⊕)</strong> in your browser address bar, or open browser menu → <strong style={{ color: 'var(--text-primary)' }}>Save and share</strong> → <strong style={{ color: 'var(--text-primary)' }}>Install page as app</strong>.
             </div>
           )}
 
@@ -362,9 +362,9 @@ export default function PwaInstallModal({
               width: '100%',
               height: '40px',
               background: 'transparent',
-              border: '1px solid rgba(255, 255, 255, 0.12)',
+              border: '1px solid var(--border-default)',
               borderRadius: '12px',
-              color: 'rgba(255, 255, 255, 0.7)',
+              color: 'var(--text-secondary)',
               fontSize: '13px',
               fontWeight: 600,
               cursor: 'pointer'

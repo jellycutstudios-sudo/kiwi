@@ -66,23 +66,23 @@ const renderOrderItemRows = (items, currency, { compact = false } = {}) => {
           flexDirection: 'column',
           gap: 3,
           paddingBottom: compact ? 0 : 8,
-          borderBottom: compact ? 'none' : '1px solid rgba(255,255,255,0.05)'
+          borderBottom: compact ? 'none' : '1px solid var(--color-separator)'
         }}
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
           {compact ? (
-            <span style={{ fontSize: 11.5, color: '#f1f5f9' }}>
-              <strong style={{ color: '#fff' }}>{qtyNum}×</strong> {item.name}
+            <span style={{ fontSize: 11.5, color: 'var(--color-label)' }}>
+              <strong style={{ color: 'var(--color-label)' }}>{qtyNum}×</strong> {item.name}
             </span>
           ) : (
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-              <span style={{ minWidth: 22, height: 22, borderRadius: 6, background: 'rgba(255,255,255,0.08)', color: '#fff', fontSize: 11.5, fontWeight: 800, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+              <span style={{ minWidth: 22, height: 22, borderRadius: 6, background: 'var(--color-fill)', color: 'var(--color-label)', fontSize: 11.5, fontWeight: 800, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                 {qtyNum}
               </span>
-              <span style={{ fontSize: 13, fontWeight: 700, color: '#f8fafc' }}>{item.name}</span>
+              <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-label)' }}>{item.name}</span>
             </div>
           )}
-          <span style={{ fontSize: compact ? 11.5 : 13, fontWeight: 750, color: compact ? 'var(--color-label-secondary)' : '#ffffff', fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>
+          <span style={{ fontSize: compact ? 11.5 : 13, fontWeight: 750, color: compact ? 'var(--color-label-secondary)' : 'var(--color-label)', fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>
             {formatCurrency(baseLineAmount, currency)}
           </span>
         </div>
@@ -97,12 +97,12 @@ const renderOrderItemRows = (items, currency, { compact = false } = {}) => {
               gap: 8,
               paddingLeft: compact ? 16 : 30,
               fontSize: compact ? 11 : 11.5,
-              color: '#94a3b8'
+              color: 'var(--text-muted)'
             }}
           >
             <span>+ {a.name}</span>
             {a.lineAmount > 0 && (
-              <span style={{ fontVariantNumeric: 'tabular-nums', color: '#cbd5e1', fontWeight: 600 }}>
+              <span style={{ fontVariantNumeric: 'tabular-nums', color: 'var(--text-secondary)', fontWeight: 600 }}>
                 +{formatCurrency(a.lineAmount, currency)}
               </span>
             )}
@@ -993,10 +993,10 @@ export default function ActiveOrdersModal({
                             >
                               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, width: '100%' }}>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0, flexWrap: 'wrap' }}>
-                                  <span style={{ fontFamily: 'var(--font-mono, monospace)', fontWeight: 800, fontSize: 13.5, color: '#e2e8f0' }}>
+                                  <span style={{ fontFamily: 'var(--font-mono, monospace)', fontWeight: 800, fontSize: 13.5, color: 'var(--color-label-secondary)' }}>
                                     {ticketNum}
                                   </span>
-                                  <span style={{ fontWeight: 800, fontSize: 15, color: '#ffffff', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                                  <span style={{ fontWeight: 800, fontSize: 15, color: 'var(--color-label)', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                                     {order.tableName ? (
                                       <><Armchair size={15} color="#10b981" /> Table {order.tableName}</>
                                     ) : isDelivery ? (
@@ -1010,18 +1010,18 @@ export default function ActiveOrdersModal({
                                     )}
                                   </span>
                                   {order.customerName && (
-                                    <span style={{ fontSize: 13, color: '#cbd5e1', fontWeight: 600 }}>
+                                    <span style={{ fontSize: 13, color: 'var(--text-secondary)', fontWeight: 600 }}>
                                       · {order.customerName}
                                     </span>
                                   )}
                                 </div>
-                                <span style={{ fontSize: 16, fontWeight: 900, color: '#ffffff', fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>
+                                <span style={{ fontSize: 16, fontWeight: 900, color: 'var(--color-label)', fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>
                                   {formatCurrency(order.total ?? 0, currency)}
                                 </span>
                               </div>
 
-                              <div style={{ fontSize: 12.5, color: '#94a3b8', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', width: '100%' }}>
-                                <strong style={{ color: '#cbd5e1' }}>{itemsCount} {itemsCount === 1 ? 'item' : 'items'}</strong> · {(order.items || []).map(i => `${i.qty > 1 ? `${i.qty}× ` : ''}${i.name}`).join(', ')}
+                              <div style={{ fontSize: 12.5, color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', width: '100%' }}>
+                                <strong style={{ color: 'var(--text-secondary)' }}>{itemsCount} {itemsCount === 1 ? 'item' : 'items'}</strong> · {(order.items || []).map(i => `${i.qty > 1 ? `${i.qty}× ` : ''}${i.name}`).join(', ')}
                               </div>
 
                               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, width: '100%' }}>
@@ -1093,7 +1093,7 @@ export default function ActiveOrdersModal({
                         return (
                           <div className="orders-split-detail">
                             {/* Inspector Header */}
-                            <div style={{ padding: '14px 16px', borderBottom: '1px solid rgba(255, 255, 255, 0.08)', display: 'flex', flexDirection: 'column', gap: 6 }}>
+                            <div style={{ padding: '14px 16px', borderBottom: '1px solid var(--border-default)', display: 'flex', flexDirection: 'column', gap: 6 }}>
                               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
                                   <button
@@ -1103,7 +1103,7 @@ export default function ActiveOrdersModal({
                                   >
                                     ← Orders
                                   </button>
-                                  <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: '#ffffff', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                  <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: 'var(--color-label)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                                     {ticketNum} · {selectedOrder.customerName || (selectedOrder.tableName ? `Table ${selectedOrder.tableName}` : isDelivery ? 'Delivery Order' : isTakeaway ? 'Takeaway Order' : 'Order')}
                                   </h3>
                                 </div>
@@ -1119,7 +1119,7 @@ export default function ActiveOrdersModal({
                                     <button
                                       type="button"
                                       onClick={() => setConfirmVoidId(null)}
-                                      style={{ height: 30, padding: '0 8px', borderRadius: 7, background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.16)', color: '#cbd5e1', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}
+                                      style={{ height: 30, padding: '0 8px', borderRadius: 7, background: 'var(--surface-subtle)', border: '1px solid var(--border-default)', color: 'var(--text-secondary)', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}
                                     >
                                       Keep
                                     </button>
@@ -1164,13 +1164,13 @@ export default function ActiveOrdersModal({
                             {/* Pinned Financial Summary directly above Action Dock */}
                             <div style={{
                               padding: '10px 16px',
-                              borderTop: '1px solid rgba(255, 255, 255, 0.08)',
-                              background: 'rgba(15, 23, 42, 0.55)',
+                              borderTop: '1px solid var(--color-separator)',
+                              background: 'var(--color-bg)',
                               display: 'flex',
                               flexDirection: 'column',
                               gap: 4,
                               fontSize: 12.5,
-                              color: '#94a3b8',
+                              color: 'var(--color-label-secondary)',
                               flexShrink: 0
                             }}>
                               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
@@ -1201,14 +1201,14 @@ export default function ActiveOrdersModal({
                                   <span>{selectedOrder.roundOffAmount > 0 ? '+' : '-'}{formatCurrency(Math.abs(selectedOrder.roundOffAmount), currency)}</span>
                                 </div>
                               )}
-                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', paddingTop: 6, marginTop: 2, borderTop: '1px solid rgba(255,255,255,0.12)', fontSize: 17, fontWeight: 900, color: '#ffffff' }}>
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', paddingTop: 6, marginTop: 2, borderTop: '1px solid var(--color-separator)', fontSize: 17, fontWeight: 900, color: 'var(--color-label)' }}>
                                 <span>Total</span>
                                 <span>{formatCurrency(selectedOrder.total ?? 0, currency)}</span>
                               </div>
                             </div>
 
                             {/* Inspector Sticky Action Dock (Reference Layout) */}
-                            <div style={{ padding: '12px 16px', borderTop: '1px solid rgba(255, 255, 255, 0.1)', background: 'rgba(15, 23, 42, 0.9)', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                            <div style={{ padding: '12px 16px', borderTop: '1px solid var(--color-separator)', background: 'var(--color-bg-elevated)', display: 'flex', flexDirection: 'column', gap: 8 }}>
                               <div style={{ display: 'grid', gridTemplateColumns: isUnpaid && onOpenPayment ? 'repeat(4, minmax(0, 1fr))' : (isUnpaid ? 'repeat(3, minmax(0, 1fr))' : 'repeat(2, minmax(0, 1fr))'), gap: 8 }}>
                                 <button
                                   type="button"
@@ -1225,9 +1225,9 @@ export default function ActiveOrdersModal({
                                     justifyContent: 'center',
                                     gap: 5,
                                     cursor: 'pointer',
-                                    background: selectedOrder.billPrinted ? 'rgba(255, 255, 255, 0.14)' : 'rgba(255, 255, 255, 0.08)',
-                                    border: selectedOrder.billPrinted ? '1px solid rgba(255, 255, 255, 0.3)' : '1px solid rgba(255, 255, 255, 0.18)',
-                                    color: '#f8fafc',
+                                    background: selectedOrder.billPrinted ? 'var(--color-fill)' : 'var(--color-bg-elevated)',
+                                    border: '1px solid var(--color-separator-opaque)',
+                                    color: 'var(--color-label)',
                                     touchAction: 'manipulation'
                                   }}
                                 >
@@ -1252,9 +1252,9 @@ export default function ActiveOrdersModal({
                                       justifyContent: 'center',
                                       gap: 5,
                                       cursor: 'pointer',
-                                      background: 'rgba(255, 255, 255, 0.08)',
-                                      border: '1px solid rgba(255, 255, 255, 0.18)',
-                                      color: '#ffffff',
+                                      background: 'var(--color-bg-elevated)',
+                                      border: '1px solid var(--color-separator-opaque)',
+                                      color: 'var(--color-label)',
                                       touchAction: 'manipulation'
                                     }}
                                   >
@@ -1282,9 +1282,9 @@ export default function ActiveOrdersModal({
                                       justifyContent: 'center',
                                       gap: 5,
                                       cursor: 'pointer',
-                                      background: 'rgba(255, 255, 255, 0.08)',
-                                      border: '1px solid rgba(255, 255, 255, 0.18)',
-                                      color: '#ffffff',
+                                      background: 'var(--color-bg-elevated)',
+                                      border: '1px solid var(--color-separator-opaque)',
+                                      color: 'var(--color-label)',
                                       touchAction: 'manipulation'
                                     }}
                                   >
@@ -1341,7 +1341,7 @@ export default function ActiveOrdersModal({
                                       handleAdvanceStatus(selectedOrder, 'ready', 'Order marked Ready ✓');
                                     }
                                   }}
-                                  style={{ width: '100%', height: 44, borderRadius: 10, background: '#ffffff', border: 'none', color: '#09090b', fontSize: 14, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, cursor: 'pointer', touchAction: 'manipulation' }}
+                                  style={{ width: '100%', height: 44, borderRadius: 10, background: 'var(--color-label)', border: 'none', color: 'var(--color-bg)', fontSize: 14, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, cursor: 'pointer', touchAction: 'manipulation' }}
                                 >
                                   <Bell size={16} /> Order Ready
                                 </button>
@@ -1349,7 +1349,7 @@ export default function ActiveOrdersModal({
                                 <button
                                   type="button"
                                   onClick={() => handleAdvanceStatus(selectedOrder, 'served', 'Order marked Served ✓')}
-                                  style={{ width: '100%', height: 44, borderRadius: 10, background: '#ffffff', border: 'none', color: '#09090b', fontSize: 14, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, cursor: 'pointer', touchAction: 'manipulation' }}
+                                  style={{ width: '100%', height: 44, borderRadius: 10, background: 'var(--color-label)', border: 'none', color: 'var(--color-bg)', fontSize: 14, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, cursor: 'pointer', touchAction: 'manipulation' }}
                                 >
                                   <ChefHat size={16} /> Mark Served
                                 </button>
@@ -1479,7 +1479,7 @@ export default function ActiveOrdersModal({
                                     title="Click to view full dish breakdown"
                                   >
                                     <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                                      <span style={{ fontSize: 12, color: '#e2e8f0', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 180 }}>
+                                      <span style={{ fontSize: 12, color: 'var(--color-label)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 180 }}>
                                         {(order.items || []).map(i => `${i.qty > 1 ? `${i.qty}× ` : ''}${i.name}`).join(', ')}
                                       </span>
                                       <span style={{ color: 'var(--color-label-tertiary)' }}>
@@ -1495,9 +1495,9 @@ export default function ActiveOrdersModal({
                                       <div style={{
                                         marginTop: 6,
                                         padding: '6px 8px',
-                                        background: 'rgba(0, 0, 0, 0.35)',
+                                        background: 'var(--color-bg-elevated)',
                                         borderRadius: 6,
-                                        border: '1px solid rgba(255, 255, 255, 0.08)',
+                                        border: '1px solid var(--color-separator)',
                                         display: 'flex',
                                         flexDirection: 'column',
                                         gap: 3
@@ -1577,7 +1577,7 @@ export default function ActiveOrdersModal({
 
                                 {/* 5. Total Amount */}
                                 <td style={{ textAlign: 'right' }}>
-                                  <span style={{ fontSize: 14.5, fontWeight: 800, color: '#f8fafc', letterSpacing: '-0.2px', fontVariantNumeric: 'tabular-nums' }}>
+                                  <span style={{ fontSize: 14.5, fontWeight: 800, color: 'var(--color-label)', letterSpacing: '-0.2px', fontVariantNumeric: 'tabular-nums' }}>
                                     {String(formatCurrency(order.total ?? 0, currency) || '').replace(/\.00$/, '')}
                                   </span>
                                 </td>
@@ -1599,9 +1599,9 @@ export default function ActiveOrdersModal({
                                           fontWeight: 700,
                                           padding: '0 13px',
                                           borderRadius: 9,
-                                          background: 'rgba(255, 255, 255, 0.08)',
-                                          border: '1px solid rgba(255, 255, 255, 0.18)',
-                                          color: '#ffffff',
+                                          background: 'var(--color-fill)',
+                                          border: '1px solid var(--color-separator)',
+                                          color: 'var(--color-label)',
                                           display: 'inline-flex',
                                           alignItems: 'center',
                                           gap: 5,
@@ -1626,9 +1626,9 @@ export default function ActiveOrdersModal({
                                         height: 40,
                                         padding: 0,
                                         borderRadius: 9,
-                                        background: order.billPrinted ? 'rgba(56, 189, 248, 0.14)' : 'rgba(255, 255, 255, 0.08)',
-                                        border: order.billPrinted ? '1px solid rgba(56, 189, 248, 0.4)' : '1px solid rgba(255, 255, 255, 0.18)',
-                                        color: order.billPrinted ? '#38bdf8' : '#e2e8f0',
+                                        background: order.billPrinted ? 'rgba(56, 189, 248, 0.14)' : 'var(--color-fill)',
+                                        border: order.billPrinted ? '1px solid rgba(56, 189, 248, 0.4)' : '1px solid var(--color-separator)',
+                                        color: order.billPrinted ? '#0284c7' : 'var(--color-label)',
                                         display: 'inline-flex',
                                         alignItems: 'center',
                                         justifyContent: 'center',
@@ -1658,9 +1658,9 @@ export default function ActiveOrdersModal({
                                               height: 40,
                                               padding: 0,
                                               borderRadius: 9,
-                                              background: 'rgba(255, 255, 255, 0.08)',
-                                              border: '1px solid rgba(255, 255, 255, 0.18)',
-                                              color: '#e2e8f0',
+                                              background: 'var(--color-fill)',
+                                              border: '1px solid var(--color-separator)',
+                                              color: 'var(--color-label)',
                                               display: 'inline-flex',
                                               alignItems: 'center',
                                               justifyContent: 'center',
@@ -1758,15 +1758,15 @@ export default function ActiveOrdersModal({
                           <div
                             key={order.id}
                             style={{
-                              background: 'var(--color-card, #181b26)',
+                              background: 'var(--surface-card)',
                               borderRadius: 14,
-                              border: isOnlinePending ? '1.5px solid #a855f7' : (isReady ? '1.5px solid #10b981' : '1.5px solid rgba(255, 255, 255, 0.13)'),
+                              border: isOnlinePending ? '1.5px solid #a855f7' : (isReady ? '1.5px solid #10b981' : '1px solid var(--border-default)'),
                               padding: '12px 14px',
                               display: 'flex',
                               flexDirection: 'column',
                               gap: 10,
                               overflow: 'hidden',
-                              boxShadow: '0 4px 14px rgba(0, 0, 0, 0.4)',
+                              boxShadow: 'var(--shadow-sm)',
                               transition: 'all 0.15s ease',
                             }}
                           >
@@ -1774,7 +1774,7 @@ export default function ActiveOrdersModal({
                             <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
                               <div style={{ minWidth: 0, flex: 1 }}>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
-                                  <span style={{ fontSize: 16, fontWeight: 800, color: '#ffffff', letterSpacing: '-0.3px' }}>
+                                  <span style={{ fontSize: 16, fontWeight: 800, color: 'var(--color-label)', letterSpacing: '-0.3px' }}>
                                     {order.tableName 
                                       ? `Table ${order.tableName}` 
                                       : (order.token 
@@ -1847,16 +1847,16 @@ export default function ActiveOrdersModal({
                                   )}
                                 </div>
 
-                                <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 3, fontWeight: 500, display: 'flex', alignItems: 'center', gap: 6 }}>
+                                <div style={{ fontSize: 12, color: 'var(--color-label-secondary)', marginTop: 3, fontWeight: 500, display: 'flex', alignItems: 'center', gap: 6 }}>
                                   <span>{itemsCount} items</span>
                                   <span>•</span>
-                                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, color: elapsedMins > 25 ? '#f87171' : (elapsedMins > 15 ? '#fbbf24' : '#94a3b8'), fontWeight: elapsedMins > 15 ? 700 : 500 }}>
+                                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, color: elapsedMins > 25 ? '#dc2626' : (elapsedMins > 15 ? '#d97706' : 'var(--color-label-secondary)'), fontWeight: elapsedMins > 15 ? 700 : 500 }}>
                                     <Clock size={11} /> {elapsedMins}m
                                   </span>
                                   {order.customerName && (
                                     <>
                                       <span>•</span>
-                                      <span style={{ color: '#e2e8f0', fontWeight: 600 }}>{order.customerName}</span>
+                                      <span style={{ color: 'var(--color-label)', fontWeight: 600 }}>{order.customerName}</span>
                                     </>
                                   )}
                                 </div>
@@ -1875,10 +1875,10 @@ export default function ActiveOrdersModal({
                               style={{ cursor: 'pointer', padding: '2px 0' }}
                             >
                               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                                <span style={{ fontSize: 12.5, color: '#cbd5e1', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1 }}>
+                                <span style={{ fontSize: 12.5, color: 'var(--text-secondary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1 }}>
                                   {(order.items || []).map(i => `${i.qty > 1 ? `${i.qty}× ` : ''}${i.name}`).join(', ')}
                                 </span>
-                                <span style={{ color: '#64748b' }}>
+                                <span style={{ color: 'var(--text-muted)' }}>
                                   {isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
                                 </span>
                               </div>
@@ -1887,9 +1887,9 @@ export default function ActiveOrdersModal({
                                 <div style={{
                                   marginTop: 8,
                                   padding: '8px 10px',
-                                  background: 'rgba(0, 0, 0, 0.25)',
+                                  background: 'var(--surface-subtle)',
                                   borderRadius: 8,
-                                  border: '1px solid rgba(255, 255, 255, 0.08)',
+                                  border: '1px solid var(--border-default)',
                                   display: 'flex',
                                   flexDirection: 'column',
                                   gap: 6
@@ -1900,7 +1900,7 @@ export default function ActiveOrdersModal({
                             </div>
 
                             {/* Action Buttons */}
-                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingTop: 10, borderTop: '1px solid rgba(255, 255, 255, 0.08)' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingTop: 10, borderTop: '1px solid var(--border-default)' }}>
                               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                                 {onLoadOrderToCart && (
                                   <button
@@ -1916,9 +1916,9 @@ export default function ActiveOrdersModal({
                                       gap: 5,
                                       padding: '0 12px',
                                       borderRadius: 9,
-                                      background: 'rgba(255, 255, 255, 0.07)',
-                                      border: '1px solid rgba(255, 255, 255, 0.15)',
-                                      color: '#e2e8f0',
+                                      background: 'var(--color-fill)',
+                                      border: '1px solid var(--color-separator)',
+                                      color: 'var(--color-label)',
                                       display: 'inline-flex',
                                       alignItems: 'center',
                                       cursor: 'pointer',
@@ -1939,9 +1939,9 @@ export default function ActiveOrdersModal({
                                     gap: 5,
                                     padding: '0 12px',
                                     borderRadius: 9,
-                                    background: order.billPrinted ? 'rgba(56, 189, 248, 0.1)' : 'rgba(255, 255, 255, 0.07)',
-                                    border: order.billPrinted ? '1px solid rgba(56, 189, 248, 0.35)' : '1px solid rgba(255, 255, 255, 0.15)',
-                                    color: order.billPrinted ? '#38bdf8' : '#e2e8f0',
+                                    background: order.billPrinted ? 'rgba(56, 189, 248, 0.12)' : 'var(--surface-subtle)',
+                                    border: order.billPrinted ? '1px solid rgba(56, 189, 248, 0.4)' : '1px solid var(--border-default)',
+                                    color: order.billPrinted ? 'var(--status-info)' : 'var(--text-primary)',
                                     display: 'inline-flex',
                                     alignItems: 'center',
                                     cursor: 'pointer',
@@ -2102,7 +2102,7 @@ export default function ActiveOrdersModal({
                           <tr key={order.id}>
                             {/* 1. Ticket # */}
                             <td>
-                              <span style={{ fontFamily: 'var(--font-mono, monospace)', fontWeight: 800, color: '#ffffff', fontSize: 13 }}>
+                              <span style={{ fontFamily: 'var(--font-mono, monospace)', fontWeight: 800, color: 'var(--color-label)', fontSize: 13 }}>
                                 {ticketNum}
                               </span>
                             </td>
@@ -2117,7 +2117,7 @@ export default function ActiveOrdersModal({
                             {/* 3. Table / Guest */}
                             <td>
                               <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                                <span style={{ fontWeight: 800, fontSize: 13, color: '#ffffff' }}>
+                                <span style={{ fontWeight: 800, fontSize: 13, color: 'var(--color-label)' }}>
                                   {order.tableName ? `Table ${order.tableName}` : (order.token ? `Token #${order.token}` : 'Walk-in / Takeaway')}
                                 </span>
                                 {order.customerName && (
@@ -2136,7 +2136,7 @@ export default function ActiveOrdersModal({
                                 title="Click to view full breakdown"
                               >
                                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                  <span style={{ fontSize: 12, color: '#e2e8f0', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 220 }}>
+                                  <span style={{ fontSize: 12, color: 'var(--color-label)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 220 }}>
                                     {(order.items || []).map(i => `${i.qty > 1 ? `${i.qty}× ` : ''}${i.name}`).join(', ')}
                                   </span>
                                   <span style={{ color: 'var(--color-label-tertiary)' }}>
@@ -2245,9 +2245,9 @@ export default function ActiveOrdersModal({
                                     fontWeight: 700,
                                     padding: '0 9px',
                                     borderRadius: 6,
-                                    background: 'rgba(255, 255, 255, 0.08)',
-                                    border: '1px solid rgba(255, 255, 255, 0.18)',
-                                    color: '#ffffff',
+                                    background: 'var(--surface-subtle)',
+                                    border: '1px solid var(--border-default)',
+                                    color: 'var(--text-primary)',
                                     display: 'inline-flex',
                                     alignItems: 'center',
                                     gap: 4,
@@ -2333,14 +2333,14 @@ export default function ActiveOrdersModal({
 
                             {/* 3. Table / Guest */}
                             <td>
-                              <span style={{ fontWeight: 800, fontSize: 13, color: '#ffffff' }}>
+                              <span style={{ fontWeight: 800, fontSize: 13, color: 'var(--color-label)' }}>
                                 {order.tableName ? `Table ${order.tableName}` : (order.token ? `Token #${order.token}` : 'Order')}
                               </span>
                             </td>
 
                             {/* 4. Items Cancelled */}
                             <td>
-                              <span style={{ fontSize: 12, color: '#cbd5e1' }}>
+                              <span style={{ fontSize: 12, color: 'var(--color-label-secondary)' }}>
                                 {(order.items || []).map(i => `${i.qty > 1 ? `${i.qty}× ` : ''}${i.name}`).join(', ') || 'No items listed'}
                               </span>
                             </td>

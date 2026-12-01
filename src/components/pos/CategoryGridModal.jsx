@@ -68,7 +68,7 @@ export default function CategoryGridModal({
         alignItems: 'center',
         justifyContent: 'center',
         padding: '20px',
-        background: 'rgba(0, 0, 0, 0.78)',
+        background: 'var(--modal-backdrop)',
         backdropFilter: 'blur(10px)',
       }}
       onClick={(e) => {
@@ -88,9 +88,9 @@ export default function CategoryGridModal({
           flexDirection: 'column',
           borderRadius: '20px',
           overflow: 'hidden',
-          background: '#0d101a',
-          border: '1px solid rgba(255, 255, 255, 0.15)',
-          boxShadow: '0 32px 100px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(255, 255, 255, 0.08)',
+          background: 'var(--surface-card)',
+          border: '1px solid var(--border-default)',
+          boxShadow: 'var(--shadow-xl)',
         }}
       >
         {/* Subtle Mobile Bottom-Sheet Handle */}
@@ -105,10 +105,10 @@ export default function CategoryGridModal({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            borderBottom: '1px solid rgba(255, 255, 255, 0.1)',
+            borderBottom: '1px solid var(--border-default)',
             gap: '10px',
             flexWrap: 'wrap',
-            background: 'rgba(255, 255, 255, 0.02)',
+            background: 'var(--surface-chrome)',
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -117,9 +117,9 @@ export default function CategoryGridModal({
                 width: '34px',
                 height: '34px',
                 borderRadius: '10px',
-                background: 'rgba(16, 185, 129, 0.16)',
-                border: '1px solid rgba(16, 185, 129, 0.4)',
-                color: '#34d399',
+                background: 'var(--status-success-tint)',
+                border: '1px solid rgba(16, 185, 129, 0.35)',
+                color: 'var(--status-success-dark)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -134,7 +134,7 @@ export default function CategoryGridModal({
                   margin: 0,
                   fontSize: '17px',
                   fontWeight: 800,
-                  color: '#ffffff',
+                  color: 'var(--text-primary)',
                   letterSpacing: '-0.02em',
                 }}
               >
@@ -146,8 +146,8 @@ export default function CategoryGridModal({
                   fontWeight: 750,
                   padding: '2px 8px',
                   borderRadius: '999px',
-                  background: 'rgba(255, 255, 255, 0.1)',
-                  color: '#94a3b8',
+                  background: 'var(--surface-subtle)',
+                  color: 'var(--text-muted)',
                 }}
               >
                 {categories.length}
@@ -170,7 +170,7 @@ export default function CategoryGridModal({
                   style={{
                     position: 'absolute',
                     left: '10px',
-                    color: '#94a3b8',
+                    color: 'var(--text-muted)',
                     pointerEvents: 'none',
                   }}
                 />
@@ -185,9 +185,9 @@ export default function CategoryGridModal({
                     padding: '0 26px 0 30px',
                     fontSize: '13px',
                     borderRadius: '9px',
-                    border: '1px solid rgba(255, 255, 255, 0.14)',
-                    background: 'rgba(0, 0, 0, 0.35)',
-                    color: '#ffffff',
+                    border: '1px solid var(--border-default)',
+                    background: 'var(--surface-subtle)',
+                    color: 'var(--text-primary)',
                     outline: 'none',
                   }}
                 />
@@ -200,7 +200,7 @@ export default function CategoryGridModal({
                       right: '6px',
                       background: 'transparent',
                       border: 'none',
-                      color: '#94a3b8',
+                      color: 'var(--text-muted)',
                       cursor: 'pointer',
                       padding: 2,
                     }}
@@ -223,9 +223,9 @@ export default function CategoryGridModal({
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                background: 'rgba(255, 255, 255, 0.08)',
-                border: '1px solid rgba(255, 255, 255, 0.12)',
-                color: '#ffffff',
+                background: 'var(--surface-subtle)',
+                border: '1px solid var(--border-default)',
+                color: 'var(--text-primary)',
                 touchAction: 'manipulation',
               }}
               title="Close (Esc)"
@@ -312,8 +312,8 @@ export default function CategoryGridModal({
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <Plus size={16} strokeWidth={2.5} style={{ color: '#fbbf24', flexShrink: 0 }} />
-                  <span className="pos-cat-modal-title" style={{ color: '#f8fafc' }}>
+                  <Plus size={16} strokeWidth={2.5} style={{ color: 'var(--accent-warm)', flexShrink: 0 }} />
+                  <span className="pos-cat-modal-title" style={{ color: 'var(--text-primary)' }}>
                     Custom Item
                   </span>
                 </div>
@@ -323,7 +323,7 @@ export default function CategoryGridModal({
           </div>
 
           {filteredCategories.length === 0 && (
-            <div style={{ textAlign: 'center', padding: '36px 16px', color: '#94a3b8' }}>
+            <div style={{ textAlign: 'center', padding: '36px 16px', color: 'var(--text-muted)' }}>
               <p style={{ margin: 0, fontSize: '14px', fontWeight: 600 }}>No categories matching "{search}"</p>
               <button
                 type="button"

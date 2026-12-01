@@ -1126,7 +1126,7 @@ export default function Dashboard() {
             </span>
           </div>
           {/* Visual Occupancy Progress Bar */}
-          <div style={{ width: '100%', height: 6, borderRadius: 999, background: 'rgba(255, 255, 255, 0.08)', overflow: 'hidden', marginTop: 4, marginBottom: 4 }}>
+          <div style={{ width: '100%', height: 6, borderRadius: 999, background: 'var(--surface-subtle)', overflow: 'hidden', marginTop: 4, marginBottom: 4 }}>
             <div
               style={{
                 width: `${Math.min(100, occupancyPct)}%`,

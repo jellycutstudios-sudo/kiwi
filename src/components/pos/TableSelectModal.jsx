@@ -163,9 +163,6 @@ export default function TableSelectModal({ restaurantId, currency = 'INR', table
               <h2 className="table-select-title">
                 {t('selectTable')}
               </h2>
-              <span className="table-select-count-badge">
-                {counts.free} Free · {tables.length} Total
-              </span>
             </div>
           </div>
 
@@ -276,25 +273,13 @@ export default function TableSelectModal({ restaurantId, currency = 'INR', table
           <div key={`${selectedZone}_${filterStatus}`} className="table-select-grid-animated">
             {groupedSections && groupedSections.length > 0 ? (
               <div className="table-select-sections-container">
-                {groupedSections.map(sec => {
-                  const secFree = sec.tables.filter(t => getEffectiveStatus(t) === 'free').length;
-                  const secOccupied = sec.tables.filter(t => getEffectiveStatus(t) === 'occupied').length;
-                  const secReserved = sec.tables.filter(t => getEffectiveStatus(t) === 'reserved').length;
-
-                  return (
+                {groupedSections.map(sec => (
                     <div key={sec.id} className="table-select-section-group" id={`table-zone-section-${sec.id}`}>
                       <div className="table-select-section-header">
                         <div className="table-select-section-title-wrap">
                           <span className="table-select-section-dot" />
                           <span className="table-select-section-name">{sec.label}</span>
-                        </div>
-                        <div className="table-select-section-metrics">
-                          <span className="table-select-sec-stat free">{secFree} Free</span>
-                          <span className="table-select-sec-stat occupied">{secOccupied} Seated</span>
-                          {secReserved > 0 && (
-                            <span className="table-select-sec-stat reserved">{secReserved} Reserved</span>
-                          )}
-                          <span className="table-select-sec-stat total">{sec.tables.length} Total</span>
+                          <span className="table-select-sec-count">{sec.tables.length}</span>
                         </div>
                       </div>
 
@@ -302,8 +287,7 @@ export default function TableSelectModal({ restaurantId, currency = 'INR', table
                         {sec.tables.map(renderCompactCard)}
                       </div>
                     </div>
-                  );
-                })}
+                  ))}
               </div>
             ) : (
               <div className="table-compact-grid">
@@ -323,23 +307,6 @@ export default function TableSelectModal({ restaurantId, currency = 'INR', table
           </div>
         </div>
 
-        {/* Modal Footer */}
-        <div className="modal-footer table-select-footer" style={{ padding: '10px 18px', borderTop: '1px solid var(--color-separator)' }}>
-          <div className="table-select-legend" style={{ display: 'flex', alignItems: 'center', gap: 14, fontSize: 11.5, color: 'var(--color-label-tertiary)', marginRight: 'auto' }}>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-              <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#22c55e' }} /> Free
-            </span>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-              <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#38bdf8' }} /> Occupied
-            </span>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-              <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#f59e0b' }} /> Reserved
-            </span>
-          </div>
-          <button className="btn btn-secondary table-select-cancel-btn" onClick={onClose} style={{ height: 38, padding: '0 18px', fontSize: 13.5, borderRadius: 9 }}>
-            Close
-          </button>
-        </div>
       </div>
     </div>
   );

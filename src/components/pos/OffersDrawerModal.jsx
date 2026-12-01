@@ -53,7 +53,7 @@ export default function OffersDrawerModal({
         position: 'fixed',
         inset: 0,
         zIndex: 9999,
-        backgroundColor: 'rgba(0, 0, 0, 0.65)',
+        backgroundColor: 'var(--modal-backdrop)',
         backdropFilter: 'blur(3px)',
         display: 'flex',
         alignItems: 'center',
@@ -68,9 +68,9 @@ export default function OffersDrawerModal({
           width: '100%',
           maxWidth: 460,
           maxHeight: '88vh',
-          background: 'var(--color-bg-elevated, #1e2230)',
+          background: 'var(--surface-card)',
           borderRadius: 16,
-          boxShadow: '0 20px 40px rgba(0,0,0,0.4), 0 0 0 1px var(--color-separator, rgba(255,255,255,0.1))',
+          boxShadow: 'var(--shadow-xl), 0 0 0 1px var(--border-default)',
           display: 'flex',
           flexDirection: 'column',
           overflow: 'hidden'
@@ -261,8 +261,9 @@ export default function OffersDrawerModal({
                   ) : (
                     <span style={{
                       fontSize: 10.5,
-                      color: 'var(--color-label-tertiary, #64748b)',
-                      background: 'rgba(255,255,255,0.04)',
+                      color: 'var(--text-muted)',
+                      background: 'var(--surface-subtle)',
+                      border: '1px solid var(--border-default)',
                       padding: '3px 8px',
                       borderRadius: 6,
                       flexShrink: 0

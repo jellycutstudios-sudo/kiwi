@@ -266,7 +266,7 @@ describe('Pillar 3: Mobile Waiter Handheld & Course Engine', () => {
     fireEvent.click(screen.getByText('Quarter'));
 
     // Confirm selection
-    const confirmBtn = screen.getByRole('button', { name: /Add to Cart/i });
+    const confirmBtn = screen.getByRole('button', { name: /Add · ₹/i });
     fireEvent.click(confirmBtn);
 
     // Cart contains Garlic chicken with sub-options
@@ -346,8 +346,8 @@ describe('Pillar 3: Mobile Waiter Handheld & Course Engine', () => {
     fireEvent.click(incBtn);
     expect(screen.getByText('Pick style then portion — 2 items')).toBeTruthy();
 
-    // Confirm button updates to "Add 2 to Cart · ₹1,500.00"
-    const confirmBtn = screen.getByRole('button', { name: /Add 2 to Cart · ₹1,500\.00/i });
+    // Confirm button updates to "Add · ₹1,500"
+    const confirmBtn = screen.getByRole('button', { name: /Add · ₹1,500/i });
     expect(confirmBtn).toBeTruthy();
 
     // Confirm and add to cart
@@ -432,7 +432,7 @@ describe('Pillar 3: Mobile Waiter Handheld & Course Engine', () => {
     expect(screen.getByText('Pick style then portion — 3 items')).toBeTruthy();
     expect(screen.getByText(/3 selected/i)).toBeTruthy();
 
-    const confirmBtn = screen.getByRole('button', { name: /Add 3 to Cart · ₹1,850.00/i });
+    const confirmBtn = screen.getByRole('button', { name: /Add · ₹1,850/i });
     expect(confirmBtn).toBeTruthy();
 
     // Confirm both portions together!

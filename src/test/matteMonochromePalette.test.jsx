@@ -75,11 +75,11 @@ describe('Matte Monochrome Palette System', () => {
     expect(lightNavMatch[1]).toContain('color: #0f172a');
   });
 
-  it('sets dark mode primary buttons to solid matte white pill with dark text', () => {
+  it('sets dark mode primary buttons to electric blue with crisp white text', () => {
     const darkBtnMatch = css.match(/\[data-theme="dark"\]\s+\.btn-primary\s*\{([^}]+)\}/);
     expect(darkBtnMatch).not.toBeNull();
-    expect(darkBtnMatch[1]).toContain('background: #ffffff !important');
-    expect(darkBtnMatch[1]).toContain('color: #09090b !important');
+    expect(darkBtnMatch[1]).toContain('background: #3b82f6 !important');
+    expect(darkBtnMatch[1]).toContain('color: #ffffff !important');
     expect(darkBtnMatch[1]).not.toContain('#10b981');
   });
 
@@ -90,11 +90,26 @@ describe('Matte Monochrome Palette System', () => {
     expect(darkFocusMatch[1]).not.toContain('#10b981');
   });
 
-  it('sets dark mode TableMap floor tab to high-contrast white', () => {
+  it('sets dark mode TableMap floor tab to electric blue active state', () => {
     const darkFloorTabMatch = css.match(/\[data-theme="dark"\]\s+\.tm-floor-tab--active[^{]*\{([^}]+)\}/);
     expect(darkFloorTabMatch).not.toBeNull();
-    expect(darkFloorTabMatch[1]).toContain('background: #ffffff !important');
-    expect(darkFloorTabMatch[1]).toContain('color: #09090b !important');
+    expect(darkFloorTabMatch[1]).toContain('background: #3b82f6 !important');
+    expect(darkFloorTabMatch[1]).toContain('color: #ffffff !important');
+  });
+
+  it('defines unified semantic tokens and legacy aliases in theme.css', () => {
+    const themePath = path.resolve(__dirname, '../styles/theme.css');
+    const themeCss = fs.readFileSync(themePath, 'utf-8');
+    expect(themeCss).toContain('--surface-canvas: #eef1f5');
+    expect(themeCss).toContain('--accent-primary: #0051c3');
+    expect(themeCss).toContain('--accent-warm: #f38020');
+    expect(themeCss).toContain('--surface-canvas: #040508');
+    expect(themeCss).toContain('--accent-primary: #3b82f6');
+    expect(themeCss).toContain('--color-card: var(--surface-card)');
+    expect(themeCss).toContain('--color-bg-card: var(--surface-card)');
+    expect(themeCss).toContain('--color-bg-base: var(--surface-canvas)');
+    expect(themeCss).toContain('--color-label-primary: var(--text-primary)');
+    expect(themeCss).toContain('--color-surface: var(--surface-card)');
   });
 
   it('preserves real-world semantic green on veg badges and free table indicators', () => {
@@ -177,10 +192,10 @@ describe('Matte Monochrome Palette System', () => {
       expect(css).toContain('.table-3d-item-wrapper');
       expect(css).toContain('.table-3d-chair');
 
-      // Occupied 3D card uses Ocean Blue
+      // Occupied 3D card uses Cloudflare Blue
       const occupied3d = css.match(/\.table-3d-card\.occupied\s*\{([^}]+)\}/);
       expect(occupied3d).not.toBeNull();
-      expect(occupied3d[1]).toContain('#0284c7');
+      expect(occupied3d[1]).toContain('#0051c3');
 
       // Billed 3D card uses Golden Amber
       const billed3d = css.match(/\.table-3d-card\.billed\s*\{([^}]+)\}/);
@@ -190,7 +205,7 @@ describe('Matte Monochrome Palette System', () => {
       // Reserved 3D card uses Royal Purple
       const reserved3d = css.match(/\.table-3d-card\.reserved\s*\{([^}]+)\}/);
       expect(reserved3d).not.toBeNull();
-      expect(reserved3d[1]).toContain('#a855f7');
+      expect(reserved3d[1]).toContain('#8b5cf6');
     });
   });
 });

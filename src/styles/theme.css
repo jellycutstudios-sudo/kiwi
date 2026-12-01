@@ -1,0 +1,356 @@
+/* ============================================================
+   DineOS Unified Theme System — Single Source of Truth
+   Light Theme: Cloudflare Clean Studio (#f9fafb canvas, #ffffff cards, #0051c3 blue, subtle #f38020 orange)
+   Dark Theme:  Obsidian Layered Dark (#040508 canvas, #0b0f19 chrome, #131825 cards, #3b82f6 electric blue)
+   ============================================================ */
+
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+
+  /* ── 1. Core Semantic Surfaces ── */
+  --surface-canvas: #eef1f5;
+  --surface-chrome: #ffffff;
+  --surface-card: #ffffff;
+  --surface-subtle: #e5e9f0;
+  --surface-hover: #eef1f5;
+  --surface-active: #dfe4ec;
+  --modal-backdrop: rgba(15, 23, 42, 0.38);
+
+  /* ── 2. Core Semantic Text / Ink ── */
+  --text-primary: #1d1d1f;
+  --text-secondary: #4b5563;
+  --text-muted: #6b7280;
+  --text-placeholder: #9ca3af;
+  --text-on-accent: #ffffff;
+
+  /* ── 3. Core Semantic Borders ── */
+  --border-subtle: #eef1f5;
+  --border-default: #d8dee6;
+  --border-strong: #c2cad6;
+
+  /* ── 4. Brand Accents (Cloudflare Light) ── */
+  --accent-primary: #0051c3;
+  --accent-primary-hover: #003e99;
+  --accent-primary-active: #002e70;
+  --accent-primary-tint: #eff6ff;
+  --accent-primary-border: #bfdbfe;
+  --accent-warm: #f38020;
+  --accent-warm-tint: #fff7ed;
+  --accent-warm-border: #fed7aa;
+
+  /* ── 5. Semantic Status Colors ── */
+  --status-success: #10b981;
+  --status-success-dark: #059669;
+  --status-success-tint: #ecfdf5;
+  --status-warning: #d97706;
+  --status-warning-tint: #fffbeb;
+  --status-danger: #dc2626;
+  --status-danger-tint: #fef2f2;
+  --status-info: #0284c7;
+  --status-info-tint: #f0f9ff;
+
+  /* ── 6. Elevation & Focus Rings ── */
+  --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.03);
+  --shadow-md: 0 4px 12px -2px rgba(15, 23, 42, 0.08), 0 2px 4px -1px rgba(15, 23, 42, 0.03);
+  --shadow-lg: 0 12px 28px -4px rgba(15, 23, 42, 0.1), 0 4px 10px -2px rgba(15, 23, 42, 0.04);
+  --shadow-xl: 0 20px 44px -6px rgba(15, 23, 42, 0.14), 0 8px 16px -4px rgba(15, 23, 42, 0.05);
+  --shadow-2xl: 0 24px 56px -8px rgba(15, 23, 42, 0.18);
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --focus-ring: 0 0 0 3px rgba(0, 81, 195, 0.18);
+
+  --clay-shadow-sm: var(--shadow-sm);
+  --clay-shadow-md: var(--shadow-md);
+  --clay-shadow-lg: var(--shadow-lg);
+  --clay-press: inset 0 1px 3px rgba(15, 23, 42, 0.08);
+
+  /* ── 7. Legacy & Alias Token Bridge (Zero Undefined Vars) ── */
+  --color-bg: var(--surface-canvas);
+  --color-bg-base: var(--surface-canvas);
+  --color-bg-grouped: var(--surface-canvas);
+  --color-bg-secondary: var(--surface-chrome);
+  --color-bg-tertiary: var(--surface-subtle);
+  --color-bg-elevated: var(--surface-card);
+  --color-bg-primary: var(--surface-card);
+  --color-card: var(--surface-card);
+  --color-bg-card: var(--surface-card);
+  --color-surface: var(--surface-card);
+  --color-surface-subtle: var(--surface-subtle);
+  --sidebar-bg: var(--surface-chrome);
+  --topbar-bg: var(--surface-chrome);
+
+  --color-label: var(--text-primary);
+  --color-label-primary: var(--text-primary);
+  --color-text: var(--text-primary);
+  --color-label-secondary: var(--text-secondary);
+  --color-text-secondary: var(--text-secondary);
+  --color-label-tertiary: var(--text-muted);
+  --color-gray: var(--text-muted);
+  --color-label-quat: var(--text-placeholder);
+  --color-label-quaternary: var(--text-placeholder);
+
+  --color-separator: var(--border-default);
+  --color-separator-subtle: var(--border-subtle);
+  --color-separator-opaque: var(--border-strong);
+  --color-separator-hover: var(--border-strong);
+  --color-border: var(--border-default);
+
+  --color-fill: rgba(17, 24, 39, 0.04);
+  --color-fill-secondary: rgba(17, 24, 39, 0.08);
+  --color-fill-tertiary: rgba(17, 24, 39, 0.02);
+  --color-fill-quaternary: rgba(17, 24, 39, 0.015);
+
+  --color-primary: var(--accent-primary);
+  --color-primary-dark: var(--accent-primary-hover);
+  --color-primary-light: rgba(0, 81, 195, 0.1);
+  --color-accent: #10b981;
+  --color-accent-light: rgba(16, 185, 129, 0.12);
+  --color-accent-opaque: rgba(16, 185, 129, 0.22);
+  --color-accent-hover: #059669;
+  --accent: #10b981;
+  --accent-rgb: 16, 185, 129;
+
+  /* 6-color semantic brand palette */
+  --color-brand-pink: #ff4d8b;
+  --color-brand-pink-light: rgba(255, 77, 139, 0.12);
+  --color-brand-teal: #10b981;
+  --color-brand-teal-light: rgba(16, 185, 129, 0.12);
+  --color-brand-lavender: #8b5cf6;
+  --color-brand-lavender-light: rgba(139, 92, 246, 0.14);
+  --color-brand-peach: #f38020;
+  --color-brand-peach-light: rgba(243, 128, 32, 0.14);
+  --color-brand-ochre: #f59e0b;
+  --color-brand-ochre-light: rgba(245, 158, 11, 0.14);
+  --color-brand-mint: #10b981;
+  --color-brand-mint-light: rgba(16, 185, 129, 0.14);
+  --color-brand-coral: #f38020;
+
+  --color-green: #10b981;
+  --color-success: #10b981;
+  --color-green-light: rgba(16, 185, 129, 0.12);
+  --color-green-opaque: rgba(16, 185, 129, 0.24);
+  --color-red: #ef4444;
+  --color-danger: #ef4444;
+  --color-red-light: rgba(239, 68, 68, 0.12);
+  --color-orange: #f38020;
+  --color-orange-light: rgba(243, 128, 32, 0.12);
+  --color-yellow: #f59e0b;
+  --color-yellow-light: rgba(245, 158, 11, 0.12);
+  --color-purple: #8b5cf6;
+  --color-purple-light: rgba(139, 92, 246, 0.12);
+  --color-teal: #10b981;
+  --color-teal-light: rgba(16, 185, 129, 0.12);
+  --color-indigo: #6366f1;
+  --color-blue: #0051c3;
+  --color-blue-light: rgba(0, 81, 195, 0.1);
+  --color-pink: #ec4899;
+
+  /* Dark fixed utility surfaces (KDS / Token screens) */
+  --color-surface-dark: #040508;
+  --color-surface-dark-elevated: #131825;
+  --color-separator-dark: rgba(255, 255, 255, 0.1);
+  --color-on-dark: #ffffff;
+  --color-on-dark-soft: #94a3b8;
+
+  /* Status dot mapping */
+  --status-free: #10b981;
+  --status-occupied: #0051c3;
+  --status-reserved: #8b5cf6;
+  --status-pending: #6b7280;
+  --status-ready: #10b981;
+
+  /* Culinary Monogram Palettes — Light */
+  --item-visual-indigo-bg: linear-gradient(135deg, #e0e7ff 0%, #c7d2fe 100%);
+  --item-visual-indigo-color: #312e81;
+  --item-visual-indigo-border: #818cf8;
+  --item-visual-indigo-glow: rgba(49, 46, 129, 0.12);
+
+  --item-visual-crimson-bg: linear-gradient(135deg, #fee2e2 0%, #fecaca 100%);
+  --item-visual-crimson-color: #991b1b;
+  --item-visual-crimson-border: #f87171;
+  --item-visual-crimson-glow: rgba(153, 27, 27, 0.12);
+
+  --item-visual-emerald-bg: linear-gradient(135deg, #dcfce7 0%, #bbf7d0 100%);
+  --item-visual-emerald-color: #14532d;
+  --item-visual-emerald-border: #4ade80;
+  --item-visual-emerald-glow: rgba(20, 83, 45, 0.12);
+
+  --item-visual-amber-bg: linear-gradient(135deg, #fef3c7 0%, #fde68a 100%);
+  --item-visual-amber-color: #78350f;
+  --item-visual-amber-border: #f59e0b;
+  --item-visual-amber-glow: rgba(120, 53, 15, 0.12);
+
+  --item-visual-azure-bg: linear-gradient(135deg, #e0f2fe 0%, #bae6fd 100%);
+  --item-visual-azure-color: #0c4a6e;
+  --item-visual-azure-border: #38bdf8;
+  --item-visual-azure-glow: rgba(12, 74, 110, 0.12);
+
+  --item-visual-plum-bg: linear-gradient(135deg, #f3e8ff 0%, #e9d5ff 100%);
+  --item-visual-plum-color: #581c87;
+  --item-visual-plum-border: #c084fc;
+  --item-visual-plum-glow: rgba(88, 28, 135, 0.12);
+
+  --item-visual-teal-bg: linear-gradient(135deg, #ccfbf1 0%, #99f6e4 100%);
+  --item-visual-teal-color: #134e4a;
+  --item-visual-teal-border: #2dd4bf;
+  --item-visual-teal-glow: rgba(19, 78, 74, 0.12);
+
+  /* Radii alias */
+  --radius-round: 9999px;
+}
+
+/* ============================================================
+   OBSIDIAN DARK THEME — 4-Step Elevation Hierarchy
+   ============================================================ */
+:root[data-theme="dark"],
+[data-theme="dark"],
+html.dark {
+  color-scheme: dark;
+
+  /* ── 1. 4-Step Elevation Surfaces ── */
+  --surface-canvas: #040508;
+  --surface-chrome: #0b0f19;
+  --surface-card: #131825;
+  --surface-subtle: #192030;
+  --surface-hover: #20283d;
+  --surface-active: #27314a;
+  --modal-backdrop: rgba(2, 6, 23, 0.76);
+
+  /* ── 2. Text / Ink Hierarchy (AA Contrast on Dark) ── */
+  --text-primary: #f8fafc;
+  --text-secondary: #cbd5e1;
+  --text-muted: #94a3b8;
+  --text-placeholder: #64748b;
+  --text-on-accent: #ffffff;
+
+  /* ── 3. Subtle Crisp Hairlines ── */
+  --border-subtle: rgba(255, 255, 255, 0.06);
+  --border-default: rgba(255, 255, 255, 0.11);
+  --border-strong: rgba(255, 255, 255, 0.22);
+
+  /* ── 4. Electric Blue Primary & Warm Highlight ── */
+  --accent-primary: #3b82f6;
+  --accent-primary-hover: #2563eb;
+  --accent-primary-active: #1d4ed8;
+  --accent-primary-tint: rgba(59, 130, 246, 0.16);
+  --accent-primary-border: rgba(96, 165, 250, 0.42);
+  --accent-warm: #fb923c;
+  --accent-warm-tint: rgba(251, 146, 60, 0.16);
+  --accent-warm-border: rgba(251, 146, 60, 0.36);
+
+  /* ── 5. Semantic Status Colors ── */
+  --status-success: #34d399;
+  --status-success-dark: #10b981;
+  --status-success-tint: rgba(16, 185, 129, 0.18);
+  --status-warning: #fbbf24;
+  --status-warning-tint: rgba(245, 158, 11, 0.18);
+  --status-danger: #f87171;
+  --status-danger-tint: rgba(239, 68, 68, 0.18);
+  --status-info: #38bdf8;
+  --status-info-tint: rgba(56, 189, 248, 0.18);
+
+  /* ── 6. Elevation & Rim Highlights ── */
+  --shadow-xs: 0 1px 0 rgba(255, 255, 255, 0.06);
+  --shadow-sm: 0 0 0 1px rgba(255, 255, 255, 0.09);
+  --shadow-md: 0 0 0 1px rgba(255, 255, 255, 0.1), 0 4px 16px rgba(0, 0, 0, 0.55);
+  --shadow-lg: 0 0 0 1px rgba(255, 255, 255, 0.14), 0 14px 36px rgba(0, 0, 0, 0.72);
+  --shadow-xl: 0 0 0 1px rgba(255, 255, 255, 0.16), 0 22px 48px rgba(0, 0, 0, 0.82);
+  --shadow-2xl: 0 0 0 1px rgba(255, 255, 255, 0.18), 0 28px 64px rgba(0, 0, 0, 0.88);
+  --shadow-card: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 4px 14px rgba(0, 0, 0, 0.45);
+  --focus-ring: 0 0 0 2.5px rgba(59, 130, 246, 0.4);
+
+  --clay-shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  --clay-shadow-md: 0 8px 24px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  --clay-shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  --clay-press: 0 2px 6px rgba(0, 0, 0, 0.45), inset 0 2px 6px rgba(0, 0, 0, 0.65);
+
+  /* ── 7. Legacy & Alias Token Overrides ── */
+  --color-bg: var(--surface-canvas);
+  --color-bg-base: var(--surface-canvas);
+  --color-bg-grouped: #070a12;
+  --color-bg-secondary: var(--surface-chrome);
+  --color-bg-tertiary: var(--surface-subtle);
+  --color-bg-elevated: var(--surface-card);
+  --color-bg-primary: var(--surface-card);
+  --color-card: var(--surface-card);
+  --color-bg-card: var(--surface-card);
+  --color-surface: var(--surface-card);
+  --color-surface-subtle: var(--surface-subtle);
+  --sidebar-bg: var(--surface-chrome);
+  --topbar-bg: var(--surface-chrome);
+
+  --color-label: #ffffff;
+  --color-label-primary: #ffffff;
+  --color-text: #f8fafc;
+  --color-label-secondary: var(--text-secondary);
+  --color-text-secondary: var(--text-secondary);
+  --color-label-tertiary: var(--text-muted);
+  --color-gray: var(--text-muted);
+  --color-label-quat: var(--text-placeholder);
+  --color-label-quaternary: var(--text-placeholder);
+
+  --color-separator: var(--border-default);
+  --color-separator-subtle: var(--border-subtle);
+  --color-separator-opaque: #1d2436;
+  --color-separator-hover: var(--border-strong);
+  --color-border: var(--border-default);
+
+  --color-fill: rgba(255, 255, 255, 0.08);
+  --color-fill-secondary: rgba(255, 255, 255, 0.14);
+  --color-fill-tertiary: rgba(255, 255, 255, 0.05);
+  --color-fill-quaternary: rgba(255, 255, 255, 0.03);
+
+  --color-primary: #60a5fa;
+  --color-primary-dark: #3b82f6;
+  --color-primary-light: rgba(96, 165, 250, 0.18);
+  --color-accent: #10b981;
+  --color-accent-light: rgba(16, 185, 129, 0.18);
+  --color-accent-opaque: rgba(16, 185, 129, 0.28);
+  --color-accent-hover: #34d399;
+  --accent: #10b981;
+  --accent-rgb: 16, 185, 129;
+
+  --color-blue: #38bdf8;
+  --color-blue-light: rgba(56, 189, 248, 0.18);
+  --color-orange: #fb923c;
+  --color-orange-light: rgba(251, 146, 60, 0.16);
+
+  --status-occupied: #38bdf8;
+
+  /* Culinary Monogram Palettes — Obsidian Dark */
+  --item-visual-indigo-bg: linear-gradient(145deg, rgba(99, 102, 241, 0.28) 0%, rgba(49, 46, 129, 0.45) 100%);
+  --item-visual-indigo-color: #c7d2fe;
+  --item-visual-indigo-border: rgba(99, 102, 241, 0.32);
+  --item-visual-indigo-glow: rgba(99, 102, 241, 0.25);
+
+  --item-visual-crimson-bg: linear-gradient(145deg, rgba(239, 68, 68, 0.28) 0%, rgba(127, 29, 29, 0.45) 100%);
+  --item-visual-crimson-color: #fca5a5;
+  --item-visual-crimson-border: rgba(239, 68, 68, 0.32);
+  --item-visual-crimson-glow: rgba(239, 68, 68, 0.25);
+
+  --item-visual-emerald-bg: linear-gradient(145deg, rgba(16, 185, 129, 0.28) 0%, rgba(6, 78, 59, 0.45) 100%);
+  --item-visual-emerald-color: #6ee7b7;
+  --item-visual-emerald-border: rgba(16, 185, 129, 0.32);
+  --item-visual-emerald-glow: rgba(16, 185, 129, 0.25);
+
+  --item-visual-amber-bg: linear-gradient(145deg, rgba(245, 158, 11, 0.28) 0%, rgba(120, 53, 15, 0.45) 100%);
+  --item-visual-amber-color: #fde68a;
+  --item-visual-amber-border: rgba(245, 158, 11, 0.32);
+  --item-visual-amber-glow: rgba(245, 158, 11, 0.25);
+
+  --item-visual-azure-bg: linear-gradient(145deg, rgba(14, 165, 233, 0.28) 0%, rgba(12, 74, 110, 0.45) 100%);
+  --item-visual-azure-color: #7dd3fc;
+  --item-visual-azure-border: rgba(14, 165, 233, 0.32);
+  --item-visual-azure-glow: rgba(14, 165, 233, 0.25);
+
+  --item-visual-plum-bg: linear-gradient(145deg, rgba(168, 85, 247, 0.28) 0%, rgba(88, 28, 135, 0.45) 100%);
+  --item-visual-plum-color: #e9d5ff;
+  --item-visual-plum-border: rgba(168, 85, 247, 0.32);
+  --item-visual-plum-glow: rgba(168, 85, 247, 0.25);
+
+  --item-visual-teal-bg: linear-gradient(145deg, rgba(20, 184, 166, 0.28) 0%, rgba(19, 78, 74, 0.45) 100%);
+  --item-visual-teal-color: #99f6e4;
+  --item-visual-teal-border: rgba(20, 184, 166, 0.32);
+  --item-visual-teal-glow: rgba(20, 184, 166, 0.25);
+}

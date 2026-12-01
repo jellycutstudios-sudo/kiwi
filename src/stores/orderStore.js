@@ -241,7 +241,8 @@ export const useOrderStore = create((set, get) => ({
     const existing = items.find(i => 
       i.id === item.id && 
       JSON.stringify(i.selectedModifiers ?? []) === JSON.stringify(item.selectedModifiers ?? []) &&
-      (i.seatNumber ?? null) === (itemSeat ?? null)
+      (i.seatNumber ?? null) === (itemSeat ?? null) &&
+      Boolean(i.isTakeaway) === Boolean(item.isTakeaway)
     );
     const addedQty = Math.max(1, parseInt(item.qty, 10) || 1);
     let nextItems;
@@ -249,7 +250,8 @@ export const useOrderStore = create((set, get) => ({
       nextItems = items.map(i => 
         (i.id === item.id && 
          JSON.stringify(i.selectedModifiers ?? []) === JSON.stringify(item.selectedModifiers ?? []) &&
-         (i.seatNumber ?? null) === (itemSeat ?? null)) 
+         (i.seatNumber ?? null) === (itemSeat ?? null) &&
+         Boolean(i.isTakeaway) === Boolean(item.isTakeaway)) 
           ? { ...i, qty: i.qty + addedQty } 
           : i
       );
@@ -1167,9 +1169,10 @@ export const useOrderStore = create((set, get) => ({
         modifierTotal: i.modifierTotal ?? 0,
         recipe: i.recipe ?? [],
         station: i.station ?? 'Kitchen',
-        status: shouldSkipKitchen ? 'completed' : (i.status ?? 'pending'),
+        status: (shouldSkipKitchen || i.skipKitchen) ? 'served' : (i.status ?? 'pending'),
         course: i.course ?? 'Mains',
-        prepState: shouldSkipKitchen ? 'served' : (i.prepState ?? 'fired'),
+        prepState: (shouldSkipKitchen || i.skipKitchen) ? 'served' : (i.prepState ?? 'fired'),
+        ...(i.skipKitchen ? { skipKitchen: true } : {}),
         seatNumber: i.seatNumber ?? null,
         allergies: Array.isArray(i.allergies) ? i.allergies : [],
         itemNote: i.itemNote ?? (i.notes ?? ''),

@@ -133,7 +133,7 @@ const KDSTicketCard = memo(function KDSTicketCard({
   const urgency = computeKdsUrgency(elapsedSeconds);
 
   const stationItems = (order.items ?? []).filter(
-    i => (activeStation === 'All' || i.station === activeStation) && i.prepState !== 'hold' && i.status !== 'cancelled' && i.status !== 'void'
+    i => !i.skipKitchen && (activeStation === 'All' || i.station === activeStation) && i.prepState !== 'hold' && i.status !== 'cancelled' && i.status !== 'void'
   );
   const anyStationPending = stationItems.some(i => !i.status || i.status === 'pending');
   const allStationReady = stationItems.length > 0 && stationItems.every(i => ['ready', 'served'].includes(i.status));
@@ -341,7 +341,7 @@ const KDSTicketCard = memo(function KDSTicketCard({
             const courseItems = (order.items ?? [])
               .map((item, idx) => ({ ...item, originalIndex: idx }))
               .filter(item => {
-                const matchesStation = activeStation === 'All' || item.station === activeStation;
+                const matchesStation = !item.skipKitchen && (activeStation === 'All' || item.station === activeStation);
                 const matchesCourse = (item.course === courseName) || (!COURSES.includes(item.course) && courseName === 'Mains');
                 const isActiveItem = item.prepState !== 'hold' && item.status !== 'cancelled' && item.status !== 'void';
                 return matchesStation && matchesCourse && isActiveItem;
@@ -1536,7 +1536,7 @@ export default function KDS() {
           style={{
             position: 'fixed',
             inset: 0,
-            background: 'rgba(0, 0, 0, 0.65)',
+            background: 'var(--modal-backdrop)',
             backdropFilter: 'blur(4px)',
             display: 'flex',
             alignItems: 'center',

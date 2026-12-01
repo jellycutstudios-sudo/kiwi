@@ -2675,9 +2675,9 @@ export default function MenuEditor() {
                                 fontWeight: 600,
                                 cursor: 'pointer',
                                 touchAction: 'manipulation',
-                                background: isSelected ? '#ffffff' : 'var(--color-bg)',
-                                border: isSelected ? '1px solid #ffffff' : '1px solid var(--color-separator)',
-                                color: isSelected ? '#09090b' : 'var(--color-label-secondary)',
+                                background: isSelected ? 'var(--color-label)' : 'var(--color-bg)',
+                                border: isSelected ? '1px solid var(--color-label)' : '1px solid var(--color-separator)',
+                                color: isSelected ? 'var(--color-bg)' : 'var(--color-label-secondary)',
                                 transition: 'all 0.12s ease'
                               }}
                             >
@@ -2859,7 +2859,7 @@ export default function MenuEditor() {
                       cursor: 'pointer',
                       userSelect: 'none',
                       touchAction: 'manipulation',
-                      background: showPronunciation ? 'rgba(255, 255, 255, 0.04)' : 'transparent',
+                      background: showPronunciation ? 'var(--surface-subtle)' : 'transparent',
                       transition: 'background 0.15s ease'
                     }}
                     role="button"
@@ -2872,7 +2872,7 @@ export default function MenuEditor() {
                         display: 'inline-flex',
                         alignItems: 'center',
                         justifyContent: 'center',
-                        color: '#94a3b8',
+                        color: 'var(--text-muted)',
                         transition: 'transform 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
                         transform: showPronunciation ? 'rotate(180deg)' : 'rotate(0deg)'
                       }}>
@@ -2891,9 +2891,9 @@ export default function MenuEditor() {
                             fontWeight: 700,
                             padding: '2px 8px',
                             borderRadius: '999px',
-                            background: 'rgba(148, 163, 184, 0.16)',
-                            color: 'var(--color-label)',
-                            border: '1px solid rgba(56, 189, 248, 0.45)',
+                            background: 'var(--accent-primary-tint)',
+                            color: 'var(--accent-primary)',
+                            border: '1px solid var(--accent-primary-border)',
                             letterSpacing: '0.02em',
                             flexShrink: 0
                           }}>
@@ -2902,7 +2902,7 @@ export default function MenuEditor() {
                           {!showPronunciation && (
                             <span style={{
                               fontSize: '11px',
-                              color: '#cbd5e1',
+                              color: 'var(--text-secondary)',
                               overflow: 'hidden',
                               textOverflow: 'ellipsis',
                               whiteSpace: 'nowrap'
@@ -2913,7 +2913,7 @@ export default function MenuEditor() {
                         </div>
                       ) : (
                         !showPronunciation && (
-                          <span style={{ fontSize: '11px', color: '#94a3b8', flexShrink: 0 }}>
+                          <span style={{ fontSize: '11px', color: 'var(--text-muted)', flexShrink: 0 }}>
                             (Auto-generated)
                           </span>
                         )
@@ -2959,11 +2959,11 @@ export default function MenuEditor() {
                       display: 'grid',
                       gridTemplateColumns: '1fr 1fr',
                       gap: '10px',
-                      borderTop: '1px solid rgba(255, 255, 255, 0.14)',
+                      borderTop: '1px solid var(--border-default)',
                       animation: 'fadeInAccordion 0.18s ease-out'
                     }}>
                       <div>
-                        <label style={{ fontSize: '11px', color: '#cbd5e1', marginBottom: '4px', display: 'block', fontWeight: 700 }}>
+                        <label style={{ fontSize: '11px', color: 'var(--text-secondary)', marginBottom: '4px', display: 'block', fontWeight: 700 }}>
                           🌴 Malayalam (മലയാളം)
                         </label>
                         <input
@@ -2975,7 +2975,7 @@ export default function MenuEditor() {
                         />
                       </div>
                       <div>
-                        <label style={{ fontSize: '11px', color: '#cbd5e1', marginBottom: '4px', display: 'block', fontWeight: 700 }}>
+                        <label style={{ fontSize: '11px', color: 'var(--text-secondary)', marginBottom: '4px', display: 'block', fontWeight: 700 }}>
                           🇮🇳 Hindi (हिंदी)
                         </label>
                         <input
@@ -3001,7 +3001,7 @@ export default function MenuEditor() {
                   >
                     <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                       {showAdvancedDetails ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
-                      <span style={{ fontSize: '12px', fontWeight: 800, color: '#f8fafc' }}>{showAdvancedDetails ? 'Hide Optional Details' : 'Optional Details (SKU, Tax, Description)'}</span>
+                      <span style={{ fontSize: '12px', fontWeight: 800, color: 'var(--text-primary)' }}>{showAdvancedDetails ? 'Hide Optional Details' : 'Optional Details (SKU, Tax, Description)'}</span>
                     </span>
                     {(itemForm.code || itemForm.barcode || itemForm.description || itemForm.taxRate !== '' || itemForm.packagingCharge !== '' || (itemForm.unit && itemForm.unit !== 'pcs')) && (
                       <span className="optional-details-configured-badge" style={{ background: 'rgba(148, 163, 184, 0.16)', color: 'var(--color-label)', border: '1px solid var(--color-separator)', fontWeight: 700 }}>Configured</span>

@@ -685,7 +685,7 @@ export default function OffersManagerSettings({ restaurant, currency = 'INR' }) 
             position: 'fixed',
             inset: 0,
             zIndex: 999999, // Above settings floating save bar and all parent elements
-            backgroundColor: 'rgba(0, 0, 0, 0.78)',
+            backgroundColor: 'var(--modal-backdrop)',
             backdropFilter: 'blur(6px)',
             WebkitBackdropFilter: 'blur(6px)',
             display: 'flex',
@@ -700,8 +700,8 @@ export default function OffersManagerSettings({ restaurant, currency = 'INR' }) 
         >
           <div
             style={{
-              backgroundColor: 'var(--color-bg-card, #1e293b)',
-              border: '1px solid var(--color-separator, #334155)',
+              backgroundColor: 'var(--surface-card)',
+              border: '1px solid var(--border-default)',
               borderRadius: '16px',
               width: '100%',
               maxWidth: '600px',
@@ -709,7 +709,7 @@ export default function OffersManagerSettings({ restaurant, currency = 'INR' }) 
               height: 'auto',
               display: 'flex',
               flexDirection: 'column',
-              boxShadow: '0 25px 60px -12px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(255, 255, 255, 0.08)',
+              boxShadow: 'var(--shadow-xl)',
               overflow: 'hidden',
               position: 'relative'
             }}
@@ -757,8 +757,8 @@ export default function OffersManagerSettings({ restaurant, currency = 'INR' }) 
             }}>
               {/* 1-Tap Presets Bar */}
               <div style={{
-                background: 'rgba(255, 255, 255, 0.03)',
-                border: '1px solid var(--color-separator, #334155)',
+                background: 'var(--surface-subtle)',
+                border: '1px solid var(--border-default)',
                 borderRadius: '10px',
                 padding: '10px 12px'
               }}>
@@ -776,7 +776,7 @@ export default function OffersManagerSettings({ restaurant, currency = 'INR' }) 
                         fontSize: '11px',
                         padding: '5px 9px',
                         borderRadius: '6px',
-                        border: '1px solid rgba(255,255,255,0.08)'
+                        border: '1px solid var(--border-default)'
                       }}
                     >
                       {p.label}

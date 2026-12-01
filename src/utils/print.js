@@ -905,6 +905,9 @@ export function computeDeltaKotItems(currentItems = [], previousItems = null) {
 
 export function printKitchenTickets({ restaurant, order, items, staffName, ticketTitle: overrideTitle }) {
   if (restaurant?.businessType === 'bill_only' || restaurant?.businessType === 'retail' || restaurant?.businessType === 'service') return;
+  const printableItems = (items ?? []).filter(i => !i.skipKitchen);
+  if (printableItems.length === 0) return;
+  items = printableItems;
   const kitchenConfig = restaurant?.kitchenConfig;
   const activeModes = getActiveModes(restaurant);
   const hasKds = activeModes.includes('kds');

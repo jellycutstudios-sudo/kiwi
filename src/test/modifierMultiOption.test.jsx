@@ -61,11 +61,11 @@ describe('ModifierModal — Single-group multi-size selection (e.g. Small & Larg
 
     // Tap Small -> activates Small at qty 1
     fireEvent.click(screen.getByRole('button', { name: /Small/i }));
-    expect(screen.getByRole('button', { name: /Add to Cart · ₹30\.00/i })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Add · ₹30/i })).toBeTruthy();
 
     // Increment Small to 2
     fireEvent.click(screen.getByRole('button', { name: /Increase Small quantity/i }));
-    expect(screen.getByRole('button', { name: /Add 2 to Cart · ₹60\.00/i })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Add · ₹60/i })).toBeTruthy();
 
     // Tap Large -> activates Large at qty 1 WITHOUT deselecting Small
     fireEvent.click(screen.getByRole('button', { name: /Large/i }));
@@ -76,7 +76,7 @@ describe('ModifierModal — Single-group multi-size selection (e.g. Small & Larg
     fireEvent.click(incLarge);
 
     // Total: 2 Small (₹60) + 3 Large (₹180) = 5 items @ ₹240.00
-    const confirmBtn = screen.getByRole('button', { name: /Add 5 to Cart · ₹240\.00/i });
+    const confirmBtn = screen.getByRole('button', { name: /Add · ₹240/i });
     expect(confirmBtn.disabled).toBe(false);
     fireEvent.click(confirmBtn);
 
@@ -124,7 +124,7 @@ describe('ModifierModal — Single-group multi-size selection (e.g. Small & Larg
     fireEvent.click(screen.getByRole('button', { name: /Confirm: 10/i }));
 
     // Total: 20 * 30 (₹600) + 10 * 60 (₹600) = 30 items @ ₹1,200.00
-    const confirmBtn = screen.getByRole('button', { name: /Add 30 to Cart · ₹1,200\.00/i });
+    const confirmBtn = screen.getByRole('button', { name: /Add · ₹1,200/i });
     fireEvent.click(confirmBtn);
 
     const [bulkItems] = onConfirm.mock.calls[0];
@@ -144,10 +144,14 @@ describe('ModifierModal — Single-group multi-size selection (e.g. Small & Larg
     );
 
     fireEvent.click(screen.getByRole('button', { name: /Large/i }));
-    // Use Quick Preset chip '5' in QuantityBar
-    fireEvent.click(screen.getByRole('button', { name: '5' }));
+    // Increase Large quantity to 5 via inline stepper
+    const incLarge = screen.getByRole('button', { name: /Increase Large quantity/i });
+    fireEvent.click(incLarge);
+    fireEvent.click(incLarge);
+    fireEvent.click(incLarge);
+    fireEvent.click(incLarge);
 
-    const confirmBtn = screen.getByRole('button', { name: /Add 5 to Cart · ₹300\.00/i });
+    const confirmBtn = screen.getByRole('button', { name: /Add · ₹300/i });
     fireEvent.click(confirmBtn);
 
     expect(onConfirm).toHaveBeenCalledTimes(1);
@@ -201,7 +205,7 @@ describe('ModifierModal — Single-group multi-size selection (e.g. Small & Larg
     fireEvent.click(screen.getByRole('button', { name: /Extra Cheese/i }));
 
     // Regular + Cheese = 100 + 0 + 30 = 130; Large + Cheese = 100 + 80 + 30 = 210; Total = 340
-    const confirmBtn = screen.getByRole('button', { name: /Add 2 to Cart · ₹340\.00/i });
+    const confirmBtn = screen.getByRole('button', { name: /Add · ₹340/i });
     fireEvent.click(confirmBtn);
 
     const [bulkItems] = onConfirm.mock.calls[0];
@@ -263,7 +267,7 @@ describe('ModifierModal — Variant Matrix multi-style tabbed selection (e.g. Gr
     // Pick 2 Gravy Quarter (2 * 250 = 500)
     fireEvent.click(screen.getByRole('button', { name: /Quarter/i }));
     fireEvent.click(screen.getByRole('button', { name: /Increase Quarter quantity/i }));
-    expect(screen.getByRole('button', { name: /Add 2 to Cart · ₹500\.00/i })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Add · ₹500/i })).toBeTruthy();
 
     // Switch to Paste tab — Quarter should NOT carry over to Paste, while Gravy keeps its 2 badge
     fireEvent.click(screen.getByRole('button', { name: /Paste/i }));
@@ -275,7 +279,7 @@ describe('ModifierModal — Variant Matrix multi-style tabbed selection (e.g. Gr
     expect(screen.getByText('✓ 2 styles')).toBeTruthy();
 
     // Combined total: 2 Gravy Quarter (₹500) + 1 Paste Full (₹780) = 3 items @ ₹1,280.00
-    const confirmBtn = screen.getByRole('button', { name: /Add 3 to Cart · ₹1,280\.00/i });
+    const confirmBtn = screen.getByRole('button', { name: /Add · ₹1,280/i });
     fireEvent.click(confirmBtn);
 
     expect(onConfirm).toHaveBeenCalledTimes(1);
@@ -349,7 +353,7 @@ describe('ModifierModal — Petpooja Style Variations & Sides workflow', () => {
     fireEvent.click(screen.getByRole('button', { name: /Coriander Chutney/i }));
 
     // Total: 400 + 25 + 25 = ₹450.00
-    const confirmBtn = screen.getByRole('button', { name: /Add to Cart · ₹450\.00/i });
+    const confirmBtn = screen.getByRole('button', { name: /Add · ₹450/i });
     expect(confirmBtn.disabled).toBe(false);
     fireEvent.click(confirmBtn);
 
@@ -415,7 +419,7 @@ describe('ModifierModal — Petpooja Style Variations & Sides workflow', () => {
     fireEvent.click(screen.getByRole('button', { name: /Mayo/i }));
 
     // Total: 350 + 30 + 10 = ₹390.00
-    const confirmBtn = screen.getByRole('button', { name: /Add to Cart · ₹390\.00/i });
+    const confirmBtn = screen.getByRole('button', { name: /Add · ₹390/i });
     fireEvent.click(confirmBtn);
 
     expect(onConfirm).toHaveBeenCalledTimes(1);
@@ -472,7 +476,7 @@ describe('ModifierModal — Petpooja Style Variations & Sides workflow', () => {
     fireEvent.click(fullButtons[0]); // GREVY FULL ₹630
     fireEvent.click(halfButtons[1]); // PASTE HALF ₹350
 
-    fireEvent.click(screen.getByRole('button', { name: /Add 2 to Cart · ₹980\.00/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Add · ₹980/i }));
 
     expect(onConfirm).toHaveBeenCalledTimes(1);
     const [bulkItems] = onConfirm.mock.calls[0];

@@ -51,27 +51,27 @@ function QuantityBar({ qty, setQty }) {
       display: 'flex',
       alignItems: 'center',
       justifyContent: 'space-between',
-      padding: '10px 14px',
+      padding: '12px 16px',
       background: 'var(--color-bg-secondary)',
       border: '1px solid var(--color-separator)',
-      borderRadius: '12px',
+      borderRadius: '14px',
       gap: 12,
       flexWrap: 'wrap'
     }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-        <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-label-secondary)' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+        <span style={{ fontSize: 14, fontWeight: 700, color: 'var(--color-label-secondary)' }}>
           Quantity
         </span>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           <button
             type="button"
             className="btn btn-secondary btn-icon"
             onClick={handleDec}
             disabled={Number(qty) <= 1}
             style={{
-              width: 36,
-              height: 36,
-              borderRadius: 8,
+              width: 44,
+              height: 44,
+              borderRadius: 10,
               fontSize: 18,
               fontWeight: 800,
               display: 'flex',
@@ -82,7 +82,7 @@ function QuantityBar({ qty, setQty }) {
             title="Decrease quantity"
             aria-label="Decrease quantity"
           >
-            <Minus size={15} strokeWidth={2.5} />
+            <Minus size={17} strokeWidth={2.5} />
           </button>
           <input
             type="text"
@@ -93,12 +93,12 @@ function QuantityBar({ qty, setQty }) {
             onBlur={handleBlur}
             onFocus={e => e.target.select()}
             style={{
-              width: 52,
-              height: 36,
+              width: 60,
+              height: 44,
               textAlign: 'center',
-              fontSize: 16,
+              fontSize: 17,
               fontWeight: 800,
-              borderRadius: 8,
+              borderRadius: 10,
               border: '1.5px solid var(--color-separator)',
               background: 'var(--color-bg)',
               color: 'var(--color-label)',
@@ -112,9 +112,9 @@ function QuantityBar({ qty, setQty }) {
             className="btn btn-secondary btn-icon"
             onClick={handleInc}
             style={{
-              width: 36,
-              height: 36,
-              borderRadius: 8,
+              width: 44,
+              height: 44,
+              borderRadius: 10,
               fontSize: 18,
               fontWeight: 800,
               display: 'flex',
@@ -125,13 +125,13 @@ function QuantityBar({ qty, setQty }) {
             title="Increase quantity"
             aria-label="Increase quantity"
           >
-            <Plus size={15} strokeWidth={2.5} />
+            <Plus size={17} strokeWidth={2.5} />
           </button>
         </div>
       </div>
 
       {/* Quick Quantity Chips */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         {quickPresets.map(n => {
           const isSelected = Number(qty) === n;
           return (
@@ -143,15 +143,15 @@ function QuantityBar({ qty, setQty }) {
                 setQty(n);
               }}
               style={{
-                minWidth: 32,
-                height: 32,
-                padding: '0 8px',
-                borderRadius: 8,
-                fontSize: 12.5,
-                fontWeight: isSelected ? 800 : 600,
-                border: isSelected ? '1px solid #ffffff' : '1px solid var(--color-separator)',
-                background: isSelected ? '#ffffff' : 'var(--color-bg)',
-                color: isSelected ? '#09090b' : 'var(--color-label-secondary)',
+                minWidth: 42,
+                height: 42,
+                padding: '0 10px',
+                borderRadius: 10,
+                fontSize: 14,
+                fontWeight: isSelected ? 800 : 700,
+                border: isSelected ? '1px solid var(--color-label)' : '1px solid var(--color-separator)',
+                background: isSelected ? 'var(--color-label)' : 'var(--color-bg)',
+                color: isSelected ? 'var(--color-bg)' : 'var(--color-label-secondary)',
                 cursor: 'pointer',
                 display: 'flex',
                 alignItems: 'center',
@@ -331,7 +331,7 @@ function VariantMatrixPicker({ item, matrix: passedMatrix, currency, onConfirm, 
 
   return (
     <div className="modal-overlay" onClick={e => e.target === e.currentTarget && onClose()}>
-      <div className="modal animate-slide-up" style={{ maxWidth: 580, width: 'min(580px, 94vw)' }}>
+      <div className="modal animate-slide-up" style={{ maxWidth: 720, width: 'min(720px, 95vw)' }}>
 
         {/* Header */}
         <div className="modal-header" style={{ padding: '16px 20px' }}>
@@ -386,46 +386,22 @@ function VariantMatrixPicker({ item, matrix: passedMatrix, currency, onConfirm, 
                 : selectedStyle && <span className="vm-step-selected">✓ {selectedStyle}</span>}
             </div>
             <div className="vm-style-grid">
-              {styles.map((s, idx) => {
+              {styles.map((s) => {
                 const isActive = selectedStyle === s;
                 const styleCount = getStyleCount(s);
-                const col = styleColors[idx % styleColors.length];
                 return (
                   <button
                     key={s}
                     type="button"
                     className={`vm-style-btn ${isActive ? 'vm-style-btn--active' : ''}`}
-                    style={
-                      isActive
-                        ? { borderColor: col, background: col + '18', color: col }
-                        : styleCount > 0
-                          ? { borderColor: col + '88', background: col + '0f', color: 'var(--color-label)' }
-                          : {}
-                    }
                     onClick={() => {
                       hapticTap('light');
                       setSelectedStyle(s);
                     }}
                   >
-                    {isActive && <Check size={13} strokeWidth={3} />}
                     <span>{s}</span>
                     {styleCount > 0 && (
-                      <span
-                        style={{
-                          minWidth: 20,
-                          height: 20,
-                          padding: '0 6px',
-                          borderRadius: 999,
-                          background: col,
-                          color: '#ffffff',
-                          fontSize: 11,
-                          fontWeight: 800,
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          lineHeight: 1,
-                        }}
-                      >
+                      <span className="vm-style-count">
                         {styleCount}
                       </span>
                     )}
@@ -454,30 +430,21 @@ function VariantMatrixPicker({ item, matrix: passedMatrix, currency, onConfirm, 
                   return (
                     <div
                       key={p}
-                      className="vm-portion-btn vm-portion-btn--active"
-                      style={{
-                        display: 'flex',
-                        flexDirection: 'column',
-                        justifyContent: 'space-between',
-                        padding: '10px 12px',
-                        minHeight: 82,
-                        cursor: 'default'
-                      }}
+                      className="mod-opt-card is-selected has-stepper"
+                      style={{ cursor: 'default' }}
                     >
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
-                        <span className="vm-portion-name" style={{ fontWeight: 800 }}>{p}</span>
-                        <span className="vm-portion-price" style={{ fontWeight: 800, color: 'var(--color-accent)' }}>
-                          {formatCurrency(price, currency)}
-                        </span>
-                      </div>
+                      <span className="mod-opt-name">{p}</span>
+                      <span className="mod-opt-price">
+                        {formatCurrency(price, currency)}
+                      </span>
 
                       <div
-                        style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', marginTop: 8 }}
+                        className="mod-opt-stepper"
                         onClick={e => e.stopPropagation()}
                       >
                         <button
                           type="button"
-                          className="btn btn-secondary btn-icon"
+                          className="mod-opt-stepper-btn"
                           onClick={() => {
                             hapticTap('light');
                             setComboQuantities(prev => {
@@ -491,15 +458,15 @@ function VariantMatrixPicker({ item, matrix: passedMatrix, currency, onConfirm, 
                               return next;
                             });
                           }}
-                          style={{ width: 32, height: 32, borderRadius: 8, padding: 0 }}
                           title={`Decrease ${p} quantity`}
                           aria-label={`Decrease ${p} quantity`}
                         >
-                          <Minus size={14} strokeWidth={2.5} />
+                          <Minus size={12} strokeWidth={2.8} />
                         </button>
 
                         <button
                           type="button"
+                          className="mod-opt-stepper-qty mod-opt-stepper-qty-btn"
                           onClick={() => {
                             setKeypadTarget({
                               name: `${item.name} (${selectedStyle} · ${p})`,
@@ -510,20 +477,6 @@ function VariantMatrixPicker({ item, matrix: passedMatrix, currency, onConfirm, 
                               }
                             });
                           }}
-                          style={{
-                            minWidth: 40,
-                            height: 32,
-                            borderRadius: 8,
-                            border: '1px solid var(--color-separator)',
-                            background: 'var(--color-bg)',
-                            color: 'var(--color-label)',
-                            fontWeight: 900,
-                            fontSize: 15,
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            cursor: 'pointer'
-                          }}
                           title="Tap to type custom quantity"
                         >
                           {currentQty}
@@ -531,7 +484,7 @@ function VariantMatrixPicker({ item, matrix: passedMatrix, currency, onConfirm, 
 
                         <button
                           type="button"
-                          className="btn btn-secondary btn-icon"
+                          className="mod-opt-stepper-btn"
                           onClick={() => {
                             hapticTap('light');
                             setComboQuantities(prev => ({
@@ -539,11 +492,10 @@ function VariantMatrixPicker({ item, matrix: passedMatrix, currency, onConfirm, 
                               [comboKey]: Math.min(999, (parseInt(prev[comboKey], 10) || 0) + 1)
                             }));
                           }}
-                          style={{ width: 32, height: 32, borderRadius: 8, padding: 0 }}
                           title={`Increase ${p} quantity`}
                           aria-label={`Increase ${p} quantity`}
                         >
-                          <Plus size={14} strokeWidth={2.5} />
+                          <Plus size={12} strokeWidth={2.8} />
                         </button>
                       </div>
                     </div>
@@ -554,16 +506,15 @@ function VariantMatrixPicker({ item, matrix: passedMatrix, currency, onConfirm, 
                   <button
                     key={p}
                     type="button"
-                    className={`vm-portion-btn ${unavailable ? 'vm-portion-btn--disabled' : ''}`}
+                    className={`mod-opt-card ${unavailable ? 'vm-portion-btn--disabled' : ''}`}
                     disabled={unavailable}
                     onClick={() => {
                       hapticTap('light');
                       setComboQuantities(prev => ({ ...prev, [comboKey]: 1 }));
                     }}
-                    style={{ minHeight: 82 }}
                   >
-                    <span className="vm-portion-name">{p}</span>
-                    <span className="vm-portion-price">
+                    <span className="mod-opt-name">{p}</span>
+                    <span className="mod-opt-price">
                       {price !== null && price !== undefined ? formatCurrency(price, currency) : '—'}
                     </span>
                   </button>
@@ -670,8 +621,8 @@ function VariantMatrixPicker({ item, matrix: passedMatrix, currency, onConfirm, 
               disabled={!canConfirm}
             >
               {canConfirm
-                ? `Add ${totalItemCount > 1 ? `${totalItemCount} ` : ''}to Cart · ${formatCurrency(totalPrice, currency)}`
-                : 'Select style & portion'}
+                ? `Add · ${formatCurrency(totalPrice, currency).replace(/\.00$/, '')}`
+                : 'Select style'}
             </button>
           </div>
         </div>
@@ -984,7 +935,7 @@ function ClassicModifierPicker({ item, currency, onConfirm, onClose }) {
 
   return (
     <div className="modal-overlay" onClick={e => e.target === e.currentTarget && onClose()}>
-      <div className="modal animate-slide-up" ref={modalRef} style={{ maxWidth: 640, width: 'min(640px, 95vw)' }}>
+      <div className="modal animate-slide-up" ref={modalRef} style={{ maxWidth: 740, width: 'min(740px, 95vw)' }}>
         <div className="modal-header" style={{ padding: '16px 20px', borderBottom: '1px solid var(--color-separator)' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
             {(() => {
@@ -1074,54 +1025,23 @@ function ClassicModifierPicker({ item, currency, onConfirm, onClose }) {
                         return (
                           <div
                             key={opt.id}
-                            style={{
-                              background: 'rgba(16, 185, 129, 0.12)',
-                              border: '2px solid #10b981',
-                              borderRadius: 12,
-                              padding: '12px 14px',
-                              minHeight: 84,
-                              display: 'flex',
-                              flexDirection: 'column',
-                              justifyContent: 'space-between',
-                              gap: 8,
-                              boxShadow: '0 4px 16px rgba(16, 185, 129, 0.22)',
-                              boxSizing: 'border-box'
-                            }}
+                            className="mod-opt-card is-selected has-stepper"
+                            style={{ cursor: 'default' }}
                           >
-                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-                                <div style={{
-                                  width: 20, height: 20,
-                                  borderRadius: '50%',
-                                  background: '#10b981',
-                                  display: 'flex', alignItems: 'center', justifyContent: 'center',
-                                  flexShrink: 0
-                                }}>
-                                  <Check size={12} color="#ffffff" strokeWidth={3} />
-                                </div>
-                                <span style={{
-                                  fontSize: '15px',
-                                  fontWeight: 800,
-                                  color: 'var(--color-label)',
-                                  overflow: 'hidden',
-                                  textOverflow: 'ellipsis',
-                                  whiteSpace: 'nowrap'
-                                }}>
-                                  {opt.name}
-                                </span>
-                              </div>
-                              <span style={{ fontSize: '14.5px', fontWeight: 800, color: '#10b981', flexShrink: 0 }}>
-                                {priceLabel}
-                              </span>
-                            </div>
+                            <span className="mod-opt-name">
+                              {opt.name}
+                            </span>
+                            <span className="mod-opt-price">
+                              {priceLabel}
+                            </span>
 
                             <div
-                              style={{ display: 'flex', alignItems: 'center', gap: 6, width: '100%' }}
+                              className="mod-opt-stepper"
                               onClick={e => e.stopPropagation()}
                             >
                               <button
                                 type="button"
-                                className="btn btn-icon"
+                                className="mod-opt-stepper-btn"
                                 onClick={() => {
                                   hapticTap('light');
                                   setOptionQuantities(prev => {
@@ -1135,25 +1055,15 @@ function ClassicModifierPicker({ item, currency, onConfirm, onClose }) {
                                     return next;
                                   });
                                 }}
-                                style={{
-                                  width: 34,
-                                  height: 34,
-                                  borderRadius: 8,
-                                  padding: 0,
-                                  flexShrink: 0,
-                                  background: 'rgba(16, 185, 129, 0.16)',
-                                  border: '1px solid rgba(16, 185, 129, 0.3)',
-                                  color: '#10b981',
-                                  cursor: 'pointer'
-                                }}
                                 title={`Decrease ${opt.name} quantity`}
                                 aria-label={`Decrease ${opt.name} quantity`}
                               >
-                                <Minus size={14} strokeWidth={2.5} />
+                                <Minus size={12} strokeWidth={2.8} />
                               </button>
 
                               <button
                                 type="button"
+                                className="mod-opt-stepper-qty mod-opt-stepper-qty-btn"
                                 onClick={() => {
                                   hapticTap('light');
                                   setKeypadTarget({
@@ -1165,22 +1075,6 @@ function ClassicModifierPicker({ item, currency, onConfirm, onClose }) {
                                     }
                                   });
                                 }}
-                                style={{
-                                  flex: 1,
-                                  minWidth: 44,
-                                  height: 34,
-                                  borderRadius: 8,
-                                  border: '1.5px solid #10b981',
-                                  background: 'var(--color-bg)',
-                                  color: 'var(--color-label)',
-                                  fontWeight: 900,
-                                  fontSize: 15,
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  justifyContent: 'center',
-                                  gap: 4,
-                                  cursor: 'pointer'
-                                }}
                                 title={`Tap to type custom ${opt.name} quantity`}
                                 aria-label={`${opt.name} quantity ${currentQty}`}
                               >
@@ -1189,7 +1083,7 @@ function ClassicModifierPicker({ item, currency, onConfirm, onClose }) {
 
                               <button
                                 type="button"
-                                className="btn btn-icon"
+                                className="mod-opt-stepper-btn"
                                 onClick={() => {
                                   hapticTap('light');
                                   setOptionQuantities(prev => ({
@@ -1197,21 +1091,10 @@ function ClassicModifierPicker({ item, currency, onConfirm, onClose }) {
                                     [opt.id]: Math.min(999, (parseInt(prev[opt.id], 10) || 0) + 1)
                                   }));
                                 }}
-                                style={{
-                                  width: 34,
-                                  height: 34,
-                                  borderRadius: 8,
-                                  padding: 0,
-                                  flexShrink: 0,
-                                  background: 'rgba(16, 185, 129, 0.16)',
-                                  border: '1px solid rgba(16, 185, 129, 0.3)',
-                                  color: '#10b981',
-                                  cursor: 'pointer'
-                                }}
                                 title={`Increase ${opt.name} quantity`}
                                 aria-label={`Increase ${opt.name} quantity`}
                               >
-                                <Plus size={14} strokeWidth={2.5} />
+                                <Plus size={12} strokeWidth={2.8} />
                               </button>
                             </div>
                           </div>
@@ -1222,53 +1105,16 @@ function ClassicModifierPicker({ item, currency, onConfirm, onClose }) {
                         <button
                           key={opt.id}
                           type="button"
+                          className="mod-opt-card"
                           onClick={() => {
                             hapticTap('light');
                             setOptionQuantities(prev => ({ ...prev, [opt.id]: 1 }));
                           }}
-                          style={{
-                            background: 'var(--color-bg-secondary)',
-                            border: '1.5px solid var(--color-separator)',
-                            borderRadius: 12,
-                            padding: '14px 16px',
-                            minHeight: 84,
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            cursor: 'pointer',
-                            transition: 'all var(--duration-fast) var(--ease-out)',
-                            textAlign: 'left',
-                            fontFamily: 'var(--font-family)',
-                            touchAction: 'manipulation',
-                            boxShadow: 'var(--shadow-sm)',
-                            boxSizing: 'border-box'
-                          }}
                         >
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                            <div style={{
-                              width: 22, height: 22,
-                              borderRadius: '50%',
-                              border: '1.5px solid var(--color-separator)',
-                              background: 'var(--color-bg-elevated)',
-                              display: 'flex', alignItems: 'center', justifyContent: 'center',
-                              color: 'var(--color-label-secondary)',
-                              flexShrink: 0
-                            }}>
-                              <Plus size={12} strokeWidth={2.5} />
-                            </div>
-                            <span style={{
-                              fontSize: '15px',
-                              fontWeight: 800,
-                              color: 'var(--color-label)'
-                            }}>
-                              {opt.name}
-                            </span>
-                          </div>
-                          <span style={{
-                            fontSize: opt.priceAdd > 0 ? '14px' : '13px',
-                            fontWeight: opt.priceAdd > 0 ? 800 : 600,
-                            color: opt.priceAdd > 0 ? 'var(--color-label-secondary)' : 'var(--color-label-tertiary)'
-                          }}>
+                          <span className="mod-opt-name">
+                            {opt.name}
+                          </span>
+                          <span className="mod-opt-price">
                             {priceLabel}
                           </span>
                         </button>
@@ -1444,35 +1290,6 @@ function ClassicModifierPicker({ item, currency, onConfirm, onClose }) {
             );
           })}
 
-          {/* Quantity Selector Bar — synced to single active option, or base item when not multi-option */}
-          {singleActiveOption && (
-            <QuantityBar
-              qty={singleActiveOption.rawQty}
-              setQty={(newQ) => {
-                setOptionQuantities(prev => {
-                  const current = prev[singleActiveOption.opt.id] ?? 1;
-                  const resolved = typeof newQ === 'function' ? newQ(current) : newQ;
-                  if (resolved === '') {
-                    return { ...prev, [singleActiveOption.opt.id]: '' };
-                  }
-                  const safeNum = Math.max(1, parseInt(resolved, 10) || 1);
-                  return { ...prev, [singleActiveOption.opt.id]: safeNum };
-                });
-              }}
-              onOpenKeypad={() => {
-                const unitOptPrice = basePrice + (singleActiveOption.opt.priceAdd ?? 0) + extraModifierTotal;
-                setKeypadTarget({
-                  name: `${item.name} (${singleActiveOption.opt.name})`,
-                  qty: singleActiveOption.qty,
-                  unitPrice: unitOptPrice,
-                  onConfirm: (newQ) => {
-                    setOptionQuantities(prev => ({ ...prev, [singleActiveOption.opt.id]: newQ }));
-                  }
-                });
-              }}
-            />
-          )}
-
           {/* Multi-option breakdown bar when 2+ options are selected simultaneously */}
           {activeOptionEntries.length > 1 && (
             <div style={{
@@ -1582,7 +1399,7 @@ function ClassicModifierPicker({ item, currency, onConfirm, onClose }) {
               disabled={!isValid}
             >
               {isValid
-                ? `Add ${totalItemCount > 1 ? `${totalItemCount} ` : ''}to Cart · ${formatCurrency(totalPrice, currency)}`
+                ? `Add · ${formatCurrency(totalPrice, currency).replace(/\.00$/, '')}`
                 : `Select ${multiQtyGroup?.name ?? 'options'}`}
             </button>
           </div>

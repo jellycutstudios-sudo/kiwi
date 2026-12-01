@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { X, Trash2, Clock, Check, ShoppingBag, ChevronDown, Delete } from 'lucide-react';
+import { X, Trash2, Clock, Hourglass, Check, ShoppingBag, PackageCheck, ChevronDown, Delete } from 'lucide-react';
 import { formatCurrency } from '../../utils/formatCurrency';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { getItemVisuals } from '../../utils/itemVisuals';
@@ -314,9 +314,17 @@ export default function CartItemEditModal({
                 hapticTap('light');
                 setPrepState(prev => (prev === 'hold' ? 'fired' : 'hold'));
               }}
+              aria-label={prepState === 'hold' ? 'On Hold (Tap to Fire)' : 'Hold Item'}
+              title={prepState === 'hold' ? 'On Hold — tap to fire' : 'Hold this item before firing to kitchen'}
             >
-              <Clock size={14} />
-              {prepState === 'hold' ? 'On Hold (Tap to Fire)' : 'Hold Item'}
+              {prepState === 'hold' ? (
+                <Hourglass size={20} className="cime-icon-hourglass" />
+              ) : (
+                <>
+                  <Clock size={15} />
+                  Hold Item
+                </>
+              )}
             </button>
 
             {orderType === 'dine-in' && (
@@ -328,10 +336,30 @@ export default function CartItemEditModal({
                   hapticTap('light');
                   setIsTakeaway(prev => !prev);
                 }}
-                title={isAlreadyCooked ? 'Locked · Already cooked/ready' : 'Pack this item as takeaway'}
+                aria-label={
+                  isAlreadyCooked
+                    ? 'Pack / Takeaway · Locked'
+                    : (isTakeaway ? 'Pack / Takeaway active' : 'Pack / Takeaway')
+                }
+                title={
+                  isAlreadyCooked
+                    ? 'Locked · Already cooked/ready'
+                    : (isTakeaway ? 'Packed for takeaway — tap to undo' : 'Pack this item as takeaway')
+                }
               >
-                <ShoppingBag size={14} />
-                {isAlreadyCooked ? 'Pack / Takeaway · Locked' : 'Pack / Takeaway'}
+                {isAlreadyCooked ? (
+                  <>
+                    <ShoppingBag size={15} />
+                    Pack / Takeaway · Locked
+                  </>
+                ) : isTakeaway ? (
+                  <PackageCheck size={20} className="cime-icon-pack" />
+                ) : (
+                  <>
+                    <ShoppingBag size={15} />
+                    Pack / Takeaway
+                  </>
+                )}
               </button>
             )}
           </div>

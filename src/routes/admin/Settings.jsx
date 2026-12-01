@@ -3115,9 +3115,9 @@ export default function Settings() {
                   justifyContent: 'space-between',
                   gap: 12,
                   padding: '9px 12px',
-                  background: 'rgba(255, 255, 255, 0.04)',
+                  background: 'var(--surface-subtle)',
                   borderRadius: 'var(--radius-md)',
-                  border: '1px solid rgba(255, 255, 255, 0.18)'
+                  border: '1px solid var(--border-default)'
                 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
                     <span style={{
@@ -3125,8 +3125,9 @@ export default function Settings() {
                       fontWeight: 700,
                       textTransform: 'uppercase',
                       letterSpacing: '0.04em',
-                      background: 'rgba(255, 255, 255, 0.12)',
-                      color: '#ffffff',
+                      background: 'var(--surface-card)',
+                      border: '1px solid var(--border-default)',
+                      color: 'var(--text-primary)',
                       padding: '2px 7px',
                       borderRadius: 4,
                       flexShrink: 0
@@ -3137,7 +3138,7 @@ export default function Settings() {
                       fontFamily: 'var(--font-mono)',
                       fontSize: '12.5px',
                       fontWeight: 500,
-                      color: '#f8fafc',
+                      color: 'var(--text-primary)',
                       whiteSpace: 'nowrap',
                       overflow: 'hidden',
                       textOverflow: 'ellipsis'
@@ -3165,7 +3166,7 @@ export default function Settings() {
                 }}>
                   {/* Station Name */}
                   <div className="form-group" style={{ margin: 0 }}>
-                    <label className="form-label" style={{ fontSize: '12px', fontWeight: 700, color: '#f8fafc' }}>
+                    <label className="form-label" style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-primary)' }}>
                       Kiosk Station Name
                     </label>
                     <input
@@ -3176,14 +3177,14 @@ export default function Settings() {
                       onChange={e => updateField('kioskConfig.stationName', e.target.value)}
                       style={{ fontSize: '12.5px' }}
                     />
-                    <span style={{ fontSize: '11.5px', color: '#cbd5e1', marginTop: 4, display: 'block' }}>
+                    <span style={{ fontSize: '11.5px', color: 'var(--text-secondary)', marginTop: 4, display: 'block' }}>
                       Identifies this kiosk terminal on kitchen tickets &amp; orders.
                     </span>
                   </div>
 
                   {/* Inactivity Timeout */}
                   <div className="form-group" style={{ margin: 0 }}>
-                    <label className="form-label" style={{ fontSize: '12px', fontWeight: 700, color: '#f8fafc' }}>
+                    <label className="form-label" style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-primary)' }}>
                       Inactivity Reset Timer
                     </label>
                     <select
@@ -3197,14 +3198,14 @@ export default function Settings() {
                       <option value={90}>90 Seconds (Relaxed)</option>
                       <option value={120}>120 Seconds (Extended)</option>
                     </select>
-                    <span style={{ fontSize: '11.5px', color: '#cbd5e1', marginTop: 4, display: 'block' }}>
+                    <span style={{ fontSize: '11.5px', color: 'var(--text-secondary)', marginTop: 4, display: 'block' }}>
                       Resets to attract screen when left unattended.
                     </span>
                   </div>
 
                   {/* Payment Options */}
                   <div className="form-group" style={{ margin: 0 }}>
-                    <label className="form-label" style={{ fontSize: '12px', fontWeight: 700, color: '#f8fafc' }}>
+                    <label className="form-label" style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-primary)' }}>
                       Allowed Payment Methods
                     </label>
                     <select
@@ -3217,14 +3218,14 @@ export default function Settings() {
                       <option value="upi_only">UPI QR Only (100% Pre-paid)</option>
                       <option value="counter_only">Pay at Counter Only (Cashier)</option>
                     </select>
-                    <span style={{ fontSize: '11.5px', color: '#cbd5e1', marginTop: 4, display: 'block' }}>
+                    <span style={{ fontSize: '11.5px', color: 'var(--text-secondary)', marginTop: 4, display: 'block' }}>
                       Payment choices presented at checkout.
                     </span>
                   </div>
 
                   {/* Allowed Dining Modes */}
                   <div className="form-group" style={{ margin: 0 }}>
-                    <label className="form-label" style={{ fontSize: '12px', fontWeight: 700, color: '#f8fafc' }}>
+                    <label className="form-label" style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-primary)' }}>
                       Dining Format Choices
                     </label>
                     <select
@@ -3237,14 +3238,14 @@ export default function Settings() {
                       <option value="dine-in">Dine-In Only (Eat Here)</option>
                       <option value="takeaway">Takeaway Only (Pack to go)</option>
                     </select>
-                    <span style={{ fontSize: '11.5px', color: '#cbd5e1', marginTop: 4, display: 'block' }}>
+                    <span style={{ fontSize: '11.5px', color: 'var(--text-secondary)', marginTop: 4, display: 'block' }}>
                       Service format choices offered to guests.
                     </span>
                   </div>
 
                   {/* Kiosk Color Theme Palette */}
                   <div className="form-group" style={{ margin: 0 }}>
-                    <label className="form-label" style={{ fontSize: '12px', fontWeight: 700, color: '#f8fafc' }}>
+                    <label className="form-label" style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-primary)' }}>
                       Kiosk Visual Color Theme
                     </label>
                     <select
@@ -3259,7 +3260,7 @@ export default function Settings() {
                       <option value="amber">Warm Artisan Amber (Bakery &amp; Coffee)</option>
                       <option value="indigo">Midnight Indigo (Modern Lounge &amp; Bar)</option>
                     </select>
-                    <span style={{ fontSize: '11.5px', color: '#cbd5e1', marginTop: 4, display: 'block' }}>
+                    <span style={{ fontSize: '11.5px', color: 'var(--text-secondary)', marginTop: 4, display: 'block' }}>
                       Accent palette used across welcome screen, buttons, and checkout pills.
                     </span>
                   </div>
@@ -3272,9 +3273,9 @@ export default function Settings() {
                   justifyContent: 'space-between',
                   gap: 16,
                   padding: '12px 14px',
-                  background: 'rgba(255, 255, 255, 0.04)',
+                  background: 'var(--surface-subtle)',
                   borderRadius: 'var(--radius-md)',
-                  border: '1px solid rgba(255, 255, 255, 0.18)'
+                  border: '1px solid var(--border-default)'
                 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                     <div style={{
@@ -3290,10 +3291,10 @@ export default function Settings() {
                       <Printer size={16} color="var(--color-accent)" />
                     </div>
                     <div>
-                      <div style={{ fontSize: '13px', fontWeight: 600, color: '#ffffff' }}>
+                      <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)' }}>
                         Auto-Print Token Slip
                       </div>
-                      <div style={{ fontSize: '11.5px', color: '#cbd5e1', marginTop: 2 }}>
+                      <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)', marginTop: 2 }}>
                         Automatically cuts a physical token ticket if a thermal printer is attached.
                       </div>
                     </div>
@@ -3306,17 +3307,17 @@ export default function Settings() {
 
                 {/* Kiosk Hero Typography & Branding Section */}
                 <div style={{
-                  borderTop: '1px solid rgba(255, 255, 255, 0.15)',
+                  borderTop: '1px solid var(--border-default)',
                   paddingTop: 'var(--space-3)',
                   display: 'flex',
                   flexDirection: 'column',
                   gap: 'var(--space-3)'
                 }}>
                   <div>
-                    <h4 style={{ fontSize: '13px', fontWeight: 700, margin: 0, color: '#ffffff' }}>
+                    <h4 style={{ fontSize: '13px', fontWeight: 700, margin: 0, color: 'var(--text-primary)' }}>
                       Kiosk Branding &amp; Screen Appearance
                     </h4>
-                    <p style={{ margin: '2px 0 0 0', fontSize: '11.5px', color: '#cbd5e1' }}>
+                    <p style={{ margin: '2px 0 0 0', fontSize: '11.5px', color: 'var(--text-secondary)' }}>
                       Customize the hero headline, subtitle, and logo displayed on the kiosk screen.
                     </p>
                   </div>
@@ -3327,16 +3328,16 @@ export default function Settings() {
                     alignItems: 'center',
                     gap: 14,
                     padding: '12px 14px',
-                    background: 'rgba(255, 255, 255, 0.04)',
+                    background: 'var(--surface-subtle)',
                     borderRadius: 'var(--radius-md)',
-                    border: '1px solid rgba(255, 255, 255, 0.18)'
+                    border: '1px solid var(--border-default)'
                   }}>
                     <div style={{
                       width: 44,
                       height: 44,
                       borderRadius: 'var(--radius-md)',
-                      background: 'var(--color-bg)',
-                      border: '1px solid rgba(255, 255, 255, 0.25)',
+                      background: 'var(--surface-card)',
+                      border: '1px solid var(--border-default)',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
@@ -3350,15 +3351,15 @@ export default function Settings() {
                           style={{ width: '100%', height: '100%', objectFit: 'contain' }}
                         />
                       ) : (
-                        <Store size={20} color="#cbd5e1" />
+                        <Store size={20} color="var(--text-muted)" />
                       )}
                     </div>
 
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 3, flex: 1, minWidth: 160 }}>
-                      <span style={{ fontSize: '12.5px', fontWeight: 600, color: '#ffffff' }}>
+                      <span style={{ fontSize: '12.5px', fontWeight: 600, color: 'var(--text-primary)' }}>
                         {settings.kioskConfig?.logoUrl ? 'Custom Kiosk Logo' : (settings.receiptConfig?.logoUrl || settings.logo ? 'Using Main Brand / Receipt Logo' : 'No Logo Uploaded')}
                       </span>
-                      <span style={{ fontSize: '11.5px', color: '#cbd5e1' }}>
+                      <span style={{ fontSize: '11.5px', color: 'var(--text-secondary)' }}>
                         Featured on the kiosk top navigation and attract screen.
                       </span>
                     </div>
@@ -3412,7 +3413,7 @@ export default function Settings() {
                     gap: 'var(--space-3)'
                   }}>
                     <div className="form-group" style={{ margin: 0 }}>
-                      <label className="form-label" style={{ fontSize: '12px', fontWeight: 700, color: '#f8fafc' }}>
+                      <label className="form-label" style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-primary)' }}>
                         Hero Headline
                       </label>
                       <input
@@ -3426,7 +3427,7 @@ export default function Settings() {
                     </div>
 
                     <div className="form-group" style={{ margin: 0 }}>
-                      <label className="form-label" style={{ fontSize: '12px', fontWeight: 700, color: '#f8fafc' }}>
+                      <label className="form-label" style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-primary)' }}>
                         Hero Subtitle / Tagline
                       </label>
                       <input
@@ -3473,9 +3474,9 @@ export default function Settings() {
                     justifyContent: 'space-between',
                     gap: 12,
                     padding: '9px 12px',
-                    background: 'rgba(255, 255, 255, 0.04)',
+                    background: 'var(--surface-subtle)',
                     borderRadius: 'var(--radius-md)',
-                    border: '1px solid rgba(255, 255, 255, 0.18)'
+                    border: '1px solid var(--border-default)'
                   }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
                       <span style={{
@@ -3483,8 +3484,9 @@ export default function Settings() {
                         fontWeight: 700,
                         textTransform: 'uppercase',
                         letterSpacing: '0.04em',
-                        background: 'rgba(255, 255, 255, 0.12)',
-                        color: '#ffffff',
+                        background: 'var(--surface-card)',
+                        border: '1px solid var(--border-default)',
+                        color: 'var(--text-primary)',
                         padding: '2px 7px',
                         borderRadius: 4,
                         flexShrink: 0
@@ -3495,7 +3497,7 @@ export default function Settings() {
                         fontFamily: 'var(--font-mono)',
                         fontSize: '12.5px',
                         fontWeight: 500,
-                        color: '#f8fafc',
+                        color: 'var(--text-primary)',
                         whiteSpace: 'nowrap',
                         overflow: 'hidden',
                         textOverflow: 'ellipsis'
@@ -3550,9 +3552,9 @@ export default function Settings() {
                             justifyContent: 'space-between',
                             gap: 12,
                             padding: '9px 12px',
-                            background: 'rgba(255, 255, 255, 0.04)',
+                            background: 'var(--surface-subtle)',
                             borderRadius: 'var(--radius-md)',
-                            border: '1px solid rgba(255, 255, 255, 0.18)'
+                            border: '1px solid var(--border-default)'
                           }}
                         >
                           <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
@@ -3561,8 +3563,9 @@ export default function Settings() {
                               fontWeight: 700,
                               textTransform: 'uppercase',
                               letterSpacing: '0.04em',
-                              background: 'rgba(255, 255, 255, 0.12)',
-                              color: '#ffffff',
+                              background: 'var(--surface-card)',
+                              border: '1px solid var(--border-default)',
+                              color: 'var(--text-primary)',
                               padding: '2px 7px',
                               borderRadius: 4,
                               flexShrink: 0
@@ -3573,7 +3576,7 @@ export default function Settings() {
                               fontFamily: 'var(--font-mono)',
                               fontSize: '12.5px',
                               fontWeight: 500,
-                              color: '#f8fafc',
+                              color: 'var(--text-primary)',
                               whiteSpace: 'nowrap',
                               overflow: 'hidden',
                               textOverflow: 'ellipsis'
@@ -5624,7 +5627,7 @@ export default function Settings() {
               className="btn btn-secondary btn-sm"
               onClick={handleDiscard}
               disabled={saving}
-              style={{ color: '#e2e8f0', borderColor: 'rgba(255,255,255,0.2)', background: 'rgba(255,255,255,0.08)' }}
+              style={{ color: 'var(--text-secondary)', borderColor: 'var(--border-strong)', background: 'var(--surface-subtle)' }}
             >
               Discard
             </button>
