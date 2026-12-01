@@ -824,6 +824,11 @@ function ClassicModifierPicker({ item, currency, onConfirm, onClose }) {
       opts.forEach(opt => {
         const optQty = opt.qty ?? 1;
         const unitAdd = opt.priceAdd ?? 0;
+        const isPrimaryVariation =
+          basePrice === 0 &&
+          Boolean(group?.required) &&
+          Number(group?.maxSelect) === 1 &&
+          !/side|addon|add-on|extra|topping|dip|sauce|chutney/i.test(group?.name ?? '');
         extraModifiers.push(
           optQty > 1
             ? {
@@ -841,6 +846,7 @@ function ClassicModifierPicker({ item, currency, onConfirm, onClose }) {
                 id: opt.id,
                 name: opt.name,
                 priceAdd: unitAdd,
+                ...(isPrimaryVariation ? { isVariantAxis: true } : {}),
               }
         );
       });

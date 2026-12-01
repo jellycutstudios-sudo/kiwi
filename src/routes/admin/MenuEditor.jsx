@@ -89,7 +89,20 @@ export default function MenuEditor() {
       modalBodyRef.current.scrollTop = 0;
     }
   };
-  const [viewMode, setViewMode] = useState('grid'); // 'grid' | 'list' (default grid for tab/pos)
+  const [viewMode, setViewModeState] = useState(() => {
+    try {
+      const saved = localStorage.getItem('kiwi_menu_editor_view_mode');
+      return saved === 'list' || saved === 'grid' ? saved : 'grid';
+    } catch {
+      return 'grid';
+    }
+  }); // 'grid' | 'list'
+  const setViewMode = (mode) => {
+    setViewModeState(mode);
+    try {
+      localStorage.setItem('kiwi_menu_editor_view_mode', mode);
+    } catch { /* ignore */ }
+  };
   const [searchQuery, setSearchQuery] = useState('');
   const [collapsedGroups, setCollapsedGroups] = useState({});
   const [showAdvancedDetails, setShowAdvancedDetails] = useState(false);

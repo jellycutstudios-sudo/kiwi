@@ -71,4 +71,27 @@ describe('WaiterReadySlidePopup — Multi-Notification Pass Queue (5+ ready orde
 
     expect(updateOrderStatusMock).toHaveBeenCalledTimes(5);
   });
+
+  it('shows Collect button and opens Ready Orders for unpaid Takeaway instead of marking served', () => {
+    const dispatchSpy = vi.spyOn(window, 'dispatchEvent');
+    useOrderStore.setState({
+      activeOrders: [
+        { id: 'ord-unpaid-tk', status: 'ready', type: 'takeaway', token: '21', total: 450, paymentMethod: 'unpaid', items: [{ name: 'Biryani', qty: 1 }] },
+      ],
+      updateOrderStatus: updateOrderStatusMock,
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/pos']}>
+        <WaiterReadySlidePopup />
+      </MemoryRouter>
+    );
+
+    const collectBtn = screen.getByRole('button', { name: /Collect/i });
+    fireEvent.click(collectBtn);
+
+    expect(updateOrderStatusMock).not.toHaveBeenCalled();
+    expect(dispatchSpy).toHaveBeenCalled();
+    dispatchSpy.mockRestore();
+  });
 });

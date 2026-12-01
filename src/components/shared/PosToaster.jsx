@@ -15,7 +15,7 @@ export const TOAST_DURATIONS = {
  * - Enforces a hard cap of MAX_VISIBLE_TOASTS (2) concurrent visible toasts
  *   so notifications never stack down the screen or block cart/checkout buttons.
  * - Tight default durations (1.8s success, 2s info, 3.5s error).
- * - Top-center placement (never covers top-right cart actions or bottom Pay bar).
+ * - Bottom-left placement (never covers top bar tabs, bottom-center Ready Pass, or bottom-right Pay button).
  * - Tap anywhere on a non-interactive part of a toast to dismiss immediately.
  */
 export default function PosToaster({ maxVisible = MAX_VISIBLE_TOASTS }) {
@@ -33,25 +33,26 @@ export default function PosToaster({ maxVisible = MAX_VISIBLE_TOASTS }) {
 
   return (
     <Toaster
-      position="top-center"
-      gutter={8}
+      position="bottom-left"
+      gutter={6}
       containerStyle={{
-        top: 12,
+        bottom: 14,
+        left: 14,
         zIndex: 99999,
       }}
       toastOptions={{
         duration: TOAST_DURATIONS.default,
         style: {
           fontFamily: 'var(--font-family)',
-          fontSize: '13.5px',
+          fontSize: '12.5px',
           fontWeight: 600,
-          padding: '9px 14px',
-          borderRadius: 'var(--radius-md)',
-          boxShadow: 'var(--shadow-lg)',
+          padding: '7px 12px',
+          borderRadius: '12px',
+          boxShadow: '0 8px 24px rgba(0, 0, 0, 0.24)',
           background: 'var(--color-bg-elevated)',
           color: 'var(--color-label)',
-          border: '1px solid var(--color-separator)',
-          maxWidth: 420,
+          border: 'none',
+          maxWidth: 340,
         },
         success: {
           duration: TOAST_DURATIONS.success,

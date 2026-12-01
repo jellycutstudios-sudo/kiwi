@@ -3,10 +3,11 @@ import { useMenuStore, checkHasMenuImages } from '../stores/menuStore';
 
 describe('menuStore auto-density detection (Cards vs Fast Keys)', () => {
   beforeEach(() => {
-    // Clear localStorage between test runs
+    // Clear localStorage and reset store flags between test runs
     if (typeof localStorage !== 'undefined') {
       localStorage.clear();
     }
+    useMenuStore.setState({ manualDensityOverride: false, storeDefaultLayout: 'auto' });
   });
 
   describe('checkHasMenuImages helper', () => {
@@ -125,6 +126,38 @@ describe('menuStore auto-density detection (Cards vs Fast Keys)', () => {
       // Manually set to dense
       useMenuStore.getState().setMenuDensity('dense', true);
       expect(useMenuStore.getState().menuDensity).toBe('dense');
+    });
+
+    it('keeps manual per-device override locked even when menu images change', () => {
+      useMenuStore.getState().setMenuDensity('dense', true);
+      useMenuStore.getState().setCategories([
+        {
+          id: 'cat1',
+          name: 'Pizzas',
+          items: [{ id: 'p1', name: 'Margherita', price: 12, imageUrl: 'https://example.com/pizza.jpg' }],
+        },
+      ]);
+      expect(useMenuStore.getState().menuDensity).toBe('dense');
+    });
+
+    it('applies storeDefaultLayout only when terminal has no manual override', () => {
+      useMenuStore.getState().setStoreDefaultLayout('dense');
+      useMenuStore.getState().setCategories([
+        {
+          id: 'cat1',
+          name: 'Pizzas',
+          items: [{ id: 'p1', name: 'Margherita', price: 12, imageUrl: 'https://example.com/pizza.jpg' }],
+        },
+      ]);
+      expect(useMenuStore.getState().menuDensity).toBe('dense');
+
+      // Manual terminal override takes precedence over storeDefaultLayout
+      useMenuStore.getState().setMenuDensity('visual', true);
+      useMenuStore.getState().setStoreDefaultLayout('dense');
+      expect(useMenuStore.getState().menuDensity).toBe('visual');
+
+      // Reset to auto
+      useMenuStore.getState().setStoreDefaultLayout('auto');
     });
   });
 });

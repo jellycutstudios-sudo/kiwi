@@ -1,10 +1,11 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../../stores/authStore';
 import { useOrderStore } from '../../stores/orderStore';
 import { playNotificationTone, vibrateDevice } from '../../utils/soundNotifications';
 import { Check, Utensils, X, ShoppingBag, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, Printer } from 'lucide-react';
 import { printReceipt } from '../../utils/print';
+import { formatCurrency } from '../../utils/formatCurrency';
 import toast from 'react-hot-toast';
 
 function getElapsedWaitInfo(order) {
@@ -30,6 +31,7 @@ function getElapsedWaitInfo(order) {
  */
 export default function WaiterReadySlidePopup() {
   const location = useLocation();
+  const navigate = useNavigate();
   const isEligibleTab = location.pathname === '/tables' || location.pathname === '/pos';
   const isEditMode = location.search.includes('edit=true');
   const { restaurant, staffDoc } = useAuthStore();
@@ -48,7 +50,14 @@ export default function WaiterReadySlidePopup() {
   const isFloorStaff = ['waiter', 'server', 'runner', 'captain'].includes(userRole);
   const isManagerOrAdmin = ['admin', 'manager', 'owner', 'super_admin'].includes(userRole);
 
-  const [acknowledgedOrderIds, setAcknowledgedOrderIds] = useState(() => new Set());
+  const [acknowledgedOrderIds, setAcknowledgedOrderIds] = useState(() => {
+    try {
+      const raw = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('kiwi_ready_dismissed_ids') : null;
+      return raw ? new Set(JSON.parse(raw)) : new Set();
+    } catch {
+      return new Set();
+    }
+  });
   const [currentOrder, setCurrentOrder] = useState(null);
   const [isServing, setIsServing] = useState(false);
   const [servingOrderId, setServingOrderId] = useState(null);
@@ -187,7 +196,15 @@ export default function WaiterReadySlidePopup() {
 
   const handleDismiss = useCallback((orderId) => {
     currentOrderIdRef.current = null;
-    setAcknowledgedOrderIds(prev => new Set([...prev, orderId]));
+    setAcknowledgedOrderIds(prev => {
+      const next = new Set([...prev, orderId]);
+      try {
+        if (typeof sessionStorage !== 'undefined') {
+          sessionStorage.setItem('kiwi_ready_dismissed_ids', JSON.stringify([...next].slice(-100)));
+        }
+      } catch { /* ignore */ }
+      return next;
+    });
     setCurrentOrder(null);
     setIsServing(false);
     setServingOrderId(null);
@@ -199,6 +216,11 @@ export default function WaiterReadySlidePopup() {
     setAcknowledgedOrderIds(prev => {
       const next = new Set(prev);
       readyOrdersList.forEach(o => next.add(o.id));
+      try {
+        if (typeof sessionStorage !== 'undefined') {
+          sessionStorage.setItem('kiwi_ready_dismissed_ids', JSON.stringify([...next].slice(-100)));
+        }
+      } catch { /* ignore */ }
       return next;
     });
     setCurrentOrder(null);
@@ -272,40 +294,55 @@ export default function WaiterReadySlidePopup() {
   if (!isEligibleTab || isEditMode || !currentOrder) return null;
 
   const isTakeaway = currentOrder.type === 'takeaway' || currentOrder.type === 'delivery' || currentOrder.type === 'pickup';
+  const isCurrentUnpaidTakeaway = isTakeaway && (!currentOrder.paymentMethod || String(currentOrder.paymentMethod).toLowerCase().includes('unpaid'));
+  const openReadyOrdersForPayment = () => {
+    setIsQueueOpen(false);
+    setIsExpanded(false);
+    const dispatchOpen = () => {
+      window.dispatchEvent(new CustomEvent('kiwi:open-active-orders', { detail: { filter: 'ready' } }));
+    };
+    if (location.pathname !== '/pos') {
+      navigate('/pos');
+      setTimeout(dispatchOpen, 80);
+    } else {
+      dispatchOpen();
+    }
+  };
   const currentIndex = readyOrdersList.findIndex(o => o.id === currentOrder.id);
   const itemsCount = (currentOrder.items || []).reduce((sum, item) => sum + (item.qty || 1), 0);
   const itemsSummary = (currentOrder.items || []).map(i => `${i.qty > 1 ? `${i.qty}× ` : ''}${i.name}`).slice(0, 2).join(', ');
   const moreCount = Math.max(0, (currentOrder.items || []).length - 2);
 
+  const shortOrderRef = currentOrder.id ? `#${String(currentOrder.id).slice(-4).toUpperCase()}` : '';
   const displayTitle = currentOrder.tableName
     ? `Table ${currentOrder.tableName}`
-    : (currentOrder.token ? `Token #${currentOrder.token}` : 'Takeaway Order');
+    : (currentOrder.token
+      ? `Token #${currentOrder.token}`
+      : (currentOrder.customerName ? `Takeaway · ${currentOrder.customerName}` : `Takeaway ${shortOrderRef}`));
 
   return (
     <div
       id="waiter-ready-ambient-banner"
       style={{
         position: 'fixed',
-        top: 14,
+        bottom: 16,
         left: '50%',
         transform: 'translateX(-50%)',
         zIndex: 99999,
-        maxWidth: 620,
+        maxWidth: 500,
         width: 'calc(100vw - 24px)',
-        background: 'rgba(11, 18, 33, 0.96)',
-        backdropFilter: 'blur(24px)',
-        WebkitBackdropFilter: 'blur(24px)',
-        borderRadius: 20,
+        background: 'rgba(11, 18, 33, 0.94)',
+        backdropFilter: 'blur(20px)',
+        WebkitBackdropFilter: 'blur(20px)',
+        borderRadius: 16,
         border: isTakeaway
-          ? '1.5px solid rgba(245, 158, 11, 0.45)'
-          : '1.5px solid rgba(16, 185, 129, 0.45)',
-        boxShadow: isTakeaway
-          ? '0 20px 40px -4px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(255, 255, 255, 0.08), 0 6px 22px rgba(245, 158, 11, 0.25)'
-          : '0 20px 40px -4px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(255, 255, 255, 0.08), 0 6px 22px rgba(16, 185, 129, 0.25)',
-        padding: '10px 14px',
+          ? '1px solid rgba(245, 158, 11, 0.32)'
+          : '1px solid rgba(16, 185, 129, 0.32)',
+        boxShadow: '0 12px 28px -6px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.06)',
+        padding: '8px 12px',
         color: '#ffffff',
         fontFamily: 'var(--font-family)',
-        animation: 'foodReadyDropIn 0.28s cubic-bezier(0.16, 1, 0.3, 1)',
+        animation: 'foodReadySlideUp 0.24s cubic-bezier(0.16, 1, 0.3, 1)',
         userSelect: 'none',
       }}
     >
@@ -325,35 +362,19 @@ export default function WaiterReadySlidePopup() {
               cursor: currentOrder.tableId ? 'pointer' : 'default',
             }}
           >
-            {/* Circular Icon with Pulse Beacon */}
+            {/* Compact Minimal Icon */}
             <div style={{
-              position: 'relative',
-              width: 40,
-              height: 40,
+              width: 34,
+              height: 34,
               borderRadius: '50%',
-              background: isTakeaway
-                ? 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)'
-                : 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+              background: isTakeaway ? 'rgba(245, 158, 11, 0.2)' : 'rgba(16, 185, 129, 0.2)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              color: '#ffffff',
+              color: isTakeaway ? '#fbbf24' : '#34d399',
               flexShrink: 0,
-              boxShadow: isTakeaway ? '0 0 14px rgba(245, 158, 11, 0.4)' : '0 0 14px rgba(16, 185, 129, 0.4)',
             }}>
-              {isTakeaway ? <ShoppingBag size={18} /> : <Utensils size={18} />}
-              <span style={{
-                position: 'absolute',
-                top: 0,
-                right: 0,
-                width: 9,
-                height: 9,
-                borderRadius: '50%',
-                background: '#22c55e',
-                border: '2px solid #0b1221',
-                boxShadow: '0 0 8px #22c55e',
-                animation: 'beaconPulse 1.5s infinite',
-              }} />
+              {isTakeaway ? <ShoppingBag size={16} /> : <Utensils size={16} />}
             </div>
 
             {/* Clean 2-Line Text Block (Guaranteed No Overlap) */}
@@ -524,29 +545,32 @@ export default function WaiterReadySlidePopup() {
             </button>
           )}
 
-          {/* Primary Action Button: "Mark Served" or "Hand Over" */}
+          {/* Primary Action Button: "Mark Served", "Hand Over", or "Collect ₹..." for unpaid Takeaway */}
           <button
             type="button"
-            onClick={() => handleMarkServed(currentOrder)}
+            onClick={() => {
+              if (isCurrentUnpaidTakeaway) {
+                openReadyOrdersForPayment();
+              } else {
+                handleMarkServed(currentOrder);
+              }
+            }}
             disabled={isServing}
             id="food-ready-serve-btn"
             className="waiter-ready-serve-btn"
             style={{
-              height: 42,
-              padding: '0 18px',
-              borderRadius: 21,
-              background: isTakeaway
-                ? 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)'
-                : 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+              height: 36,
+              padding: '0 14px',
+              borderRadius: 18,
+              background: isCurrentUnpaidTakeaway ? '#2563eb' : (isTakeaway ? '#d97706' : '#059669'),
               border: 'none',
               color: '#ffffff',
-              fontSize: 13.5,
+              fontSize: 12.5,
               fontWeight: 800,
               cursor: isServing ? 'default' : 'pointer',
               display: 'flex',
               alignItems: 'center',
-              gap: 6,
-              boxShadow: isTakeaway ? '0 3px 12px rgba(245, 158, 11, 0.4)' : '0 3px 12px rgba(16, 185, 129, 0.4)',
+              gap: 5,
               transition: 'none',
               whiteSpace: 'nowrap',
               touchAction: 'manipulation',
@@ -554,6 +578,12 @@ export default function WaiterReadySlidePopup() {
           >
             {isServing ? (
               <span style={{ fontSize: 12 }}>Serving...</span>
+            ) : isCurrentUnpaidTakeaway ? (
+              <span>
+                {Number(currentOrder.total) > 0
+                  ? `Collect ${formatCurrency(currentOrder.total, restaurant?.currency || 'INR')}`
+                  : 'Collect & Hand Over'}
+              </span>
             ) : (
               <>
                 <Check size={16} strokeWidth={2.8} />
@@ -602,9 +632,13 @@ export default function WaiterReadySlidePopup() {
             }}>
               {readyOrdersList.map((ord) => {
                 const ordTakeaway = ord.type === 'takeaway' || ord.type === 'delivery' || ord.type === 'pickup';
+                const ordShortRef = ord.id ? `#${String(ord.id).slice(-4).toUpperCase()}` : '';
                 const ordTitle = ord.tableName
                   ? `Table ${ord.tableName}`
-                  : (ord.token ? `Token #${ord.token}` : 'Takeaway');
+                  : (ord.token
+                    ? `Token #${ord.token}`
+                    : (ord.customerName ? `Takeaway · ${ord.customerName}` : `Takeaway ${ordShortRef}`));
+                const ordUnpaid = !ord.paymentMethod || String(ord.paymentMethod).toLowerCase().includes('unpaid');
                 const ordCount = (ord.items || []).reduce((s, it) => s + (it.qty || 1), 0);
                 const ordSummary = (ord.items || []).map(it => `${it.qty > 1 ? `${it.qty}× ` : ''}${it.name}`).slice(0, 2).join(', ');
                 const isSelected = ord.id === currentOrder.id;
@@ -651,6 +685,16 @@ export default function WaiterReadySlidePopup() {
                         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                           <span style={{ fontSize: 12.5, fontWeight: 800, color: '#ffffff' }}>{ordTitle}</span>
                           <span style={{
+                            fontSize: 9.5,
+                            fontWeight: 800,
+                            padding: '1px 5px',
+                            borderRadius: 4,
+                            background: ordUnpaid ? 'rgba(245, 158, 11, 0.18)' : 'rgba(16, 185, 129, 0.18)',
+                            color: ordUnpaid ? '#fbbf24' : '#34d399',
+                          }}>
+                            {ordUnpaid ? 'DUE' : 'PAID'}
+                          </span>
+                          <span style={{
                             fontSize: 10,
                             fontWeight: 750,
                             padding: '1px 5px',
@@ -676,14 +720,18 @@ export default function WaiterReadySlidePopup() {
                       disabled={isServing}
                       onClick={(e) => {
                         e.stopPropagation();
-                        handleMarkServed(ord);
+                        if (ordTakeaway && ordUnpaid) {
+                          openReadyOrdersForPayment();
+                        } else {
+                          handleMarkServed(ord);
+                        }
                       }}
                       style={{
                         height: 36,
                         padding: '0 14px',
                         borderRadius: 18,
                         border: 'none',
-                        background: ordTakeaway ? '#d97706' : '#059669',
+                        background: (ordTakeaway && ordUnpaid) ? '#2563eb' : (ordTakeaway ? '#d97706' : '#059669'),
                         color: '#ffffff',
                         fontSize: 12,
                         fontWeight: 800,
@@ -695,8 +743,14 @@ export default function WaiterReadySlidePopup() {
                         touchAction: 'manipulation',
                       }}
                     >
-                      <Check size={13} strokeWidth={3} />
-                      <span>{isRowServing ? '...' : (ordTakeaway ? 'Hand Over' : 'Served')}</span>
+                      {!(ordTakeaway && ordUnpaid) && <Check size={13} strokeWidth={3} />}
+                      <span>
+                        {isRowServing
+                          ? '...'
+                          : (ordTakeaway && ordUnpaid)
+                            ? (Number(ord.total) > 0 ? `Collect ${formatCurrency(ord.total, restaurant?.currency || 'INR')}` : 'Collect')
+                            : (ordTakeaway ? 'Hand Over' : 'Served')}
+                      </span>
                     </button>
                   </div>
                 );
@@ -739,7 +793,9 @@ export default function WaiterReadySlidePopup() {
                   touchAction: 'manipulation',
                 }}
               >
-                Serve All ({readyOrdersList.length})
+                {readyOrdersList.every(o => o.type === 'takeaway' || o.type === 'delivery' || o.type === 'pickup')
+                  ? `Hand Over All (${readyOrdersList.length})`
+                  : `Serve All (${readyOrdersList.length})`}
               </button>
             </div>
           </div>
@@ -818,9 +874,9 @@ export default function WaiterReadySlidePopup() {
 
       {/* Animations & Responsive Styles */}
       <style>{`
-        @keyframes foodReadyDropIn {
+        @keyframes foodReadySlideUp {
           from {
-            transform: translate(-50%, -24px) scale(0.96);
+            transform: translate(-50%, 20px) scale(0.97);
             opacity: 0;
           }
           to {
@@ -828,14 +884,9 @@ export default function WaiterReadySlidePopup() {
             opacity: 1;
           }
         }
-        @keyframes beaconPulse {
-          0%, 100% {
-            opacity: 1;
-            transform: scale(1);
-          }
-          50% {
-            opacity: 0.35;
-            transform: scale(1.35);
+        @media (max-width: 768px) {
+          #waiter-ready-ambient-banner {
+            bottom: 76px !important;
           }
         }
 

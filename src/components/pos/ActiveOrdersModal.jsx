@@ -156,7 +156,22 @@ export default function ActiveOrdersModal({
   // Primary navigation: 'open' | 'completed' | 'voids'
   const [activeTab, setActiveTab] = useState('open');
   // View mode in Open Orders: 'split' (Master-Detail Reference Hub) | 'table' | 'cards'
-  const [viewMode, setViewMode] = useState('split');
+  const [viewMode, setViewModeState] = useState(() => {
+    try {
+      const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('kiwi_orders_view_mode') : null;
+      return saved === 'split' || saved === 'table' || saved === 'cards' ? saved : 'split';
+    } catch {
+      return 'split';
+    }
+  });
+  const setViewMode = (mode) => {
+    setViewModeState(mode);
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem('kiwi_orders_view_mode', mode);
+      }
+    } catch { /* ignore */ }
+  };
   const [selectedOrderId, setSelectedOrderId] = useState(null);
   const [mobileDetailOpen, setMobileDetailOpen] = useState(false);
   const [confirmVoidId, setConfirmVoidId] = useState(null);
@@ -824,8 +839,9 @@ export default function ActiveOrdersModal({
               title={`Dine In (${dineInCount})`}
               className={`orders-filter-chip ${filterType === 'dine-in' ? 'is-active' : ''} ${dineInCount === 0 ? 'is-empty' : ''}`}
             >
-              <Utensils size={16} />
-              <span className="orders-chip-count">{dineInCount}</span>
+              <Utensils size={14} />
+              <span>Dine-In</span>
+              {dineInCount > 0 && <span className="orders-chip-count">{dineInCount}</span>}
             </button>
 
             <button
@@ -835,8 +851,9 @@ export default function ActiveOrdersModal({
               title={`Takeaway (${takeawayCount})`}
               className={`orders-filter-chip ${filterType === 'takeaway' ? 'is-active' : ''} ${takeawayCount === 0 ? 'is-empty' : ''}`}
             >
-              <ShoppingBag size={16} />
-              <span className="orders-chip-count">{takeawayCount}</span>
+              <ShoppingBag size={14} />
+              <span>Takeaway</span>
+              {takeawayCount > 0 && <span className="orders-chip-count">{takeawayCount}</span>}
             </button>
 
             <button
@@ -846,8 +863,9 @@ export default function ActiveOrdersModal({
               title={`Delivery (${deliveryCount})`}
               className={`orders-filter-chip is-delivery ${filterType === 'delivery' ? 'is-active' : ''} ${deliveryCount === 0 ? 'is-empty' : ''}`}
             >
-              <Bike size={16} />
-              <span className="orders-chip-count">{deliveryCount}</span>
+              <Bike size={14} />
+              <span>Delivery</span>
+              {deliveryCount > 0 && <span className="orders-chip-count">{deliveryCount}</span>}
             </button>
           </div>
         ) : (
@@ -993,9 +1011,6 @@ export default function ActiveOrdersModal({
                             >
                               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, width: '100%' }}>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0, flexWrap: 'wrap' }}>
-                                  <span style={{ fontFamily: 'var(--font-mono, monospace)', fontWeight: 800, fontSize: 13.5, color: 'var(--color-label-secondary)' }}>
-                                    {ticketNum}
-                                  </span>
                                   <span style={{ fontWeight: 800, fontSize: 15, color: 'var(--color-label)', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                                     {order.tableName ? (
                                       <><Armchair size={15} color="#10b981" /> Table {order.tableName}</>
@@ -1008,6 +1023,9 @@ export default function ActiveOrdersModal({
                                     ) : (
                                       order.token ? `Token #${order.token}` : 'Counter'
                                     )}
+                                  </span>
+                                  <span style={{ fontFamily: 'var(--font-mono, monospace)', fontWeight: 700, fontSize: 12, color: 'var(--color-label-tertiary)' }}>
+                                    {ticketNum}
                                   </span>
                                   {order.customerName && (
                                     <span style={{ fontSize: 13, color: 'var(--text-secondary)', fontWeight: 600 }}>
@@ -1029,14 +1047,13 @@ export default function ActiveOrdersModal({
                                   {isUnpaid ? (
                                     <span style={{
                                       fontSize: 10.5,
-                                      fontWeight: 800,
+                                      fontWeight: 750,
                                       padding: '2px 7px',
                                       borderRadius: 6,
-                                      background: 'rgba(239, 68, 68, 0.2)',
-                                      color: '#f87171',
-                                      border: '1px solid rgba(239, 68, 68, 0.4)'
+                                      background: 'rgba(245, 158, 11, 0.14)',
+                                      color: '#fbbf24',
                                     }}>
-                                      NOT PAID
+                                      Due
                                     </span>
                                   ) : isKhata ? (
                                     <span style={{
@@ -1103,9 +1120,20 @@ export default function ActiveOrdersModal({
                                   >
                                     ← Orders
                                   </button>
-                                  <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: 'var(--color-label)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                    {ticketNum} · {selectedOrder.customerName || (selectedOrder.tableName ? `Table ${selectedOrder.tableName}` : isDelivery ? 'Delivery Order' : isTakeaway ? 'Takeaway Order' : 'Order')}
+                                  <h3 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: 'var(--color-label)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                    {selectedOrder.customerName || (selectedOrder.tableName ? `Table ${selectedOrder.tableName}` : isDelivery ? 'Delivery Order' : isTakeaway ? 'Takeaway Order' : 'Order')}
                                   </h3>
+                                  <span style={{
+                                    fontSize: 11,
+                                    fontWeight: 750,
+                                    padding: '2px 8px',
+                                    borderRadius: 6,
+                                    background: isReady ? 'rgba(16, 185, 129, 0.16)' : (needsApproval ? 'rgba(168, 85, 247, 0.18)' : 'rgba(245, 158, 11, 0.14)'),
+                                    color: isReady ? '#34d399' : (needsApproval ? '#c084fc' : '#fbbf24'),
+                                    flexShrink: 0,
+                                  }}>
+                                    {needsApproval ? 'Needs Approval' : isReady ? 'Ready' : isServed ? 'Served' : 'In Kitchen'}
+                                  </span>
                                 </div>
                                 {isConfirmingVoid ? (
                                   <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
@@ -1137,9 +1165,12 @@ export default function ActiveOrdersModal({
                               </div>
 
                               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, fontSize: 12, color: 'var(--color-label-secondary)' }}>
-                                <span>
-                                  {selectedOrder.tableName ? `Table ${selectedOrder.tableName}` : isDelivery ? 'Direct Delivery' : isTakeaway ? 'Takeout · Pickup' : (isOnline ? `${selectedOrder.source || 'Online'}` : 'Counter')}
-                                </span>
+                                <span>Ticket {ticketNum}</span>
+                                {!selectedOrder.tableName && (
+                                  <span>
+                                    {isDelivery ? 'Direct Delivery' : isTakeaway ? 'Takeaway' : (isOnline ? `${selectedOrder.source || 'Online'}` : 'Counter')}
+                                  </span>
+                                )}
                                 {selectedOrder.customerPhone && (
                                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                                     <Phone size={11} /> {selectedOrder.customerPhone}
@@ -1207,27 +1238,28 @@ export default function ActiveOrdersModal({
                               </div>
                             </div>
 
-                            {/* Inspector Sticky Action Dock (Reference Layout) */}
+                            {/* Inspector Sticky Action Dock (Row 1: Utilities/Kitchen, Row 2: Primary Checkout) */}
                             <div style={{ padding: '12px 16px', borderTop: '1px solid var(--color-separator)', background: 'var(--color-bg-elevated)', display: 'flex', flexDirection: 'column', gap: 8 }}>
-                              <div style={{ display: 'grid', gridTemplateColumns: isUnpaid && onOpenPayment ? 'repeat(4, minmax(0, 1fr))' : (isUnpaid ? 'repeat(3, minmax(0, 1fr))' : 'repeat(2, minmax(0, 1fr))'), gap: 8 }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                                 <button
                                   type="button"
                                   onClick={() => handlePrint(selectedOrder)}
                                   className="orders-btn-bill"
                                   aria-label={selectedOrder.billPrinted ? 'Bill printed' : 'Bill'}
                                   style={{
-                                    height: 42,
+                                    flex: 1,
+                                    height: 40,
                                     borderRadius: 10,
-                                    fontSize: 12.5,
-                                    fontWeight: 750,
+                                    fontSize: 13,
+                                    fontWeight: 700,
                                     display: 'inline-flex',
                                     alignItems: 'center',
                                     justifyContent: 'center',
                                     gap: 5,
                                     cursor: 'pointer',
-                                    background: selectedOrder.billPrinted ? 'var(--color-fill)' : 'var(--color-bg-elevated)',
-                                    border: '1px solid var(--color-separator-opaque)',
-                                    color: 'var(--color-label)',
+                                    background: selectedOrder.billPrinted ? 'rgba(56, 189, 248, 0.14)' : 'var(--color-fill)',
+                                    border: 'none',
+                                    color: selectedOrder.billPrinted ? '#38bdf8' : 'var(--color-label)',
                                     touchAction: 'manipulation'
                                   }}
                                 >
@@ -1243,17 +1275,18 @@ export default function ActiveOrdersModal({
                                       onClose();
                                     }}
                                     style={{
-                                      height: 42,
+                                      flex: 1,
+                                      height: 40,
                                       borderRadius: 10,
-                                      fontSize: 12.5,
-                                      fontWeight: 750,
+                                      fontSize: 13,
+                                      fontWeight: 700,
                                       display: 'inline-flex',
                                       alignItems: 'center',
                                       justifyContent: 'center',
                                       gap: 5,
                                       cursor: 'pointer',
-                                      background: 'var(--color-bg-elevated)',
-                                      border: '1px solid var(--color-separator-opaque)',
+                                      background: 'var(--color-fill)',
+                                      border: 'none',
                                       color: 'var(--color-label)',
                                       touchAction: 'manipulation'
                                     }}
@@ -1262,52 +1295,89 @@ export default function ActiveOrdersModal({
                                   </button>
                                 )}
 
-                                {isUnpaid && onOpenPayment && (
+                                {needsApproval ? (
                                   <button
                                     type="button"
-                                    className="orders-btn-card-upi"
-                                    aria-label="Card / UPI Payment"
-                                    onClick={() => {
-                                      onLoadOrderToCart?.(selectedOrder);
-                                      onClose();
-                                      onOpenPayment();
-                                    }}
-                                    style={{
-                                      height: 42,
-                                      borderRadius: 10,
-                                      fontSize: 12.5,
-                                      fontWeight: 750,
-                                      display: 'inline-flex',
-                                      alignItems: 'center',
-                                      justifyContent: 'center',
-                                      gap: 5,
-                                      cursor: 'pointer',
-                                      background: 'var(--color-bg-elevated)',
-                                      border: '1px solid var(--color-separator-opaque)',
-                                      color: 'var(--color-label)',
-                                      touchAction: 'manipulation'
-                                    }}
+                                    onClick={() => handleAdvanceStatus(selectedOrder, 'preparing', 'Order accepted & sent to kitchen ✓')}
+                                    style={{ flex: 1.4, height: 40, borderRadius: 10, background: 'rgba(139, 92, 246, 0.18)', border: 'none', color: '#c4b5fd', fontSize: 13, fontWeight: 750, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5, cursor: 'pointer', touchAction: 'manipulation' }}
                                   >
-                                    <CreditCard size={14} /> Pay
+                                    <Check size={14} strokeWidth={2.5} /> Accept
                                   </button>
-                                )}
+                                ) : (selectedOrder.status === 'pending' || isPreparing) ? (
+                                  <button
+                                    type="button"
+                                    id="orders-mark-ready-btn"
+                                    onClick={() => {
+                                      if (!isUnpaid && !hasTable) {
+                                        handleAdvanceStatus(selectedOrder, 'completed', 'Order ready & completed ✓');
+                                      } else {
+                                        handleAdvanceStatus(selectedOrder, 'ready', 'Order marked Ready ✓');
+                                      }
+                                    }}
+                                    style={{ flex: 1.3, height: 40, borderRadius: 10, background: 'var(--color-fill)', border: 'none', color: 'var(--color-label)', fontSize: 13, fontWeight: 700, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5, cursor: 'pointer', touchAction: 'manipulation' }}
+                                  >
+                                    <Bell size={14} /> Order Ready
+                                  </button>
+                                ) : isReady && isDineIn && hasTable ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleAdvanceStatus(selectedOrder, 'served', 'Order marked Served ✓')}
+                                    style={{ flex: 1.3, height: 40, borderRadius: 10, background: 'rgba(16, 185, 129, 0.16)', border: 'none', color: '#34d399', fontSize: 13, fontWeight: 750, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5, cursor: 'pointer', touchAction: 'manipulation' }}
+                                  >
+                                    <ChefHat size={14} /> Mark Served
+                                  </button>
+                                ) : null}
+                              </div>
 
-                                {isUnpaid && (
+                              {isUnpaid && (
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                  {onOpenPayment && (
+                                    <button
+                                      type="button"
+                                      className="orders-btn-card-upi"
+                                      aria-label="Card / UPI Payment"
+                                      onClick={() => {
+                                        onLoadOrderToCart?.(selectedOrder);
+                                        onClose();
+                                        onOpenPayment();
+                                      }}
+                                      style={{
+                                        flex: 1,
+                                        height: 46,
+                                        borderRadius: 11,
+                                        fontSize: 14,
+                                        fontWeight: 800,
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
+                                        gap: 6,
+                                        cursor: 'pointer',
+                                        background: 'rgba(56, 189, 248, 0.16)',
+                                        border: 'none',
+                                        color: '#38bdf8',
+                                        touchAction: 'manipulation'
+                                      }}
+                                    >
+                                      <CreditCard size={15} /> Card / UPI
+                                    </button>
+                                  )}
+
                                   <button
                                     type="button"
                                     aria-label="Quick Cash"
                                     onClick={() => handleQuickCashSettle(selectedOrder, autoPrintOnSettle ? !selectedOrder.billPrinted : false)}
                                     disabled={settlingId === selectedOrder.id}
                                     style={{
-                                      height: 42,
-                                      borderRadius: 10,
-                                      fontSize: 12,
+                                      flex: 1.3,
+                                      height: 46,
+                                      borderRadius: 11,
+                                      fontSize: 14.5,
                                       fontWeight: 800,
-                                      padding: '0 8px',
+                                      padding: '0 14px',
                                       display: 'inline-flex',
                                       alignItems: 'center',
                                       justifyContent: 'center',
-                                      gap: 4,
+                                      gap: 6,
                                       cursor: 'pointer',
                                       background: '#10b981',
                                       border: 'none',
@@ -1316,44 +1386,11 @@ export default function ActiveOrdersModal({
                                       touchAction: 'manipulation'
                                     }}
                                   >
-                                    <Zap size={13} fill="#fff" /> Quick Cash
+                                    <Zap size={15} fill="#fff" /> Quick Cash
                                   </button>
-                                )}
-                              </div>
-
-                              {/* Full-width Hero Status Progression Button (Square / Toast Style) */}
-                              {needsApproval ? (
-                                <button
-                                  type="button"
-                                  onClick={() => handleAdvanceStatus(selectedOrder, 'preparing', 'Order accepted & sent to kitchen ✓')}
-                                  style={{ width: '100%', height: 44, borderRadius: 10, background: 'linear-gradient(135deg, #8b5cf6 0%, #6d28d9 100%)', border: 'none', color: '#ffffff', fontSize: 14, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, cursor: 'pointer', touchAction: 'manipulation' }}
-                                >
-                                  <Check size={16} strokeWidth={2.5} /> Accept &amp; Send to Kitchen
-                                </button>
-                              ) : (selectedOrder.status === 'pending' || isPreparing) ? (
-                                <button
-                                  type="button"
-                                  id="orders-mark-ready-btn"
-                                  onClick={() => {
-                                    if (!isUnpaid && !hasTable) {
-                                      handleAdvanceStatus(selectedOrder, 'completed', 'Order ready & completed ✓');
-                                    } else {
-                                      handleAdvanceStatus(selectedOrder, 'ready', 'Order marked Ready ✓');
-                                    }
-                                  }}
-                                  style={{ width: '100%', height: 44, borderRadius: 10, background: 'var(--color-label)', border: 'none', color: 'var(--color-bg)', fontSize: 14, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, cursor: 'pointer', touchAction: 'manipulation' }}
-                                >
-                                  <Bell size={16} /> Order Ready
-                                </button>
-                              ) : isReady && isDineIn && hasTable ? (
-                                <button
-                                  type="button"
-                                  onClick={() => handleAdvanceStatus(selectedOrder, 'served', 'Order marked Served ✓')}
-                                  style={{ width: '100%', height: 44, borderRadius: 10, background: 'var(--color-label)', border: 'none', color: 'var(--color-bg)', fontSize: 14, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, cursor: 'pointer', touchAction: 'manipulation' }}
-                                >
-                                  <ChefHat size={16} /> Mark Served
-                                </button>
-                              ) : (!isUnpaid && ['ready', 'served'].includes(selectedOrder.status)) ? (
+                                </div>
+                              )}
+                              {(!isUnpaid && ['ready', 'served'].includes(selectedOrder.status)) && (
                                 <button
                                   type="button"
                                   onClick={() => handleMarkComplete(selectedOrder)}
@@ -1361,7 +1398,7 @@ export default function ActiveOrdersModal({
                                 >
                                   <Check size={16} strokeWidth={2.5} /> Complete &amp; Hand Off
                                 </button>
-                              ) : null}
+                              )}
                             </div>
                           </div>
                         );
@@ -1759,14 +1796,18 @@ export default function ActiveOrdersModal({
                             key={order.id}
                             style={{
                               background: 'var(--surface-card)',
-                              borderRadius: 14,
-                              border: isOnlinePending ? '1.5px solid #a855f7' : (isReady ? '1.5px solid #10b981' : '1px solid var(--border-default)'),
-                              padding: '12px 14px',
+                              borderRadius: 16,
+                              border: 'none',
+                              padding: '14px 16px',
                               display: 'flex',
                               flexDirection: 'column',
                               gap: 10,
                               overflow: 'hidden',
-                              boxShadow: 'var(--shadow-sm)',
+                              boxShadow: isOnlinePending
+                                ? '0 0 0 1.5px rgba(168, 85, 247, 0.55), var(--shadow-sm)'
+                                : isReady
+                                  ? '0 0 0 1.5px rgba(16, 185, 129, 0.5), var(--shadow-sm)'
+                                  : 'var(--shadow-sm)',
                               transition: 'all 0.15s ease',
                             }}
                           >
@@ -1900,7 +1941,7 @@ export default function ActiveOrdersModal({
                             </div>
 
                             {/* Action Buttons */}
-                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingTop: 10, borderTop: '1px solid var(--border-default)' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingTop: 4 }}>
                               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                                 {onLoadOrderToCart && (
                                   <button
@@ -1910,14 +1951,14 @@ export default function ActiveOrdersModal({
                                       onClose();
                                     }}
                                     style={{
-                                      height: 40,
+                                      height: 38,
                                       fontSize: 12.5,
                                       fontWeight: 700,
                                       gap: 5,
                                       padding: '0 12px',
-                                      borderRadius: 9,
+                                      borderRadius: 10,
                                       background: 'var(--color-fill)',
-                                      border: '1px solid var(--color-separator)',
+                                      border: 'none',
                                       color: 'var(--color-label)',
                                       display: 'inline-flex',
                                       alignItems: 'center',
@@ -1933,14 +1974,14 @@ export default function ActiveOrdersModal({
                                   type="button"
                                   onClick={() => handlePrint(order)}
                                   style={{
-                                    height: 40,
+                                    height: 38,
                                     fontSize: 12.5,
                                     fontWeight: 700,
                                     gap: 5,
                                     padding: '0 12px',
-                                    borderRadius: 9,
-                                    background: order.billPrinted ? 'rgba(56, 189, 248, 0.12)' : 'var(--surface-subtle)',
-                                    border: order.billPrinted ? '1px solid rgba(56, 189, 248, 0.4)' : '1px solid var(--border-default)',
+                                    borderRadius: 10,
+                                    background: order.billPrinted ? 'rgba(56, 189, 248, 0.16)' : 'var(--color-fill)',
+                                    border: 'none',
                                     color: order.billPrinted ? 'var(--status-info)' : 'var(--text-primary)',
                                     display: 'inline-flex',
                                     alignItems: 'center',
@@ -1964,14 +2005,14 @@ export default function ActiveOrdersModal({
                                           onOpenPayment();
                                         }}
                                         style={{
-                                          height: 40,
+                                          height: 38,
                                           fontSize: 12.5,
                                           fontWeight: 700,
                                           gap: 5,
                                           padding: '0 12px',
-                                          borderRadius: 9,
-                                          background: 'rgba(56, 189, 248, 0.1)',
-                                          border: '1px solid rgba(56, 189, 248, 0.35)',
+                                          borderRadius: 10,
+                                          background: 'rgba(56, 189, 248, 0.14)',
+                                          border: 'none',
                                           color: '#38bdf8',
                                           display: 'inline-flex',
                                           alignItems: 'center',
@@ -1986,9 +2027,9 @@ export default function ActiveOrdersModal({
                                     <div style={{
                                       display: 'inline-flex',
                                       alignItems: 'stretch',
-                                      borderRadius: 9,
+                                      borderRadius: 10,
                                       overflow: 'hidden',
-                                      boxShadow: '0 2px 8px rgba(16, 185, 129, 0.3)'
+                                      boxShadow: '0 2px 8px rgba(16, 185, 129, 0.25)'
                                     }}>
                                       <button
                                         type="button"
@@ -1996,7 +2037,7 @@ export default function ActiveOrdersModal({
                                         onClick={() => handleQuickCashSettle(order, autoPrintOnSettle ? !order.billPrinted : false)}
                                         disabled={settlingId === order.id}
                                         style={{
-                                          height: 40,
+                                          height: 38,
                                           fontSize: 12.5,
                                           fontWeight: 800,
                                           gap: 5,
@@ -2018,11 +2059,10 @@ export default function ActiveOrdersModal({
                                         onClick={() => handleQuickCashSettle(order, true)}
                                         disabled={settlingId === order.id}
                                         style={{
-                                          height: 40,
+                                          height: 38,
                                           padding: '0 12px',
                                           background: '#059669',
                                           border: 'none',
-                                          borderLeft: '1px solid rgba(255, 255, 255, 0.25)',
                                           color: '#ffffff',
                                           display: 'inline-flex',
                                           alignItems: 'center',

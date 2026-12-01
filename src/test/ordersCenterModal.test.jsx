@@ -19,6 +19,9 @@ describe('Orders Center & Kitchen Pass Redesign', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    if (typeof localStorage !== 'undefined' && typeof localStorage.removeItem === 'function') {
+      localStorage.removeItem('kiwi_orders_view_mode');
+    }
     useOrderStore.setState({
       activeOrders: [
         {
@@ -136,6 +139,11 @@ describe('Orders Center & Kitchen Pass Redesign', () => {
 
     const cardsToggle = screen.getByRole('button', { name: /Cards View/i });
     fireEvent.click(cardsToggle);
+
+    expect(cardsToggle.className).toContain('active');
+    if (typeof localStorage !== 'undefined' && typeof localStorage.getItem === 'function') {
+      expect(localStorage.getItem('kiwi_orders_view_mode')).toBe('cards');
+    }
 
     // Cards view rendered
     const tableToggle = screen.getByRole('button', { name: /Table View/i });

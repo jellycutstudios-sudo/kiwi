@@ -17,7 +17,7 @@ import { formatCurrency } from '../utils/formatCurrency';
 import { printReceipt, printReceiptSingle, printTokenTicket, printKitchenTickets, printKitchenVoidTicket, printInvoiceA4, computeDeltaKotItems } from '../utils/print';
 import toast from 'react-hot-toast';
 import {
-  ShoppingCart, ShoppingBag, UtensilsCrossed, Bike, Trash2, Plus, X,
+  ShoppingCart, ShoppingBag, UtensilsCrossed, Bike, Trash2, Plus, X, Search,
   ChevronDown, Tag, Banknote,
   FileText, Check, Clock, LayoutGrid, Zap,
   Printer, Lock, Wallet, ArrowDownRight, Coins, HeartHandshake,
@@ -332,7 +332,7 @@ const VisualMenuItemCard = memo(function VisualMenuItemCard({
   );
 });
 
-function EmptyCartState({ onAddCustomItem, onOpenTill, activeShift, heldCount = 0, onOpenHeldOrders }) {
+function EmptyCartState({ onAddCustomItem, onOpenOrders, openOrdersCount = 0, readyOrdersCount = 0, heldCount = 0, onOpenHeldOrders }) {
   return (
     <div className="pos-empty-cart-minimal">
       <div className="pos-empty-cart-icon-wrap">
@@ -371,22 +371,30 @@ function EmptyCartState({ onAddCustomItem, onOpenTill, activeShift, heldCount = 
             <span>Custom Item</span>
           </button>
         )}
-        {onOpenTill && (
+        {onOpenOrders && (
           <button
             type="button"
-            className="pos-empty-till-btn pos-empty-action-row"
-            id="empty-cart-till-btn"
+            className={`pos-empty-orders-btn pos-empty-action-row ${readyOrdersCount > 0 ? 'is-ready' : openOrdersCount > 0 ? 'is-live' : ''}`}
+            id="empty-cart-orders-btn"
             onClick={(e) => {
               e.stopPropagation();
               hapticTap('light');
-              onOpenTill();
+              onOpenOrders();
             }}
-            disabled={!activeShift}
-            title={!activeShift ? 'Open a shift first' : 'Till Drawer (Cash & Shift Management)'}
+            title="Open Active Orders, Bills & Voids (F9)"
           >
-            <Banknote size={15} strokeWidth={2} />
-            <span>Till Drawer</span>
-            {activeShift && <span className="pos-cart-till-dot" />}
+            <span className="pos-empty-orders-left">
+              <Receipt size={17} strokeWidth={2.2} />
+              <span>Orders</span>
+            </span>
+            {(readyOrdersCount > 0 || openOrdersCount > 0) && (
+              <span className={`pos-empty-orders-badge ${readyOrdersCount > 0 ? 'is-ready' : 'is-live'}`}>
+                <span className="pos-live-ping-dot" aria-hidden="true" />
+                <span>
+                  {readyOrdersCount > 0 ? `${readyOrdersCount} Ready` : `${openOrdersCount} Live`}
+                </span>
+              </span>
+            )}
           </button>
         )}
       </div>
@@ -2929,6 +2937,35 @@ export default function POS() {
               </button>
             </div>
           </div>
+
+          {/* Compact Quick-Click Floating Search Pill (moved from top bar for fast thumb/cursor access) */}
+          <div className="pos-floating-search-wrap">
+            <button
+              type="button"
+              id="pos-floating-search-btn"
+              className={`pos-floating-search-btn ${search?.trim() ? 'is-active' : ''}`}
+              onClick={() => { hapticTap('light'); setSearchModalOpen(true); }}
+              title="Search dishes, codes (e.g. 101*2), or filters (/)"
+              aria-label="Search menu"
+            >
+              <Search size={14} strokeWidth={2.4} />
+              <span className="pos-floating-search-label">
+                {search?.trim() ? `“${search.trim()}”` : 'Search'}
+              </span>
+              <kbd className="pos-floating-search-kbd">/</kbd>
+            </button>
+            {search?.trim() && (
+              <button
+                type="button"
+                className="pos-floating-search-clear"
+                onClick={() => { hapticTap('light'); setSearch(''); }}
+                title="Clear search"
+                aria-label="Clear search"
+              >
+                <X size={13} strokeWidth={2.5} />
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Mobile Cart Overlay */}
@@ -3382,8 +3419,12 @@ export default function POS() {
             {items.length === 0 ? (
               <EmptyCartState
                 onAddCustomItem={() => setShowOpenItemModal(true)}
-                onOpenTill={() => setShowTillModal(true)}
-                activeShift={activeShift}
+                onOpenOrders={() => {
+                  setActiveOrdersFilter(readyOrdersCount > 0 ? 'ready' : 'all');
+                  setShowActiveOrdersModal(true);
+                }}
+                openOrdersCount={runningOrders.length}
+                readyOrdersCount={readyOrdersCount}
                 heldCount={heldOrders?.length || 0}
                 onOpenHeldOrders={() => setShowHeldOrdersModal(true)}
               />
@@ -4059,6 +4100,7 @@ export default function POS() {
                 aria-label={orderType === 'takeaway' ? 'Send Takeaway Order to Kitchen' : (kitchenMode === 'printer_only' ? 'Print KOT' : 'Send to Kitchen')}
                 style={{
                   minWidth: 0,
+                  width: orderType === 'takeaway' && !isComplimentary ? 44 : undefined,
                   height: 44,
                   borderRadius: 12,
                   opacity: items.length ? 1 : 0.4,

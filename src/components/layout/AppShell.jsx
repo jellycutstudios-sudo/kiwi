@@ -88,7 +88,6 @@ export default function AppShell() {
   const subscribeMenu = useMenuStore(s => s.subscribeMenu);
   const search = useMenuStore(s => s.search);
   const setSearch = useMenuStore(s => s.setSearch);
-  const setSearchModalOpen = useMenuStore(s => s.setSearchModalOpen);
   const menuDensity = useMenuStore(s => s.menuDensity);
   const setMenuDensity = useMenuStore(s => s.setMenuDensity);
   const isFocusMode = useMenuStore(s => s.isFocusMode);
@@ -287,6 +286,7 @@ export default function AppShell() {
       if (snap.exists()) {
         const updated = { id: snap.id, ...snap.data() };
         useAuthStore.setState({ restaurant: updated });
+        useMenuStore.getState().setStoreDefaultLayout(updated.defaultMenuLayout);
         try {
           localStorage.setItem(`dineos_cached_settings_${snap.id}`, JSON.stringify(updated));
         } catch { }
@@ -454,22 +454,6 @@ export default function AppShell() {
                     <span className="pos-topbar-short-cats-text">Categories</span>
                   </button>
                 )}
-
-                {/* Clean Spotlight Search Trigger (replaces bulky search bar + noisy Veg/Non-Veg strip) */}
-                <button
-                  type="button"
-                  id="pos-topbar-search-btn"
-                  className="pos-topbar-search-btn"
-                  onClick={() => setSearchModalOpen(true)}
-                  title="Search dishes, codes (e.g. 101*2), or filters (/)"
-                  aria-label="Search menu"
-                >
-                  <Search size={14} className="pos-topbar-search-icon" />
-                  <span className="pos-topbar-search-placeholder">
-                    {search?.trim() ? `“${search.trim()}”` : 'Search items...'}
-                  </span>
-                  <kbd className="pos-topbar-search-kbd">/</kbd>
-                </button>
 
                 {dietaryFilter !== 'all' && (
                   <button

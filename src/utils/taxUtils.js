@@ -427,20 +427,48 @@ export function computeTax(subtotal, taxConfig = {}, options = {}) {
 export function splitItemModifiersForBill(item) {
   const qtyNum = Number(item?.qty) || 1;
   const unitPrice = Number(item?.price) || 0;
+  const itemNameNorm = String(item?.name || '').trim().toLowerCase();
   const mods = Array.isArray(item?.selectedModifiers) ? item.selectedModifiers.filter(m => m?.name) : [];
-  const addons = [];
-  let addonUnitTotal = 0;
 
-  mods.forEach(m => {
+  const entries = mods.map(m => {
     const modQty = Number(m.qty) || 1;
     const rawUnit = !m.isVariantAxis ? (Number(m.priceAdd ?? m.price) || 0) : 0;
     const addonPerItemUnit = rawUnit * modQty;
-    addonUnitTotal += addonPerItemUnit;
     const displayLabel = m.modifierGroupName ? `${m.modifierGroupName}: ${m.name}` : m.name;
-    addons.push({
+    return {
+      m,
       name: modQty > 1 ? `${modQty}x ${displayLabel}` : displayLabel,
-      unitPrice: addonPerItemUnit,
-      lineAmount: Math.round(addonPerItemUnit * qtyNum * 100) / 100,
+      rawNameNorm: String(m.name || '').trim().toLowerCase(),
+      addonPerItemUnit,
+    };
+  });
+
+  let addonUnitTotal = entries.reduce((sum, e) => sum + e.addonPerItemUnit, 0);
+
+  // If all of unitPrice comes from modifiers (base-price-0 item with a Pick-1 variation),
+  // promote the primary variation into the item base price so the bill never shows 0.00.
+  if (unitPrice > 0 && addonUnitTotal >= unitPrice - 0.001) {
+    const isAddonGroup = (name = '') => /side|addon|add-on|extra|topping|dip|sauce|chutney/i.test(name);
+    const primaryIdx = entries.findIndex(e => e.addonPerItemUnit > 0 && !isAddonGroup(e.m.modifierGroupName))
+      !== -1
+      ? entries.findIndex(e => e.addonPerItemUnit > 0 && !isAddonGroup(e.m.modifierGroupName))
+      : entries.findIndex(e => e.addonPerItemUnit > 0);
+    if (primaryIdx !== -1) {
+      addonUnitTotal = Math.max(0, addonUnitTotal - entries[primaryIdx].addonPerItemUnit);
+      entries[primaryIdx].addonPerItemUnit = 0;
+    }
+  }
+
+  const addons = [];
+  entries.forEach(e => {
+    // Skip redundant zero-cost modifier whose name is identical to the item name (e.g. LIME -> LIME)
+    if (e.addonPerItemUnit <= 0 && itemNameNorm && e.rawNameNorm === itemNameNorm) {
+      return;
+    }
+    addons.push({
+      name: e.name,
+      unitPrice: e.addonPerItemUnit,
+      lineAmount: Math.round(e.addonPerItemUnit * qtyNum * 100) / 100,
     });
   });
 

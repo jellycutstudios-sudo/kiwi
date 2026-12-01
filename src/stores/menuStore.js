@@ -91,7 +91,27 @@ export const useMenuStore = create((set, get) => {
     },
 
     menuDensity: initialDensity,
+    manualDensityOverride: typeof localStorage !== 'undefined' && localStorage.getItem('kiwi_pos_density_manual') === 'true',
+    storeDefaultLayout: 'auto',
     hasImages: checkHasMenuImages(initialCats),
+
+    setStoreDefaultLayout: (layout) => {
+      const normalized = (layout === 'visual' || layout === 'dense') ? layout : 'auto';
+      let lsManual = false;
+      try {
+        lsManual = typeof localStorage !== 'undefined' && localStorage.getItem('kiwi_pos_density_manual') === 'true';
+      } catch { /* ignore */ }
+      const isManual = Boolean(get().manualDensityOverride || lsManual);
+      const next = { storeDefaultLayout: normalized };
+      if (!isManual) {
+        const cats = get().categories;
+        const hasImages = get().hasImages ?? checkHasMenuImages(cats);
+        next.menuDensity = normalized === 'auto'
+          ? (hasImages ? 'visual' : (cats.length > 0 ? 'dense' : get().menuDensity))
+          : normalized;
+      }
+      set(next);
+    },
 
     setMenuDensity: (menuDensity, isManual = false) => {
       try {
@@ -102,35 +122,32 @@ export const useMenuStore = create((set, get) => {
           }
         }
       } catch {}
-      set({ menuDensity });
+      set((state) => ({
+        menuDensity,
+        manualDensityOverride: isManual ? true : state.manualDensityOverride,
+      }));
     },
 
     setCategories: (cats) => {
       const sortedCats = sortCategories(cats);
       const hasImages = checkHasMenuImages(sortedCats);
-      const isManual = typeof localStorage !== 'undefined' && localStorage.getItem('kiwi_pos_density_manual') === 'true';
-      const prevHadImages = get().hasImages ?? checkHasMenuImages(get().categories);
-      const imagePresenceChanged = get().hasImages !== undefined && prevHadImages !== hasImages;
+      let lsManual = false;
+      try {
+        lsManual = typeof localStorage !== 'undefined' && localStorage.getItem('kiwi_pos_density_manual') === 'true';
+      } catch { /* ignore */ }
+      const isManual = Boolean(get().manualDensityOverride || lsManual);
+      const storeDefault = get().storeDefaultLayout;
 
       let nextDensity = get().menuDensity;
 
-      // Auto-switch rule:
-      // 1. If not manually locked, auto-select based on images
-      // 2. OR if image presence transitioned (e.g. uploaded first image or removed all images), auto-switch immediately!
-      if (!isManual || imagePresenceChanged) {
-        if (hasImages) {
+      // Respect manual per-device override even when menu images are added/removed
+      if (!isManual) {
+        if (storeDefault === 'visual' || storeDefault === 'dense') {
+          nextDensity = storeDefault;
+        } else if (hasImages) {
           nextDensity = 'visual'; // Switch to Cards view
         } else if (sortedCats.length > 0) {
           nextDensity = 'dense';  // Switch to Fast Keys view
-        }
-
-        if (imagePresenceChanged) {
-          try {
-            if (typeof localStorage !== 'undefined') {
-              localStorage.setItem('kiwi_pos_density', nextDensity);
-              localStorage.removeItem('kiwi_pos_density_manual');
-            }
-          } catch {}
         }
       }
 

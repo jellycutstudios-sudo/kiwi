@@ -1271,6 +1271,24 @@ export default function Settings() {
                       <input id="settings-fssai" className="form-input" placeholder="e.g. 10012011000123" value={settings.fssai??''} onChange={e=>updateField('fssai', e.target.value)} />
                     </div>
                   </div>
+                  <div style={{ borderTop: '1px solid var(--color-separator)', paddingTop: 'var(--space-3)' }}>
+                    <div className="form-group" style={{ maxWidth: 320 }}>
+                      <label className="form-label">Default POS Menu Layout</label>
+                      <select
+                        id="settings-default-menu-layout"
+                        className="form-select"
+                        value={settings.defaultMenuLayout ?? 'auto'}
+                        onChange={e => updateField('defaultMenuLayout', e.target.value)}
+                      >
+                        <option value="auto">Auto (Visual Cards if photos exist)</option>
+                        <option value="visual">Visual Cards</option>
+                        <option value="dense">Fast Keys (Compact Grid)</option>
+                      </select>
+                      <span className="text-caption2 text-secondary" style={{ marginTop: 4, display: 'block' }}>
+                        Used as the starting view on terminals that have not picked a personal layout.
+                      </span>
+                    </div>
+                  </div>
                 </div>
               </div>
 

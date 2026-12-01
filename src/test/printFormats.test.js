@@ -5,7 +5,8 @@ import {
   printReceiptBrowser,
   printReceiptSingle,
   printReceipt,
-  printTokenTicket
+  printTokenTicket,
+  splitItemModifiersForBill
 } from '../utils/print';
 
 describe('Multi-Format Print & Auto-Detection Suite', () => {
@@ -378,6 +379,67 @@ describe('Multi-Format Print & Auto-Detection Suite', () => {
       const tokenHtml = mockDocumentWrite.mock.calls[0][0];
       expect(tokenHtml).toContain('077');
       expect(tokenHtml).toContain('Delivery');
+    });
+
+    it('rolls zero-base Pick-1 variations into the base item price instead of printing 0.00', () => {
+      // Case 1: Identical variation name (LIME -> LIME +20, qty 2) without isVariantAxis (legacy/existing orders)
+      const sameNameSplit = splitItemModifiersForBill({
+        name: 'LIME',
+        qty: 2,
+        price: 20,
+        selectedModifiers: [{ name: 'LIME', priceAdd: 20 }],
+      });
+      expect(sameNameSplit.baseUnitPrice).toBe(20);
+      expect(sameNameSplit.baseLineAmount).toBe(40);
+      expect(sameNameSplit.addons).toEqual([]);
+
+      // Case 2: Different variation name + optional priced add-on (LIME -> MINT LIME +30, Extra Mint +5, qty 2)
+      const variantPlusAddon = splitItemModifiersForBill({
+        name: 'LIME',
+        qty: 2,
+        price: 35,
+        selectedModifiers: [
+          { modifierGroupName: 'VARIATION', name: 'MINT LIME', priceAdd: 30 },
+          { modifierGroupName: 'Add-ons', name: 'Extra Mint', priceAdd: 5 },
+        ],
+      });
+      expect(variantPlusAddon.baseUnitPrice).toBe(30);
+      expect(variantPlusAddon.baseLineAmount).toBe(60);
+      expect(variantPlusAddon.addons).toEqual([
+        { name: 'VARIATION: MINT LIME', unitPrice: 0, lineAmount: 0 },
+        { name: 'Add-ons: Extra Mint', unitPrice: 5, lineAmount: 10 },
+      ]);
+
+      // Browser receipt & A4 invoice must not show 0.00 for LIME x 2
+      mockDocumentWrite.mockClear();
+      printReceiptBrowser({
+        restaurant: restaurantWithoutToken,
+        order: { id: 'ORD-LIME-1', type: 'dine-in', tableName: 'P1', total: 40, paymentMethod: 'UNPAID' },
+        items: [{ name: 'LIME', qty: 2, price: 20, selectedModifiers: [{ name: 'LIME', priceAdd: 20 }] }],
+        taxInfo: { lines: [] },
+        staffName: 'Mannu',
+        paperSize: '80mm',
+      });
+      const receiptHtml = mockDocumentWrite.mock.calls[0][0];
+      expect(receiptHtml).toContain('LIME');
+      expect(receiptHtml).toContain('40.00');
+      expect(receiptHtml).toContain('2 × 20.00');
+      expect(receiptHtml).not.toContain('>0.00<');
+      expect(receiptHtml).not.toContain('2 × 0.00');
+
+      mockDocumentWrite.mockClear();
+      printInvoiceA4({
+        restaurant: restaurantWithoutToken,
+        order: { id: 'ORD-LIME-1', type: 'dine-in', tableName: 'P1', total: 40, paymentMethod: 'UNPAID' },
+        items: [{ name: 'LIME', qty: 2, price: 20, selectedModifiers: [{ name: 'LIME', priceAdd: 20 }] }],
+        taxInfo: { lines: [] },
+        staffName: 'Mannu',
+      });
+      const invoiceHtml = mockDocumentWrite.mock.calls[0][0];
+      expect(invoiceHtml).toContain('LIME');
+      expect(invoiceHtml).toContain('20.00');
+      expect(invoiceHtml).toContain('40.00');
+      expect(invoiceHtml).not.toContain('>0.00<');
     });
   });
 });

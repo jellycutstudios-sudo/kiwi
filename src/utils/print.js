@@ -24,7 +24,8 @@ function unicodeToEscPosBytes(text) {
     'य': 'y', 'र': 'r', 'ल': 'l', 'व': 'v', 'श': 'sh', 'ष': 'sh', 'स': 's', 'ह': 'h',
     'ा': 'a', 'ि': 'i', 'ी': 'ee', 'ु': 'u', 'ू': 'oo', 'ृ': 'ri', 'े': 'e', 'ै': 'ai', 'ो': 'o', 'ौ': 'au',
     'ं': 'n', 'ँ': 'n', 'ः': 'h', '्': '',
-    '।': '.', '॥': '.'
+    '।': '.', '॥': '.',
+    '·': '-', '•': '-', '×': 'x', '₹': 'Rs.', '–': '-', '—': '-'
   };
 
   const result = [];
@@ -108,23 +109,23 @@ function resolveOrderTypeLabel(order, restaurant, { variant = 'receipt' } = {}) 
   const type = order?.type;
   if (type === 'dine-in') {
     if (order?.tableName) {
-      if (variant === 'escpos') return `DINE-IN · TABLE ${order.tableName}`;
+      if (variant === 'escpos') return `DINE-IN | TABLE ${order.tableName}`;
       if (variant === 'a4') return `Dine-In (Table ${order.tableName})`;
       return `Table: ${order.tableName}`;
     }
-    if (variant === 'escpos') return isTokenEnabled && order?.token ? `COUNTER · TOKEN #${order.token}` : 'COUNTER / DINE-IN';
+    if (variant === 'escpos') return isTokenEnabled && order?.token ? `COUNTER | TOKEN #${order.token}` : 'COUNTER / DINE-IN';
     if (variant === 'a4') return 'Dine-In (Counter)';
     return isTokenEnabled && order?.token ? `Dine-In · Token: #${order.token}` : 'Dine-In';
   }
   if (type === 'takeaway' || type === 'pickup') {
     const hasToken = isTokenEnabled && order?.token;
-    if (variant === 'escpos') return hasToken ? `TAKEAWAY · TOKEN #${order.token}` : 'TAKEAWAY / PICKUP';
+    if (variant === 'escpos') return hasToken ? `TAKEAWAY | TOKEN #${order.token}` : 'TAKEAWAY / PICKUP';
     if (variant === 'a4') return hasToken ? `Takeaway (Token #${order.token})` : 'Takeaway (Pickup)';
     return hasToken ? `Takeaway · Token: #${order.token}` : 'Takeaway';
   }
   if (type === 'delivery') {
     const hasToken = isTokenEnabled && order?.token;
-    if (variant === 'escpos') return hasToken ? `DELIVERY · TOKEN #${order.token}` : 'DELIVERY';
+    if (variant === 'escpos') return hasToken ? `DELIVERY | TOKEN #${order.token}` : 'DELIVERY';
     if (variant === 'a4') return order?.token ? `Direct Delivery (Token #${order.token})` : 'Direct Delivery';
     return hasToken ? `Delivery · Token: #${order.token}` : 'Delivery';
   }
@@ -294,7 +295,7 @@ function compileEscPosReceipt({ restaurant, order, items, taxInfo, staffName, pr
         wrapWords(restNamePart, lineWidth - 2, '  ').forEach(writeTextLine);
       }
     }
-    if (qtyNum > 1) {
+    if (qtyNum > 1 && baseUnitPrice > 0) {
       writeTextLine(`  @ ${baseUnitPrice.toFixed(2)} x ${qtyNum}`);
     }
 
@@ -391,7 +392,7 @@ function compileEscPosReceipt({ restaurant, order, items, taxInfo, staffName, pr
   writeBytes(ALIGN_CENTER);
   const payMethodUpper = String(order.paymentMethod || 'unpaid').toUpperCase();
   const isUnpaid = !order.paymentMethod || payMethodUpper.includes('UNPAID');
-  const payBadge = isUnpaid ? 'PRE-BILL · PAYMENT PENDING' : `PAID VIA ${payMethodUpper}`;
+  const payBadge = isUnpaid ? 'PRE-BILL | PAYMENT PENDING' : `PAID VIA ${payMethodUpper}`;
   writeBytes(BOLD_ON);
   writeTextLine(payBadge);
   writeBytes(BOLD_OFF);
@@ -1208,7 +1209,7 @@ export function printReceiptBrowser({ restaurant, order, items, taxInfo, staffNa
     const freeModHtml = freeMods.length > 0
       ? `<div class="addon-sub">+ ${freeMods.join(', ')}</div>`
       : '';
-    const rateHtml = qtyNum > 1
+    const rateHtml = qtyNum > 1 && baseUnitPrice > 0
       ? `<div class="rate-sub">${qtyNum} × ${baseUnitPrice.toFixed(2)}</div>`
       : '';
     const pricedAddonRowsHtml = pricedAddons.map(a => `
