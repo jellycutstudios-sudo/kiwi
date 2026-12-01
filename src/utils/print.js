@@ -197,6 +197,8 @@ function compileEscPosReceipt({ restaurant, order, items, taxInfo, staffName, pr
   const doubleDivider = '='.repeat(lineWidth);
   
   writeBytes(INIT);
+  // Slightly looser line spacing (~1.33x) so thermal text is easy to read
+  writeBytes([ESC, 51, 40]);
   
   if (printerConfig?.soundAlerts) {
     writeBytes(BUZZER_BELL);
@@ -280,13 +282,15 @@ function compileEscPosReceipt({ restaurant, order, items, taxInfo, staffName, pr
   writeTextLine(divider);
   
   // Items with separate base price & addon lines when priced modifiers exist
+  writeBytes([ESC, 51, 44]);
   let totalItemQty = 0;
-  items.forEach(i => {
+  items.forEach((i, idx) => {
     const { qtyNum, baseLineAmount, addons, displayName } = splitItemModifiersForBill(i);
     totalItemQty += qtyNum;
     const itemLeft = displayName.slice(0, nameCol).padEnd(nameCol, ' ');
     const qtyMid = String(qtyNum).padStart(qtyCol, ' ');
     const amtRight = baseLineAmount.toFixed(2).padStart(amtCol, ' ');
+    writeBytes(BOLD_ON);
     writeTextLine(`${itemLeft}${qtyMid}${amtRight}`);
 
     if (displayName.length > nameCol) {
@@ -295,6 +299,7 @@ function compileEscPosReceipt({ restaurant, order, items, taxInfo, staffName, pr
         wrapWords(restNamePart, lineWidth - 2, '  ').forEach(writeTextLine);
       }
     }
+    writeBytes(BOLD_OFF);
 
     const freeMods = addons.filter(a => a.lineAmount <= 0).map(a => a.name);
     const pricedAddons = addons.filter(a => a.lineAmount > 0);
@@ -306,9 +311,13 @@ function compileEscPosReceipt({ restaurant, order, items, taxInfo, staffName, pr
     if (freeMods.length > 0) {
       wrapWords(`+ ${freeMods.join(', ')}`, lineWidth, '  ').forEach(writeTextLine);
     }
+
+    if (idx < items.length - 1) {
+      writeBytes([ESC, 74, 16]);
+    }
   });
 
-  
+  writeBytes([ESC, 51, 38]);
   writeTextLine(divider);
   
   // Totals breakdown
@@ -450,6 +459,8 @@ function compileEscPosKitchenTicket({ restaurant, order, items, staffName, print
   const divider = '-'.repeat(lineWidth);
   
   writeBytes(INIT);
+  // Slightly looser line spacing (~1.33x) so thermal text is easy to read
+  writeBytes([ESC, 51, 40]);
   
   if (printerConfig?.soundAlerts) {
     writeBytes(BUZZER_BELL);
@@ -1065,6 +1076,8 @@ export function compileEscPosVoidTicket({ restaurant, order, items, reason, staf
   const divider = '='.repeat(lineWidth);
 
   writeBytes(INIT);
+  // Slightly looser line spacing (~1.33x) so thermal text is easy to read
+  writeBytes([ESC, 51, 40]);
   writeBytes(BUZZER_BELL);
   writeBytes(ALIGN_CENTER);
   writeBytes(DOUBLE_SIZE);
@@ -1272,8 +1285,8 @@ export function printReceiptBrowser({ restaurant, order, items, taxInfo, staffNa
   const footerText = (restaurant?.receiptConfig?.footerMessage || defaultThankYou).replace(/\n/g, '<br/>');
 
   const bodyWidth = is58mm ? '52mm' : '76mm';
-  const baseFontSize = is58mm ? '10.5px' : '11.5px';
-  const titleSize = is58mm ? '14px' : '16.5px';
+  const baseFontSize = is58mm ? '12px' : '13px';
+  const titleSize = is58mm ? '15px' : '18px';
 
   win.document.write(`
 <!DOCTYPE html>
@@ -1290,7 +1303,7 @@ export function printReceiptBrowser({ restaurant, order, items, taxInfo, staffNa
     color: #000;
     background: #fff;
     padding: ${is58mm ? '2.5mm 1.5mm' : '4mm 3.5mm'};
-    line-height: 1.32;
+    line-height: 1.42;
     font-variant-numeric: tabular-nums;
     -webkit-print-color-adjust: exact;
   }
@@ -1329,11 +1342,11 @@ export function printReceiptBrowser({ restaurant, order, items, taxInfo, staffNa
     border-bottom: 1px solid #000;
     text-align: left;
   }
-  td { padding: 3px 0; vertical-align: top; }
-  .qty-col { width: ${is58mm ? '24px' : '32px'}; text-align: center; white-space: nowrap; }
+  td { padding: 6px 0; vertical-align: top; }
+  .qty-col { width: ${is58mm ? '26px' : '34px'}; text-align: center; white-space: nowrap; }
   .amt-col { text-align: right; white-space: nowrap; }
-  .item-name { font-weight: 700; color: #000; }
-  .item-amt { font-weight: 700; }
+  .item-name { font-size: ${is58mm ? '12.5px' : '13.5px'}; font-weight: 700; color: #000; }
+  .item-amt { font-size: ${is58mm ? '12.5px' : '13.5px'}; font-weight: 700; }
   .rate-sub, .addon-sub { font-size: ${is58mm ? '9px' : '10px'}; color: #333; padding-left: 6px; margin-top: 1px; }
   .addon-row td { padding: 1px 0 2px; font-size: ${is58mm ? '9.5px' : '10.5px'}; color: #222; }
   .addon-name { padding-left: 8px; }
@@ -1839,6 +1852,8 @@ export function printTokenTicket({ token, orderType, customerName, restaurant, i
     };
 
     writeBytes(INIT);
+  // Slightly looser line spacing (~1.33x) so thermal text is easy to read
+  writeBytes([ESC, 51, 40]);
     writeBytes(ALIGN_CENTER);
     writeBytes(BOLD_ON);
     writeTextLine(restaurant?.name ?? 'DineOS');
