@@ -162,3 +162,29 @@ export function formatOrderStopwatch(orderOrTimestamp, nowMs = Date.now()) {
   const secs = totalSecs % 60;
   return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
 }
+
+/**
+ * Returns the epoch ms for the start of the current restaurant Business Day.
+ * Restaurants operating past midnight use a day-close cutoff hour (default 4 AM)
+ * so 12:00 AM–3:59 AM orders stay in the same evening shift rather than splitting.
+ */
+export function getBusinessDayStartMs(cutoffHour = 4, now = new Date()) {
+  const hour = Number.isFinite(Number(cutoffHour))
+    ? Math.max(0, Math.min(12, Math.floor(Number(cutoffHour))))
+    : 4;
+  const start = new Date(now.getTime());
+  start.setHours(hour, 0, 0, 0);
+  if (now.getTime() < start.getTime()) {
+    start.setDate(start.getDate() - 1);
+  }
+  return start.getTime();
+}
+
+export function formatCutoffHourLabel(cutoffHour = 4) {
+  const hour = Number.isFinite(Number(cutoffHour))
+    ? Math.max(0, Math.min(12, Math.floor(Number(cutoffHour))))
+    : 4;
+  if (hour === 0) return '12:00 AM';
+  if (hour === 12) return '12:00 PM';
+  return `${hour}:00 AM`;
+}

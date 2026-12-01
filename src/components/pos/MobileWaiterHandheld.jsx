@@ -466,28 +466,12 @@ export default function MobileWaiterHandheld({
       if (items.length === 0) {
         loadOrderToCart(activeOrder);
       } else {
-        const existingItems = activeOrder.items || [];
         const currentCartItems = [...items];
-        const merged = [...existingItems];
-
+        loadOrderToCart(activeOrder);
         currentCartItems.forEach(cartItem => {
-          const match = merged.find(m => 
-            m.id === cartItem.id && 
-            JSON.stringify(m.selectedModifiers || []) === JSON.stringify(cartItem.selectedModifiers || []) &&
-            m.seatNumber === cartItem.seatNumber
-          );
-          if (match) {
-            match.qty += cartItem.qty;
-          } else {
-            merged.push({ ...cartItem });
-          }
+          addItem({ ...cartItem, prepState: 'fired', status: 'pending' });
         });
-
-        loadOrderToCart({
-          ...activeOrder,
-          items: merged
-        });
-        toast.success(`Merged into Table ${tbl.name}`, { id: 'pos-action', icon: '🍽️' });
+        toast.success(`Added to Table ${tbl.name}`, { id: 'pos-action', icon: '🍽️' });
       }
     } else {
       setTable(tbl.id, tbl.name);

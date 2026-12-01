@@ -138,13 +138,13 @@ const KDSTicketCard = memo(function KDSTicketCard({
   const anyStationPending = stationItems.some(i => !i.status || i.status === 'pending');
   const allStationReady = stationItems.length > 0 && stationItems.every(i => ['ready', 'served'].includes(i.status));
 
-  const headerBg = allStationReady
-    ? '#15803d'
+  const stateClass = allStationReady
+    ? 'is-ready'
     : urgency.type === 'late'
-      ? '#991b1b'
+      ? 'is-late'
       : (urgency.type === 'delayed' || order.status === 'preparing')
-        ? '#85580f'
-        : '#4b5563';
+        ? 'is-preparing'
+        : 'is-queued';
 
   const orderTitle = order.source === 'kiosk'
     ? (order.tableName?.replace(/^Table\s+/i, '') || 'Kiosk')
@@ -160,14 +160,12 @@ const KDSTicketCard = memo(function KDSTicketCard({
 
   return (
     <div
-      className={`kds-order-card ${urgency.borderClass}`}
+      className={`kds-order-card ${urgency.borderClass} ${stateClass}`}
       id={`kds-order-${order.id}`}
     >
-      {/* Toast-Inspired Flat Header (Color-Coded Urgency + Timer + ⋮ Menu) */}
+      {/* Matte Sticky-Note Header Strip */}
       <div className="kds-ticket-header" style={{
         padding: '10px 12px',
-        background: headerBg,
-        color: '#ffffff',
         position: 'relative'
       }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
@@ -213,7 +211,7 @@ const KDSTicketCard = memo(function KDSTicketCard({
               fontSize: 13,
               fontWeight: 800,
               letterSpacing: '-0.2px',
-              background: 'rgba(0,0,0,0.22)',
+              background: 'rgba(15, 23, 42, 0.09)',
               padding: '2px 7px',
               borderRadius: 5,
               display: 'inline-flex',
@@ -230,9 +228,9 @@ const KDSTicketCard = memo(function KDSTicketCard({
                 setMenuOpen(v => !v);
               }}
               style={{
-                background: 'rgba(0,0,0,0.18)',
+                background: 'rgba(15, 23, 42, 0.09)',
                 border: 'none',
-                color: '#ffffff',
+                color: 'inherit',
                 width: 26,
                 height: 26,
                 borderRadius: 6,
@@ -337,23 +335,27 @@ const KDSTicketCard = memo(function KDSTicketCard({
       <div className="kds-order-items">
         {(() => {
           const COURSES = ['Appetizers', 'Mains', 'Desserts', 'Beverages'];
-          return COURSES.map(courseName => {
-            const courseItems = (order.items ?? [])
+          const courseBuckets = COURSES.map(courseName => ({
+            courseName,
+            courseItems: (order.items ?? [])
               .map((item, idx) => ({ ...item, originalIndex: idx }))
               .filter(item => {
                 const matchesStation = !item.skipKitchen && (activeStation === 'All' || item.station === activeStation);
                 const matchesCourse = (item.course === courseName) || (!COURSES.includes(item.course) && courseName === 'Mains');
                 const isActiveItem = item.prepState !== 'hold' && item.status !== 'cancelled' && item.status !== 'void';
                 return matchesStation && matchesCourse && isActiveItem;
-              });
+              })
+          })).filter(b => b.courseItems.length > 0);
+          const showCourseHeaders = courseBuckets.length > 1;
 
-            if (courseItems.length === 0) return null;
-
+          return courseBuckets.map(({ courseName, courseItems }) => {
             return (
-              <div key={courseName} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <div className="kds-course-bar">
-                  {courseName}
-                </div>
+              <div key={courseName} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                {showCourseHeaders && (
+                  <div className="kds-course-bar">
+                    {courseName}
+                  </div>
+                )}
                 {courseItems.map(item => {
                   const isReady = item.status === 'ready';
                   const isServed = item.status === 'served';
@@ -408,17 +410,17 @@ const KDSTicketCard = memo(function KDSTicketCard({
                           </span>
                           <span style={{
                             textDecoration: isDone ? 'line-through' : 'none',
-                            color: isDone ? 'var(--color-label-secondary)' : 'var(--color-label)',
-                            opacity: isDone ? 0.65 : 1,
-                            fontSize: 15.5,
+                            color: isDone ? '#64748b' : '#111827',
+                            opacity: isDone ? 0.6 : 1,
+                            fontSize: 16,
                             fontWeight: 700,
-                            lineHeight: 1.28,
+                            lineHeight: 1.3,
                             display: 'inline-flex',
                             alignItems: 'baseline',
                             flexWrap: 'wrap',
                             gap: 6
                           }}>
-                            <strong style={{ fontSize: 16.5, fontWeight: 900, minWidth: 16 }}>{item.qty}</strong>
+                            <strong style={{ fontSize: 17, fontWeight: 900, minWidth: 18 }}>{item.qty}×</strong>
                             <span>{item.name}</span>
                             {isDone && (
                               <span style={{
@@ -426,9 +428,9 @@ const KDSTicketCard = memo(function KDSTicketCard({
                                 fontWeight: 800,
                                 padding: '1px 5px',
                                 borderRadius: 4,
-                                background: isServed ? 'rgba(56, 189, 248, 0.14)' : 'rgba(16, 185, 129, 0.14)',
-                                color: isServed ? '#38bdf8' : '#34d399',
-                                border: `1px solid ${isServed ? 'rgba(56, 189, 248, 0.35)' : 'rgba(16, 185, 129, 0.35)'}`,
+                                background: isServed ? 'rgba(2, 132, 199, 0.14)' : 'rgba(22, 163, 74, 0.15)',
+                                color: isServed ? '#0369a1' : '#15803d',
+                                border: `1px solid ${isServed ? 'rgba(2, 132, 199, 0.35)' : 'rgba(22, 163, 74, 0.35)'}`,
                                 letterSpacing: '0.04em'
                               }}>
                                 {isServed ? 'DELIVERED' : 'COOKED'}
@@ -440,9 +442,9 @@ const KDSTicketCard = memo(function KDSTicketCard({
                                 fontWeight: 900,
                                 padding: '1px 6px',
                                 borderRadius: 4,
-                                background: 'rgba(56, 189, 248, 0.2)',
-                                color: '#38bdf8',
-                                border: '1px solid rgba(56, 189, 248, 0.45)',
+                                background: 'rgba(2, 132, 199, 0.15)',
+                                color: '#0369a1',
+                                border: '1px solid rgba(2, 132, 199, 0.4)',
                                 letterSpacing: '0.04em'
                               }}>
                                 + NEW
@@ -570,7 +572,7 @@ const KDSTicketCard = memo(function KDSTicketCard({
               className="kds-toast-bump-btn"
               onClick={() => handleMarkReady(order, activeStation)}
             >
-              <Check size={14} strokeWidth={2.5} /> Mark Completed
+              <Check size={15} strokeWidth={2.8} /> Done
             </button>
           </div>
         )}

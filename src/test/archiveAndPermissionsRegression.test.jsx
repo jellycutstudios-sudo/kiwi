@@ -251,4 +251,16 @@ describe('Dashboard prior-shift archive & permission regressions', () => {
     // Anonymous Firebase auth users without staffDoc are never treated as authenticated
     expect(appJsx).toContain('!user.isAnonymous');
   });
+
+  it('uses a 4:00 AM business-day cutoff so late-night checks (11:30 PM -> 1:20 AM) stay in the same shift', async () => {
+    const { getBusinessDayStartMs } = await import('../utils/timezoneUtils');
+    const now120am = new Date(2026, 11, 2, 1, 20, 0); // Dec 2, 1:20 AM
+    const cutoffMs = getBusinessDayStartMs(4, now120am);
+
+    const lateNight1130pm = new Date(2026, 11, 1, 23, 30, 0).getTime(); // Dec 1, 11:30 PM
+    const stalePrevAfternoon = new Date(2026, 10, 30, 16, 0, 0).getTime(); // Nov 30, 4:00 PM
+
+    expect(lateNight1130pm).toBeGreaterThanOrEqual(cutoffMs);
+    expect(stalePrevAfternoon).toBeLessThan(cutoffMs);
+  });
 });

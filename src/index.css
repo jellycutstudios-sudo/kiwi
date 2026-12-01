@@ -33219,54 +33219,85 @@ html.dark #pos-spotlight-search-input:focus-visible,
   overflow: hidden;
 }
 
+.kds-order-card,
 [data-theme="dark"] .kds-order-card {
-  background: #232732;
-  border: none;
+  background: #fef9e7;
+  color: #1e293b;
+  border: 1px solid #e6d58f;
+  border-bottom: 3px solid #d4be6a;
+  border-radius: 6px;
   box-shadow: none;
 }
 
-.kds-order-card.status-normal,
-.kds-order-card.status-warning {
-  border-color: #d1d5db;
-  box-shadow: none;
+.kds-order-card.is-queued,
+[data-theme="dark"] .kds-order-card.is-queued {
+  background: #fef9e7;
+  border-color: #e6d58f;
+  border-bottom-color: #d4be6a;
 }
 
-[data-theme="dark"] .kds-order-card.status-normal,
-[data-theme="dark"] .kds-order-card.status-warning {
-  border: none;
-  box-shadow: none;
+.kds-order-card.is-preparing,
+[data-theme="dark"] .kds-order-card.is-preparing {
+  background: #fef3c7;
+  border-color: #f3d27a;
+  border-bottom-color: #d97706;
 }
 
+.kds-order-card.is-late,
+[data-theme="dark"] .kds-order-card.is-late,
 .kds-order-card.status-late {
+  background: #fee2e2;
   border: 1.5px solid #dc2626 !important;
+  border-bottom: 3px solid #b91c1c !important;
   box-shadow: none !important;
 }
 
+.kds-order-card.is-ready,
+[data-theme="dark"] .kds-order-card.is-ready {
+  background: #dcfce7;
+  border-color: #86efac;
+  border-bottom-color: #16a34a;
+}
+
 .kds-ticket-header {
-  border-top-left-radius: 9px;
-  border-top-right-radius: 9px;
+  border-top-left-radius: 5px;
+  border-top-right-radius: 5px;
+  background: #f6e5a8;
+  color: #1e293b;
+  border-bottom: 1px dashed rgba(30, 41, 59, 0.18);
+}
+
+.kds-order-card.is-preparing .kds-ticket-header {
+  background: #fde08d;
+  color: #1e293b;
+}
+
+.kds-order-card.is-late .kds-ticket-header {
+  background: #fecaca;
+  color: #7f1d1d;
+}
+
+.kds-order-card.is-ready .kds-ticket-header {
+  background: #bbf7d0;
+  color: #14532d;
 }
 
 .kds-order-items {
-  padding: 10px 10px 12px;
-  gap: 6px;
+  padding: 8px 10px 10px;
+  gap: 2px;
 }
 
-.kds-course-bar {
+.kds-course-bar,
+[data-theme="dark"] .kds-course-bar {
   font-size: 10.5px;
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  padding: 4px 8px;
-  border-radius: 5px;
-  background: #f1f5f9;
-  color: #475569;
+  padding: 3px 8px;
+  border-radius: 4px;
+  background: rgba(30, 41, 59, 0.08);
+  color: #334155;
   margin-bottom: 2px;
-}
-
-[data-theme="dark"] .kds-course-bar {
-  background: rgba(255, 255, 255, 0.06);
-  color: #94a3b8;
 }
 
 .kds-ticket-item-row {
@@ -33274,45 +33305,44 @@ html.dark #pos-spotlight-search-input:focus-visible,
   align-items: flex-start;
   justify-content: space-between;
   width: 100%;
-  padding: 6px 6px;
-  border-radius: 6px;
+  padding: 8px 6px;
+  border-radius: 5px;
+  border-bottom: 1px dashed rgba(30, 41, 59, 0.14);
   cursor: pointer;
   background: transparent;
   transition: background 0.12s ease;
 }
 
-.kds-ticket-item-row:hover {
-  background: rgba(148, 163, 184, 0.12);
+.kds-ticket-item-row:last-child {
+  border-bottom: none;
 }
 
+.kds-ticket-item-row:hover,
 [data-theme="dark"] .kds-ticket-item-row:hover {
-  background: rgba(255, 255, 255, 0.05);
+  background: rgba(15, 23, 42, 0.06);
 }
 
 .kds-ticket-item-row.is-preparing {
-  background: rgba(245, 158, 11, 0.14);
+  background: rgba(217, 119, 6, 0.12);
 }
 
 .kds-ticket-item-row.is-done {
-  background: rgba(34, 197, 94, 0.14);
+  background: rgba(22, 163, 74, 0.12);
 }
 
-.kds-mod-line {
+.kds-mod-line,
+[data-theme="dark"] .kds-mod-line {
   color: #7c2d12;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
   line-height: 1.3;
-}
-
-[data-theme="dark"] .kds-mod-line {
-  color: #cbd5e1;
 }
 
 .kds-seat-badge {
   font-size: 10.5px;
   font-weight: 800;
-  background: rgba(56, 189, 248, 0.15);
-  color: #38bdf8;
+  background: rgba(2, 132, 199, 0.14);
+  color: #0369a1;
   padding: 1px 6px;
   border-radius: 4px;
 }
@@ -33320,17 +33350,17 @@ html.dark #pos-spotlight-search-input:focus-visible,
 .kds-pack-badge {
   font-size: 10px;
   font-weight: 800;
-  background: rgba(245, 158, 11, 0.2);
-  color: #fbbf24;
+  background: rgba(217, 119, 6, 0.18);
+  color: #92400e;
   padding: 1px 6px;
   border-radius: 4px;
   letter-spacing: 0.04em;
 }
 
-/* Calm Flat Card Footer Actions */
+/* Matte Sticky-Note Footer Actions */
 .kds-toast-footer {
-  padding: 8px 10px;
-  border-top: 1px solid rgba(148, 163, 184, 0.14);
+  padding: 8px 10px 10px;
+  border-top: 1px dashed rgba(30, 41, 59, 0.18);
   background: transparent;
 }
 
@@ -33338,11 +33368,11 @@ html.dark #pos-spotlight-search-input:focus-visible,
 .kds-toast-start-btn,
 .kds-toast-ready-badge,
 .kds-toast-ring-btn {
-  min-height: 38px;
-  border-radius: 7px;
+  min-height: 40px;
+  border-radius: 6px;
   border: none;
-  font-size: 13px;
-  font-weight: 700;
+  font-size: 13.5px;
+  font-weight: 800;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -33351,46 +33381,34 @@ html.dark #pos-spotlight-search-input:focus-visible,
   transition: background 0.14s ease, color 0.14s ease;
 }
 
-.kds-toast-bump-btn {
-  flex: 1.3;
-  background: #f1f5f9;
-  color: #111827;
-}
-
-.kds-toast-bump-btn:hover {
-  background: #15803d;
-  color: #ffffff;
-}
-
+.kds-toast-bump-btn,
 [data-theme="dark"] .kds-toast-bump-btn {
-  background: #2f3544;
-  color: #f8fafc;
+  flex: 1.3;
+  background: #bbf7d0;
+  color: #14532d;
+  border: 1px solid #86efac;
 }
 
+.kds-toast-bump-btn:hover,
 [data-theme="dark"] .kds-toast-bump-btn:hover {
   background: #15803d;
   color: #ffffff;
+  border-color: #15803d;
 }
 
-.kds-toast-start-btn {
-  flex: 0.85;
-  background: #fef3c7;
-  color: #92400e;
-}
-
-.kds-toast-start-btn:hover {
-  background: #d97706;
-  color: #ffffff;
-}
-
+.kds-toast-start-btn,
 [data-theme="dark"] .kds-toast-start-btn {
-  background: rgba(245, 158, 11, 0.16);
-  color: #fbbf24;
+  flex: 0.85;
+  background: #fde68a;
+  color: #78350f;
+  border: 1px solid #f59e0b;
 }
 
+.kds-toast-start-btn:hover,
 [data-theme="dark"] .kds-toast-start-btn:hover {
   background: #b45309;
   color: #ffffff;
+  border-color: #b45309;
 }
 
 .kds-toast-ready-badge {

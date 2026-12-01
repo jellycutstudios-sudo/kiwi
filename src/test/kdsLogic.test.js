@@ -101,4 +101,24 @@ describe('KDS Store Logic', () => {
     expect(updated.items[1].status).toBe('ready');
     expect(updated.items[1].isAddon).toBe(false);
   });
+
+  it('keeps newly added items separate from already-sent items on a running order so KDS shows + NEW only for new qty', () => {
+    useOrderStore.getState().loadOrderToCart({
+      id: 'running_ord_1',
+      type: 'dine-in',
+      tableId: 't-big',
+      tableName: 'Table Big',
+      items: [
+        { id: 'garlic-bread', name: 'Garlic Bread', price: 120, qty: 3, status: 'ready' },
+      ],
+    });
+
+    useOrderStore.getState().addItem({ id: 'garlic-bread', name: 'Garlic Bread', price: 120, qty: 1 });
+    useOrderStore.getState().addItem({ id: 'garlic-bread', name: 'Garlic Bread', price: 120, qty: 1 });
+
+    const cartItems = useOrderStore.getState().items;
+    expect(cartItems).toHaveLength(2);
+    expect(cartItems[0]).toMatchObject({ id: 'garlic-bread', qty: 3, sentToKitchen: true });
+    expect(cartItems[1]).toMatchObject({ id: 'garlic-bread', qty: 2, sentToKitchen: false, isAddon: true });
+  });
 });

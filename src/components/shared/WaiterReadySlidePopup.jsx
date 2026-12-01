@@ -320,9 +320,12 @@ export default function WaiterReadySlidePopup() {
       ? `Token #${currentOrder.token}`
       : (currentOrder.customerName ? `Takeaway · ${currentOrder.customerName}` : `Takeaway ${shortOrderRef}`));
 
+  const isOnPosRoute = location.pathname === '/pos';
+
   return (
     <div
       id="waiter-ready-ambient-banner"
+      className={isOnPosRoute ? 'on-pos' : undefined}
       style={{
         position: 'fixed',
         bottom: 16,
@@ -882,6 +885,12 @@ export default function WaiterReadySlidePopup() {
           to {
             transform: translate(-50%, 0) scale(1);
             opacity: 1;
+          }
+        }
+        @media (min-width: 901px) {
+          #waiter-ready-ambient-banner.on-pos {
+            left: calc((100vw - 380px) / 2) !important;
+            max-width: min(460px, calc(100vw - 420px)) !important;
           }
         }
         @media (max-width: 768px) {

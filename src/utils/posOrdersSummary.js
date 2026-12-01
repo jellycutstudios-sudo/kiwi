@@ -37,11 +37,7 @@ export function computePosOrdersSummary(activeOrders) {
       (o.type === 'online' && o.orderType === 'takeaway')
   ).length;
 
-  let defaultFilter = 'all';
-  if (readyOrdersCount > 0) defaultFilter = 'ready';
-  else if (pendingOnlineOrdersCount > 0) defaultFilter = 'online';
-  else if (onlineOrdersCount > 0 && onlineOrdersCount === runningOrders.length) defaultFilter = 'online';
-  else if (takeawayOrdersCount > 0 && takeawayOrdersCount === runningOrders.length) defaultFilter = 'takeaway';
+  const defaultFilter = 'all';
 
   return {
     runningOrders,

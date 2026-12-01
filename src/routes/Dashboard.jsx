@@ -5,7 +5,7 @@ import { useOrderStore } from '../stores/orderStore';
 import { useMenuStore } from '../stores/menuStore';
 import { useTableStore } from '../stores/tableStore';
 import { useOfflineQueueStore } from '../stores/offlineQueueStore';
-import { getOrderTimestampMs } from '../utils/timezoneUtils';
+import { getOrderTimestampMs, getBusinessDayStartMs, formatCutoffHourLabel } from '../utils/timezoneUtils';
 import { formatCurrency } from '../utils/formatCurrency';
 import { printReceipt } from '../utils/print';
 import { collection, query, where, orderBy, onSnapshot, getDoc, getDocs, limit, writeBatch, serverTimestamp, doc } from 'firebase/firestore';
@@ -88,20 +88,23 @@ export default function Dashboard() {
   }, [displayedActiveOrders]);
   const liveOpenOrders = displayedActiveOrders.length;
 
-  // Detect unclosed tabs from prior shifts (created before 12:00 AM today)
+  // Detect unclosed tabs from prior shifts (created before today's Business Day cutoff, default 4:00 AM)
+  const businessDayCutoffHour = restaurant?.businessDayCutoffHour ?? restaurant?.settings?.businessDayCutoffHour ?? 4;
+  const businessDayStartMs = getBusinessDayStartMs(businessDayCutoffHour);
   const priorShiftOrders = useMemo(() => {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const startOfTodayMs = today.getTime();
     return displayedActiveOrders.filter(o => {
       const ts = getOrderTimestampMs(o);
-      return ts && ts < startOfTodayMs;
+      return ts && ts < businessDayStartMs;
     });
-  }, [displayedActiveOrders]);
+  }, [displayedActiveOrders, businessDayStartMs]);
 
   const [archivingPriorShift, setArchivingPriorShift] = useState(false);
-  const handleArchivePriorShiftOrders = async () => {
-    if (!priorShiftOrders.length || !restaurant?.id) return;
+  const [showPriorShiftReviewModal, setShowPriorShiftReviewModal] = useState(false);
+  const [settlingPriorOrderId, setSettlingPriorOrderId] = useState(null);
+
+  const handleArchivePriorShiftOrders = async (targetList = priorShiftOrders) => {
+    const ordersToArchive = Array.isArray(targetList) ? targetList : priorShiftOrders;
+    if (!ordersToArchive.length || !restaurant?.id) return;
     try {
       setArchivingPriorShift(true);
       const restId = restaurant.id;
@@ -111,7 +114,7 @@ export default function Dashboard() {
 
       const offlinePrior = [];
       const cloudPrior = [];
-      priorShiftOrders.forEach(o => {
+      ordersToArchive.forEach(o => {
         if (o.isOffline || (typeof o.id === 'string' && o.id.startsWith('offline_'))) {
           offlinePrior.push(o);
         } else {
@@ -194,12 +197,42 @@ export default function Dashboard() {
         tableStore.freeTable?.(restId, tId);
       });
 
-      toast.success(`Archived ${priorShiftOrders.length} prior-shift tab(s) and freed tables!`);
+      toast.success(`Archived ${ordersToArchive.length} prior-shift tab(s) and freed tables!`);
+      if (ordersToArchive.length >= priorShiftOrders.length) {
+        setShowPriorShiftReviewModal(false);
+      }
     } catch (err) {
       toast.error('Failed to archive prior-shift tabs: ' + err.message);
     } finally {
       setArchivingPriorShift(false);
     }
+  };
+
+  const handleSettlePriorOrderCash = async (order) => {
+    if (!order || !restaurant?.id) return;
+    try {
+      setSettlingPriorOrderId(order.id);
+      const amt = Number(order.total) || 0;
+      await settleOrder(restaurant.id, order, 'cash', amt, amt, 0);
+      if (order.tableId) {
+        useTableStore.getState().freeTable?.(restaurant.id, order.tableId);
+      }
+      toast.success(`Settled ${order.tableName || `#${String(order.id).slice(-6)}`} as Cash!`);
+      if (priorShiftOrders.length <= 1) {
+        setShowPriorShiftReviewModal(false);
+      }
+    } catch (err) {
+      toast.error('Failed to settle tab: ' + err.message);
+    } finally {
+      setSettlingPriorOrderId(null);
+    }
+  };
+
+  const handleOpenPriorOrderInPos = (order) => {
+    if (!order) return;
+    useOrderStore.getState().loadOrderToCart?.(order);
+    setShowPriorShiftReviewModal(false);
+    navigate('/pos');
   };
 
   const categories = useMenuStore(s => s.categories);
@@ -882,28 +915,47 @@ export default function Dashboard() {
                 {priorShiftOrders.length} Unclosed Tab{priorShiftOrders.length > 1 ? 's' : ''} from Previous Shift ({formatCurrency(priorShiftOrders.reduce((s, o) => s + (Number(o.total) || 0), 0), currency)})
               </div>
               <div style={{ fontSize: '12px', color: 'var(--color-label-secondary)' }}>
-                These guest checks were created before today's shift (12:00 AM) and are still occupying tables or holding tickets.
+                These guest checks were created before today&apos;s business day ({formatCutoffHourLabel(businessDayCutoffHour)}) and are still occupying tables or holding tickets.
               </div>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={handleArchivePriorShiftOrders}
-            disabled={archivingPriorShift}
-            className="btn btn-sm"
-            style={{
-              background: '#ef4444',
-              color: '#fff',
-              border: 'none',
-              borderRadius: 'var(--radius-md)',
-              fontWeight: 700,
-              fontSize: '12px',
-              padding: '6px 14px',
-              cursor: 'pointer'
-            }}
-          >
-            {archivingPriorShift ? 'Archiving...' : 'Archive Prior Shift Tabs'}
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              onClick={() => setShowPriorShiftReviewModal(true)}
+              className="btn btn-sm"
+              style={{
+                background: 'var(--color-accent, #3b82f6)',
+                color: '#fff',
+                border: 'none',
+                borderRadius: 'var(--radius-md)',
+                fontWeight: 700,
+                fontSize: '12px',
+                padding: '6px 14px',
+                cursor: 'pointer'
+              }}
+            >
+              Review &amp; Settle
+            </button>
+            <button
+              type="button"
+              onClick={() => handleArchivePriorShiftOrders(priorShiftOrders)}
+              disabled={archivingPriorShift}
+              className="btn btn-sm"
+              style={{
+                background: 'rgba(239, 68, 68, 0.16)',
+                color: '#ef4444',
+                border: '1px solid rgba(239, 68, 68, 0.4)',
+                borderRadius: 'var(--radius-md)',
+                fontWeight: 700,
+                fontSize: '12px',
+                padding: '6px 14px',
+                cursor: 'pointer'
+              }}
+            >
+              {archivingPriorShift ? 'Archiving...' : 'Archive Prior Shift Tabs'}
+            </button>
+          </div>
         </div>
       )}
 
@@ -1905,6 +1957,121 @@ export default function Dashboard() {
                 disabled={settling}
               >
                 Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Review & Settle Prior-Shift Open Checks Modal */}
+      {showPriorShiftReviewModal && priorShiftOrders.length > 0 && (
+        <div className="modal-overlay" onClick={() => setShowPriorShiftReviewModal(false)}>
+          <div className="modal" style={{ maxWidth: 560, width: '95vw' }} onClick={e => e.stopPropagation()}>
+            <div className="modal-header" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 20px', borderBottom: '1px solid var(--color-separator)' }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800 }}>
+                  Unclosed Tabs from Previous Shift ({priorShiftOrders.length})
+                </h3>
+                <div style={{ fontSize: 12, color: 'var(--color-label-secondary)', marginTop: 2 }}>
+                  Settle forgotten checks as Cash, open in POS for Card/UPI, or archive abandoned tickets.
+                </div>
+              </div>
+              <button
+                type="button"
+                className="btn btn-ghost btn-icon"
+                onClick={() => setShowPriorShiftReviewModal(false)}
+                aria-label="Close prior shift review"
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <div className="modal-body" style={{ maxHeight: '60vh', overflowY: 'auto', padding: '14px 20px', display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {priorShiftOrders.map(o => {
+                const tsMs = getOrderTimestampMs(o);
+                const timeLabel = tsMs ? new Date(tsMs).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+                const title = o.tableName
+                  ? `Table ${o.tableName}`
+                  : (o.type === 'takeaway' ? 'Takeaway' : o.type === 'delivery' ? 'Delivery' : `Order #${String(o.id || '').slice(-6).toUpperCase()}`);
+                const isPaid = o.paid === true || (o.paymentMethod && o.paymentMethod !== 'unpaid');
+                const isSettlingThis = settlingPriorOrderId === o.id;
+                return (
+                  <div
+                    key={o.id}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 12,
+                      padding: '12px 14px',
+                      borderRadius: '12px',
+                      border: '1px solid var(--color-separator)',
+                      background: 'var(--color-bg-secondary)',
+                      flexWrap: 'wrap'
+                    }}
+                  >
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <span style={{ fontWeight: 700, fontSize: 14 }}>{title}</span>
+                        <span className={`badge ${isPaid ? 'badge-green' : 'badge-orange'}`} style={{ fontSize: 10 }}>
+                          {isPaid ? 'PAID' : 'UNPAID'}
+                        </span>
+                      </div>
+                      <div style={{ fontSize: 12, color: 'var(--color-label-secondary)', marginTop: 2 }}>
+                        {timeLabel}{o.customerName ? ` · ${o.customerName}` : ''} · {(o.items?.length || 0)} item(s)
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                      <span style={{ fontWeight: 800, fontSize: 14, marginRight: 4 }}>
+                        {formatCurrency(Number(o.total) || 0, currency)}
+                      </span>
+                      {!isPaid && (
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-sm"
+                          disabled={isSettlingThis || archivingPriorShift}
+                          onClick={() => handleSettlePriorOrderCash(o)}
+                        >
+                          {isSettlingThis ? 'Settling...' : 'Mark Paid (Cash)'}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        disabled={isSettlingThis || archivingPriorShift}
+                        onClick={() => handleOpenPriorOrderInPos(o)}
+                      >
+                        Open in POS
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        style={{ color: '#ef4444' }}
+                        disabled={isSettlingThis || archivingPriorShift}
+                        onClick={() => handleArchivePriorShiftOrders([o])}
+                      >
+                        Archive
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+            <div className="modal-footer" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 20px', borderTop: '1px solid var(--color-separator)' }}>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                style={{ color: '#ef4444' }}
+                disabled={archivingPriorShift}
+                onClick={() => handleArchivePriorShiftOrders(priorShiftOrders)}
+              >
+                {archivingPriorShift ? 'Archiving...' : 'Archive All Remaining'}
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setShowPriorShiftReviewModal(false)}
+              >
+                Close
               </button>
             </div>
           </div>

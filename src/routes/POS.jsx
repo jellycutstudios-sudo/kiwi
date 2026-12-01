@@ -115,6 +115,7 @@ const DenseMenuKeyCard = memo(function DenseMenuKeyCard({
   item,
   displayName,
   qty,
+  isAddingRound = false,
   catColors,
   catName,
   showCatTag,
@@ -197,10 +198,10 @@ const DenseMenuKeyCard = memo(function DenseMenuKeyCard({
             className="menu-key-qty-pill"
             onPointerDown={(e) => { e.stopPropagation(); fireInstantMouse(e, () => handleDecreaseItem(item)); }}
             onClick={(e) => { e.stopPropagation(); fireClickIfNotHandled(e, () => handleDecreaseItem(item)); }}
-            title={`In cart (${qty}) — tap to remove 1`}
+            title={isAddingRound ? `Added (${qty} new) — tap to remove 1` : `In cart (${qty}) — tap to remove 1`}
             aria-label={`Remove 1 ${item.name} (${qty} in cart)`}
           >
-            ×{qty}
+            {isAddingRound ? `+${qty}` : `×${qty}`}
           </button>
         )}
       </div>
@@ -212,6 +213,7 @@ const VisualMenuItemCard = memo(function VisualMenuItemCard({
   item,
   displayName,
   qty,
+  isAddingRound = false,
   catColors,
   catName,
   showCatTag,
@@ -289,10 +291,10 @@ const VisualMenuItemCard = memo(function VisualMenuItemCard({
           className="menu-item-qty-badge"
           onPointerDown={(e) => { e.stopPropagation(); fireInstantMouse(e, () => handleDecreaseItem(item)); }}
           onClick={(e) => { e.stopPropagation(); fireClickIfNotHandled(e, () => handleDecreaseItem(item)); }}
-          title={`In cart (${qty}) — tap to remove 1`}
+          title={isAddingRound ? `Added (${qty} new) — tap to remove 1` : `In cart (${qty}) — tap to remove 1`}
           aria-label={`Remove 1 ${item.name} (${qty} in cart)`}
         >
-          {qty}
+          {isAddingRound ? `+${qty}` : qty}
         </button>
       )}
 
@@ -618,14 +620,18 @@ export default function POS() {
 
   const handleDecreaseItem = useCallback((menuItem) => {
     hapticTap('light');
-    const currentItems = useOrderStore.getState().items;
-    const matching = currentItems.filter(it => it.id === menuItem.id || it.menuItemId === menuItem.id);
+    const state = useOrderStore.getState();
+    const isEditing = Boolean(state.editingOrderId);
+    const matching = state.items.filter(it =>
+      (it.id === menuItem.id || it.menuItemId === menuItem.id) && (!isEditing || !it.sentToKitchen)
+    );
     if (matching.length === 0) return;
     const target = matching[matching.length - 1];
+    const matchSent = isEditing ? Boolean(target.sentToKitchen) : undefined;
     if (target.qty > 1) {
-      updateQty(target.id, target.qty - 1, target.selectedModifiers);
+      updateQty(target.id, target.qty - 1, target.selectedModifiers, matchSent);
     } else {
-      removeItem(target.id, target.selectedModifiers);
+      removeItem(target.id, target.selectedModifiers, matchSent);
     }
   }, [updateQty, removeItem]);
 
@@ -1069,10 +1075,30 @@ export default function POS() {
     for (let i = 0; i < items.length; i++) {
       const it = items[i];
       if (it.id) map[it.id] = (map[it.id] || 0) + (it.qty || 1);
-      if (it.menuItemId) map[it.menuItemId] = (map[it.menuItemId] || 0) + (it.qty || 1);
+      if (it.menuItemId && it.menuItemId !== it.id) {
+        map[it.menuItemId] = (map[it.menuItemId] || 0) + (it.qty || 1);
+      }
     }
     return map;
   }, [items]);
+
+  // When adding more items to an already-sent/running order, start the menu card qty badge from 0
+  // for the new round so cashiers see only newly added items (+1, +2) rather than sent + new combined.
+  const sentQtyMap = useMemo(() => {
+    if (!editingOrderId) return {};
+    const originalItems = activeOrders.find(o => o.id === editingOrderId)?.items
+      ?? originalOrderItemsRef.current
+      ?? [];
+    const map = {};
+    for (let i = 0; i < originalItems.length; i++) {
+      const it = originalItems[i];
+      if (it.id) map[it.id] = (map[it.id] || 0) + (it.qty || 1);
+      if (it.menuItemId && it.menuItemId !== it.id) {
+        map[it.menuItemId] = (map[it.menuItemId] || 0) + (it.qty || 1);
+      }
+    }
+    return map;
+  }, [editingOrderId, activeOrders]);
 
   const getItemQty = (item) => itemQtyMap[item.id] || 0;
 
@@ -1253,8 +1279,8 @@ export default function POS() {
 
   const handleCartDecrement = async (item) => {
     hapticTap('light');
-    if (!editingOrderId) {
-      updateQty(item.id, item.qty - 1, item.selectedModifiers);
+    if (!editingOrderId || item.sentToKitchen === false) {
+      updateQty(item.id, item.qty - 1, item.selectedModifiers, editingOrderId ? false : undefined);
       return;
     }
 
@@ -1276,14 +1302,14 @@ export default function POS() {
       setManagerPin('');
       setShowVoidModal(true);
     } else {
-      updateQty(item.id, item.qty - 1, item.selectedModifiers);
+      updateQty(item.id, item.qty - 1, item.selectedModifiers, Boolean(item.sentToKitchen));
     }
   };
 
   const handleCartRemove = async (item) => {
     hapticTap('medium');
-    if (!editingOrderId) {
-      removeItem(item.id, item.selectedModifiers);
+    if (!editingOrderId || item.sentToKitchen === false) {
+      removeItem(item.id, item.selectedModifiers, editingOrderId ? false : undefined);
       return;
     }
 
@@ -1305,7 +1331,7 @@ export default function POS() {
       setManagerPin('');
       setShowVoidModal(true);
     } else {
-      removeItem(item.id, item.selectedModifiers);
+      removeItem(item.id, item.selectedModifiers, Boolean(item.sentToKitchen));
     }
   };
 
@@ -1313,6 +1339,7 @@ export default function POS() {
     if (!editingCartItem) return;
     const targetItem = editingCartItem;
     const targetQty = Math.max(1, parseInt(updates.qty, 10) || 1);
+    const matchSent = editingOrderId ? Boolean(targetItem.sentToKitchen) : undefined;
 
     setItemDetails(
       targetItem.id,
@@ -1323,11 +1350,12 @@ export default function POS() {
         seatNumber: updates.seatNumber,
         isTakeaway: Boolean(updates.isTakeaway),
       },
-      targetItem.selectedModifiers
+      targetItem.selectedModifiers,
+      matchSent
     );
 
     if (targetQty !== targetItem.qty) {
-      if (editingOrderId && hasMode('audit_shield') && targetQty < targetItem.qty) {
+      if (editingOrderId && targetItem.sentToKitchen !== false && hasMode('audit_shield') && targetQty < targetItem.qty) {
         const cachedOriginalItems = originalOrderItemsRef.current ?? [];
         const originalItem = cachedOriginalItems.find(oi =>
           oi.id === targetItem.id &&
@@ -1347,7 +1375,7 @@ export default function POS() {
           return;
         }
       }
-      updateQty(targetItem.id, targetQty, targetItem.selectedModifiers);
+      updateQty(targetItem.id, targetQty, targetItem.selectedModifiers, matchSent);
     }
 
     setEditingCartItem(null);
@@ -2413,11 +2441,7 @@ export default function POS() {
                   className={`pos-op-card pos-op-card--orders ${readyOrdersCount > 0 ? 'pos-op-card--orders-ready' : runningOrders.length === 0 ? 'is-idle' : ''}`}
                   id="pos-pinned-active-orders-btn"
                   onClick={() => {
-                    if (readyOrdersCount > 0) setActiveOrdersFilter('ready');
-                    else if (pendingOnlineOrdersCount > 0) setActiveOrdersFilter('online');
-                    else if (onlineOrdersCount > 0 && onlineOrdersCount === runningOrders.length) setActiveOrdersFilter('online');
-                    else if (takeawayOrdersCount > 0 && takeawayOrdersCount === runningOrders.length) setActiveOrdersFilter('takeaway');
-                    else setActiveOrdersFilter('all');
+                    setActiveOrdersFilter('all');
                     setShowActiveOrdersModal(true);
                   }}
                   title="Orders (Open Tickets, Paid Bills & Voids — F9)"
@@ -2602,11 +2626,7 @@ export default function POS() {
                     className={`pos-op-card pos-op-card--orders ${readyOrdersCount > 0 ? 'pos-op-card--orders-ready' : runningOrders.length === 0 ? 'is-idle' : ''}`}
                     id="cat-card-active-orders"
                     onClick={() => {
-                      if (readyOrdersCount > 0) setActiveOrdersFilter('ready');
-                      else if (pendingOnlineOrdersCount > 0) setActiveOrdersFilter('online');
-                      else if (onlineOrdersCount > 0 && onlineOrdersCount === runningOrders.length) setActiveOrdersFilter('online');
-                      else if (takeawayOrdersCount > 0 && takeawayOrdersCount === runningOrders.length) setActiveOrdersFilter('takeaway');
-                      else setActiveOrdersFilter('all');
+                      setActiveOrdersFilter('all');
                       setShowActiveOrdersModal(true);
                     }}
                     title="Orders (Open Tickets, Paid Bills & Voids — F9)"
@@ -2806,7 +2826,8 @@ export default function POS() {
                         if (isModernGrid && !trimmedSearch && groupItems.length === 0) return null;
 
                         const renderedItems = groupItems.map(item => {
-                              const qty = itemQtyMap[item.id] || 0;
+                              const qty = Math.max(0, (itemQtyMap[item.id] || 0) - (sentQtyMap[item.id] || 0));
+                              const isAddingRound = Boolean(editingOrderId);
                               const meta = itemCardMetaById.get(item.id);
                               const catColors = meta ? meta.catColors : getCategoryChromaticColors(item.categoryId || 'default', 0);
                               const catName = meta ? meta.catName : (item.categoryName || '');
@@ -2832,6 +2853,7 @@ export default function POS() {
                                     item={item}
                                     displayName={displayName}
                                     qty={qty}
+                                    isAddingRound={isAddingRound}
                                     catColors={catColors}
                                     catName={catName}
                                     showCatTag={showCatTag}
@@ -2851,6 +2873,7 @@ export default function POS() {
                                   item={item}
                                   displayName={displayName}
                                   qty={qty}
+                                  isAddingRound={isAddingRound}
                                   catColors={catColors}
                                   catName={catName}
                                   showCatTag={showCatTag}
@@ -3438,7 +3461,7 @@ export default function POS() {
               <EmptyCartState
                 onAddCustomItem={() => setShowOpenItemModal(true)}
                 onOpenOrders={() => {
-                  setActiveOrdersFilter(readyOrdersCount > 0 ? 'ready' : 'all');
+                  setActiveOrdersFilter('all');
                   setShowActiveOrdersModal(true);
                 }}
                 openOrdersCount={runningOrders.length}
@@ -3504,7 +3527,7 @@ export default function POS() {
                           );
                           return (
                             <SwipeToDeleteRow
-                              key={i.id}
+                              key={`${i.id}-${i.sentToKitchen ? 'sent' : 'new'}`}
                               onDelete={() => handleCartRemove(i)}
                               itemLabel={i.name}
                             >
@@ -3541,7 +3564,7 @@ export default function POS() {
                                       if (newQ === 0) {
                                         handleCartRemove(i);
                                       } else {
-                                        updateQty(i.id, newQ, i.selectedModifiers);
+                                        updateQty(i.id, newQ, i.selectedModifiers, editingOrderId ? Boolean(i.sentToKitchen) : undefined);
                                       }
                                     }
                                   });
@@ -4330,32 +4353,13 @@ export default function POS() {
                 originalOrderItemsRef.current = activeOrder.items ?? [];
                 return;
               } else {
-                // Cart already has items: Merge into existing table order
-                const existingItems = activeOrder.items || [];
+                // Cart already has items: keep existing sent items untouched and append new items as an add-on round
                 const currentCartItems = [...items];
-                const merged = [...existingItems];
-
+                loadOrderToCart(activeOrder);
                 currentCartItems.forEach(cartItem => {
-                  const match = merged.find(m =>
-                    m.id === cartItem.id &&
-                    JSON.stringify(m.selectedModifiers || []) === JSON.stringify(cartItem.selectedModifiers || []) &&
-                    (m.seatNumber ?? null) === (cartItem.seatNumber ?? null) &&
-                    (m.course ?? 'Mains') === (cartItem.course ?? 'Mains') &&
-                    Boolean(m.isTakeaway) === Boolean(cartItem.isTakeaway) &&
-                    (m.itemNote || '') === (cartItem.itemNote || '')
-                  );
-                  if (match) {
-                    match.qty += cartItem.qty;
-                  } else {
-                    merged.push({ ...cartItem, prepState: 'fired' });
-                  }
+                  addItem({ ...cartItem, prepState: 'fired', status: 'pending' });
                 });
-
-                loadOrderToCart({
-                  ...activeOrder,
-                  items: merged
-                });
-                // Cache the ORIGINAL (server-side) items for void checks, not the merged ones
+                // Cache the ORIGINAL (server-side) items for void checks
                 originalOrderItemsRef.current = activeOrder.items ?? [];
 
                 if (tableSelAction === 'kitchen') {
