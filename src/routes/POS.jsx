@@ -409,7 +409,7 @@ export default function POS() {
   const navigate = useNavigate();
   const { restaurant, staffDoc, ensureAnonymousAuth } = useAuthStore();
   const {
-    items, addItem, removeItem, updateQty, clearCart,
+    items, addItem, removeItem, updateQty, replaceCartItem, clearCart,
     orderType, setOrderType,
     tableId, tableName, setTable,
     customerName, customerPhone, setCustomer,
@@ -438,6 +438,7 @@ export default function POS() {
       addItem: state.addItem,
       removeItem: state.removeItem,
       updateQty: state.updateQty,
+      replaceCartItem: state.replaceCartItem,
       clearCart: state.clearCart,
       orderType: state.orderType,
       setOrderType: state.setOrderType,
@@ -603,6 +604,7 @@ export default function POS() {
   const [showSplitBillModal, setShowSplitBillModal] = useState(false);
   const [showTableSel, setShowTableSel] = useState(false);
   const [activeModifierItem, setActiveModifierItem] = useState(null);
+  const [editingModifierCartItem, setEditingModifierCartItem] = useState(null);
   const [touchKeypadTarget, setTouchKeypadTarget] = useState(null);
   const [editingCartItem, setEditingCartItem] = useState(null);
   const [preAddItem, setPreAddItem] = useState(null); // long-press pre-add popup
@@ -718,6 +720,22 @@ export default function POS() {
       categoryName: i.categoryName || c.name
     })));
   }, [categories]);
+
+  const resolveModifierMenuItem = useCallback((cartItem) => {
+    if (!cartItem) return null;
+    const menuMatch = allMenuItems.find(m => m.id === (cartItem.menuItemId || cartItem.id));
+    const target = menuMatch || cartItem;
+    return target?.modifierGroups?.some(g => g.options?.length > 0) ? target : null;
+  }, [allMenuItems]);
+
+  const handleEditCartModifiers = useCallback((cartItem) => {
+    const modItem = resolveModifierMenuItem(cartItem);
+    if (!modItem) return;
+    hapticTap('light');
+    setEditingCartItem(null);
+    setEditingModifierCartItem(cartItem);
+    setActiveModifierItem(modItem);
+  }, [resolveModifierMenuItem]);
 
   // Live active orders in store
   const activeOrders = useOrderStore(s => s.activeOrders);
@@ -3474,7 +3492,9 @@ export default function POS() {
                       {/* Course Items */}
                       <div className="cart-course-cards">
                         {courseItems.map(i => {
+                          const modMenuItem = resolveModifierMenuItem(i);
                           const hasMeta = (
+                            Boolean(modMenuItem) ||
                             (i.selectedModifiers?.length > 0) ||
                             i.qty > 1 ||
                             i.isTakeaway ||
@@ -3563,6 +3583,29 @@ export default function POS() {
                                       <span className="cart-toast-mod-inline">
                                         {i.selectedModifiers.map(m => m.modifierGroupName ? `${m.modifierGroupName}: ${m.name}` : `+${m.name}`).join(', ')}
                                       </span>
+                                    )}
+                                    {modMenuItem && (
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          handleEditCartModifiers(i);
+                                        }}
+                                        style={{
+                                          fontSize: 10.5,
+                                          fontWeight: 700,
+                                          padding: '1px 6px',
+                                          borderRadius: 4,
+                                          border: '1px solid rgba(59, 130, 246, 0.3)',
+                                          background: 'rgba(59, 130, 246, 0.1)',
+                                          color: 'var(--color-accent)',
+                                          cursor: 'pointer',
+                                          whiteSpace: 'nowrap',
+                                        }}
+                                        title={i.selectedModifiers?.length > 0 ? 'Edit add-ons & extras' : 'Add extras'}
+                                      >
+                                        {i.selectedModifiers?.length > 0 ? 'Edit Extras' : '+ Extras'}
+                                      </button>
                                     )}
                                     {i.qty > 1 && (
                                       <span className="cart-item-card-unit-price">
@@ -4405,11 +4448,17 @@ export default function POS() {
         <ModifierModal
           item={activeModifierItem}
           currency={currency}
-          onClose={() => setActiveModifierItem(null)}
+          initialModifiers={editingModifierCartItem?.selectedModifiers ?? null}
+          initialQty={editingModifierCartItem?.qty ?? 1}
+          submitLabel={editingModifierCartItem ? 'Update' : 'Add'}
+          onClose={() => {
+            setActiveModifierItem(null);
+            setEditingModifierCartItem(null);
+          }}
           onConfirm={(selectedModifiers, flatPrice, qty = 1) => {
             // Check if multiple portions were selected (bulk array)
             if (Array.isArray(selectedModifiers) && selectedModifiers.length > 0 && selectedModifiers[0].selectedModifiers) {
-              selectedModifiers.forEach(entry => {
+              selectedModifiers.forEach((entry, idx) => {
                 const entryMods = entry.selectedModifiers || [];
                 const entryPrice = entry.flatPrice;
                 const entryQty = Math.max(1, parseInt(entry.qty, 10) || 1);
@@ -4424,9 +4473,14 @@ export default function POS() {
                   price: entryPrice,
                   qty: entryQty
                 };
-                addItem(cartItem);
+                if (editingModifierCartItem && idx === 0) {
+                  replaceCartItem(editingModifierCartItem, cartItem);
+                } else {
+                  addItem(cartItem);
+                }
               });
               setActiveModifierItem(null);
+              setEditingModifierCartItem(null);
               return;
             }
 
@@ -4450,8 +4504,13 @@ export default function POS() {
               price: unitPrice,
               qty: itemQty
             };
-            addItem(cartItem);
+            if (editingModifierCartItem) {
+              replaceCartItem(editingModifierCartItem, cartItem);
+            } else {
+              addItem(cartItem);
+            }
             setActiveModifierItem(null);
+            setEditingModifierCartItem(null);
           }}
         />
       )}
@@ -5760,6 +5819,7 @@ export default function POS() {
         currency={currency}
         orderType={orderType}
         onSave={handleSaveCartItemEdit}
+        onEditModifiers={resolveModifierMenuItem(editingCartItem) ? handleEditCartModifiers : null}
         onRemove={() => {
           if (editingCartItem) {
             handleCartRemove(editingCartItem);

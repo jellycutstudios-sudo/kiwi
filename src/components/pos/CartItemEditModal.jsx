@@ -21,6 +21,7 @@ export default function CartItemEditModal({
   orderType = 'dine-in',
   onSave,
   onRemove,
+  onEditModifiers = null,
   onClose,
   /** pre-add mode: opened from menu card long-press before item is in cart.
    *  Hides Remove, changes Save label to "Add to Cart". */
@@ -299,6 +300,37 @@ export default function CartItemEditModal({
 
           {/* Right Column: Kitchen Toggles, Note, Presets, Course & Seat */}
           <div className="cime-col-options">
+            {onEditModifiers && !isPreAdd && (
+              <button
+                type="button"
+                className="cime-toggle-btn"
+                onClick={() => {
+                  hapticTap('light');
+                  onEditModifiers(item);
+                }}
+                style={{
+                  justifyContent: 'space-between',
+                  padding: '10px 14px',
+                  borderColor: item.selectedModifiers?.length ? 'rgba(59, 130, 246, 0.35)' : undefined,
+                  background: item.selectedModifiers?.length ? 'rgba(59, 130, 246, 0.08)' : undefined,
+                }}
+              >
+                <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 2, textAlign: 'left', minWidth: 0 }}>
+                  <span style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--color-label)' }}>
+                    Add-ons &amp; Extras
+                  </span>
+                  <span style={{ fontSize: 11.5, fontWeight: 500, color: 'var(--color-label-secondary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%' }}>
+                    {item.selectedModifiers?.length
+                      ? item.selectedModifiers.map(m => m.name).join(', ')
+                      : 'None selected — tap to add'}
+                  </span>
+                </span>
+                <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--color-accent)', flexShrink: 0 }}>
+                  {item.selectedModifiers?.length ? 'Edit' : '+ Add'}
+                </span>
+              </button>
+            )}
+
             {/* Fast 1-Tap Kitchen Toggles */}
             <div
               style={{

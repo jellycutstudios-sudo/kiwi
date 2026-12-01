@@ -293,7 +293,6 @@ export function computeOrderTaxes(items = [], categoriesMap = {}, taxConfig = {}
   }));
 
   const finalTaxTotal = Math.round(totalCalculatedTax * 100) / 100;
-  const isAllInclusive = taxConfig?.mode === 'inclusive';
 
   return {
     type: taxConfig?.type || 'none',
@@ -301,7 +300,7 @@ export function computeOrderTaxes(items = [], categoriesMap = {}, taxConfig = {}
     baseSubtotal: Math.round(computedBaseSubtotal * 100) / 100,
     lines,
     taxTotal: finalTaxTotal,
-    total: isAllInclusive ? Math.round((grossSubtotal - totalNetDiscount) * 100) / 100 : Math.round((computedBaseSubtotal + finalTaxTotal) * 100) / 100
+    total: Math.round((computedBaseSubtotal + finalTaxTotal) * 100) / 100
   };
 }
 
@@ -433,11 +432,13 @@ export function splitItemModifiersForBill(item) {
   const entries = mods.map(m => {
     const modQty = Number(m.qty) || 1;
     const rawUnit = !m.isVariantAxis ? (Number(m.priceAdd ?? m.price) || 0) : 0;
-    const addonPerItemUnit = rawUnit * modQty;
+    // ModifierModal stores total (unitAdd * optQty) in priceAdd and prefixes name with "2× " when baseName is set
+    const alreadyScaled = Boolean(m.baseName) || (modQty > 1 && /^\d+\s*[×x]\s*/i.test(String(m.name || '')));
+    const addonPerItemUnit = alreadyScaled ? rawUnit : (rawUnit * modQty);
     const displayLabel = m.modifierGroupName ? `${m.modifierGroupName}: ${m.name}` : m.name;
     return {
       m,
-      name: modQty > 1 ? `${modQty}x ${displayLabel}` : displayLabel,
+      name: (modQty > 1 && !alreadyScaled) ? `${modQty}x ${displayLabel}` : displayLabel,
       rawNameNorm: String(m.name || '').trim().toLowerCase(),
       addonPerItemUnit,
     };

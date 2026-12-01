@@ -301,6 +301,60 @@ export const useOrderStore = create((set, get) => ({
     set({ items: nextItems, appliedOffer: nextOffer });
   },
 
+  replaceCartItem: (oldItem, newItem) => {
+    if (!oldItem || !newItem) return;
+    if (useGiftCardStore.getState().giftCardCode) {
+      useGiftCardStore.getState().clearGiftCard();
+    }
+    const items = get().items;
+    const oldModKey = JSON.stringify(oldItem.selectedModifiers ?? []);
+    const newModKey = JSON.stringify(newItem.selectedModifiers ?? []);
+    const oldSeat = oldItem.seatNumber ?? null;
+    const oldTakeaway = Boolean(oldItem.isTakeaway);
+
+    const isOldMatch = (i) =>
+      i.id === oldItem.id &&
+      JSON.stringify(i.selectedModifiers ?? []) === oldModKey &&
+      (i.seatNumber ?? null) === oldSeat &&
+      Boolean(i.isTakeaway) === oldTakeaway;
+
+    const oldIdx = items.findIndex(isOldMatch);
+    if (oldIdx === -1) {
+      get().addItem(newItem);
+      return;
+    }
+
+    const updatedEntry = {
+      ...items[oldIdx],
+      ...newItem,
+      qty: Math.max(1, parseInt(newItem.qty, 10) || 1),
+      course: newItem.course ?? items[oldIdx].course ?? 'Mains',
+      prepState: newItem.prepState ?? items[oldIdx].prepState ?? 'fired',
+      seatNumber: newItem.seatNumber !== undefined ? newItem.seatNumber : (items[oldIdx].seatNumber ?? null),
+      isTakeaway: newItem.isTakeaway !== undefined ? Boolean(newItem.isTakeaway) : Boolean(items[oldIdx].isTakeaway),
+    };
+
+    const dupIdx = items.findIndex((i, idx) =>
+      idx !== oldIdx &&
+      i.id === updatedEntry.id &&
+      JSON.stringify(i.selectedModifiers ?? []) === newModKey &&
+      (i.seatNumber ?? null) === (updatedEntry.seatNumber ?? null) &&
+      Boolean(i.isTakeaway) === Boolean(updatedEntry.isTakeaway)
+    );
+
+    let nextItems;
+    if (dupIdx !== -1) {
+      nextItems = items
+        .map((i, idx) => (idx === dupIdx ? { ...i, qty: i.qty + updatedEntry.qty } : i))
+        .filter((_, idx) => idx !== oldIdx);
+    } else {
+      nextItems = items.map((i, idx) => (idx === oldIdx ? updatedEntry : i));
+    }
+
+    const nextOffer = recalculateAppliedOffer(get().appliedOffer, nextItems);
+    set({ items: nextItems, appliedOffer: nextOffer });
+  },
+
   loadOrderToCart: (order) => {
     if (!order) return;
     const rawItems = Array.isArray(order.items) ? order.items : [];

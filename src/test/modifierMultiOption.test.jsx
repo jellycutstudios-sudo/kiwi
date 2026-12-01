@@ -497,4 +497,55 @@ describe('ModifierModal — Petpooja Style Variations & Sides workflow', () => {
       ],
     });
   });
+
+  it('pre-populates existing extras when editing a cart item so adding Cheese/Ketchup updates instead of adding a new product', () => {
+    const onConfirm = vi.fn();
+    const wingsItem = {
+      id: 'wings-1',
+      name: 'Buffalo Wings',
+      price: 350,
+      modifierGroups: [
+        {
+          id: 'addons',
+          name: 'ADD-ONS & EXTRAS',
+          required: false,
+          maxSelect: 5,
+          options: [
+            { id: 'mayo', name: 'Mayo', priceAdd: 10 },
+            { id: 'cheese', name: 'Cheese', priceAdd: 15 },
+            { id: 'ketchup', name: 'Ketchup', priceAdd: 5 },
+          ],
+        },
+      ],
+    };
+
+    render(
+      <ModifierModal
+        item={wingsItem}
+        currency="INR"
+        initialModifiers={[
+          { modifierGroupId: 'addons', modifierGroupName: 'ADD-ONS & EXTRAS', id: 'mayo', name: 'Mayo', priceAdd: 10 },
+        ]}
+        initialQty={1}
+        submitLabel="Update"
+        onConfirm={onConfirm}
+        onClose={vi.fn()}
+      />
+    );
+
+    // Mayo is already pre-selected (₹350 + ₹10 = ₹360)
+    expect(screen.getByRole('button', { name: /Update · ₹360/i })).toBeTruthy();
+
+    // Add Cheese (+15) and Ketchup (+5) -> ₹380
+    fireEvent.click(screen.getByRole('button', { name: /Cheese/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Ketchup/i }));
+
+    fireEvent.click(screen.getByRole('button', { name: /Update · ₹380/i }));
+
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+    const [selectedMods, flatPrice, qty] = onConfirm.mock.calls[0];
+    expect(flatPrice).toBeNull();
+    expect(qty).toBe(1);
+    expect(selectedMods.map(m => m.id)).toEqual(['mayo', 'cheese', 'ketchup']);
+  });
 });

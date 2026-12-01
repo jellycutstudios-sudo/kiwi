@@ -441,6 +441,29 @@ describe('Multi-Format Print & Auto-Detection Suite', () => {
       expect(invoiceHtml).toContain('40.00');
       expect(invoiceHtml).not.toContain('>0.00<');
     });
+
+    it('never double-multiplies or double-prefixes modifiers that already carry baseName & scaled priceAdd (e.g. 2× Full)', () => {
+      // Legacy/pre-fix JEERA RICE item: price 260, selectedModifiers: [{ name: '2× Full', baseName: 'Full', qty: 2, priceAdd: 260 }]
+      const jeeraSplit = splitItemModifiersForBill({
+        name: 'JEERA RICE',
+        qty: 1,
+        price: 260,
+        selectedModifiers: [{ name: '2× Full', baseName: 'Full', qty: 2, priceAdd: 260 }],
+      });
+      expect(jeeraSplit.baseUnitPrice).toBe(260);
+      expect(jeeraSplit.baseLineAmount).toBe(260);
+      expect(jeeraSplit.addons).toEqual([{ name: '2× Full', unitPrice: 0, lineAmount: 0 }]);
+
+      // Add-on with qty 2 and already-scaled priceAdd (e.g. Buffalo Wings 350 + 2× Mayo 20 = 370)
+      const scaledAddonSplit = splitItemModifiersForBill({
+        name: 'Buffalo Wings',
+        qty: 1,
+        price: 370,
+        selectedModifiers: [{ name: '2× Mayo', baseName: 'Mayo', qty: 2, priceAdd: 20 }],
+      });
+      expect(scaledAddonSplit.baseUnitPrice).toBe(350);
+      expect(scaledAddonSplit.addons).toEqual([{ name: '2× Mayo', unitPrice: 20, lineAmount: 20 }]);
+    });
   });
 });
 

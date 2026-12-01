@@ -302,7 +302,7 @@ function compileEscPosReceipt({ restaurant, order, items, taxInfo, staffName, pr
     const freeMods = addons.filter(a => a.lineAmount <= 0).map(a => a.name);
     const pricedAddons = addons.filter(a => a.lineAmount > 0);
     pricedAddons.forEach(a => {
-      const modLeft = `  + ${a.name}`.slice(0, nameCol).padEnd(nameCol + qtyCol, ' ');
+      const modLeft = `  + ${a.name}`.slice(0, nameCol + qtyCol - 1).padEnd(nameCol + qtyCol, ' ');
       const modAmtRight = a.lineAmount.toFixed(2).padStart(amtCol, ' ');
       writeTextLine(`${modLeft}${modAmtRight}`);
     });
@@ -331,7 +331,10 @@ function compileEscPosReceipt({ restaurant, order, items, taxInfo, staffName, pr
   const hasAdjustments = promoAmt > 0 || manualDiscAmt > 0 || pointsDiscAmt > 0 || (taxInfo?.lines?.length > 0) || serviceChargeAmt > 0 || packagingAmt > 0 || Math.abs(roundOffAmt) > 0 || tipAmt > 0 || giftCardAmt > 0;
 
   if (hasAdjustments) {
-    writeTextLine(formatTotalLine('Subtotal:', (Number(order.subtotal) || 0).toFixed(2)));
+    const escPosSubtotal = order.subtotal != null
+      ? (Number(order.subtotal) || 0)
+      : items.reduce((s, i) => s + (Number(i.price) || 0) * (Number(i.qty) || 1), 0);
+    writeTextLine(formatTotalLine('Subtotal:', escPosSubtotal.toFixed(2)));
   }
 
   if (promoAmt > 0) {
@@ -390,8 +393,9 @@ function compileEscPosReceipt({ restaurant, order, items, taxInfo, staffName, pr
   
   writeTextLine(doubleDivider);
   writeBytes(ALIGN_CENTER);
-  const payMethodUpper = String(order.paymentMethod || 'unpaid').toUpperCase();
-  const isUnpaid = !order.paymentMethod || payMethodUpper.includes('UNPAID');
+  const payMethodRaw = String(order.paymentMethod || '').trim();
+  const payMethodUpper = (payMethodRaw || 'unpaid').toUpperCase();
+  const isUnpaid = !payMethodRaw || payMethodRaw.toLowerCase().includes('unpaid');
   const payBadge = isUnpaid ? 'PRE-BILL | PAYMENT PENDING' : `PAID VIA ${payMethodUpper}`;
   writeBytes(BOLD_ON);
   writeTextLine(payBadge);

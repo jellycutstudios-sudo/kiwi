@@ -663,12 +663,23 @@ function getMultiQtyGroup(modifierGroups) {
   return null;
 }
 
-function getInitialSelections(item, multiQtyGroupId = null) {
+function getInitialSelections(item, multiQtyGroupId = null, initialModifiers = null) {
   if (!item?.modifierGroups) return {};
+  const hasInitial = Array.isArray(initialModifiers) && initialModifiers.length > 0;
   const initial = {};
   item.modifierGroups.forEach(group => {
     if (group.id === multiQtyGroupId) {
       initial[group.id] = [];
+    } else if (hasInitial) {
+      const matched = [];
+      initialModifiers.forEach(m => {
+        if (m.modifierGroupId && m.modifierGroupId !== group.id) return;
+        const opt = (group.options ?? []).find(o => o.id === m.id);
+        if (opt) {
+          matched.push({ ...opt, qty: Math.max(1, parseInt(m.qty, 10) || 1) });
+        }
+      });
+      initial[group.id] = matched;
     } else if (group.required && group.maxSelect === 1 && group.options?.length > 0) {
       initial[group.id] = [group.options[0]];
     } else {
@@ -678,26 +689,41 @@ function getInitialSelections(item, multiQtyGroupId = null) {
   return initial;
 }
 
-function ClassicModifierPicker({ item, currency, onConfirm, onClose }) {
+function getInitialOptionQuantities(multiQtyGroup, initialModifiers = null) {
+  if (!multiQtyGroup || !Array.isArray(initialModifiers) || initialModifiers.length === 0) return {};
+  const next = {};
+  initialModifiers.forEach(m => {
+    if (m.modifierGroupId && m.modifierGroupId !== multiQtyGroup.id) return;
+    const opt = (multiQtyGroup.options ?? []).find(o => o.id === m.id);
+    if (opt) {
+      next[opt.id] = Math.max(1, parseInt(m.qty, 10) || 1);
+    }
+  });
+  return next;
+}
+
+function ClassicModifierPicker({ item, currency, onConfirm, onClose, initialModifiers = null, initialQty = 1, submitLabel = 'Add' }) {
   const modifierGroups = item?.modifierGroups ?? [];
   const multiQtyGroup = getMultiQtyGroup(modifierGroups);
 
   const [prevItem, setPrevItem] = useState(item);
-  const [selections, setSelections] = useState(() => getInitialSelections(item, multiQtyGroup?.id));
+  const [prevInitialModifiers, setPrevInitialModifiers] = useState(initialModifiers);
+  const [selections, setSelections] = useState(() => getInitialSelections(item, multiQtyGroup?.id, initialModifiers));
   // Map of optionId -> qty for multiQtyGroup (e.g. { small: 1, large: 2 })
-  const [optionQuantities, setOptionQuantities] = useState({});
-  const [qty, setQty] = useState(1);
+  const [optionQuantities, setOptionQuantities] = useState(() => getInitialOptionQuantities(multiQtyGroup, initialModifiers));
+  const [qty, setQty] = useState(() => Math.max(1, parseInt(initialQty, 10) || 1));
   const [keypadTarget, setKeypadTarget] = useState(null);
   const [addonSearch, setAddonSearch] = useState('');
   const modalRef = useRef(null);
   useFocusTrap(modalRef, !!item);
 
-  if (item !== prevItem) {
+  if (item !== prevItem || initialModifiers !== prevInitialModifiers) {
     const nextMulti = getMultiQtyGroup(item?.modifierGroups);
     setPrevItem(item);
-    setSelections(getInitialSelections(item, nextMulti?.id));
-    setOptionQuantities({});
-    setQty(1);
+    setPrevInitialModifiers(initialModifiers);
+    setSelections(getInitialSelections(item, nextMulti?.id, initialModifiers));
+    setOptionQuantities(getInitialOptionQuantities(nextMulti, initialModifiers));
+    setQty(Math.max(1, parseInt(initialQty, 10) || 1));
     setKeypadTarget(null);
     setAddonSearch('');
   }
@@ -914,7 +940,7 @@ function ClassicModifierPicker({ item, currency, onConfirm, onClose }) {
         });
       });
 
-      if (variationEntries.length >= 2) {
+      if (variationEntries.length >= 2 || (variationEntries.length === 1 && variationEntries[0].optQty > 1)) {
         const nonVarTotal = nonVariationExtras.reduce((s, m) => s + (m.priceAdd ?? 0), 0);
         const bulkItems = variationEntries.map(({ groupId, groupName, opt, optQty, unitAdd }) => ({
           selectedModifiers: [
@@ -931,7 +957,7 @@ function ClassicModifierPicker({ item, currency, onConfirm, onClose }) {
           flatPrice: unitAdd + nonVarTotal,
           qty: optQty * effectiveQty,
         }));
-        onConfirm(bulkItems);
+        onConfirm(bulkItems.length === 1 ? bulkItems[0].selectedModifiers : bulkItems, bulkItems.length === 1 ? bulkItems[0].flatPrice : null, bulkItems.length === 1 ? bulkItems[0].qty : undefined);
         return;
       }
     }
@@ -1405,7 +1431,7 @@ function ClassicModifierPicker({ item, currency, onConfirm, onClose }) {
               disabled={!isValid}
             >
               {isValid
-                ? `Add · ${formatCurrency(totalPrice, currency).replace(/\.00$/, '')}`
+                ? `${submitLabel} · ${formatCurrency(totalPrice, currency).replace(/\.00$/, '')}`
                 : `Select ${multiQtyGroup?.name ?? 'options'}`}
             </button>
           </div>
@@ -1428,7 +1454,15 @@ function ClassicModifierPicker({ item, currency, onConfirm, onClose }) {
 /* ─────────────────────────────────────────────────────────────
    MAIN EXPORT — router between matrix & classic mode
 ────────────────────────────────────────────────────────────── */
-export default function ModifierModal({ item, currency, onConfirm, onClose }) {
+export default function ModifierModal({
+  item,
+  currency,
+  onConfirm,
+  onClose,
+  initialModifiers = null,
+  initialQty = 1,
+  submitLabel = 'Add',
+}) {
   if (!item) return null;
 
   const effectiveMatrix = getEffectiveVariantMatrix(item);
@@ -1452,6 +1486,9 @@ export default function ModifierModal({ item, currency, onConfirm, onClose }) {
     <ClassicModifierPicker
       item={item}
       currency={currency}
+      initialModifiers={initialModifiers}
+      initialQty={initialQty}
+      submitLabel={submitLabel}
       onConfirm={(mods, flatPrice, qty = 1) => {
         onConfirm(mods, flatPrice, qty);
       }}
