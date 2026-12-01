@@ -2156,16 +2156,29 @@ export default function ActiveOrdersModal({
 
                             {/* 3. Table / Guest */}
                             <td>
-                              <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                                <span style={{ fontWeight: 800, fontSize: 13, color: 'var(--color-label)' }}>
-                                  {order.tableName ? `Table ${order.tableName}` : (order.token ? `Token #${order.token}` : 'Walk-in / Takeaway')}
-                                </span>
-                                {order.customerName && (
-                                  <span style={{ fontSize: 11.5, color: 'var(--color-label-secondary)' }}>
-                                    {order.customerName} {order.customerPhone ? `(${order.customerPhone})` : ''}
-                                  </span>
-                                )}
-                              </div>
+                              {(() => {
+                                const isDelivery =
+                                  order.type === 'delivery' ||
+                                  (order.type === 'online' && order.orderType !== 'takeaway' && order.orderType !== 'pickup') ||
+                                  Boolean(order.platform);
+                                const channelLabel = order.tableName
+                                  ? `Table ${order.tableName}`
+                                  : isDelivery
+                                    ? `${order.platform ? `Delivery · ${order.platform}` : 'Delivery'}${order.token ? ` · #${order.token}` : ''}`
+                                    : (order.token ? `Token #${order.token}` : 'Walk-in / Takeaway');
+                                return (
+                                  <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                                    <span style={{ fontWeight: 800, fontSize: 13, color: isDelivery ? '#f59e0b' : 'var(--color-label)' }}>
+                                      {channelLabel}
+                                    </span>
+                                    {order.customerName && (
+                                      <span style={{ fontSize: 11.5, color: 'var(--color-label-secondary)' }}>
+                                        {order.customerName} {order.customerPhone ? `(${order.customerPhone})` : ''}
+                                      </span>
+                                    )}
+                                  </div>
+                                );
+                              })()}
                             </td>
 
                             {/* 4. Items */}
