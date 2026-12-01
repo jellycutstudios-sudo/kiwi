@@ -282,21 +282,18 @@ function compileEscPosReceipt({ restaurant, order, items, taxInfo, staffName, pr
   // Items with separate base price & addon lines when priced modifiers exist
   let totalItemQty = 0;
   items.forEach(i => {
-    const { qtyNum, baseUnitPrice, baseLineAmount, addons } = splitItemModifiersForBill(i);
+    const { qtyNum, baseLineAmount, addons, displayName } = splitItemModifiersForBill(i);
     totalItemQty += qtyNum;
-    const itemLeft = String(i.name || '').slice(0, nameCol).padEnd(nameCol, ' ');
+    const itemLeft = displayName.slice(0, nameCol).padEnd(nameCol, ' ');
     const qtyMid = String(qtyNum).padStart(qtyCol, ' ');
     const amtRight = baseLineAmount.toFixed(2).padStart(amtCol, ' ');
     writeTextLine(`${itemLeft}${qtyMid}${amtRight}`);
 
-    if (String(i.name || '').length > nameCol) {
-      const restNamePart = String(i.name).slice(nameCol).trim();
+    if (displayName.length > nameCol) {
+      const restNamePart = displayName.slice(nameCol).trim();
       if (restNamePart) {
         wrapWords(restNamePart, lineWidth - 2, '  ').forEach(writeTextLine);
       }
-    }
-    if (qtyNum > 1 && baseUnitPrice > 0) {
-      writeTextLine(`  @ ${baseUnitPrice.toFixed(2)} x ${qtyNum}`);
     }
 
     const freeMods = addons.filter(a => a.lineAmount <= 0).map(a => a.name);
@@ -1206,15 +1203,12 @@ export function printReceiptBrowser({ restaurant, order, items, taxInfo, staffNa
 
   let totalItemQty = 0;
   const itemRows = (items || []).map(i => {
-    const { qtyNum, baseUnitPrice, baseLineAmount, addons } = splitItemModifiersForBill(i);
+    const { qtyNum, baseLineAmount, addons, displayName } = splitItemModifiersForBill(i);
     totalItemQty += qtyNum;
     const freeMods = addons.filter(a => a.lineAmount <= 0).map(a => a.name);
     const pricedAddons = addons.filter(a => a.lineAmount > 0);
     const freeModHtml = freeMods.length > 0
       ? `<div class="addon-sub">+ ${freeMods.join(', ')}</div>`
-      : '';
-    const rateHtml = qtyNum > 1 && baseUnitPrice > 0
-      ? `<div class="rate-sub">${qtyNum} × ${baseUnitPrice.toFixed(2)}</div>`
       : '';
     const pricedAddonRowsHtml = pricedAddons.map(a => `
       <tr class="addon-row">
@@ -1224,8 +1218,8 @@ export function printReceiptBrowser({ restaurant, order, items, taxInfo, staffNa
       </tr>`).join('');
     return `<tr class="item-row">
       <td class="name-col">
-        <div class="item-name">${i.name}</div>
-        ${rateHtml}${freeModHtml}
+        <div class="item-name">${displayName}</div>
+        ${freeModHtml}
       </td>
       <td class="qty-col">${qtyNum}</td>
       <td class="amt-col item-amt">${baseLineAmount.toFixed(2)}</td>
@@ -1462,7 +1456,7 @@ export function printInvoiceA4({ restaurant, order, items, taxInfo, staffName })
   if (!win) { alert('Please allow popups to print invoices.'); return; }
 
   const itemRowsHtml = (items || []).map((i, index) => {
-    const { qtyNum, baseUnitPrice, baseLineAmount, addons } = splitItemModifiersForBill(i);
+    const { qtyNum, baseUnitPrice, baseLineAmount, addons, displayName } = splitItemModifiersForBill(i);
     const freeMods = addons.filter(a => a.lineAmount <= 0).map(a => a.name);
     const pricedAddons = addons.filter(a => a.lineAmount > 0);
     const sacCode = gstin ? '996331' : '-';
@@ -1479,7 +1473,7 @@ export function printInvoiceA4({ restaurant, order, items, taxInfo, staffName })
     <tr>
       <td style="text-align:center; padding: 8px 6px; border-bottom: 1px solid #e5e7eb;">${index + 1}</td>
       <td style="padding: 8px 10px; border-bottom: 1px solid #e5e7eb;">
-        <div style="font-weight: 600; color: #111827;">${i.name}</div>
+        <div style="font-weight: 600; color: #111827;">${displayName}</div>
         ${freeMods.length > 0
           ? `<div style="font-size: 11px; color: #6b7280; margin-top: 2px;">+ ${freeMods.join(', ')}</div>`
           : ''}

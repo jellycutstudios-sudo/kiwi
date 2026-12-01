@@ -444,12 +444,13 @@ export function splitItemModifiersForBill(item) {
     };
   });
 
+  const isAddonGroup = (name = '') => /side|addon|add-on|extra|topping|dip|sauce|chutney/i.test(name);
+
   let addonUnitTotal = entries.reduce((sum, e) => sum + e.addonPerItemUnit, 0);
 
   // If all of unitPrice comes from modifiers (base-price-0 item with a Pick-1 variation),
   // promote the primary variation into the item base price so the bill never shows 0.00.
   if (unitPrice > 0 && addonUnitTotal >= unitPrice - 0.001) {
-    const isAddonGroup = (name = '') => /side|addon|add-on|extra|topping|dip|sauce|chutney/i.test(name);
     const primaryIdx = entries.findIndex(e => e.addonPerItemUnit > 0 && !isAddonGroup(e.m.modifierGroupName))
       !== -1
       ? entries.findIndex(e => e.addonPerItemUnit > 0 && !isAddonGroup(e.m.modifierGroupName))
@@ -460,10 +461,17 @@ export function splitItemModifiersForBill(item) {
     }
   }
 
+  const variants = [];
   const addons = [];
   entries.forEach(e => {
     // Skip redundant zero-cost modifier whose name is identical to the item name (e.g. LIME -> LIME)
     if (e.addonPerItemUnit <= 0 && itemNameNorm && e.rawNameNorm === itemNameNorm) {
+      return;
+    }
+    // Inline non-addon variations (e.g. Full, Half, FRY, LEMON & MINT) right after the product name
+    if (e.addonPerItemUnit <= 0 && (e.m.isVariantAxis || !isAddonGroup(e.m.modifierGroupName))) {
+      const variantName = String(e.m.name || '').trim();
+      if (variantName) variants.push(variantName);
       return;
     }
     addons.push({
@@ -473,11 +481,15 @@ export function splitItemModifiersForBill(item) {
     });
   });
 
+  const displayName = variants.length > 0
+    ? `${String(item?.name || '').trim()} [${variants.join(', ')}]`
+    : String(item?.name || '');
+
   const hasSeparatedAddons = addonUnitTotal > 0 && addonUnitTotal <= unitPrice + 0.001;
   const baseUnitPrice = hasSeparatedAddons
     ? Math.max(0, Math.round((unitPrice - addonUnitTotal) * 100) / 100)
     : unitPrice;
   const baseLineAmount = Math.round(baseUnitPrice * qtyNum * 100) / 100;
 
-  return { qtyNum, unitPrice, baseUnitPrice, baseLineAmount, addons, hasSeparatedAddons };
+  return { qtyNum, unitPrice, baseUnitPrice, baseLineAmount, addons, variants, displayName, hasSeparatedAddons };
 }

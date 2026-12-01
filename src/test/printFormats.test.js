@@ -405,12 +405,12 @@ describe('Multi-Format Print & Auto-Detection Suite', () => {
       });
       expect(variantPlusAddon.baseUnitPrice).toBe(30);
       expect(variantPlusAddon.baseLineAmount).toBe(60);
+      expect(variantPlusAddon.displayName).toBe('LIME [MINT LIME]');
       expect(variantPlusAddon.addons).toEqual([
-        { name: 'VARIATION: MINT LIME', unitPrice: 0, lineAmount: 0 },
         { name: 'Add-ons: Extra Mint', unitPrice: 5, lineAmount: 10 },
       ]);
 
-      // Browser receipt & A4 invoice must not show 0.00 for LIME x 2
+      // Browser receipt & A4 invoice must not show 0.00 for LIME x 2, and browser receipt stays clean without "2 × 20.00" subline
       mockDocumentWrite.mockClear();
       printReceiptBrowser({
         restaurant: restaurantWithoutToken,
@@ -423,7 +423,7 @@ describe('Multi-Format Print & Auto-Detection Suite', () => {
       const receiptHtml = mockDocumentWrite.mock.calls[0][0];
       expect(receiptHtml).toContain('LIME');
       expect(receiptHtml).toContain('40.00');
-      expect(receiptHtml).toContain('2 × 20.00');
+      expect(receiptHtml).not.toContain('2 × 20.00');
       expect(receiptHtml).not.toContain('>0.00<');
       expect(receiptHtml).not.toContain('2 × 0.00');
 
@@ -452,7 +452,19 @@ describe('Multi-Format Print & Auto-Detection Suite', () => {
       });
       expect(jeeraSplit.baseUnitPrice).toBe(260);
       expect(jeeraSplit.baseLineAmount).toBe(260);
-      expect(jeeraSplit.addons).toEqual([{ name: '2× Full', unitPrice: 0, lineAmount: 0 }]);
+      expect(jeeraSplit.displayName).toBe('JEERA RICE [2× Full]');
+      expect(jeeraSplit.addons).toEqual([]);
+
+      // Standard variation item (JEERA RICE, qty 2, price 130, Full) prints inline as "JEERA RICE [Full]" without "@ 130.00 x 2"
+      const jeeraClean = splitItemModifiersForBill({
+        name: 'JEERA RICE',
+        qty: 2,
+        price: 130,
+        selectedModifiers: [{ name: 'Full', priceAdd: 130, isVariantAxis: true }],
+      });
+      expect(jeeraClean.displayName).toBe('JEERA RICE [Full]');
+      expect(jeeraClean.baseLineAmount).toBe(260);
+      expect(jeeraClean.addons).toEqual([]);
 
       // Add-on with qty 2 and already-scaled priceAdd (e.g. Buffalo Wings 350 + 2× Mayo 20 = 370)
       const scaledAddonSplit = splitItemModifiersForBill({
