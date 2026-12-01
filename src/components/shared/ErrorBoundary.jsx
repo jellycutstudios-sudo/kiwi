@@ -16,6 +16,26 @@ export default class ErrorBoundary extends Component {
   }
 
   componentDidCatch(error, info) {
+    // If localStorage quota was exceeded (e.g. Firestore persistentMultipleTabManager targets),
+    // purge disposable caches + stale firestore_* keys so Retry recovers cleanly.
+    const errMsg = error?.message || '';
+    const isQuotaError =
+      errMsg.includes('QuotaExceededError') ||
+      errMsg.includes('exceeded the quota') ||
+      (errMsg.includes('FIRESTORE') && errMsg.includes('INTERNAL ASSERTION FAILED'));
+    if (isQuotaError && typeof window !== 'undefined' && window.localStorage) {
+      try {
+        const keys = [];
+        for (let i = 0; i < window.localStorage.length; i++) {
+          const k = window.localStorage.key(i);
+          if (k && (k.startsWith('dineos_cached_') || k.startsWith('firestore_'))) {
+            keys.push(k);
+          }
+        }
+        keys.forEach(k => { try { window.localStorage.removeItem(k); } catch {} });
+      } catch {}
+    }
+
     // Check if error is due to stale dynamic import chunk from a new deployment
     const isChunkError = error?.message?.includes('dynamically imported module') ||
       error?.message?.includes('Loading chunk') ||
@@ -48,10 +68,15 @@ export default class ErrorBoundary extends Component {
   }
 
   handleRetry = () => {
-    const isChunkError = this.state.error?.message?.includes('dynamically imported module') ||
-      this.state.error?.message?.includes('Loading chunk') ||
+    const errMsg = this.state.error?.message || '';
+    const isChunkError = errMsg.includes('dynamically imported module') ||
+      errMsg.includes('Loading chunk') ||
       this.state.error?.name === 'ChunkLoadError';
-    if (isChunkError && typeof window !== 'undefined') {
+    const isFirestoreCrash =
+      errMsg.includes('QuotaExceededError') ||
+      errMsg.includes('exceeded the quota') ||
+      (errMsg.includes('FIRESTORE') && errMsg.includes('INTERNAL ASSERTION FAILED'));
+    if ((isChunkError || isFirestoreCrash) && typeof window !== 'undefined') {
       window.location.reload();
       return;
     }

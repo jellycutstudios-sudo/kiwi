@@ -2,7 +2,13 @@
 // Initialize Firebase — replace config with your Firebase project credentials
 import { initializeApp } from 'firebase/app';
 import { connectAuthEmulator, getAuth } from 'firebase/auth';
-import { connectFirestoreEmulator, initializeFirestore, persistentLocalCache, persistentMultipleTabManager } from 'firebase/firestore';
+import {
+  connectFirestoreEmulator,
+  initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
+  persistentSingleTabManager,
+} from 'firebase/firestore';
 import { getFunctions } from 'firebase/functions';
 
 const apiKey = import.meta.env.VITE_FIREBASE_API_KEY;
@@ -19,6 +25,55 @@ let db = null;
 let messaging = null;
 let storage = null;
 let functions = null;
+
+function ensureFirestoreStorageHeadroom() {
+  if (typeof window === 'undefined' || !window.localStorage) return true;
+  const ls = window.localStorage;
+  const disposablePrefixes = [
+    'dineos_cached_transactions_',
+    'dineos_cached_customers',
+    'dineos_cached_payroll_',
+    'dineos_cached_res_',
+    'dineos_cached_waitlist',
+    'dineos_cached_expenses',
+    'dineos_cached_staff',
+    'dineos_cached_menu',
+    'dineos_cached_settings_',
+  ];
+  const canWriteProbe = () => {
+    try {
+      ls.setItem('__fs_quota_probe__', 'ok');
+      ls.removeItem('__fs_quota_probe__');
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  let totalChars = 0;
+  for (let i = 0; i < ls.length; i++) {
+    const k = ls.key(i);
+    if (k) totalChars += k.length + (ls.getItem(k)?.length || 0);
+  }
+  if (totalChars > 1_500_000 || !canWriteProbe()) {
+    const keysToRemove = [];
+    for (let i = 0; i < ls.length; i++) {
+      const k = ls.key(i);
+      if (k && disposablePrefixes.some(p => k.startsWith(p))) {
+        keysToRemove.push(k);
+      }
+    }
+    keysToRemove.forEach(k => { try { ls.removeItem(k); } catch {} });
+  }
+  if (!canWriteProbe()) {
+    const fsKeys = [];
+    for (let i = 0; i < ls.length; i++) {
+      const k = ls.key(i);
+      if (k && k.startsWith('firestore_')) fsKeys.push(k);
+    }
+    fsKeys.forEach(k => { try { ls.removeItem(k); } catch {} });
+  }
+  return canWriteProbe();
+}
 
 if (isFirebaseConfigured) {
   const firebaseConfig = {
@@ -38,10 +93,13 @@ if (isFirebaseConfigured) {
     functions = getFunctions(app);
 
     // Enable offline persistence using the modern API
-    // (Replaces deprecated enableIndexedDbPersistence from Firebase v9 compat layer)
+    // Prune bloated disposable caches first so persistentMultipleTabManager never hits localStorage QuotaExceededError
+    const hasStorageHeadroom = ensureFirestoreStorageHeadroom();
     db = initializeFirestore(app, {
       localCache: persistentLocalCache({
-        tabManager: persistentMultipleTabManager()
+        tabManager: hasStorageHeadroom
+          ? persistentMultipleTabManager()
+          : persistentSingleTabManager({})
       })
     });
     // Explicit opt-in for isolated local testing; demo projects never reach live Firebase.
