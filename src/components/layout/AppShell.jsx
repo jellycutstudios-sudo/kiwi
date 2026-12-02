@@ -492,7 +492,8 @@ export default function AppShell() {
                   </button>
                 )}
 
-                {/* Minimal CAPS Quick Access: Tables & Orders */}
+                {/* Minimal CAPS Quick Access: Tables & Orders (shown outside /pos; /pos uses the bottom thumb dock) */}
+                {!isPOS && (
                 <div className="pos-topbar-quick-nav">
                   {(restaurant?.features?.table || modes.includes('table')) && !isBillOnly && (
                     <button
@@ -535,6 +536,7 @@ export default function AppShell() {
                     ) : null}
                   </button>
                 </div>
+                )}
               </div>
             )}
 
