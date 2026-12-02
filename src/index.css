@@ -23865,9 +23865,9 @@ html.dark .form-label {
 [data-theme="dark"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(.ai-prompt-input):not(.open-item-num-input):not(.open-item-text-input):not(.table-select-search-input):not(.customer-modal-input),
 [data-theme="dark"] select,
 [data-theme="dark"] textarea,
-html.dark .form-input,
+html.dark .form-input:not(.customer-modal-input),
 html.dark .form-select,
-html.dark input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(.ai-prompt-input):not(.open-item-num-input):not(.open-item-text-input):not(.table-select-search-input),
+html.dark input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(.ai-prompt-input):not(.open-item-num-input):not(.open-item-text-input):not(.table-select-search-input):not(.customer-modal-input),
 html.dark select,
 html.dark textarea {
   background-color: #05080e !important;
@@ -35687,5 +35687,21 @@ html.dark .form-input.table-select-search-input {
     min-height: 50px !important;
     font-size: 15px !important;
   }
+}
+
+/* Minimal borderless inputs inside CustomerModal */
+[data-theme="dark"] .form-input.customer-modal-input,
+html.dark .form-input.customer-modal-input {
+  background: rgba(255, 255, 255, 0.06) !important;
+  border: none !important;
+  box-shadow: none !important;
+  color: #ffffff !important;
+}
+
+[data-theme="dark"] .form-input.customer-modal-input:focus,
+html.dark .form-input.customer-modal-input:focus {
+  background: rgba(255, 255, 255, 0.09) !important;
+  border: none !important;
+  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.45) !important;
 }
 
