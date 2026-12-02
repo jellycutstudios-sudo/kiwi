@@ -2607,15 +2607,14 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator:hover {
 ────────────────────────────────────────────────────────────── */
 .pos-subcategory-bar {
   position: sticky;
-  bottom: 0;
+  top: 0;
   z-index: 10;
   display: flex;
   align-items: center;
   gap: 8px;
   padding: 8px 14px;
   background: var(--color-bg-elevated, #ffffff);
-  border-top: 1px solid var(--color-separator, #e2e8f0);
-  border-bottom: none;
+  border-bottom: 1px solid var(--color-separator, #e2e8f0);
   overflow-x: auto;
   scrollbar-width: none;
   -ms-overflow-style: none;
