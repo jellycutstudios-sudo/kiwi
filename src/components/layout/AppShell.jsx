@@ -1039,6 +1039,22 @@ export default function AppShell() {
           className={`pos-global-bottom-nav ${isPOS ? 'is-pos' : ''}`}
           aria-label="Primary terminal navigation"
         >
+          <button
+            type="button"
+            id="pos-nav-more-btn"
+            className="pos-global-nav-btn is-brand-menu"
+            onClick={() => setMobileSidebarOpen(true)}
+            title="Rupos — Open navigation menu"
+            aria-label="Open navigation menu"
+          >
+            <Menu size={18} strokeWidth={2.2} />
+            <img
+              src="/logorupos.svg"
+              alt="Rupos"
+              className="pos-dock-brand-logo"
+            />
+          </button>
+
           {(restaurant?.features?.table || modes.includes('table')) && !isBillOnly && (
             <button
               type="button"
@@ -1126,18 +1142,6 @@ export default function AppShell() {
               <ArrowUpRight size={14} strokeWidth={2.5} />
             </button>
           )}
-
-          <button
-            type="button"
-            id="pos-nav-more-btn"
-            className="pos-global-nav-btn is-more is-icon-only"
-            style={!isPOS && !(cartItemCount > 0 || cartTableName || editingOrderId) ? { marginLeft: 'auto' } : undefined}
-            onClick={() => setMobileSidebarOpen(true)}
-            title="Online Orders, Reports, Menu, Settings & More"
-            aria-label="More navigation options"
-          >
-            <Menu size={18} strokeWidth={2.2} />
-          </button>
         </nav>
         )}
       </div>

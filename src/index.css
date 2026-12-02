@@ -35775,6 +35775,22 @@ html.dark .form-input.customer-modal-input:focus {
   padding: 0;
 }
 
+.pos-global-bottom-nav.is-pos .pos-global-nav-btn.is-brand-menu,
+.pos-global-nav-btn.is-brand-menu {
+  flex: 0 0 auto;
+  padding: 0 14px;
+  gap: 8px;
+  background: rgba(148, 163, 184, 0.1);
+  color: var(--color-label);
+}
+
+.pos-dock-brand-logo {
+  height: 17px;
+  width: auto;
+  display: block;
+  object-fit: contain;
+}
+
 .pos-global-bottom-nav.is-pos .pos-global-nav-search-wrap {
   margin-left: 0;
   flex: 0 0 auto;
