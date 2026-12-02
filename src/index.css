@@ -33341,7 +33341,7 @@ html.dark #pos-spotlight-search-input:focus-visible,
 .kds-grid {
   grid-template-columns: repeat(auto-fill, minmax(265px, 1fr));
   gap: 12px;
-  align-items: start;
+  align-items: stretch;
 }
 
 @media (max-width: 640px) {
@@ -33351,6 +33351,9 @@ html.dark #pos-spotlight-search-input:focus-visible,
 }
 
 .kds-order-card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
   background: #ffffff;
   border: 1px solid #d1d5db;
   border-radius: 10px;
@@ -33422,6 +33425,7 @@ html.dark #pos-spotlight-search-input:focus-visible,
 }
 
 .kds-order-items {
+  flex: 1;
   padding: 8px 10px 10px;
   gap: 2px;
 }
@@ -33498,6 +33502,7 @@ html.dark #pos-spotlight-search-input:focus-visible,
 
 /* Matte Sticky-Note Footer Actions */
 .kds-toast-footer {
+  margin-top: auto;
   padding: 8px 10px 10px;
   border-top: 1px dashed rgba(30, 41, 59, 0.18);
   background: transparent;
