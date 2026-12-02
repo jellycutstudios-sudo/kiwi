@@ -30964,8 +30964,8 @@ html.dark .login-page .login-back-btn:hover,
   width: 100%;
   min-height: 66px;
   text-align: left;
-  background: #ffffff;
-  border: 1px solid #e5e7eb;
+  background: #f8fafc;
+  border: 1px solid transparent;
   border-radius: 12px;
   padding: 12px 15px;
   display: flex;
@@ -30973,35 +30973,34 @@ html.dark .login-page .login-back-btn:hover,
   justify-content: space-between;
   gap: 7px;
   cursor: pointer;
-  transition: background 0.12s ease, border-color 0.12s ease;
+  transition: background 0.12s ease, box-shadow 0.12s ease;
   touch-action: manipulation;
 }
 
 .orders-split-row:hover {
-  background: #f9fafb;
-  border-color: #d1d5db;
+  background: #f1f5f9;
 }
 
 .orders-split-row.is-selected {
   background: #eff6ff;
-  border-color: #0051c3;
-  box-shadow: 0 0 0 1px rgba(0, 81, 195, 0.15);
+  border-color: transparent;
+  box-shadow: inset 3px 0 0 #0051c3;
 }
 
 [data-theme="dark"] .orders-split-row {
-  background: rgba(255, 255, 255, 0.035);
-  border: 1.5px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid transparent;
 }
 
 [data-theme="dark"] .orders-split-row:hover {
-  background: rgba(255, 255, 255, 0.06);
-  border-color: rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.065);
+  border-color: transparent;
 }
 
 [data-theme="dark"] .orders-split-row.is-selected {
-  background: rgba(255, 255, 255, 0.075);
-  border-color: rgba(255, 255, 255, 0.45);
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.095);
+  border-color: transparent;
+  box-shadow: inset 3px 0 0 #3b82f6;
 }
 
 .orders-split-detail {
