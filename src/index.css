@@ -23715,7 +23715,7 @@ html.dark .modal-footer {
   box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.35) !important;
 }
 
-[data-theme="dark"] .customer-modal-input {
+[data-theme="dark"] .modal-content .customer-modal-input {
   background: rgba(255, 255, 255, 0.06) !important;
   color: #ffffff !important;
   border: none !important;
@@ -23860,9 +23860,9 @@ html.dark .form-label {
   letter-spacing: 0.05em;
 }
 
-[data-theme="dark"] .form-input,
+[data-theme="dark"] .form-input:not(.customer-modal-input),
 [data-theme="dark"] .form-select,
-[data-theme="dark"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(.ai-prompt-input):not(.open-item-num-input):not(.open-item-text-input):not(.table-select-search-input),
+[data-theme="dark"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(.ai-prompt-input):not(.open-item-num-input):not(.open-item-text-input):not(.table-select-search-input):not(.customer-modal-input),
 [data-theme="dark"] select,
 [data-theme="dark"] textarea,
 html.dark .form-input,
