@@ -12,7 +12,7 @@ import { useTableStore } from '../../stores/tableStore';
 import {
   Bell, Menu, Search, X, Download, Minimize2, Maximize2,
   RefreshCw, LayoutGrid, ArrowLeft, Flame, Zap, Banknote, Languages, MoreHorizontal, Moon, Sun,
-  Receipt, ShoppingBag, ChefHat, ArrowUpRight
+  Receipt, ArrowUpRight
 } from 'lucide-react';
 import { SUPPORTED_WAITER_LANGUAGES } from '../../utils/foodTransliteration';
 import { useThemeStore } from '../../stores/themeStore';
@@ -1035,17 +1035,6 @@ export default function AppShell() {
           className={`pos-global-bottom-nav ${isPOS ? 'is-pos' : ''}`}
           aria-label="Primary terminal navigation"
         >
-          <button
-            type="button"
-            id="pos-nav-pos-btn"
-            className={`pos-global-nav-btn is-pos-btn ${isPOS ? 'is-active' : ''}`}
-            onClick={() => navigate('/pos')}
-            title="POS Terminal"
-          >
-            <ShoppingBag size={17} strokeWidth={2.2} />
-            <span>POS</span>
-          </button>
-
           {(restaurant?.features?.table || modes.includes('table')) && !isBillOnly && (
             <button
               type="button"
@@ -1085,19 +1074,6 @@ export default function AppShell() {
               <span className="pos-op-live-dot" />
             ) : null}
           </button>
-
-          {!isBillOnly && restaurant?.features?.kitchen !== false && (
-            <button
-              type="button"
-              id="pos-nav-kitchen-btn"
-              className={`pos-global-nav-btn is-kitchen ${isKDS ? 'is-active' : ''}`}
-              onClick={() => navigate('/kds')}
-              title="Kitchen Display System (KDS)"
-            >
-              <ChefHat size={17} strokeWidth={2.2} />
-              <span>Kitchen</span>
-            </button>
-          )}
 
           {isPOS && (
             <div className="pos-global-nav-search-wrap">
