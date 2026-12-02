@@ -2000,165 +2000,150 @@ export default function ActiveOrdersModal({
                               )}
                             </div>
 
-                            {/* Action Buttons */}
-                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingTop: 4, flexWrap: 'wrap' }}>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                                {onLoadOrderToCart && (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      onLoadOrderToCart(order);
-                                      onClose();
-                                    }}
-                                    style={{
-                                      height: 38,
-                                      fontSize: 12.5,
-                                      fontWeight: 700,
-                                      gap: 5,
-                                      padding: '0 12px',
-                                      borderRadius: 10,
-                                      background: 'var(--color-fill)',
-                                      border: 'none',
-                                      color: 'var(--color-label)',
-                                      display: 'inline-flex',
-                                      alignItems: 'center',
-                                      cursor: 'pointer',
-                                      touchAction: 'manipulation'
-                                    }}
-                                  >
-                                    <Edit2 size={13} /> Add Items
-                                  </button>
-                                )}
-
+                            {/* Action Buttons — single-line big icon tiles with compact labels */}
+                            <div style={{ display: 'flex', alignItems: 'stretch', gap: 6, paddingTop: 4, width: '100%' }}>
+                              {onLoadOrderToCart && (
                                 <button
                                   type="button"
-                                  onClick={() => handlePrint(order)}
+                                  onClick={() => {
+                                    onLoadOrderToCart(order);
+                                    onClose();
+                                  }}
                                   style={{
-                                    height: 38,
-                                    fontSize: 12.5,
-                                    fontWeight: 700,
-                                    gap: 5,
-                                    padding: '0 12px',
-                                    borderRadius: 10,
-                                    background: order.billPrinted ? 'rgba(56, 189, 248, 0.16)' : 'var(--color-fill)',
+                                    flex: 1,
+                                    minWidth: 0,
+                                    height: 54,
+                                    padding: '6px 4px',
+                                    borderRadius: 11,
+                                    background: 'var(--color-fill)',
                                     border: 'none',
-                                    color: order.billPrinted ? 'var(--status-info)' : 'var(--text-primary)',
-                                    display: 'inline-flex',
+                                    color: 'var(--color-label)',
+                                    display: 'flex',
+                                    flexDirection: 'column',
                                     alignItems: 'center',
+                                    justifyContent: 'center',
+                                    gap: 4,
                                     cursor: 'pointer',
                                     touchAction: 'manipulation'
                                   }}
                                 >
-                                  <Printer size={14} /> {order.billPrinted ? 'Printed ✓' : 'Print Bill'}
+                                  <Edit2 size={19} />
+                                  <span style={{ fontSize: 10.5, fontWeight: 700, lineHeight: 1.1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%' }}>Add Items</span>
                                 </button>
-                              </div>
+                              )}
 
-                              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                                {isUnpaid ? (
-                                  <>
-                                    {onOpenPayment && (
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          onLoadOrderToCart?.(order);
-                                          onClose();
-                                          onOpenPayment();
-                                        }}
-                                        style={{
-                                          height: 38,
-                                          fontSize: 12.5,
-                                          fontWeight: 700,
-                                          gap: 5,
-                                          padding: '0 12px',
-                                          borderRadius: 10,
-                                          background: 'rgba(2, 132, 199, 0.14)',
-                                          border: 'none',
-                                          color: '#0284c7',
-                                          display: 'inline-flex',
-                                          alignItems: 'center',
-                                          cursor: 'pointer',
-                                          touchAction: 'manipulation'
-                                        }}
-                                      >
-                                        <CreditCard size={14} /> Card / UPI
-                                      </button>
-                                    )}
+                              <button
+                                type="button"
+                                onClick={() => handlePrint(order)}
+                                style={{
+                                  flex: 1,
+                                  minWidth: 0,
+                                  height: 54,
+                                  padding: '6px 4px',
+                                  borderRadius: 11,
+                                  background: order.billPrinted ? 'rgba(56, 189, 248, 0.16)' : 'var(--color-fill)',
+                                  border: 'none',
+                                  color: order.billPrinted ? 'var(--status-info)' : 'var(--text-primary)',
+                                  display: 'flex',
+                                  flexDirection: 'column',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  gap: 4,
+                                  cursor: 'pointer',
+                                  touchAction: 'manipulation'
+                                }}
+                              >
+                                {order.billPrinted ? <Check size={19} strokeWidth={2.5} /> : <Printer size={19} />}
+                                <span style={{ fontSize: 10.5, fontWeight: 700, lineHeight: 1.1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%' }}>{order.billPrinted ? 'Printed ✓' : 'Print Bill'}</span>
+                              </button>
 
-                                    <div style={{
-                                      display: 'inline-flex',
-                                      alignItems: 'stretch',
-                                      borderRadius: 10,
-                                      overflow: 'hidden',
-                                      boxShadow: '0 2px 8px rgba(16, 185, 129, 0.25)'
-                                    }}>
-                                      <button
-                                        type="button"
-                                        aria-label="Cash Paid"
-                                        onClick={() => handleQuickCashSettle(order, autoPrintOnSettle ? !order.billPrinted : false)}
-                                        disabled={settlingId === order.id}
-                                        style={{
-                                          height: 38,
-                                          fontSize: 12.5,
-                                          fontWeight: 800,
-                                          gap: 5,
-                                          padding: '0 13px',
-                                          background: '#10b981',
-                                          border: 'none',
-                                          color: '#ffffff',
-                                          display: 'inline-flex',
-                                          alignItems: 'center',
-                                          cursor: 'pointer',
-                                          touchAction: 'manipulation'
-                                        }}
-                                      >
-                                        <Zap size={13} fill="#fff" /> Cash Paid
-                                      </button>
-                                      <button
-                                        type="button"
-                                        aria-label="Print Receipt & Settle"
-                                        onClick={() => handleQuickCashSettle(order, true)}
-                                        disabled={settlingId === order.id}
-                                        style={{
-                                          height: 38,
-                                          padding: '0 12px',
-                                          background: '#059669',
-                                          border: 'none',
-                                          color: '#ffffff',
-                                          display: 'inline-flex',
-                                          alignItems: 'center',
-                                          justifyContent: 'center',
-                                          cursor: 'pointer',
-                                          touchAction: 'manipulation'
-                                        }}
-                                      >
-                                        <Printer size={14} />
-                                      </button>
-                                    </div>
-                                  </>
-                                ) : (
+                              {isUnpaid ? (
+                                <>
+                                  {onOpenPayment && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        onLoadOrderToCart?.(order);
+                                        onClose();
+                                        onOpenPayment();
+                                      }}
+                                      style={{
+                                        flex: 1,
+                                        minWidth: 0,
+                                        height: 54,
+                                        padding: '6px 4px',
+                                        borderRadius: 11,
+                                        background: 'rgba(2, 132, 199, 0.16)',
+                                        border: 'none',
+                                        color: '#38bdf8',
+                                        display: 'flex',
+                                        flexDirection: 'column',
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
+                                        gap: 4,
+                                        cursor: 'pointer',
+                                        touchAction: 'manipulation'
+                                      }}
+                                    >
+                                      <CreditCard size={19} />
+                                      <span style={{ fontSize: 10.5, fontWeight: 700, lineHeight: 1.1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%' }}>Card / UPI</span>
+                                    </button>
+                                  )}
+
                                   <button
                                     type="button"
-                                    onClick={() => handleMarkComplete(order)}
+                                    aria-label="Cash Paid"
+                                    onClick={() => handleQuickCashSettle(order, autoPrintOnSettle ? !order.billPrinted : false)}
+                                    disabled={settlingId === order.id}
                                     style={{
-                                      height: 40,
-                                      fontSize: 12.5,
-                                      fontWeight: 800,
-                                      gap: 5,
-                                      padding: '0 14px',
-                                      borderRadius: 9,
-                                      background: 'var(--color-primary, #3b82f6)',
+                                      flex: 1.15,
+                                      minWidth: 0,
+                                      height: 54,
+                                      padding: '6px 4px',
+                                      borderRadius: 11,
+                                      background: '#10b981',
                                       border: 'none',
                                       color: '#ffffff',
-                                      display: 'inline-flex',
+                                      display: 'flex',
+                                      flexDirection: 'column',
                                       alignItems: 'center',
+                                      justifyContent: 'center',
+                                      gap: 4,
                                       cursor: 'pointer',
-                                      touchAction: 'manipulation'
+                                      touchAction: 'manipulation',
+                                      boxShadow: '0 2px 8px rgba(16, 185, 129, 0.25)'
                                     }}
                                   >
-                                    <Check size={14} strokeWidth={2.5} /> Complete
+                                    <Zap size={19} fill="#fff" />
+                                    <span style={{ fontSize: 10.5, fontWeight: 800, lineHeight: 1.1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%' }}>Cash Paid</span>
                                   </button>
-                                )}
-                              </div>
+                                </>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => handleMarkComplete(order)}
+                                  style={{
+                                    flex: 1.15,
+                                    minWidth: 0,
+                                    height: 54,
+                                    padding: '6px 4px',
+                                    borderRadius: 11,
+                                    background: 'var(--color-primary, #3b82f6)',
+                                    border: 'none',
+                                    color: '#ffffff',
+                                    display: 'flex',
+                                    flexDirection: 'column',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    gap: 4,
+                                    cursor: 'pointer',
+                                    touchAction: 'manipulation'
+                                  }}
+                                >
+                                  <Check size={19} strokeWidth={2.5} />
+                                  <span style={{ fontSize: 10.5, fontWeight: 800, lineHeight: 1.1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%' }}>Complete</span>
+                                </button>
+                              )}
                             </div>
                           </div>
                         );
