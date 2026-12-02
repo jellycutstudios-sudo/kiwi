@@ -35886,9 +35886,23 @@ html.dark .form-input.customer-modal-input:focus {
   .menu-grid {
     padding-bottom: 104px !important;
   }
+}
 
+@media (min-width: 821px) {
   .pos-category-scroll {
     padding-bottom: 92px !important;
+  }
+}
+
+@media (min-width: 769px) and (max-width: 1024px) {
+  .pos-global-bottom-nav.is-pos {
+    padding: 10px 10px calc(16px + env(safe-area-inset-bottom, 0px));
+    gap: 8px;
+  }
+
+  .pos-global-bottom-nav.is-pos .pos-global-nav-btn {
+    padding: 0 12px;
+    font-size: 13px;
   }
 }
 

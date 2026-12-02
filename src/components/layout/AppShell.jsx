@@ -104,11 +104,14 @@ export default function AppShell() {
       setShowActiveOrdersModal(true);
     };
     const handleOpenOfflineSync = () => setShowOfflineModal(true);
+    const handleOpenSidebar = () => setMobileSidebarOpen(true);
     window.addEventListener('kiwi:open-active-orders', handleOpenOrders);
     window.addEventListener('kiwi:open-offline-sync', handleOpenOfflineSync);
+    window.addEventListener('kiwi:open-sidebar', handleOpenSidebar);
     return () => {
       window.removeEventListener('kiwi:open-active-orders', handleOpenOrders);
       window.removeEventListener('kiwi:open-offline-sync', handleOpenOfflineSync);
+      window.removeEventListener('kiwi:open-sidebar', handleOpenSidebar);
     };
   }, []);
   const subscribeMenu = useMenuStore(s => s.subscribeMenu);
