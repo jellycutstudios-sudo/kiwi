@@ -187,8 +187,8 @@ export default function CustomerModal({
         position: 'fixed',
         inset: 0,
         zIndex: 9999,
-        backgroundColor: 'rgba(0, 0, 0, 0.65)',
-        backdropFilter: 'blur(3px)',
+        backgroundColor: 'rgba(0, 0, 0, 0.68)',
+        backdropFilter: 'blur(8px)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
@@ -197,13 +197,14 @@ export default function CustomerModal({
       onClick={onClose}
     >
       <div
-        className="modal-content"
+        className="modal-content animate-slide-up"
         style={{
-          width: '100%',
-          maxWidth: 420,
+          width: 'min(560px, 95vw)',
+          maxWidth: 560,
           background: 'var(--color-bg-elevated, #1e2230)',
-          borderRadius: 16,
-          boxShadow: '0 20px 40px rgba(0,0,0,0.4), 0 0 0 1px var(--color-separator, rgba(255,255,255,0.1))',
+          borderRadius: 24,
+          border: 'none',
+          boxShadow: '0 25px 60px -15px rgba(0, 0, 0, 0.55)',
           overflow: 'hidden',
           display: 'flex',
           flexDirection: 'column'
@@ -212,27 +213,26 @@ export default function CustomerModal({
       >
         {/* Header */}
         <div style={{
-          padding: '16px 20px',
-          borderBottom: '1px solid var(--color-separator, rgba(255,255,255,0.08))',
+          padding: '18px 22px 10px',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between'
         }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
             <div style={{
-              width: 34,
-              height: 34,
-              borderRadius: 10,
-              background: 'rgba(59, 130, 246, 0.15)',
+              width: 38,
+              height: 38,
+              borderRadius: 12,
+              background: 'rgba(59, 130, 246, 0.16)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
               color: 'var(--color-primary, #3b82f6)'
             }}>
-              <User size={18} />
+              <User size={20} />
             </div>
             <div>
-              <h3 style={{ margin: 0, fontSize: 17, fontWeight: 750, color: 'var(--color-label, #ffffff)' }}>
+              <h3 style={{ margin: 0, fontSize: 19, fontWeight: 800, color: 'var(--color-label, #ffffff)' }}>
                 {customer ? 'Edit Customer' : 'Customer'}
               </h3>
             </div>
@@ -248,7 +248,7 @@ export default function CustomerModal({
         </div>
 
         {/* Body Form */}
-        <form onSubmit={handleSave} style={{ padding: '18px 20px', display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <form onSubmit={handleSave} style={{ padding: '12px 22px 20px', display: 'flex', flexDirection: 'column', gap: 16 }}>
           {/* Phone Field */}
           <div>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
@@ -309,12 +309,17 @@ export default function CustomerModal({
                 }}
                 style={{
                   width: '100%',
-                  height: 46,
-                  fontSize: 15,
+                  height: 54,
+                  fontSize: 16,
                   fontWeight: 650,
-                  padding: '0 14px',
-                  borderRadius: 12,
-                  border: isExisting === false ? '1.5px solid #3b82f6' : isExisting === true ? '1.5px solid #10b981' : undefined
+                  padding: '0 44px 0 16px',
+                  borderRadius: 14,
+                  border: 'none',
+                  background: isExisting === false
+                    ? 'rgba(59, 130, 246, 0.12)'
+                    : isExisting === true
+                      ? 'rgba(16, 185, 129, 0.12)'
+                      : 'var(--color-bg-secondary)'
                 }}
               />
               {phone && (
@@ -328,17 +333,23 @@ export default function CustomerModal({
                   }}
                   style={{
                     position: 'absolute',
-                    right: 8,
+                    right: 10,
                     top: '50%',
                     transform: 'translateY(-50%)',
-                    background: 'none',
+                    width: 34,
+                    height: 34,
+                    borderRadius: '50%',
+                    background: 'rgba(148, 163, 184, 0.18)',
                     border: 'none',
-                    color: 'var(--color-label-tertiary, #94a3b8)',
+                    color: 'var(--color-label-secondary, #94a3b8)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
                     cursor: 'pointer',
-                    padding: 4
+                    touchAction: 'manipulation'
                   }}
                 >
-                  <X size={14} />
+                  <X size={15} />
                 </button>
               )}
             </div>
@@ -364,10 +375,12 @@ export default function CustomerModal({
               }}
               style={{
                 width: '100%',
-                height: 46,
-                fontSize: 15,
-                padding: '0 14px',
-                borderRadius: 12
+                height: 54,
+                fontSize: 16,
+                padding: '0 16px',
+                borderRadius: 14,
+                border: 'none',
+                background: 'var(--color-bg-secondary)'
               }}
             />
           </div>
@@ -391,10 +404,12 @@ export default function CustomerModal({
               }}
               style={{
                 width: '100%',
-                height: 46,
-                fontSize: 15,
-                padding: '0 14px',
-                borderRadius: 12
+                height: 54,
+                fontSize: 16,
+                padding: '0 16px',
+                borderRadius: 14,
+                border: 'none',
+                background: 'var(--color-bg-secondary)'
               }}
             />
           </div>
@@ -407,17 +422,18 @@ export default function CustomerModal({
                 id="customer-add-gstin-toggle"
                 onClick={() => setShowGstin(true)}
                 style={{
-                  background: 'none',
-                  border: '1px dashed var(--color-separator-opaque, rgba(255,255,255,0.2))',
+                  background: 'var(--color-bg-secondary)',
+                  border: 'none',
                   color: 'var(--color-label-secondary, #94a3b8)',
-                  borderRadius: 10,
-                  height: 40,
-                  padding: '0 12px',
-                  fontSize: 12.5,
-                  fontWeight: 650,
+                  borderRadius: 12,
+                  height: 46,
+                  padding: '0 16px',
+                  fontSize: 13.5,
+                  fontWeight: 700,
                   cursor: 'pointer',
                   width: '100%',
-                  textAlign: 'left'
+                  textAlign: 'left',
+                  touchAction: 'manipulation'
                 }}
               >
                 + GSTIN
@@ -444,7 +460,7 @@ export default function CustomerModal({
                   placeholder="27AAAAA0000A1Z5"
                   value={gstin}
                   onChange={e => setGstin(e.target.value.toUpperCase())}
-                  style={{ width: '100%', height: 46, fontSize: 15, padding: '0 14px', borderRadius: 12, fontFamily: 'var(--font-mono)' }}
+                  style={{ width: '100%', height: 54, fontSize: 16, padding: '0 16px', borderRadius: 14, border: 'none', background: 'var(--color-bg-secondary)', fontFamily: 'var(--font-mono)' }}
                 />
               </div>
             )}
@@ -508,16 +524,18 @@ export default function CustomerModal({
                   onClose();
                 }}
                 style={{
-                  height: 46,
-                  width: 46,
+                  height: 54,
+                  width: 54,
                   padding: 0,
-                  borderRadius: 12,
+                  borderRadius: 14,
+                  border: 'none',
                   color: 'var(--color-red, #ef4444)',
-                  borderColor: 'rgba(239, 68, 68, 0.3)'
+                  background: 'rgba(239, 68, 68, 0.14)',
+                  touchAction: 'manipulation'
                 }}
                 title="Detach customer"
               >
-                <Trash2 size={16} />
+                <Trash2 size={18} />
               </button>
             )}
 
@@ -525,7 +543,7 @@ export default function CustomerModal({
               type="button"
               className="btn btn-secondary"
               onClick={onClose}
-              style={{ flex: 1, height: 46, borderRadius: 12, fontWeight: 700, fontSize: 14 }}
+              style={{ flex: 1, height: 54, borderRadius: 14, border: 'none', fontWeight: 700, fontSize: 15, touchAction: 'manipulation' }}
             >
               {t('cancel') || 'Cancel'}
             </button>
@@ -538,13 +556,14 @@ export default function CustomerModal({
                 onClick={onSkip}
                 style={{
                   flex: 1,
-                  height: 46,
-                  borderRadius: 12,
-                  fontWeight: 700,
-                  fontSize: 14,
-                  color: '#f59e0b',
-                  borderColor: 'rgba(245, 158, 11, 0.35)',
-                  background: 'rgba(245, 158, 11, 0.1)'
+                  height: 54,
+                  borderRadius: 14,
+                  border: 'none',
+                  fontWeight: 750,
+                  fontSize: 15,
+                  color: '#fbbf24',
+                  background: 'rgba(245, 158, 11, 0.14)',
+                  touchAction: 'manipulation'
                 }}
                 title="Proceed without entering customer or address"
               >
@@ -558,14 +577,16 @@ export default function CustomerModal({
               className="btn btn-primary"
               style={{
                 flex: 1.4,
-                height: 46,
-                borderRadius: 12,
-                fontWeight: 750,
-                fontSize: 14.5,
+                height: 54,
+                borderRadius: 14,
+                border: 'none',
+                fontWeight: 800,
+                fontSize: 15.5,
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                gap: 6
+                gap: 6,
+                touchAction: 'manipulation'
               }}
             >
               <Check size={16} />
