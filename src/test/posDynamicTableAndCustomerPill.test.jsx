@@ -6,14 +6,10 @@ describe('POS Dynamic Table and Customer Pills in Cart Header', () => {
   const indexCss = fs.readFileSync(path.resolve(__dirname, '../index.css'), 'utf-8');
   const posJsx = fs.readFileSync(path.resolve(__dirname, '../routes/POS.jsx'), 'utf-8');
 
-  it('verifies Table pill shows table number directly instead of icon when assigned', () => {
-    // Directly renders table number without bulky armchair icon
-    expect(posJsx).toContain('className="cart-unified-table-num"');
-    expect(posJsx).toContain('{tableName ? (tableName.startsWith(\'Table\') ? tableName : `T${tableName.replace(/^T/i, \'\')}`) : \'Table\'}');
-
-    // When empty, renders dynamic Table label
-    expect(posJsx).toContain('className="cart-unified-chip cart-unified-chip--table is-empty"');
-    expect(posJsx).toContain('<span className="cart-unified-label">Table</span>');
+  it('omits duplicate Table pill in cart utility bar and prompts TableSelectModal on Send when unassigned', () => {
+    expect(posJsx).not.toContain('id="select-table-dropdown"');
+    expect(posJsx).toContain("setTableSelAction('kitchen')");
+    expect(posJsx).toContain('setShowTableSel(true)');
   });
 
   it('verifies Customer pill dynamically displays readable info without collapsing', () => {

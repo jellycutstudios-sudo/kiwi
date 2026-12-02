@@ -3146,58 +3146,6 @@ export default function POS() {
               </div>
             )}
 
-            {/* 2. Dynamic Table Pill (Dine-In) — Table number displayed directly without bulky icon */}
-            {orderType === 'dine-in' && !isBillOnly && (restaurant?.features?.table || modes.includes('table')) && (
-              tableId ? (
-                <div className="cart-unified-chip cart-unified-chip--table is-assigned">
-                  <button
-                    type="button"
-                    id="select-table-dropdown"
-                    className="cart-unified-chip-main"
-                    onClick={() => {
-                      hapticTap('light');
-                      setTableSelAction('select');
-                      setShowTableSel(true);
-                    }}
-                    title={`Table ${tableName} selected - click to switch`}
-                  >
-                    <span className="cart-unified-table-num">
-                      {tableName ? (tableName.startsWith('Table') ? tableName : `T${tableName.replace(/^T/i, '')}`) : 'Table'}
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    className="cart-unified-clear-btn"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      hapticTap('light');
-                      setTable(null, null);
-                    }}
-                    title="Clear table assignment"
-                    aria-label="Clear table"
-                  >
-                    <X size={13} strokeWidth={2.4} />
-                  </button>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  id="select-table-dropdown"
-                  className="cart-unified-chip cart-unified-chip--table is-empty"
-                  onClick={() => {
-                    hapticTap('light');
-                    setTableSelAction('select');
-                    setShowTableSel(true);
-                  }}
-                  title="Select table from floor map"
-                  aria-label="Select table from floor map"
-                >
-                  <Armchair size={15} className="cart-unified-icon" />
-                  <span className="cart-unified-label">Table</span>
-                </button>
-              )
-            )}
-
             {/* 2b. Conditional Server / Waiter Pill (Only in Dine-In when >=2 active servers or already assigned) */}
             {orderType === 'dine-in' && !isBillOnly && (waiterOptions.length >= 2 || assignedWaiterId) && (
               <div className="cart-unified-mode-wrapper" ref={waiterMenuRef}>
@@ -4377,8 +4325,12 @@ export default function POS() {
                 originalOrderItemsRef.current = activeOrder.items ?? [];
 
                 if (tableSelAction === 'kitchen') {
+                  if (modes.includes('token') && !tokenNumber && !activeOrder.token) {
+                    const issued = await issueToken(restaurant.id);
+                    setToken(issued);
+                  }
                   setPaymentMethod('unpaid');
-                  const res = await submitOrder(restaurant, staffDoc?.id);
+                  const res = await submitOrder(restaurant, staffDoc?.id, { optimistic: true });
                   if (!res.ok) { toast.error(res.error); return; }
                   toast.success(isKitchenActive ? `Added & sent to kitchen · Table ${name}` : `Added to Table ${name}`, { id: 'pos-action' });
                   if (kitchenMode !== 'display_only' && kitchenMode !== 'disabled' && kitchenConfig?.autoPrintOnDineIn !== false) {
@@ -4402,8 +4354,12 @@ export default function POS() {
             setTable(id, name);
             if (items.length && tableSelAction === 'kitchen') {
               const currentItems = [...items];
+              if (modes.includes('token') && !tokenNumber) {
+                const issued = await issueToken(restaurant.id);
+                setToken(issued);
+              }
               setPaymentMethod('unpaid');
-              const res = await submitOrder(restaurant, staffDoc?.id);
+              const res = await submitOrder(restaurant, staffDoc?.id, { optimistic: true });
               if (!res.ok) { toast.error(res.error); return; }
               toast.success(isKitchenActive ? 'Order sent to kitchen' : `Saved to Table ${name}`, { id: 'pos-action' });
               if (kitchenMode !== 'display_only' && kitchenMode !== 'disabled' && kitchenConfig?.autoPrintOnDineIn !== false) {
