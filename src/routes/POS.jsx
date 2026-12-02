@@ -774,8 +774,15 @@ export default function POS() {
       setActiveOrdersFilter(requestedFilter);
       setShowActiveOrdersModal(true);
     };
+    const handleOpenSearch = () => {
+      setSearchModalOpen(true);
+    };
     window.addEventListener('kiwi:open-active-orders', handleOpenOrders);
-    return () => window.removeEventListener('kiwi:open-active-orders', handleOpenOrders);
+    window.addEventListener('kiwi:open-pos-search', handleOpenSearch);
+    return () => {
+      window.removeEventListener('kiwi:open-active-orders', handleOpenOrders);
+      window.removeEventListener('kiwi:open-pos-search', handleOpenSearch);
+    };
   }, []);
 
   // Historical sales counts for calculating Bestsellers dynamically
@@ -2918,82 +2925,6 @@ export default function POS() {
                 )}
               </>
             )}
-
-            {/* Bottom Thumb Dock: Tables, Orders & Search */}
-            <div className="pos-bottom-dock" role="navigation" aria-label="POS quick navigation">
-              {(restaurant?.features?.table || modes.includes('table')) && !isBillOnly && (
-                <button
-                  type="button"
-                  id="pos-bottom-tables-btn"
-                  className={`pos-bottom-dock-btn is-tables ${tableName ? 'has-table' : ''}`}
-                  onClick={() => {
-                    hapticTap('light');
-                    navigate('/tables');
-                  }}
-                  title="Open Floor Map & Tables"
-                >
-                  <LayoutGrid size={18} strokeWidth={2.2} />
-                  <span>{tableName ? `T·${tableName}` : 'Tables'}</span>
-                </button>
-              )}
-
-              <button
-                type="button"
-                id="pos-bottom-orders-btn"
-                className={`pos-bottom-dock-btn is-orders ${readyOrdersCount > 0 ? 'has-ready' : runningOrders.length > 0 ? 'has-live' : ''}`}
-                onClick={() => {
-                  hapticTap('light');
-                  const filter = readyOrdersCount > 0 ? 'ready' : pendingOnlineOrdersCount > 0 ? 'needs_approval' : 'all';
-                  setActiveOrdersFilter(filter);
-                  setShowActiveOrdersModal(true);
-                }}
-                title="Open Active Orders, Bills & Voids (F9)"
-              >
-                {readyOrdersCount > 0 ? <Bell size={18} strokeWidth={2.2} /> : <Receipt size={18} strokeWidth={2.2} />}
-                <span>
-                  {readyOrdersCount > 0
-                    ? `${readyOrdersCount} Ready`
-                    : pendingOnlineOrdersCount > 0
-                      ? `${pendingOnlineOrdersCount} Online`
-                      : runningOrders.length > 0
-                        ? `Orders · ${runningOrders.length}`
-                        : 'Orders'}
-                </span>
-                {readyOrdersCount > 0 ? (
-                  <span className="pos-op-pulse-dot" />
-                ) : runningOrders.length > 0 ? (
-                  <span className="pos-op-live-dot" />
-                ) : null}
-              </button>
-
-              <div className="pos-bottom-dock-search-wrap">
-                <button
-                  type="button"
-                  id="pos-bottom-search-btn"
-                  className={`pos-bottom-dock-btn is-search ${search?.trim() ? 'is-active' : ''}`}
-                  onClick={() => { hapticTap('light'); setSearchModalOpen(true); }}
-                  title="Search dishes, codes (e.g. 101*2), or filters (/)"
-                  aria-label="Search menu"
-                >
-                  <Search size={17} strokeWidth={2.4} />
-                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {search?.trim() ? `“${search.trim()}”` : 'Search'}
-                  </span>
-                  <kbd className="pos-floating-search-kbd">/</kbd>
-                </button>
-                {search?.trim() && (
-                  <button
-                    type="button"
-                    className="pos-bottom-dock-search-clear"
-                    onClick={() => { hapticTap('light'); setSearch(''); }}
-                    title="Clear search"
-                    aria-label="Clear search"
-                  >
-                    <X size={14} strokeWidth={2.5} />
-                  </button>
-                )}
-              </div>
-            </div>
           </div>
 
           {/* Mobile POS Bottom Action Dock: Categories & Cart (Thumb-optimized, Minimal) */}

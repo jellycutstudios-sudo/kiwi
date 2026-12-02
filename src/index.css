@@ -35731,97 +35731,129 @@ html.dark .form-input.customer-modal-input:focus {
   box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.45) !important;
 }
 
-/* POS Bottom Thumb Dock (Tables · Orders · Search) */
-.pos-bottom-dock {
+/* ── Unified Global Bottom Navigation Bar ── */
+.pos-global-bottom-nav {
   position: sticky;
   bottom: 0;
-  z-index: 12;
-  margin-top: auto;
+  z-index: 90;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 10px 14px;
+  gap: 8px;
+  padding: 8px 14px;
   background: var(--color-bg-elevated, #ffffff);
   border-top: 1px solid var(--color-separator);
   flex-shrink: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 
-[data-theme="dark"] .pos-bottom-dock {
+.pos-global-bottom-nav::-webkit-scrollbar {
+  display: none;
+}
+
+.pos-global-bottom-nav.is-pos {
+  margin-right: var(--pos-cart-width);
+}
+
+[dir="rtl"] .pos-global-bottom-nav.is-pos {
+  margin-right: 0;
+  margin-left: var(--pos-cart-width);
+}
+
+[data-theme="dark"] .pos-global-bottom-nav {
   background: #0f111a;
-  border-top-color: rgba(255, 255, 255, 0.07);
+  border-top-color: rgba(255, 255, 255, 0.08);
 }
 
-.pos-bottom-dock-btn {
-  height: 48px;
-  min-height: 48px;
-  padding: 0 18px;
-  border-radius: 12px;
-  border: none;
+.pos-global-nav-btn {
+  height: 44px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 11px;
+  border: 1px solid transparent;
   background: var(--color-bg-secondary);
-  color: var(--color-label);
-  font-size: 14px;
+  color: var(--color-label-secondary);
+  font-size: 13px;
   font-weight: 800;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 7px;
   cursor: pointer;
   white-space: nowrap;
+  flex-shrink: 0;
   touch-action: manipulation;
-  transition: background-color 0.12s ease, transform 0.08s ease;
+  transition: background-color 0.12s ease, color 0.12s ease, border-color 0.12s ease, transform 0.08s ease;
 }
 
-.pos-bottom-dock-btn:active {
-  transform: scale(0.98);
+.pos-global-nav-btn:active {
+  transform: scale(0.97);
 }
 
-.pos-bottom-dock-btn.is-tables {
-  background: rgba(99, 102, 241, 0.14);
+.pos-global-nav-btn.is-active {
+  background: rgba(59, 130, 246, 0.16);
+  color: #60a5fa;
+  border-color: rgba(59, 130, 246, 0.35);
+}
+
+.pos-global-nav-btn.is-tables {
+  background: rgba(99, 102, 241, 0.12);
   color: #818cf8;
 }
 
-.pos-bottom-dock-btn.is-tables.has-table {
-  background: rgba(16, 185, 129, 0.18);
+.pos-global-nav-btn.is-tables.is-active,
+.pos-global-nav-btn.is-tables.has-table {
+  background: rgba(16, 185, 129, 0.16);
   color: #34d399;
+  border-color: rgba(16, 185, 129, 0.3);
 }
 
-.pos-bottom-dock-btn.is-orders {
-  background: rgba(56, 189, 248, 0.14);
+.pos-global-nav-btn.is-orders {
+  background: rgba(56, 189, 248, 0.12);
   color: #38bdf8;
 }
 
-.pos-bottom-dock-btn.is-orders.has-live {
-  background: rgba(245, 158, 11, 0.18);
+.pos-global-nav-btn.is-orders.has-live {
+  background: rgba(245, 158, 11, 0.16);
   color: #fbbf24;
+  border-color: rgba(245, 158, 11, 0.28);
 }
 
-.pos-bottom-dock-btn.is-orders.has-ready {
-  background: rgba(16, 185, 129, 0.22);
+.pos-global-nav-btn.is-orders.has-ready {
+  background: rgba(16, 185, 129, 0.2);
   color: #34d399;
+  border-color: rgba(16, 185, 129, 0.35);
 }
 
-.pos-bottom-dock-search-wrap {
+.pos-global-nav-btn.is-kitchen.is-active {
+  background: rgba(249, 115, 22, 0.18);
+  color: #fb923c;
+  border-color: rgba(249, 115, 22, 0.35);
+}
+
+.pos-global-nav-search-wrap {
   margin-left: auto;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   min-width: 0;
+  flex-shrink: 0;
 }
 
-.pos-bottom-dock-btn.is-search {
-  background: rgba(148, 163, 184, 0.14);
+.pos-global-nav-btn.is-search {
+  background: rgba(148, 163, 184, 0.12);
   color: var(--color-label);
-  padding: 0 16px;
+  padding: 0 14px;
 }
 
-.pos-bottom-dock-btn.is-search.is-active {
+.pos-global-nav-btn.is-search.is-active {
   background: rgba(59, 130, 246, 0.2);
   color: #60a5fa;
 }
 
-.pos-bottom-dock-search-clear {
-  width: 40px;
-  height: 40px;
+.pos-global-nav-search-clear {
+  width: 38px;
+  height: 38px;
   border-radius: 10px;
   border: none;
   background: rgba(239, 68, 68, 0.16);
@@ -35834,8 +35866,20 @@ html.dark .form-input.customer-modal-input:focus {
 }
 
 @media (max-width: 768px) {
-  .pos-bottom-dock {
+  .pos-global-bottom-nav.is-pos {
     display: none;
+  }
+
+  .pos-global-bottom-nav {
+    padding: 6px 10px;
+    gap: 6px;
+  }
+
+  .pos-global-nav-btn {
+    padding: 0 11px;
+    font-size: 12px;
+    height: 40px;
+    min-height: 40px;
   }
 }
 

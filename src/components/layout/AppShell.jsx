@@ -12,7 +12,7 @@ import { useTableStore } from '../../stores/tableStore';
 import {
   Bell, Menu, Search, X, Download, Minimize2, Maximize2,
   RefreshCw, LayoutGrid, ArrowLeft, Flame, Zap, Banknote, Languages, MoreHorizontal, Moon, Sun,
-  Receipt
+  Receipt, ShoppingBag, ChefHat
 } from 'lucide-react';
 import { SUPPORTED_WAITER_LANGUAGES } from '../../utils/foodTransliteration';
 import { useThemeStore } from '../../stores/themeStore';
@@ -357,7 +357,7 @@ export default function AppShell() {
 
   return (
     <div className={`app-shell ${isFullscreenTerminal ? 'kds-app-shell' : ''}`}>
-      {!isFullscreenTerminal && (
+      {(!isFullscreenTerminal || mobileSidebarOpen) && (
         <Sidebar
           collapsed={sidebarCollapsed}
           setCollapsed={setSidebarCollapsed}
@@ -1030,11 +1030,130 @@ export default function AppShell() {
         )}
 
         {/* Page content */}
-        <main className={isPOS || isKDS || isTableMap ? '' : 'page-content'} style={isPOS ? { flex: 1, overflow: 'hidden' } : (isKDS ? { flex: 1, overflow: 'auto', padding: '0 16px 16px' } : (isTableMap ? { flex: 1, overflow: 'hidden', padding: '0 14px 14px' } : {}))}>
+        <main className={isPOS || isKDS || isTableMap ? '' : 'page-content'} style={isPOS ? { flex: 1, minHeight: 0, overflow: 'hidden' } : (isKDS ? { flex: 1, minHeight: 0, overflow: 'auto', padding: '0 16px 16px' } : (isTableMap ? { flex: 1, minHeight: 0, overflow: 'hidden', padding: '0 14px 14px' } : { flex: 1 }))}>
           <ErrorBoundary isPageLevel resetKey={location.pathname}>
             <Outlet />
           </ErrorBoundary>
         </main>
+
+        {/* Unified Global Bottom Navigation Bar */}
+        <nav
+          className={`pos-global-bottom-nav ${isPOS ? 'is-pos' : ''}`}
+          aria-label="Primary terminal navigation"
+        >
+          <button
+            type="button"
+            id="pos-nav-pos-btn"
+            className={`pos-global-nav-btn is-pos-btn ${isPOS ? 'is-active' : ''}`}
+            onClick={() => navigate('/pos')}
+            title="POS Terminal"
+          >
+            <ShoppingBag size={17} strokeWidth={2.2} />
+            <span>POS</span>
+          </button>
+
+          {(restaurant?.features?.table || modes.includes('table')) && !isBillOnly && (
+            <button
+              type="button"
+              id="pos-bottom-tables-btn"
+              className={`pos-global-nav-btn is-tables ${isTableMap ? 'is-active' : ''} ${cartTableName ? 'has-table' : ''}`}
+              onClick={() => navigate('/tables')}
+              title="Open Floor Map & Tables"
+            >
+              <LayoutGrid size={17} strokeWidth={2.2} />
+              <span>{cartTableName ? `T·${cartTableName}` : 'Tables'}</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            id="pos-bottom-orders-btn"
+            className={`pos-global-nav-btn is-orders ${readyOrdersCount > 0 ? 'has-ready' : runningOrders.length > 0 ? 'has-live' : ''}`}
+            onClick={() => {
+              const filter = topbarOrdersFilter;
+              if (!isPOS) {
+                navigate('/pos');
+                setTimeout(() => {
+                  window.dispatchEvent(new CustomEvent('kiwi:open-active-orders', { detail: { filter } }));
+                }, 80);
+              } else {
+                window.dispatchEvent(new CustomEvent('kiwi:open-active-orders', { detail: { filter } }));
+              }
+            }}
+            title="Open Active Orders, Bills & Voids (F9)"
+          >
+            {readyOrdersCount > 0 ? <Bell size={17} strokeWidth={2.2} /> : <Receipt size={17} strokeWidth={2.2} />}
+            <span>
+              {readyOrdersCount > 0
+                ? `${readyOrdersCount} Ready`
+                : pendingOnlineOrdersCount > 0
+                  ? `${pendingOnlineOrdersCount} Online`
+                  : runningOrders.length > 0
+                    ? `Orders · ${runningOrders.length}`
+                    : 'Orders'}
+            </span>
+            {readyOrdersCount > 0 ? (
+              <span className="pos-op-pulse-dot" />
+            ) : runningOrders.length > 0 ? (
+              <span className="pos-op-live-dot" />
+            ) : null}
+          </button>
+
+          {!isBillOnly && restaurant?.features?.kitchen !== false && (
+            <button
+              type="button"
+              id="pos-nav-kitchen-btn"
+              className={`pos-global-nav-btn is-kitchen ${isKDS ? 'is-active' : ''}`}
+              onClick={() => navigate('/kds')}
+              title="Kitchen Display System (KDS)"
+            >
+              <ChefHat size={17} strokeWidth={2.2} />
+              <span>Kitchen</span>
+            </button>
+          )}
+
+          {isPOS && (
+            <div className="pos-global-nav-search-wrap">
+              <button
+                type="button"
+                id="pos-bottom-search-btn"
+                className={`pos-global-nav-btn is-search ${search?.trim() ? 'is-active' : ''}`}
+                onClick={() => window.dispatchEvent(new CustomEvent('kiwi:open-pos-search'))}
+                title="Search dishes, codes (e.g. 101*2), or filters (/)"
+                aria-label="Search menu"
+              >
+                <Search size={16} strokeWidth={2.4} />
+                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {search?.trim() ? `“${search.trim()}”` : 'Search'}
+                </span>
+                <kbd className="pos-floating-search-kbd">/</kbd>
+              </button>
+              {search?.trim() && (
+                <button
+                  type="button"
+                  className="pos-global-nav-search-clear"
+                  onClick={() => setSearch('')}
+                  title="Clear search"
+                  aria-label="Clear search"
+                >
+                  <X size={14} strokeWidth={2.5} />
+                </button>
+              )}
+            </div>
+          )}
+
+          <button
+            type="button"
+            id="pos-nav-more-btn"
+            className="pos-global-nav-btn is-more"
+            style={!isPOS ? { marginLeft: 'auto' } : undefined}
+            onClick={() => setMobileSidebarOpen(true)}
+            title="Online Orders, Reports, Menu, Settings & More"
+          >
+            <Menu size={17} strokeWidth={2.2} />
+            <span>More</span>
+          </button>
+        </nav>
       </div>
 
       {/* Mobile Search Modal Overlay */}
