@@ -1171,7 +1171,7 @@ export default function ActiveOrdersModal({
                           <div className="orders-split-detail">
                             {/* Inspector Header */}
                             <div style={{ padding: '14px 16px', borderBottom: '1px solid var(--border-default)', display: 'flex', flexDirection: 'column', gap: 6 }}>
-                              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
                                   <button
                                     type="button"
@@ -1195,7 +1195,7 @@ export default function ActiveOrdersModal({
                                     {needsApproval ? 'Needs Approval' : isReady ? 'Ready' : isServed ? 'Served' : 'In Kitchen'}
                                   </span>
                                 </div>
-                                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexShrink: 0, flexWrap: 'wrap' }}>
                                   {!isConfirmingVoid && (
                                     <>
                                       <button
@@ -1204,14 +1204,14 @@ export default function ActiveOrdersModal({
                                         className="orders-btn-bill"
                                         aria-label={selectedOrder.billPrinted ? 'Bill printed' : 'Bill'}
                                         style={{
-                                          height: 30,
-                                          padding: '0 10px',
-                                          borderRadius: 7,
-                                          fontSize: 11.5,
+                                          height: 44,
+                                          padding: '0 14px',
+                                          borderRadius: 10,
+                                          fontSize: 13.5,
                                           fontWeight: 700,
                                           display: 'inline-flex',
                                           alignItems: 'center',
-                                          gap: 4,
+                                          gap: 6,
                                           cursor: 'pointer',
                                           background: selectedOrder.billPrinted ? 'rgba(2, 132, 199, 0.14)' : 'var(--color-fill)',
                                           border: '1px solid var(--border-default)',
@@ -1219,7 +1219,7 @@ export default function ActiveOrdersModal({
                                           touchAction: 'manipulation'
                                         }}
                                       >
-                                        {selectedOrder.billPrinted ? <Check size={12} strokeWidth={2.5} /> : <Printer size={12} />}
+                                        {selectedOrder.billPrinted ? <Check size={15} strokeWidth={2.5} /> : <Printer size={15} />}
                                         <span>{selectedOrder.billPrinted ? 'Bill ✓' : 'Bill'}</span>
                                       </button>
                                       {onLoadOrderToCart && (
@@ -1230,39 +1230,39 @@ export default function ActiveOrdersModal({
                                             onClose();
                                           }}
                                           style={{
-                                            height: 30,
-                                            padding: '0 10px',
-                                            borderRadius: 7,
-                                            fontSize: 11.5,
-                                            fontWeight: 700,
+                                            height: 44,
+                                            padding: '0 18px',
+                                            borderRadius: 10,
+                                            fontSize: 14,
+                                            fontWeight: 800,
                                             display: 'inline-flex',
                                             alignItems: 'center',
-                                            gap: 4,
+                                            gap: 6,
                                             cursor: 'pointer',
-                                            background: 'var(--color-fill)',
-                                            border: '1px solid var(--border-default)',
-                                            color: 'var(--color-label)',
+                                            background: '#0284c7',
+                                            border: '1px solid rgba(255, 255, 255, 0.14)',
+                                            color: '#ffffff',
                                             touchAction: 'manipulation'
                                           }}
                                         >
-                                          <Edit2 size={12} /> Edit
+                                          <Edit2 size={15} /> Edit
                                         </button>
                                       )}
                                     </>
                                   )}
                                   {isConfirmingVoid ? (
-                                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
                                       <button
                                         type="button"
                                         onClick={() => handleCancelOrder(selectedOrder)}
-                                        style={{ height: 30, padding: '0 10px', borderRadius: 7, background: '#ef4444', border: 'none', color: '#fff', fontSize: 11.5, fontWeight: 800, cursor: 'pointer' }}
+                                        style={{ height: 44, padding: '0 14px', borderRadius: 10, background: '#ef4444', border: 'none', color: '#fff', fontSize: 13.5, fontWeight: 800, cursor: 'pointer', touchAction: 'manipulation' }}
                                       >
                                         Confirm Void
                                       </button>
                                       <button
                                         type="button"
                                         onClick={() => setConfirmVoidId(null)}
-                                        style={{ height: 30, padding: '0 8px', borderRadius: 7, background: 'var(--surface-subtle)', border: '1px solid var(--border-default)', color: 'var(--text-secondary)', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}
+                                        style={{ height: 44, padding: '0 14px', borderRadius: 10, background: 'var(--surface-subtle)', border: '1px solid var(--border-default)', color: 'var(--text-secondary)', fontSize: 13.5, fontWeight: 700, cursor: 'pointer', touchAction: 'manipulation' }}
                                       >
                                         Keep
                                       </button>
@@ -1272,9 +1272,9 @@ export default function ActiveOrdersModal({
                                       type="button"
                                       onClick={() => setConfirmVoidId(selectedOrder.id)}
                                       title="Void / Cancel Order"
-                                      style={{ height: 30, padding: '0 9px', borderRadius: 7, background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.3)', color: '#dc2626', fontSize: 11.5, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4, cursor: 'pointer' }}
+                                      style={{ height: 44, padding: '0 14px', borderRadius: 10, background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.3)', color: '#dc2626', fontSize: 13.5, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer', touchAction: 'manipulation' }}
                                     >
-                                      <Trash2 size={12} /> Void
+                                      <Trash2 size={15} /> Void
                                     </button>
                                   )}
                                 </div>
