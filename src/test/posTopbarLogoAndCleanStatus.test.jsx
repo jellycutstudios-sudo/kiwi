@@ -49,7 +49,7 @@ describe('POS Topbar Brand Logo & Clean Status Touch Optimization', () => {
     });
   });
 
-  it('renders minimal burger menu and Rupos SVG logo on POS header and opens mobile sidebar on click', async () => {
+  it('omits the POS topbar to free vertical space and renders the streamlined bottom dock', async () => {
     window.history.pushState({}, '', '/pos');
     await act(async () => {
       render(
@@ -59,33 +59,18 @@ describe('POS Topbar Brand Logo & Clean Status Touch Optimization', () => {
       );
     });
 
-    const brandBtn = document.getElementById('pos-topbar-brand-btn');
-    expect(brandBtn).toBeTruthy();
-    expect(brandBtn.textContent).not.toContain('Kiwi Gourmet');
+    expect(document.querySelector('.pos-top-bar')).toBeNull();
+    expect(document.getElementById('pos-topbar-brand-btn')).toBeNull();
 
-    const brandImg = brandBtn.querySelector('img');
-    expect(brandImg).toBeTruthy();
-    expect(brandImg.getAttribute('src')).toBe('/logorupos.svg');
-
-    // Clicking the brand button triggers the navigation drawer
-    await act(async () => {
-      fireEvent.click(brandBtn);
-    });
-
-    expect(brandBtn).toBeTruthy();
+    const dock = document.querySelector('.pos-global-bottom-nav.is-pos');
+    expect(dock).toBeTruthy();
+    expect(document.getElementById('pos-bottom-tables-btn')).toBeTruthy();
+    expect(document.getElementById('pos-bottom-orders-btn')).toBeTruthy();
+    expect(document.getElementById('pos-bottom-search-btn')).toBeTruthy();
+    expect(document.getElementById('pos-nav-more-btn')).toBeTruthy();
   });
 
-  it('always uses clean Rupos SVG logo even when restaurant has custom or missing logo', async () => {
-    useAuthStore.setState({
-      restaurant: {
-        id: 'rest-2',
-        name: null,
-        businessType: 'restaurant',
-        receiptConfig: null,
-        logo: null
-      }
-    });
-
+  it('keeps POS and Kitchen buttons out of the streamlined /pos bottom dock', async () => {
     window.history.pushState({}, '', '/pos');
     await act(async () => {
       render(
@@ -95,38 +80,17 @@ describe('POS Topbar Brand Logo & Clean Status Touch Optimization', () => {
       );
     });
 
-    const brandBtn = document.getElementById('pos-topbar-brand-btn');
-    expect(brandBtn).toBeTruthy();
-
-    const brandImg = brandBtn.querySelector('img');
-    expect(brandImg).toBeTruthy();
-    expect(brandImg.getAttribute('src')).toBe('/logorupos.svg');
+    expect(document.getElementById('pos-nav-pos-btn')).toBeNull();
+    expect(document.getElementById('pos-nav-kitchen-btn')).toBeNull();
   });
 
-  it('hides wide "Private Sales" text on POS topbar during normal clean online state to save space', async () => {
-    window.history.pushState({}, '', '/pos');
-    await act(async () => {
-      render(
-        <BrowserRouter>
-          <AppShell />
-        </BrowserRouter>
-      );
-    });
-
-    const statusBtn = document.getElementById('network-outbox-status-btn');
-    expect(statusBtn).toBeTruthy();
-    expect(statusBtn.classList.contains('is-clean-online')).toBe(true);
-    // Does NOT render "Private Sales" text on POS header when clean
-    expect(statusBtn.querySelector('.network-status-text')).toBeNull();
-  });
-
-  it('expands with amber alert text if device actually goes offline or has buffered orders', async () => {
+  it('still renders network status and burger menu on non-POS routes like /dashboard', async () => {
     useOfflineQueueStore.setState({
       queue: [{ id: 'order-1' }, { id: 'order-2' }],
       isOnline: false
     });
 
-    window.history.pushState({}, '', '/pos');
+    window.history.pushState({}, '', '/dashboard');
     await act(async () => {
       render(
         <BrowserRouter>
@@ -135,54 +99,14 @@ describe('POS Topbar Brand Logo & Clean Status Touch Optimization', () => {
       );
     });
 
+    expect(document.querySelector('.top-bar')).toBeTruthy();
+    expect(document.querySelector('.pos-global-bottom-nav')).toBeNull();
+
     const statusBtn = document.getElementById('network-outbox-status-btn');
-    expect(statusBtn.classList.contains('is-clean-online')).toBe(false);
+    expect(statusBtn).toBeTruthy();
     const statusText = statusBtn.querySelector('.network-status-text');
     expect(statusText).toBeTruthy();
     expect(statusText.textContent).toContain('Offline (2)');
-  });
-
-  it('keeps secondary utilities inside the More dropdown and toggles it cleanly on click', async () => {
-    window.history.pushState({}, '', '/pos');
-    await act(async () => {
-      render(
-        <BrowserRouter>
-          <AppShell />
-        </BrowserRouter>
-      );
-    });
-
-    // Low-frequency buttons are NOT mounted directly on the top bar when closed
-    expect(document.getElementById('pos-switch-cards-btn')).toBeNull();
-    expect(document.getElementById('pos-switch-keys-btn')).toBeNull();
-    expect(document.getElementById('pos-waiter-lang-btn')).toBeNull();
-    expect(document.querySelector('.density-expand-btn')).toBeNull();
-    expect(document.querySelector('.pos-topbar-theme-toggle')).toBeNull();
-    expect(document.getElementById('notification-bell-btn')).toBeNull();
-
-    // Clicking the More button opens the terminal options menu with those utilities
-    const moreBtn = document.getElementById('pos-topbar-more-btn');
-    expect(moreBtn).toBeTruthy();
-    expect(moreBtn.getAttribute('aria-expanded')).toBe('false');
-
-    await act(async () => {
-      moreBtn.click();
-    });
-
-    expect(moreBtn.getAttribute('aria-expanded')).toBe('true');
-    expect(document.querySelector('.pos-more-dropdown')).toBeTruthy();
-    expect(document.getElementById('pos-switch-cards-btn')).toBeTruthy();
-    expect(document.getElementById('pos-switch-keys-btn')).toBeTruthy();
-    expect(document.getElementById('pos-waiter-lang-btn')).toBeTruthy();
-    expect(document.getElementById('pos-more-theme-btn')).toBeTruthy();
-    expect(document.getElementById('notification-bell-btn')).toBeTruthy();
-
-    // Clicking More again closes it
-    await act(async () => {
-      moreBtn.click();
-    });
-    expect(moreBtn.getAttribute('aria-expanded')).toBe('false');
-    expect(document.querySelector('.pos-more-dropdown')).toBeNull();
   });
 
   it('renders /tables (Floor Map) full-screen without the left icon sidebar', async () => {

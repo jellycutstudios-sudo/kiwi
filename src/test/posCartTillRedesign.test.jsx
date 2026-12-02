@@ -51,7 +51,7 @@ describe('POS Cart & Till Redesign', () => {
     expect(useShiftStore.getState().showTillModal).toBe(false);
   });
 
-  it('renders Till button in top-bar when on /pos and toggles showTillModal', async () => {
+  it('omits top-bar on /pos to maximize vertical space and renders bottom dock', async () => {
     window.history.pushState({}, '', '/pos');
     await act(async () => {
       render(
@@ -61,14 +61,8 @@ describe('POS Cart & Till Redesign', () => {
       );
     });
 
-    const tillBtn = document.getElementById('till-drawer-btn');
-    expect(tillBtn).toBeTruthy();
-    expect(tillBtn.textContent).toContain('Till');
-
-    await act(async () => {
-      fireEvent.click(tillBtn);
-    });
-
-    expect(useShiftStore.getState().showTillModal).toBe(true);
+    expect(document.querySelector('.pos-top-bar')).toBeNull();
+    expect(document.querySelector('.pos-global-bottom-nav.is-pos')).toBeTruthy();
+    expect(document.getElementById('pos-bottom-orders-btn')).toBeTruthy();
   });
 });

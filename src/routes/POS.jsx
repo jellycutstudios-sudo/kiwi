@@ -9,6 +9,7 @@ import { useMenuStore } from '../stores/menuStore';
 import { useTableStore } from '../stores/tableStore';
 import { useGiftCardStore } from '../stores/giftCardStore';
 import { useStaffStore } from '../stores/staffStore';
+import { useOfflineQueueStore } from '../stores/offlineQueueStore';
 import { useShallow } from 'zustand/react/shallow';
 import { collection, doc, getDoc, query, where, getDocs, addDoc, limit } from 'firebase/firestore';
 import { db, functions } from '../firebase';
@@ -500,6 +501,7 @@ export default function POS() {
     }))
   );
 
+  const offlineQueueCount = useOfflineQueueStore(s => (s.queue || []).length);
   const staffList = useStaffStore(s => s.staff);
   const subscribeStaff = useStaffStore(s => s.subscribeStaff);
   useEffect(() => {
@@ -3255,7 +3257,40 @@ export default function POS() {
               </button>
             )}
 
-            {/* 4. Held Orders Pill (only when held orders exist) */}
+            {/* 4. Compact Till & Outbox Pills (replaces removed POS topbar utilities cleanly inside cart header gap) */}
+            {!isBillOnly && activeShift && (
+              <button
+                type="button"
+                className="cart-unified-held-btn"
+                onClick={() => {
+                  hapticTap('light');
+                  setShowTillModal(true);
+                }}
+                title="Open Cash Drawer & Shift Till"
+                style={{ marginLeft: 'auto', gap: 5, padding: '0 9px', borderColor: 'rgba(16, 185, 129, 0.3)', background: 'rgba(16, 185, 129, 0.08)', color: '#34d399' }}
+              >
+                <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#10b981' }} />
+                <span style={{ fontSize: 11.5, fontWeight: 700 }}>Till</span>
+              </button>
+            )}
+
+            {offlineQueueCount > 0 && (
+              <button
+                type="button"
+                className="cart-unified-held-btn"
+                onClick={() => {
+                  hapticTap('light');
+                  window.dispatchEvent(new CustomEvent('kiwi:open-offline-sync'));
+                }}
+                title="Open Offline Sync Outbox"
+                style={{ gap: 5, padding: '0 9px', borderColor: 'rgba(245, 158, 11, 0.35)', background: 'rgba(245, 158, 11, 0.1)', color: '#fbbf24' }}
+              >
+                <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#f59e0b' }} />
+                <span style={{ fontSize: 11.5, fontWeight: 700 }}>{offlineQueueCount}</span>
+              </button>
+            )}
+
+            {/* 5. Held Orders Pill (only when held orders exist) */}
             {heldOrders?.length > 0 && (
               <button
                 type="button"

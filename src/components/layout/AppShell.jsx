@@ -102,8 +102,13 @@ export default function AppShell() {
       setActiveOrdersFilter(requestedFilter);
       setShowActiveOrdersModal(true);
     };
+    const handleOpenOfflineSync = () => setShowOfflineModal(true);
     window.addEventListener('kiwi:open-active-orders', handleOpenOrders);
-    return () => window.removeEventListener('kiwi:open-active-orders', handleOpenOrders);
+    window.addEventListener('kiwi:open-offline-sync', handleOpenOfflineSync);
+    return () => {
+      window.removeEventListener('kiwi:open-active-orders', handleOpenOrders);
+      window.removeEventListener('kiwi:open-offline-sync', handleOpenOfflineSync);
+    };
   }, []);
   const subscribeMenu = useMenuStore(s => s.subscribeMenu);
   const search = useMenuStore(s => s.search);
@@ -405,8 +410,8 @@ export default function AppShell() {
       )}
 
       <div className={`main-content ${sidebarCollapsed ? 'sidebar-collapsed' : ''} ${isFullscreenTerminal ? 'kds-main-content' : ''}`}>
-        {/* Top Bar - hidden on KDS & Tables to eliminate duplicate headers */}
-        {!isFullscreenTerminal && (
+        {/* Top Bar - hidden on KDS, Tables & POS to maximize operational screen space */}
+        {!isFullscreenTerminal && !isPOS && (
           <header className={`top-bar no-print ${isPOS ? 'pos-top-bar' : ''}`}>
             {/* Burger menu button visible only on non-POS mobile/tablet */}
             {!isPOS && (
