@@ -4195,7 +4195,7 @@ export default function POS() {
                 <ChefHat size={17} style={{ flexShrink: 0 }} />
                 {!(orderType === 'takeaway' && !isComplimentary) && (
                   <span style={{ fontSize: 12.5, fontWeight: 750, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                    {kitchenMode === 'printer_only' ? 'KOT' : 'Kitchen'}
+                    {kitchenMode === 'printer_only' ? 'KOT' : 'Send'}
                   </span>
                 )}
               </button>

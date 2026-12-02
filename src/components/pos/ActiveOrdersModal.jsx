@@ -1202,7 +1202,7 @@ export default function ActiveOrdersModal({
                                         type="button"
                                         onClick={() => handlePrint(selectedOrder)}
                                         className="orders-btn-bill"
-                                        aria-label={selectedOrder.billPrinted ? 'Bill printed' : 'Bill'}
+                                        aria-label={selectedOrder.billPrinted ? 'Bill printed' : 'Print Bill'}
                                         style={{
                                           height: 44,
                                           padding: '0 14px',
@@ -1220,7 +1220,7 @@ export default function ActiveOrdersModal({
                                         }}
                                       >
                                         {selectedOrder.billPrinted ? <Check size={15} strokeWidth={2.5} /> : <Printer size={15} />}
-                                        <span>{selectedOrder.billPrinted ? 'Bill ✓' : 'Bill'}</span>
+                                        <span>{selectedOrder.billPrinted ? 'Printed ✓' : 'Print Bill'}</span>
                                       </button>
                                       {onLoadOrderToCart && (
                                         <button
@@ -1245,7 +1245,7 @@ export default function ActiveOrdersModal({
                                             touchAction: 'manipulation'
                                           }}
                                         >
-                                          <Edit2 size={15} /> Edit
+                                          <Edit2 size={15} /> Add Items
                                         </button>
                                       )}
                                     </>
@@ -1257,24 +1257,24 @@ export default function ActiveOrdersModal({
                                         onClick={() => handleCancelOrder(selectedOrder)}
                                         style={{ height: 44, padding: '0 14px', borderRadius: 10, background: '#ef4444', border: 'none', color: '#fff', fontSize: 13.5, fontWeight: 800, cursor: 'pointer', touchAction: 'manipulation' }}
                                       >
-                                        Confirm Void
+                                        Yes, Cancel
                                       </button>
                                       <button
                                         type="button"
                                         onClick={() => setConfirmVoidId(null)}
                                         style={{ height: 44, padding: '0 14px', borderRadius: 10, background: 'var(--surface-subtle)', border: '1px solid var(--border-default)', color: 'var(--text-secondary)', fontSize: 13.5, fontWeight: 700, cursor: 'pointer', touchAction: 'manipulation' }}
                                       >
-                                        Keep
+                                        No
                                       </button>
                                     </div>
                                   ) : (
                                     <button
                                       type="button"
                                       onClick={() => setConfirmVoidId(selectedOrder.id)}
-                                      title="Void / Cancel Order"
+                                      title="Cancel Order"
                                       style={{ height: 44, padding: '0 14px', borderRadius: 10, background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.3)', color: '#dc2626', fontSize: 13.5, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer', touchAction: 'manipulation' }}
                                     >
-                                      <Trash2 size={15} /> Void
+                                      <Trash2 size={15} /> Cancel
                                     </button>
                                   )}
                                 </div>
@@ -1377,7 +1377,7 @@ export default function ActiveOrdersModal({
                                   }}
                                   style={{ flex: 1, height: 46, borderRadius: 11, background: 'var(--color-fill)', border: '1px solid var(--border-default)', color: 'var(--color-label)', fontSize: 13.5, fontWeight: 700, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5, cursor: 'pointer', touchAction: 'manipulation' }}
                                 >
-                                  <Bell size={14} /> Order Ready
+                                  <Bell size={14} /> Ready
                                 </button>
                               ) : isReady && isDineIn && hasTable ? (
                                 <button
@@ -1385,7 +1385,7 @@ export default function ActiveOrdersModal({
                                   onClick={() => handleAdvanceStatus(selectedOrder, 'served', 'Order marked Served ✓')}
                                   style={{ flex: 1, height: 46, borderRadius: 11, background: 'rgba(16, 185, 129, 0.16)', border: 'none', color: '#059669', fontSize: 13.5, fontWeight: 750, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5, cursor: 'pointer', touchAction: 'manipulation' }}
                                 >
-                                  <ChefHat size={14} /> Mark Served
+                                  <ChefHat size={14} /> Served
                                 </button>
                               ) : null}
 
@@ -1424,7 +1424,7 @@ export default function ActiveOrdersModal({
 
                                   <button
                                     type="button"
-                                    aria-label="Quick Cash"
+                                    aria-label="Cash Paid"
                                     onClick={() => handleQuickCashSettle(selectedOrder, autoPrintOnSettle ? !selectedOrder.billPrinted : false)}
                                     disabled={settlingId === selectedOrder.id}
                                     style={{
@@ -1446,7 +1446,7 @@ export default function ActiveOrdersModal({
                                       touchAction: 'manipulation'
                                     }}
                                   >
-                                    <Zap size={15} fill="#fff" /> Quick Cash
+                                    <Zap size={15} fill="#fff" /> Cash Paid
                                   </button>
                                 </>
                               )}
@@ -1708,7 +1708,7 @@ export default function ActiveOrdersModal({
                                         }}
                                         title="Edit or add items to this order in POS"
                                       >
-                                        <Edit2 size={13} /> Edit
+                                        <Edit2 size={13} /> Add Items
                                       </button>
                                     )}
 
@@ -1717,7 +1717,7 @@ export default function ActiveOrdersModal({
                                       type="button"
                                       onClick={() => handlePrint(order)}
                                       className="orders-btn-bill"
-                                      aria-label={order.billPrinted ? 'Bill printed' : 'Bill'}
+                                      aria-label={order.billPrinted ? 'Bill printed' : 'Print Bill'}
                                       style={{
                                         width: 42,
                                         height: 40,
@@ -1770,10 +1770,10 @@ export default function ActiveOrdersModal({
                                           </button>
                                         )}
 
-                                        {/* Single Clean Quick Cash Action */}
+                                        {/* Single Clean Cash Paid Action */}
                                         <button
                                           type="button"
-                                          aria-label="Quick Cash"
+                                          aria-label="Cash Paid"
                                           onClick={() => handleQuickCashSettle(order, autoPrintOnSettle ? !order.billPrinted : false)}
                                           disabled={settlingId === order.id}
                                           style={{
@@ -1794,9 +1794,9 @@ export default function ActiveOrdersModal({
                                             flexShrink: 0,
                                             touchAction: 'manipulation'
                                           }}
-                                          title={order.billPrinted ? "Quick Cash (Duplicate print skipped)" : "Quick Cash Settle"}
+                                          title={order.billPrinted ? "Cash Paid (Duplicate print skipped)" : "Mark Cash Paid"}
                                         >
-                                          <Zap size={13} fill="#fff" /> Quick Cash
+                                          <Zap size={13} fill="#fff" /> Cash Paid
                                         </button>
                                       </>
                                     ) : (
@@ -2026,7 +2026,7 @@ export default function ActiveOrdersModal({
                                       touchAction: 'manipulation'
                                     }}
                                   >
-                                    <Edit2 size={13} /> Edit
+                                    <Edit2 size={13} /> Add Items
                                   </button>
                                 )}
 
@@ -2049,7 +2049,7 @@ export default function ActiveOrdersModal({
                                     touchAction: 'manipulation'
                                   }}
                                 >
-                                  <Printer size={14} /> {order.billPrinted ? 'Bill ✓' : 'Bill'}
+                                  <Printer size={14} /> {order.billPrinted ? 'Printed ✓' : 'Print Bill'}
                                 </button>
                               </div>
 
@@ -2093,7 +2093,7 @@ export default function ActiveOrdersModal({
                                     }}>
                                       <button
                                         type="button"
-                                        aria-label="Quick Cash"
+                                        aria-label="Cash Paid"
                                         onClick={() => handleQuickCashSettle(order, autoPrintOnSettle ? !order.billPrinted : false)}
                                         disabled={settlingId === order.id}
                                         style={{
@@ -2111,7 +2111,7 @@ export default function ActiveOrdersModal({
                                           touchAction: 'manipulation'
                                         }}
                                       >
-                                        <Zap size={13} fill="#fff" /> Quick Cash
+                                        <Zap size={13} fill="#fff" /> Cash Paid
                                       </button>
                                       <button
                                         type="button"
@@ -2342,9 +2342,9 @@ export default function ActiveOrdersModal({
                                       gap: 4,
                                       cursor: 'pointer'
                                     }}
-                                    title="Settle this unpaid check with cash"
+                                    title="Mark this unpaid check as cash paid"
                                   >
-                                    <Zap size={11} fill="#fff" /> Settle Cash
+                                    <Zap size={11} fill="#fff" /> Mark Cash Paid
                                   </button>
                                 )}
 
@@ -2366,9 +2366,9 @@ export default function ActiveOrdersModal({
                                     gap: 4,
                                     cursor: 'pointer'
                                   }}
-                                  title="Re-Print Settled Customer Receipt"
+                                  title="Print Customer Receipt"
                                 >
-                                  <Printer size={12} /> Re-Print
+                                  <Printer size={12} /> Print Receipt
                                 </button>
 
                                 {/* WhatsApp Resend */}

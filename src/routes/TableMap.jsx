@@ -2108,7 +2108,7 @@ export default function TableMap() {
                       style={{ height: 42, width: '100%', background: '#10b981', color: '#fff', fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, fontSize: 13.5, borderRadius: 10 }}
                       onClick={async () => { await markOrderOrItemsServed(restaurant.id, selOrder.id); toast.success('Food Picked Up & Served! ✓'); }}
                     >
-                      <Utensils size={15} /> Mark Served
+                      <Utensils size={15} /> Served
                     </button>
                   )}
 

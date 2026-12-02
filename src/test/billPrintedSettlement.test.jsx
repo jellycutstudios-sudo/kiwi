@@ -81,8 +81,8 @@ describe('Pre-Bill Tracking & Duplicate Print Prevention', () => {
     // Compact icon-only bill button indicates already printed
     expect(screen.getByRole('button', { name: /Bill printed/i })).toBeInTheDocument();
 
-    // Unified Quick Cash button (no redundant duplicate printer button)
-    expect(screen.getByRole('button', { name: /^Quick Cash$/i })).toBeInTheDocument();
+    // Unified Cash Paid button (no redundant duplicate printer button)
+    expect(screen.getByRole('button', { name: /^Cash Paid$/i })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Print Receipt & Settle/i })).not.toBeInTheDocument();
   });
 
@@ -112,7 +112,7 @@ describe('Pre-Bill Tracking & Duplicate Print Prevention', () => {
       />
     );
 
-    const quickCashBtn = screen.getByRole('button', { name: /^Quick Cash$/i });
+    const quickCashBtn = screen.getByRole('button', { name: /^Cash Paid$/i });
     fireEvent.click(quickCashBtn);
 
     await waitFor(() => {
@@ -151,7 +151,7 @@ describe('Pre-Bill Tracking & Duplicate Print Prevention', () => {
       />
     );
 
-    const quickCashBtn = screen.getByRole('button', { name: /^Quick Cash$/i });
+    const quickCashBtn = screen.getByRole('button', { name: /^Cash Paid$/i });
     fireEvent.click(quickCashBtn);
 
     await waitFor(() => {

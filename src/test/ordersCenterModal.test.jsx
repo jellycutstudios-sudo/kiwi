@@ -115,15 +115,15 @@ describe('Orders Center & Kitchen Pass Redesign', () => {
       />
     );
 
-    const editBtns = screen.getAllByRole('button', { name: /^Edit$/i });
+    const editBtns = screen.getAllByRole('button', { name: /^Add Items$/i });
     expect(editBtns.length).toBeGreaterThan(0);
     fireEvent.click(editBtns[0]);
     expect(mockLoadToCart).toHaveBeenCalled();
     expect(mockClose).toHaveBeenCalled();
 
-    // Bill button and Quick Cash
-    expect(screen.getAllByRole('button', { name: /^Bill/i }).length).toBeGreaterThan(0);
-    expect(screen.getAllByRole('button', { name: /^Quick Cash$/i }).length).toBeGreaterThan(0);
+    // Print Bill button and Cash Paid
+    expect(screen.getAllByRole('button', { name: /Print Bill|Bill printed/i }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('button', { name: /^Cash Paid$/i }).length).toBeGreaterThan(0);
   });
 
   it('can toggle between Table View and Cards View seamlessly', () => {
@@ -234,7 +234,7 @@ describe('Orders Center & Kitchen Pass Redesign', () => {
     expect(screen.getAllByText(/SERVED DUE/i).length).toBeGreaterThan(0);
 
     // Must offer settlement actions, not just a reprint
-    expect(screen.getByRole('button', { name: /^Quick Cash$/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Cash Paid$/i })).toBeInTheDocument();
   });
 
   it('keeps in-kitchen Takeaway orders active in KDS when settled early via settleOrder', async () => {
