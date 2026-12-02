@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { useAuthStore } from '../../stores/authStore';
-import { X, User, Phone, Check, Sparkles, MessageSquare, Trash2, Award, MapPin } from 'lucide-react';
+import { X, User, Check, Sparkles, MessageSquare, Trash2, Award } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 export default function CustomerModal({
@@ -252,8 +252,7 @@ export default function CustomerModal({
           {/* Phone Field */}
           <div>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-              <label style={{ fontSize: 12.5, fontWeight: 650, color: 'var(--color-label-secondary, #94a3b8)', display: 'flex', alignItems: 'center', gap: 6 }}>
-                <Phone size={13} style={{ color: 'var(--color-primary, #3b82f6)' }} />
+              <label style={{ fontSize: 12.5, fontWeight: 650, color: 'var(--color-label-secondary, #94a3b8)' }}>
                 Mobile
               </label>
               {isSearching ? (
@@ -387,8 +386,8 @@ export default function CustomerModal({
 
           {/* Delivery Address Field */}
           <div>
-            <label style={{ fontSize: 12.5, fontWeight: 650, color: 'var(--color-label-secondary, #94a3b8)', display: 'flex', alignItems: 'center', gap: 5, marginBottom: 6 }}>
-              <MapPin size={13} style={{ color: '#f59e0b' }} /> Address
+            <label style={{ fontSize: 12.5, fontWeight: 650, color: 'var(--color-label-secondary, #94a3b8)', display: 'block', marginBottom: 6 }}>
+              Address
             </label>
             <input
               type="text"
