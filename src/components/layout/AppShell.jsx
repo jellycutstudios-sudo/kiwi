@@ -1029,7 +1029,8 @@ export default function AppShell() {
           </ErrorBoundary>
         </main>
 
-        {/* Unified Global Bottom Navigation Bar */}
+        {/* Unified Global Bottom Navigation Bar (POS, Tables & KDS only) */}
+        {(isPOS || isTableMap || isKDS) && (
         <nav
           className={`pos-global-bottom-nav ${isPOS ? 'is-pos' : ''}`}
           aria-label="Primary terminal navigation"
@@ -1158,6 +1159,7 @@ export default function AppShell() {
             <Menu size={18} strokeWidth={2.2} />
           </button>
         </nav>
+        )}
       </div>
 
       {/* Mobile Search Modal Overlay */}
