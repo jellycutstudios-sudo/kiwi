@@ -1839,6 +1839,8 @@ export default function ActiveOrdersModal({
                       display: 'grid',
                       gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 340px), 1fr))',
                       alignContent: 'start',
+                      alignItems: 'stretch',
+                      flexShrink: 0,
                       gap: 12
                     }}>
                       {displayedOrders.map(order => {
@@ -1850,6 +1852,9 @@ export default function ActiveOrdersModal({
                         const elapsedMins = Math.floor(elapsedSec / 60);
                         const itemsCount = (order.items || []).reduce((sum, i) => sum + (i.qty || 1), 0);
                         const isExpanded = expandedOrderIds.has(order.id);
+                        const cleanTableName = String(order.tableName || '').trim();
+                        const cleanCustomerName = String(order.customerName || '').trim();
+                        const displayCustomerName = cleanCustomerName && cleanCustomerName.toLowerCase() !== 'customer' ? cleanCustomerName : '';
 
                         return (
                           <div
@@ -1862,13 +1867,11 @@ export default function ActiveOrdersModal({
                               display: 'flex',
                               flexDirection: 'column',
                               gap: 10,
-                              overflow: 'hidden',
                               boxShadow: isOnlinePending
                                 ? '0 0 0 1.5px rgba(168, 85, 247, 0.55), var(--shadow-sm)'
                                 : isReady
                                   ? '0 0 0 1.5px rgba(16, 185, 129, 0.5), var(--shadow-sm)'
                                   : 'var(--shadow-sm)',
-                              transition: 'all 0.15s ease',
                             }}
                           >
                             {/* Top Bar: Table/Order Title + Meta Info on Left, Bill Amount on Right */}
@@ -1876,8 +1879,8 @@ export default function ActiveOrdersModal({
                               <div style={{ minWidth: 0, flex: 1 }}>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
                                   <span style={{ fontSize: 16, fontWeight: 800, color: 'var(--color-label)', letterSpacing: '-0.3px' }}>
-                                    {order.tableName 
-                                      ? `Table ${order.tableName}` 
+                                    {cleanTableName 
+                                      ? `Table ${cleanTableName}` 
                                       : (order.token 
                                           ? `Token #${order.token}` 
                                           : (isDelivery ? 'Delivery' : (isTakeaway ? 'Takeaway' : (isOnline ? 'Online Order' : 'Order'))))}
@@ -1954,10 +1957,10 @@ export default function ActiveOrdersModal({
                                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, color: elapsedMins > 25 ? '#dc2626' : (elapsedMins > 15 ? '#d97706' : 'var(--color-label-secondary)'), fontWeight: elapsedMins > 15 ? 700 : 500 }}>
                                     <Clock size={11} /> {elapsedMins}m
                                   </span>
-                                  {order.customerName && (
+                                  {displayCustomerName && (
                                     <>
                                       <span>•</span>
-                                      <span style={{ color: 'var(--color-label)', fontWeight: 600 }}>{order.customerName}</span>
+                                      <span style={{ color: 'var(--color-label)', fontWeight: 600 }}>{displayCustomerName}</span>
                                     </>
                                   )}
                                 </div>
@@ -2001,7 +2004,7 @@ export default function ActiveOrdersModal({
                             </div>
 
                             {/* Action Buttons — single-line big icon tiles with compact labels */}
-                            <div style={{ display: 'flex', alignItems: 'stretch', gap: 6, paddingTop: 4, width: '100%' }}>
+                            <div style={{ display: 'flex', alignItems: 'stretch', gap: 6, paddingTop: 4, marginTop: 'auto', width: '100%' }}>
                               {onLoadOrderToCart && (
                                 <button
                                   type="button"
