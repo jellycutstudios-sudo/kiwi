@@ -4036,8 +4036,8 @@ export default function POS() {
                   type="button"
                   style={{
                     minWidth: 0,
-                    width: 44,
-                    height: 44,
+                    width: 50,
+                    height: 50,
                     padding: 0,
                     borderRadius: 12,
                     position: 'relative',
@@ -4077,8 +4077,8 @@ export default function POS() {
                   type="button"
                   style={{
                     minWidth: 0,
-                    width: 44,
-                    height: 44,
+                    width: 50,
+                    height: 50,
                     padding: 0,
                     borderRadius: 12,
                     display: 'inline-flex',
@@ -4104,8 +4104,8 @@ export default function POS() {
                 aria-label={orderType === 'takeaway' ? 'Send Takeaway Order to Kitchen' : (kitchenMode === 'printer_only' ? 'Print KOT' : 'Send to Kitchen')}
                 style={{
                   minWidth: 0,
-                  width: orderType === 'takeaway' && !isComplimentary ? 44 : undefined,
-                  height: 44,
+                  width: orderType === 'takeaway' && !isComplimentary ? 50 : undefined,
+                  height: 50,
                   borderRadius: 12,
                   opacity: items.length ? 1 : 0.4,
                   display: 'flex',
@@ -4131,7 +4131,7 @@ export default function POS() {
                   disabled={!items.length}
                   style={{
                     minWidth: 0,
-                    height: 44,
+                    height: 50,
                     borderRadius: 12,
                     border: '1px solid rgba(16, 185, 129, 0.4)',
                     background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
@@ -4161,7 +4161,7 @@ export default function POS() {
                 type="button"
                 style={{
                   minWidth: 0,
-                  height: 44,
+                  height: 50,
                   borderRadius: 12,
                   opacity: items.length ? 1 : 0.4,
                   display: 'flex',
@@ -4254,7 +4254,7 @@ export default function POS() {
                 type="button"
                 style={{
                   minWidth: 0,
-                  height: 44,
+                  height: 50,
                   borderRadius: 12,
                   opacity: items.length ? 1 : 0.4,
                   display: 'flex',

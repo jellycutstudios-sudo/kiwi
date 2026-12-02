@@ -35769,9 +35769,9 @@ html.dark .form-input.customer-modal-input:focus {
 
 .pos-global-bottom-nav.is-pos .pos-global-nav-btn.is-icon-only,
 .pos-global-nav-btn.is-icon-only {
-  flex: 0 0 44px;
-  width: 44px;
-  min-width: 44px;
+  flex: 0 0 50px;
+  width: 50px;
+  min-width: 50px;
   padding: 0;
 }
 
@@ -35793,7 +35793,7 @@ html.dark .form-input.customer-modal-input:focus {
 
 @media (min-width: 769px) {
   .pos-menu-panel {
-    padding-bottom: 70px;
+    padding-bottom: 76px;
   }
 }
 
@@ -35804,8 +35804,8 @@ html.dark .form-input.customer-modal-input:focus {
 }
 
 .pos-global-nav-btn {
-  height: 44px;
-  min-height: 44px;
+  height: 50px;
+  min-height: 50px;
   padding: 0 14px;
   border-radius: 12px;
   border: 1px solid transparent;
