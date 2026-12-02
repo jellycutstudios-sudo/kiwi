@@ -203,6 +203,9 @@ export default function TableMap() {
   const popoverRef = useRef(null);
 
   const [reorderMode, setReorderMode] = useState(false);
+  const [draggedTableId, setDraggedTableId] = useState(null);
+  const [dragOverTableId, setDragOverTableId] = useState(null);
+  const [reorderSourceId, setReorderSourceId] = useState(null);
 
   const floorTables = useMemo(() => {
     if (activeFloor === 'all') return tables;
@@ -212,6 +215,37 @@ export default function TableMap() {
   const sortedFloorTables = useMemo(() => {
     return [...floorTables].sort(compareTables);
   }, [floorTables]);
+
+  const handleReorderToTarget = useCallback(async (sourceId, targetTable) => {
+    if (!restaurant?.id || !sourceId || !targetTable?.id || sourceId === targetTable.id) return;
+    const floorName = getTableFloor(targetTable);
+    const list = [...tables]
+      .filter(t => getTableFloor(t) === floorName)
+      .sort(compareTables);
+    const fromIdx = list.findIndex(t => t.id === sourceId);
+    const toIdx = list.findIndex(t => t.id === targetTable.id);
+    if (fromIdx < 0 || toIdx < 0 || fromIdx === toIdx) {
+      if (fromIdx < 0) toast.error('Move tables within the same floor/section');
+      return;
+    }
+
+    const reordered = [...list];
+    const [moved] = reordered.splice(fromIdx, 1);
+    reordered.splice(toIdx, 0, moved);
+
+    try {
+      const batch = writeBatch(db);
+      reordered.forEach((tbl, i) => {
+        batch.update(doc(db, 'restaurants', restaurant.id, 'tables', tbl.id), {
+          sortOrder: (i + 1) * 10
+        });
+      });
+      await batch.commit();
+      toast.success(`Moved ${moved.name} to position #${toIdx + 1}`);
+    } catch (err) {
+      toast.error('Failed to reorder table: ' + err.message);
+    }
+  }, [restaurant?.id, tables]);
 
   const handleMoveTable = useCallback(async (targetTable, direction) => {
     if (!restaurant?.id || !targetTable?.id) return;
@@ -843,9 +877,56 @@ export default function TableMap() {
       : 'free';
     const chairStatus = statusKey.split(' ')[0];
 
+    const isReorderActive = Boolean(canEditLayout && reorderMode);
+    const isDraggedCard = isReorderActive && draggedTableId === t.id;
+    const isDropTargetCard = isReorderActive && dragOverTableId === t.id && draggedTableId !== t.id;
+    const isTapSelectedCard = isReorderActive && reorderSourceId === t.id;
+
     return (
       <div
         key={t.id}
+        draggable={isReorderActive}
+        onDragStart={(e) => {
+          if (!isReorderActive) return;
+          setDraggedTableId(t.id);
+          setReorderSourceId(null);
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('text/plain', t.id);
+        }}
+        onDragOver={(e) => {
+          if (!isReorderActive || !draggedTableId || draggedTableId === t.id) return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = 'move';
+          if (dragOverTableId !== t.id) setDragOverTableId(t.id);
+        }}
+        onDragLeave={() => {
+          if (dragOverTableId === t.id) setDragOverTableId(null);
+        }}
+        onDrop={(e) => {
+          if (!isReorderActive) return;
+          e.preventDefault();
+          const sourceId = draggedTableId || e.dataTransfer.getData('text/plain');
+          setDraggedTableId(null);
+          setDragOverTableId(null);
+          if (sourceId && sourceId !== t.id) {
+            handleReorderToTarget(sourceId, t);
+          }
+        }}
+        onDragEnd={() => {
+          setDraggedTableId(null);
+          setDragOverTableId(null);
+        }}
+        style={isReorderActive ? {
+          opacity: isDraggedCard ? 0.45 : 1,
+          outline: isDropTargetCard
+            ? '2px dashed #3b82f6'
+            : isTapSelectedCard
+              ? '2px solid #f59e0b'
+              : undefined,
+          outlineOffset: (isDropTargetCard || isTapSelectedCard) ? 3 : undefined,
+          borderRadius: 14,
+          cursor: 'grab',
+        } : undefined}
         className={`table-3d-item-wrapper ${isLargeTable ? 'tm-card--large' : 'tm-card--standard'} ${isRound ? 'is-round-table' : ''}`}
       >
         <div className={`table-3d-frame ${isRound ? 'round' : ''}`}>
@@ -858,6 +939,18 @@ export default function TableMap() {
           {/* 3D Realistic Tabletop Keycap */}
           <div
           onClick={() => {
+            if (isReorderActive) {
+              if (!reorderSourceId) {
+                setReorderSourceId(t.id);
+              } else if (reorderSourceId === t.id) {
+                setReorderSourceId(null);
+              } else {
+                const src = reorderSourceId;
+                setReorderSourceId(null);
+                handleReorderToTarget(src, t);
+              }
+              return;
+            }
             if (effectiveStatus === 'free') {
               clearCart();
               setTable(t.id, t.name);
@@ -1020,7 +1113,7 @@ export default function TableMap() {
       </div>
     </div>
   );
-  }, [tableOrders, reservations, selected, clearCart, setTable, setOrderType, navigate, nowTime, currency, canEditLayout, reorderMode, handleMoveTable]);
+  }, [tableOrders, reservations, selected, clearCart, setTable, setOrderType, navigate, nowTime, currency, canEditLayout, reorderMode, handleMoveTable, handleReorderToTarget, draggedTableId, dragOverTableId, reorderSourceId]);
 
   return (
     <div className="tm-root">
@@ -1528,7 +1621,12 @@ export default function TableMap() {
           color: 'var(--color-label)'
         }}>
           <span>
-            <strong>Reorder Mode:</strong> Tap <strong>‹</strong> or <strong>›</strong> on any table to set its display order (syncs with POS Table Picker).
+            <strong>Reorder Mode:</strong> Drag &amp; drop any table, tap two tables to move, or use <strong>‹</strong> <strong>›</strong> (syncs with POS Table Picker).
+            {reorderSourceId && (
+              <span style={{ marginLeft: 8, color: '#f59e0b', fontWeight: 700 }}>
+                Tap destination table to place…
+              </span>
+            )}
           </span>
           <button type="button" className="btn btn-primary btn-xs" onClick={() => setReorderMode(false)}>
             Done

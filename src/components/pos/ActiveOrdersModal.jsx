@@ -1789,9 +1789,9 @@ export default function ActiveOrdersModal({
                   {/* MODE B: VISUAL CARDS VIEW */}
                   {viewMode === 'cards' && (
                     <div style={{
-                      padding: '16px 20px',
+                      padding: '12px 14px',
                       display: 'grid',
-                      gridTemplateColumns: 'repeat(auto-fill, minmax(440px, 1fr))',
+                      gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 340px), 1fr))',
                       alignContent: 'start',
                       gap: 12
                     }}>
@@ -1955,8 +1955,8 @@ export default function ActiveOrdersModal({
                             </div>
 
                             {/* Action Buttons */}
-                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingTop: 4 }}>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingTop: 4, flexWrap: 'wrap' }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                                 {onLoadOrderToCart && (
                                   <button
                                     type="button"
@@ -2007,7 +2007,7 @@ export default function ActiveOrdersModal({
                                 </button>
                               </div>
 
-                              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                                 {isUnpaid ? (
                                   <>
                                     {onOpenPayment && (
@@ -2025,9 +2025,9 @@ export default function ActiveOrdersModal({
                                           gap: 5,
                                           padding: '0 12px',
                                           borderRadius: 10,
-                                          background: 'rgba(56, 189, 248, 0.14)',
+                                          background: 'rgba(2, 132, 199, 0.14)',
                                           border: 'none',
-                                          color: '#38bdf8',
+                                          color: '#0284c7',
                                           display: 'inline-flex',
                                           alignItems: 'center',
                                           cursor: 'pointer',
