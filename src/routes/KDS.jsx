@@ -2,6 +2,7 @@ import { useEffect, useState, useRef, useMemo, useCallback, memo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../stores/authStore';
 import { useOrderStore } from '../stores/orderStore';
+import { useMenuStore } from '../stores/menuStore';
 import { useKdsStore } from '../stores/kdsStore';
 import { useTokenStore } from '../stores/tokenStore';
 import { useOfflineQueueStore } from '../stores/offlineQueueStore';
@@ -449,6 +450,38 @@ const KDSTicketCard = memo(function KDSTicketCard({
                               }}>
                                 + NEW
                               </span>
+                            )}
+                            {!isDone && (item.itemId || item.id) && restaurant?.id && (
+                              <button
+                                type="button"
+                                onClick={async (e) => {
+                                  e.stopPropagation();
+                                  const targetId = item.itemId || item.id;
+                                  const res = await useMenuStore.getState().toggleItemAvailability(targetId, restaurant.id);
+                                  if (res?.ok) {
+                                    toast(
+                                      res.available
+                                        ? `${item.name} back in stock`
+                                        : `${item.name} marked 86 (Out of Stock)`,
+                                      { icon: res.available ? '✅' : '🚫', id: `kds-86-${targetId}` }
+                                    );
+                                  }
+                                }}
+                                title="Toggle 86 / Out of Stock on POS & Online"
+                                style={{
+                                  marginLeft: 'auto',
+                                  fontSize: 10,
+                                  fontWeight: 900,
+                                  padding: '1px 6px',
+                                  borderRadius: 4,
+                                  border: '1px solid rgba(239, 68, 68, 0.35)',
+                                  background: 'rgba(239, 68, 68, 0.1)',
+                                  color: '#dc2626',
+                                  cursor: 'pointer'
+                                }}
+                              >
+                                86
+                              </button>
                             )}
                             {item.seatNumber && (
                               <span className="kds-seat-badge">

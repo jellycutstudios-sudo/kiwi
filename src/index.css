@@ -35865,6 +35865,39 @@ html.dark .form-input.customer-modal-input:focus {
   touch-action: manipulation;
 }
 
+.pos-global-active-check-pill {
+  margin-left: auto;
+  height: 40px;
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(16, 185, 129, 0.4);
+  background: rgba(16, 185, 129, 0.14);
+  color: #34d399;
+  font-size: 12px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  touch-action: manipulation;
+  transition: background-color 0.12s ease, transform 0.08s ease;
+}
+
+.pos-global-active-check-pill:active {
+  transform: scale(0.97);
+}
+
+.pos-global-check-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #34d399;
+  flex-shrink: 0;
+}
+
 @media (max-width: 768px) {
   .pos-global-bottom-nav.is-pos {
     display: none;

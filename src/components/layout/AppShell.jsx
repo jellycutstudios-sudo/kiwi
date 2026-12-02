@@ -12,7 +12,7 @@ import { useTableStore } from '../../stores/tableStore';
 import {
   Bell, Menu, Search, X, Download, Minimize2, Maximize2,
   RefreshCw, LayoutGrid, ArrowLeft, Flame, Zap, Banknote, Languages, MoreHorizontal, Moon, Sun,
-  Receipt, ShoppingBag, ChefHat
+  Receipt, ShoppingBag, ChefHat, ArrowUpRight
 } from 'lucide-react';
 import { SUPPORTED_WAITER_LANGUAGES } from '../../utils/foodTransliteration';
 import { useThemeStore } from '../../stores/themeStore';
@@ -30,6 +30,7 @@ import { playNotificationTone } from '../../utils/soundNotifications';
 import { useOfflineQueueStore } from '../../stores/offlineQueueStore';
 import { useShiftStore } from '../../stores/shiftStore';
 import OfflineSyncModal from '../pos/OfflineSyncModal';
+import ActiveOrdersModal from '../pos/ActiveOrdersModal';
 import PwaInstallModal from '../shared/PwaInstallModal';
 
 const PAGE_TITLES = {
@@ -82,10 +83,28 @@ export default function AppShell() {
 
   const unreadOnlineCount = useOrderStore(s => s.unreadOnlineCount);
   const activeOrders = useOrderStore(s => s.activeOrders);
+  const cartItems = useOrderStore(s => s.items);
   const cartTableName = useOrderStore(s => s.tableName);
+  const editingOrderId = useOrderStore(s => s.editingOrderId);
+  const loadOrderToCart = useOrderStore(s => s.loadOrderToCart);
   const subscribeActiveOrders = useOrderStore(s => s.subscribeActiveOrders);
   const markOnlineOrdersRead = useOrderStore(s => s.markOnlineOrdersRead);
   const { runningOrders, readyOrdersCount, pendingOnlineOrdersCount, defaultFilter: topbarOrdersFilter } = computePosOrdersSummary(activeOrders);
+  const currency = restaurant?.currency || '₹';
+  const cartItemCount = (cartItems || []).reduce((sum, item) => sum + (Number(item.qty) || 1), 0);
+  const cartSubtotal = (cartItems || []).reduce((sum, item) => sum + ((Number(item.price) || 0) * (Number(item.qty) || 1)), 0);
+  const [showActiveOrdersModal, setShowActiveOrdersModal] = useState(false);
+  const [activeOrdersFilter, setActiveOrdersFilter] = useState('all');
+
+  useEffect(() => {
+    const handleOpenOrders = (e) => {
+      const requestedFilter = e?.detail?.filter || 'all';
+      setActiveOrdersFilter(requestedFilter);
+      setShowActiveOrdersModal(true);
+    };
+    window.addEventListener('kiwi:open-active-orders', handleOpenOrders);
+    return () => window.removeEventListener('kiwi:open-active-orders', handleOpenOrders);
+  }, []);
   const subscribeMenu = useMenuStore(s => s.subscribeMenu);
   const search = useMenuStore(s => s.search);
   const setSearch = useMenuStore(s => s.setSearch);
@@ -1070,15 +1089,8 @@ export default function AppShell() {
             id="pos-bottom-orders-btn"
             className={`pos-global-nav-btn is-orders ${readyOrdersCount > 0 ? 'has-ready' : runningOrders.length > 0 ? 'has-live' : ''}`}
             onClick={() => {
-              const filter = topbarOrdersFilter;
-              if (!isPOS) {
-                navigate('/pos');
-                setTimeout(() => {
-                  window.dispatchEvent(new CustomEvent('kiwi:open-active-orders', { detail: { filter } }));
-                }, 80);
-              } else {
-                window.dispatchEvent(new CustomEvent('kiwi:open-active-orders', { detail: { filter } }));
-              }
+              setActiveOrdersFilter(topbarOrdersFilter || 'all');
+              setShowActiveOrdersModal(true);
             }}
             title="Open Active Orders, Bills & Voids (F9)"
           >
@@ -1142,11 +1154,28 @@ export default function AppShell() {
             </div>
           )}
 
+          {!isPOS && (cartItemCount > 0 || cartTableName || editingOrderId) && (
+            <button
+              type="button"
+              id="pos-active-check-pill"
+              className="pos-global-active-check-pill"
+              onClick={() => navigate('/pos')}
+              title="Return to active check on POS"
+            >
+              <span className="pos-global-check-dot" />
+              <span>
+                {cartTableName ? `T·${cartTableName}` : 'Active Check'}
+                {cartItemCount > 0 ? ` · ${cartItemCount} item${cartItemCount === 1 ? '' : 's'} · ${currency}${Math.round(cartSubtotal)}` : ''}
+              </span>
+              <ArrowUpRight size={14} strokeWidth={2.5} />
+            </button>
+          )}
+
           <button
             type="button"
             id="pos-nav-more-btn"
             className="pos-global-nav-btn is-more"
-            style={!isPOS ? { marginLeft: 'auto' } : undefined}
+            style={!isPOS && !(cartItemCount > 0 || cartTableName || editingOrderId) ? { marginLeft: 'auto' } : undefined}
             onClick={() => setMobileSidebarOpen(true)}
             title="Online Orders, Reports, Menu, Settings & More"
           >
@@ -1212,6 +1241,32 @@ export default function AppShell() {
 
       {/* Zero-Downtime Offline Buffer & Cloud Sync Modal */}
       <OfflineSyncModal isOpen={showOfflineModal} onClose={() => setShowOfflineModal(false)} />
+
+      {/* Global Active Kitchen, Dine-in & Takeaway Orders Modal */}
+      {showActiveOrdersModal && (
+        <ActiveOrdersModal
+          isOpen={showActiveOrdersModal}
+          onClose={() => setShowActiveOrdersModal(false)}
+          restaurant={restaurant}
+          currency={currency}
+          staffName={staffDoc?.name || 'Cashier'}
+          initialFilter={activeOrdersFilter}
+          onLoadOrderToCart={(order) => {
+            loadOrderToCart(order);
+            if (!isPOS) navigate('/pos');
+          }}
+          onOpenPayment={() => {
+            if (!isPOS) {
+              navigate('/pos');
+              setTimeout(() => {
+                window.dispatchEvent(new CustomEvent('kiwi:open-payment'));
+              }, 80);
+            } else {
+              window.dispatchEvent(new CustomEvent('kiwi:open-payment'));
+            }
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -1271,8 +1271,8 @@ export default function Settings() {
                       <input id="settings-fssai" className="form-input" placeholder="e.g. 10012011000123" value={settings.fssai??''} onChange={e=>updateField('fssai', e.target.value)} />
                     </div>
                   </div>
-                  <div style={{ borderTop: '1px solid var(--color-separator)', paddingTop: 'var(--space-3)' }}>
-                    <div className="form-group" style={{ maxWidth: 320 }}>
+                  <div style={{ borderTop: '1px solid var(--color-separator)', paddingTop: 'var(--space-3)', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 'var(--space-4)' }}>
+                    <div className="form-group">
                       <label className="form-label">Default POS Menu Layout</label>
                       <select
                         id="settings-default-menu-layout"
@@ -1286,6 +1286,22 @@ export default function Settings() {
                       </select>
                       <span className="text-caption2 text-secondary" style={{ marginTop: 4, display: 'block' }}>
                         Used as the starting view on terminals that have not picked a personal layout.
+                      </span>
+                    </div>
+                    <div className="form-group">
+                      <label className="form-label">After Send to Kitchen</label>
+                      <select
+                        id="settings-after-send-behavior"
+                        className="form-select"
+                        value={settings.afterSendBehavior ?? 'stay'}
+                        onChange={e => updateField('afterSendBehavior', e.target.value)}
+                      >
+                        <option value="stay">Stay on POS</option>
+                        <option value="tables">Return to Tables (Dine-In)</option>
+                        <option value="new_order">Clear &amp; New Order (Counter / QSR)</option>
+                      </select>
+                      <span className="text-caption2 text-secondary" style={{ marginTop: 4, display: 'block' }}>
+                        Controls where the terminal navigates after sending an order to the kitchen.
                       </span>
                     </div>
                   </div>

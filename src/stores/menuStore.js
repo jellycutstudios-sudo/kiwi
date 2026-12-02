@@ -216,6 +216,51 @@ export const useMenuStore = create((set, get) => {
       }
     },
 
+    toggleItemAvailability: async (itemId, restaurantId, nextAvailable) => {
+      if (!itemId) return { ok: false };
+      const currentCats = get().categories || [];
+      let targetCatId = null;
+      let resolvedAvailable = typeof nextAvailable === 'boolean' ? nextAvailable : false;
+      let targetItemName = '';
+
+      const updatedCats = currentCats.map(cat => {
+        const items = cat.items || [];
+        const idx = items.findIndex(i => i.id === itemId);
+        if (idx === -1) return cat;
+        targetCatId = cat.id;
+        const currItem = items[idx];
+        resolvedAvailable = typeof nextAvailable === 'boolean' ? nextAvailable : (currItem.available === false);
+        targetItemName = currItem.name || '';
+        const nextItems = items.map(i => (i.id === itemId ? { ...i, available: resolvedAvailable } : i));
+        return { ...cat, items: nextItems };
+      });
+
+      if (!targetCatId) return { ok: false };
+      get().setCategories(updatedCats);
+
+      try {
+        if (typeof localStorage !== 'undefined') {
+          localStorage.setItem('dineos_cached_menu', JSON.stringify(updatedCats));
+          if (restaurantId) {
+            localStorage.setItem(`dineos_cached_menu_${restaurantId}`, JSON.stringify(updatedCats));
+          }
+        }
+      } catch (e) {
+        console.debug('[useMenuStore] LocalStorage availability cache write skipped:', e);
+      }
+
+      if (restaurantId && typeof navigator !== 'undefined' && navigator.onLine) {
+        try {
+          const targetCat = updatedCats.find(c => c.id === targetCatId);
+          const docRef = doc(db, 'restaurants', restaurantId, 'menu', targetCatId);
+          await updateDoc(docRef, { items: targetCat?.items || [] });
+        } catch (e) {
+          console.warn('[useMenuStore] Item 86 cloud sync deferred:', e?.message);
+        }
+      }
+      return { ok: true, available: resolvedAvailable, name: targetItemName };
+    },
+
     isFocusMode: typeof localStorage !== 'undefined' ? localStorage.getItem('kiwi_pos_focus') === 'true' : false,
     setIsFocusMode: (action) => {
       set((state) => {

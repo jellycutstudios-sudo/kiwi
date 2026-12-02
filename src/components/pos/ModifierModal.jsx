@@ -728,6 +728,9 @@ function ClassicModifierPicker({ item, currency, onConfirm, onClose, initialModi
     setAddonSearch('');
   }
 
+  const groupRefs = useRef({});
+  const confirmBtnRef = useRef(null);
+
   if (!item) return null;
 
   const effectiveQty = Math.max(1, parseInt(qty, 10) || 1);
@@ -738,7 +741,7 @@ function ClassicModifierPicker({ item, currency, onConfirm, onClose, initialModi
     const groupId = group.id;
     const current = selections[groupId] ?? [];
     const maxSelect = group.maxSelect ?? 1;
-    let updated = [];
+    let updated;
 
     if (maxSelect === 1) {
       const isAlreadySelected = current.some(o => o.id === option.id);
@@ -757,7 +760,22 @@ function ClassicModifierPicker({ item, currency, onConfirm, onClose, initialModi
         }
       }
     }
-    setSelections(prev => ({ ...prev, [groupId]: updated }));
+    const nextSelections = { ...selections, [groupId]: updated };
+    setSelections(nextSelections);
+
+    // Auto-advance: when a required single-select group is picked, scroll to next unsatisfied required group or focus Add
+    if (maxSelect === 1 && group.required && updated.length > 0) {
+      const nextRequired = modifierGroups.find(
+        g => g.id !== groupId && g.required && (nextSelections[g.id]?.length ?? 0) === 0
+      );
+      setTimeout(() => {
+        if (nextRequired) {
+          groupRefs.current[nextRequired.id]?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+        } else {
+          confirmBtnRef.current?.focus?.({ preventScroll: true });
+        }
+      }, 40);
+    }
   };
 
   const handleAdjustOptionQty = (group, option, delta) => {
@@ -1219,7 +1237,10 @@ function ClassicModifierPicker({ item, currency, onConfirm, onClose, initialModi
                   </div>
                 )}
 
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <div
+                  ref={(el) => { if (el) groupRefs.current[group.id] = el; }}
+                  style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
+                >
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     <span style={{ fontWeight: 800, fontSize: 13, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--color-label-secondary)' }}>
                       {group.name}
@@ -1425,6 +1446,7 @@ function ClassicModifierPicker({ item, currency, onConfirm, onClose, initialModi
               Cancel
             </button>
             <button
+              ref={confirmBtnRef}
               type="button"
               className="btn btn-primary btn-lg modifier-modal-confirm"
               onClick={handleSubmit}

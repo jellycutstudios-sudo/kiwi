@@ -36,7 +36,6 @@ import HeldOrdersModal from '../components/pos/HeldOrdersModal';
 import { evaluateBogo, DEFAULT_OFFERS } from '../utils/promoEngine';
 import { sendWhatsAppReceipt } from '../services/whatsappService';
 import MobileWaiterHandheld from '../components/pos/MobileWaiterHandheld';
-import ActiveOrdersModal from '../components/pos/ActiveOrdersModal';
 import CategoryGridModal from '../components/pos/CategoryGridModal';
 import TouchQuantityPadModal from '../components/pos/TouchQuantityPadModal';
 import CartItemEditModal from '../components/pos/CartItemEditModal';
@@ -745,9 +744,11 @@ export default function POS() {
 
   // Live active orders in store
   const activeOrders = useOrderStore(s => s.activeOrders);
-  const [showActiveOrdersModal, setShowActiveOrdersModal] = useState(false);
   const [showCategoryModal, setShowCategoryModal] = useState(false);
-  const [activeOrdersFilter, setActiveOrdersFilter] = useState('all');
+
+  const openActiveOrdersModal = useCallback((filter = 'all') => {
+    window.dispatchEvent(new CustomEvent('kiwi:open-active-orders', { detail: { filter } }));
+  }, []);
 
   // Derive active dine-in table orders directly from orderStore (eliminates duplicate Firestore query)
   const tableOrders = useMemo(() => {
@@ -769,19 +770,17 @@ export default function POS() {
   } = useMemo(() => computePosOrdersSummary(activeOrders), [activeOrders]);
 
   useEffect(() => {
-    const handleOpenOrders = (e) => {
-      const requestedFilter = e?.detail?.filter || 'all';
-      setActiveOrdersFilter(requestedFilter);
-      setShowActiveOrdersModal(true);
-    };
     const handleOpenSearch = () => {
       setSearchModalOpen(true);
     };
-    window.addEventListener('kiwi:open-active-orders', handleOpenOrders);
+    const handleOpenPayment = () => {
+      setShowPayment(true);
+    };
     window.addEventListener('kiwi:open-pos-search', handleOpenSearch);
+    window.addEventListener('kiwi:open-payment', handleOpenPayment);
     return () => {
-      window.removeEventListener('kiwi:open-active-orders', handleOpenOrders);
       window.removeEventListener('kiwi:open-pos-search', handleOpenSearch);
+      window.removeEventListener('kiwi:open-payment', handleOpenPayment);
     };
   }, []);
 
@@ -1938,6 +1937,14 @@ export default function POS() {
         printTokenTicket({ token: res.token || token, orderType: snapOrderType, customerName: snapCustomerName, restaurant, isOffline: Boolean(res.isOffline) });
       }, 0);
     }
+
+    const afterSendBehavior = restaurant?.afterSendBehavior || 'stay';
+    if (afterSendBehavior === 'tables' && !isBillOnly && (snapOrderType === 'dine-in' || restaurant?.features?.table || modes.includes('table'))) {
+      navigate('/tables');
+    } else if (afterSendBehavior === 'new_order') {
+      clearCart();
+      setSearch('');
+    }
   };
 
   const handlePrintPreBill = async () => {
@@ -2191,10 +2198,10 @@ export default function POS() {
   useEffect(() => {
     const handleFunctionHotkeys = (e) => {
       if (!['F2', 'F3', 'F4', 'F8', 'F9'].includes(e.key)) return;
-      if (showPayment || showCustomerModal || showVoidModal || showActiveOrdersModal || activeModifierItem || showSplitBillModal || showTableSel) return;
+      if (showPayment || showCustomerModal || showVoidModal || activeModifierItem || showSplitBillModal || showTableSel) return;
       e.preventDefault();
       if (e.key === 'F9') {
-        setShowActiveOrdersModal(true);
+        openActiveOrdersModal('all');
         return;
       }
       if (!items.length) {
@@ -2447,10 +2454,7 @@ export default function POS() {
                   type="button"
                   className={`pos-op-card pos-op-card--orders ${readyOrdersCount > 0 ? 'pos-op-card--orders-ready' : runningOrders.length === 0 ? 'is-idle' : ''}`}
                   id="pos-pinned-active-orders-btn"
-                  onClick={() => {
-                    setActiveOrdersFilter('all');
-                    setShowActiveOrdersModal(true);
-                  }}
+                  onClick={() => openActiveOrdersModal('all')}
                   title="Orders (Open Tickets, Paid Bills & Voids — F9)"
                 >
                   {readyOrdersCount > 0 ? (
@@ -2632,10 +2636,7 @@ export default function POS() {
                     type="button"
                     className={`pos-op-card pos-op-card--orders ${readyOrdersCount > 0 ? 'pos-op-card--orders-ready' : runningOrders.length === 0 ? 'is-idle' : ''}`}
                     id="cat-card-active-orders"
-                    onClick={() => {
-                      setActiveOrdersFilter('all');
-                      setShowActiveOrdersModal(true);
-                    }}
+                    onClick={() => openActiveOrdersModal('all')}
                     title="Orders (Open Tickets, Paid Bills & Voids — F9)"
                   >
                     {readyOrdersCount > 0 ? (
@@ -3386,10 +3387,7 @@ export default function POS() {
             {items.length === 0 ? (
               <EmptyCartState
                 onAddCustomItem={() => setShowOpenItemModal(true)}
-                onOpenOrders={() => {
-                  setActiveOrdersFilter('all');
-                  setShowActiveOrdersModal(true);
-                }}
+                onOpenOrders={() => openActiveOrdersModal('all')}
                 openOrdersCount={runningOrders.length}
                 readyOrdersCount={readyOrdersCount}
                 heldCount={heldOrders?.length || 0}
@@ -4600,24 +4598,6 @@ export default function POS() {
         onOpenCustomItem={() => setShowOpenItemModal(true)}
       />
 
-      {/* Active Kitchen & Takeaway Orders Modal */}
-      {showActiveOrdersModal && (
-        <ActiveOrdersModal
-          isOpen={showActiveOrdersModal}
-          onClose={() => setShowActiveOrdersModal(false)}
-          restaurant={restaurant}
-          currency={currency}
-          staffName={staffDoc?.name || 'Cashier'}
-          initialFilter={activeOrdersFilter}
-          onLoadOrderToCart={(order) => {
-            loadOrderToCart(order);
-          }}
-          onOpenPayment={() => {
-            setShowPayment(true);
-          }}
-        />
-      )}
-
       {/* Till Drawer Modal */}
       {showTillModal && activeShift && (() => {
         const drops = activeShift?.cashDrops ?? [];
@@ -5206,7 +5186,7 @@ export default function POS() {
                                 className="btn btn-secondary btn-xs"
                                 onClick={() => {
                                   setShowTillModal(false);
-                                  setShowActiveOrdersModal(true);
+                                  openActiveOrdersModal('all');
                                 }}
                                 style={{ flexShrink: 0, height: 28, fontSize: 11, fontWeight: 700 }}
                               >
