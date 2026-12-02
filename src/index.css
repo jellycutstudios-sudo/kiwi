@@ -10955,7 +10955,8 @@ html.dark .tm-segmented-glider {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 10px 12px;
   background: var(--color-surface, #ffffff);
   border: 1px solid var(--color-border, rgba(0, 0, 0, 0.08));
   border-radius: 14px;
@@ -10975,6 +10976,7 @@ html.dark .tm-segmented-glider {
   display: flex;
   align-items: center;
   gap: 10px;
+  flex: 1 1 240px;
   min-width: 0;
 }
 
@@ -10995,7 +10997,9 @@ html.dark .tm-segmented-glider {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex: 1;
   min-width: 0;
+  overflow: hidden;
 }
 
 .oo-header-title {
@@ -11005,6 +11009,9 @@ html.dark .tm-segmented-glider {
   letter-spacing: -0.01em;
   color: var(--color-label, #0f172a);
   white-space: nowrap;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 [data-theme="dark"] .oo-header-title {
@@ -11023,6 +11030,7 @@ html.dark .tm-segmented-glider {
   color: var(--color-green, #10b981);
   border: 1px solid rgba(16, 185, 129, 0.22);
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .oo-live-dot {
@@ -11051,8 +11059,10 @@ html.dark .tm-segmented-glider {
 .oo-header-actions {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
   flex-shrink: 0;
+  max-width: 100%;
 }
 
 .oo-action-btn {
@@ -11598,6 +11608,7 @@ html.dark .tm-segmented-glider {
   color: var(--color-green, #10b981);
   border: 1px solid rgba(16, 185, 129, 0.22);
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .reports-live-dot {
