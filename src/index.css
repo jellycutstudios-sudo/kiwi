@@ -31349,13 +31349,24 @@ html.dark .login-page .login-back-btn:hover,
 }
 
 [data-theme="dark"] .pos-menu-panel.categories-left .category-chip {
-  background: #191d26 !important;
-  color: #f8fafc !important;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06) !important;
+  background: transparent !important;
+  color: #cbd5e1 !important;
+  border: none !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.045) !important;
 }
 
 [data-theme="dark"] .pos-menu-panel.categories-left .category-chip:hover:not(.active) {
-  background: #232834 !important;
+  background: rgba(255, 255, 255, 0.05) !important;
+  color: #ffffff !important;
+}
+
+[data-theme="dark"] .pos-menu-panel.categories-left .pos-category-scroll .category-chip.active,
+[data-theme="dark"] .pos-menu-panel.categories-left .pos-category-scroll .category-chip.active:hover {
+  background: linear-gradient(90deg, rgba(59, 130, 246, 0.2) 0%, rgba(59, 130, 246, 0.05) 100%) !important;
+  color: #ffffff !important;
+  border: none !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.045) !important;
+  box-shadow: inset 3px 0 0 #60a5fa !important;
 }
 
 /* 5. High-Contrast Neutral Slate Cards over True Black Canvas */
