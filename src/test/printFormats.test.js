@@ -455,6 +455,17 @@ describe('Multi-Format Print & Auto-Detection Suite', () => {
       expect(jeeraSplit.displayName).toBe('JEERA RICE [2× Full]');
       expect(jeeraSplit.addons).toEqual([]);
 
+      // Distinct preparation/type groups (e.g. TIKKA -> PASTE: Half vs MASALA: Half) preserve group name on bill
+      const tikkaPaste = splitItemModifiersForBill({
+        name: 'TIKKA',
+        qty: 1,
+        price: 390,
+        selectedModifiers: [{ modifierGroupName: 'PASTE', name: 'Half', priceAdd: 390 }],
+      });
+      expect(tikkaPaste.displayName).toBe('TIKKA [PASTE: Half]');
+      expect(tikkaPaste.baseUnitPrice).toBe(390);
+      expect(tikkaPaste.addons).toEqual([]);
+
       // Standard variation item (JEERA RICE, qty 2, price 130, Full) prints inline as "JEERA RICE [Full]" without "@ 130.00 x 2"
       const jeeraClean = splitItemModifiersForBill({
         name: 'JEERA RICE',

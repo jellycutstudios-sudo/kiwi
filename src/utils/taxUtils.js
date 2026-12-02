@@ -445,6 +445,7 @@ export function splitItemModifiersForBill(item) {
   });
 
   const isAddonGroup = (name = '') => /side|addon|add-on|extra|topping|dip|sauce|chutney/i.test(name);
+  const isGenericVariantGroup = (name = '') => /^(variations?|variants?|sizes?|portions?|options?|select|choose|pick)$/i.test(String(name || '').trim());
 
   let addonUnitTotal = entries.reduce((sum, e) => sum + e.addonPerItemUnit, 0);
 
@@ -468,10 +469,19 @@ export function splitItemModifiersForBill(item) {
     if (e.addonPerItemUnit <= 0 && itemNameNorm && e.rawNameNorm === itemNameNorm) {
       return;
     }
-    // Inline non-addon variations (e.g. Full, Half, FRY, LEMON & MINT) right after the product name
+    // Inline non-addon variations (e.g. Full, Half, PASTE: Half, MASALA: Half) right after the product name
     if (e.addonPerItemUnit <= 0 && (e.m.isVariantAxis || !isAddonGroup(e.m.modifierGroupName))) {
       const variantName = String(e.m.name || '').trim();
-      if (variantName) variants.push(variantName);
+      const groupName = String(e.m.modifierGroupName || '').trim();
+      if (variantName) {
+        const shouldPrefixGroup = Boolean(
+          groupName
+          && !isGenericVariantGroup(groupName)
+          && !variantName.toLowerCase().includes(groupName.toLowerCase())
+          && groupName.toLowerCase() !== itemNameNorm
+        );
+        variants.push(shouldPrefixGroup ? `${groupName}: ${variantName}` : variantName);
+      }
       return;
     }
     addons.push({

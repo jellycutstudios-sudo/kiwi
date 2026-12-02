@@ -868,7 +868,7 @@ function getKotItemKey(item) {
   if (item?.cartKey) return item.cartKey;
   const id = item?.menuItemId || item?.id || item?.name || '';
   const mods = (item?.modifiers || item?.selectedModifiers || [])
-    .map(m => m?.name || m?.id || '')
+    .map(m => (m?.modifierGroupName ? `${m.modifierGroupName}:${m?.name || m?.id || ''}` : (m?.name || m?.id || '')))
     .filter(Boolean)
     .sort()
     .join('|');
@@ -1116,7 +1116,7 @@ export function compileEscPosVoidTicket({ restaurant, order, items, reason, staf
     writeTextLine(itemLine.slice(0, lineWidth));
     writeBytes(BOLD_OFF);
     if (i.selectedModifiers?.length) {
-      writeTextLine(`  ${i.selectedModifiers.map(m => m.name).join(', ')}`);
+      writeTextLine(`  ${i.selectedModifiers.map(m => (m.modifierGroupName ? `${m.modifierGroupName}: ${m.name}` : m.name)).join(', ')}`);
     }
   });
 
