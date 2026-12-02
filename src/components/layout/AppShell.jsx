@@ -85,6 +85,7 @@ export default function AppShell() {
   const activeOrders = useOrderStore(s => s.activeOrders);
   const cartItems = useOrderStore(s => s.items);
   const cartTableName = useOrderStore(s => s.tableName);
+  const setTable = useOrderStore(s => s.setTable);
   const editingOrderId = useOrderStore(s => s.editingOrderId);
   const loadOrderToCart = useOrderStore(s => s.loadOrderToCart);
   const subscribeActiveOrders = useOrderStore(s => s.subscribeActiveOrders);
@@ -1056,16 +1057,30 @@ export default function AppShell() {
           </button>
 
           {(restaurant?.features?.table || modes.includes('table')) && !isBillOnly && (
-            <button
-              type="button"
-              id="pos-bottom-tables-btn"
-              className={`pos-global-nav-btn is-tables ${isTableMap ? 'is-active' : ''} ${cartTableName ? 'has-table' : ''}`}
-              onClick={() => navigate('/tables')}
-              title="Open Floor Map & Tables"
-            >
-              <LayoutGrid size={17} strokeWidth={2.2} />
-              <span>{cartTableName ? `T·${cartTableName}` : 'Tables'}</span>
-            </button>
+            <div className="pos-global-nav-tables-wrap">
+              <button
+                type="button"
+                id="pos-bottom-tables-btn"
+                className={`pos-global-nav-btn is-tables ${isTableMap ? 'is-active' : ''} ${cartTableName ? 'has-table' : ''}`}
+                onClick={() => navigate('/tables')}
+                title="Open Floor Map & Tables"
+              >
+                <LayoutGrid size={17} strokeWidth={2.2} />
+                <span>{cartTableName ? `T·${cartTableName}` : 'Tables'}</span>
+              </button>
+              {cartTableName && (
+                <button
+                  type="button"
+                  id="pos-bottom-table-clear-btn"
+                  className="pos-global-nav-table-clear"
+                  onClick={() => setTable(null, null)}
+                  title={`Remove Table ${cartTableName}`}
+                  aria-label={`Remove Table ${cartTableName}`}
+                >
+                  <X size={14} strokeWidth={2.5} />
+                </button>
+              )}
+            </div>
           )}
 
           <button

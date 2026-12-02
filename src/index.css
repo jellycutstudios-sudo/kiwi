@@ -35835,6 +35835,33 @@ html.dark .form-input.customer-modal-input:focus {
   filter: brightness(0) invert(1);
 }
 
+.pos-global-bottom-nav.is-pos .pos-global-nav-tables-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 1 190px;
+  min-width: 0;
+}
+
+.pos-global-nav-tables-wrap .pos-global-nav-btn.is-tables {
+  flex: 1;
+}
+
+.pos-global-nav-table-clear {
+  width: 38px;
+  height: 50px;
+  border-radius: 12px;
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  background: rgba(239, 68, 68, 0.16);
+  color: #f87171;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  touch-action: manipulation;
+}
+
 .pos-global-bottom-nav.is-pos .pos-global-nav-search-wrap {
   margin-left: 0;
   flex: 0 0 auto;
