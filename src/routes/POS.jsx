@@ -23,7 +23,7 @@ import {
   FileText, Check, Clock, LayoutGrid, Zap,
   Printer, Lock, Wallet, ArrowDownRight, Coins, HeartHandshake,
   Split, Armchair, Bell, Flame, AlertTriangle, Receipt, User, UserPlus, Sparkles, PauseCircle, Gift,
-  MapPin, ChefHat
+  MapPin, ChefHat, MoreHorizontal
 } from 'lucide-react';
 import PaymentModal from '../components/pos/PaymentModal';
 import SplitBillModal from '../components/pos/SplitBillModal';
@@ -517,6 +517,18 @@ export default function POS() {
   }, [staffList]);
   const [showWaiterMenu, setShowWaiterMenu] = useState(false);
   const waiterMenuRef = useRef(null);
+  const [showCartMoreMenu, setShowCartMoreMenu] = useState(false);
+  const cartMoreMenuRef = useRef(null);
+  useEffect(() => {
+    if (!showCartMoreMenu) return;
+    const handleOutsideMore = (e) => {
+      if (cartMoreMenuRef.current && !cartMoreMenuRef.current.contains(e.target)) {
+        setShowCartMoreMenu(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideMore);
+    return () => document.removeEventListener('mousedown', handleOutsideMore);
+  }, [showCartMoreMenu]);
   useEffect(() => {
     if (!showWaiterMenu) return;
     const handleOutside = (e) => {
@@ -3257,53 +3269,109 @@ export default function POS() {
               </button>
             )}
 
-            {/* 4. Compact Till & Outbox Pills (replaces removed POS topbar utilities cleanly inside cart header gap) */}
-            {!isBillOnly && activeShift && (
-              <button
-                type="button"
-                className="cart-unified-held-btn"
-                onClick={() => {
-                  hapticTap('light');
-                  setShowTillModal(true);
-                }}
-                title="Open Cash Drawer & Shift Till"
-                style={{ marginLeft: 'auto', gap: 5, padding: '0 9px', borderColor: 'rgba(16, 185, 129, 0.3)', background: 'rgba(16, 185, 129, 0.08)', color: '#34d399' }}
-              >
-                <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#10b981' }} />
-                <span style={{ fontSize: 11.5, fontWeight: 700 }}>Till</span>
-              </button>
-            )}
+            {/* 4. Compact More Menu (Till, Offline Outbox, Held Orders) */}
+            {((!isBillOnly && activeShift) || offlineQueueCount > 0 || heldOrders?.length > 0) && (
+              <div ref={cartMoreMenuRef} style={{ position: 'relative', marginLeft: 'auto', flexShrink: 0 }}>
+                <button
+                  type="button"
+                  id="cart-header-more-btn"
+                  className="cart-unified-held-btn"
+                  onClick={() => {
+                    hapticTap('light');
+                    setShowCartMoreMenu(prev => !prev);
+                  }}
+                  title="Till, Offline Outbox & Held Orders"
+                  aria-label="More cart options"
+                  aria-expanded={showCartMoreMenu}
+                  style={{ position: 'relative', width: 38, padding: 0, justifyContent: 'center' }}
+                >
+                  <MoreHorizontal size={17} />
+                  {(offlineQueueCount > 0 || heldOrders?.length > 0 || activeShift) && (
+                    <span
+                      style={{
+                        position: 'absolute',
+                        top: 6,
+                        right: 6,
+                        width: 6,
+                        height: 6,
+                        borderRadius: '50%',
+                        background: offlineQueueCount > 0 ? '#f59e0b' : (heldOrders?.length > 0 ? '#60a5fa' : '#10b981')
+                      }}
+                    />
+                  )}
+                </button>
 
-            {offlineQueueCount > 0 && (
-              <button
-                type="button"
-                className="cart-unified-held-btn"
-                onClick={() => {
-                  hapticTap('light');
-                  window.dispatchEvent(new CustomEvent('kiwi:open-offline-sync'));
-                }}
-                title="Open Offline Sync Outbox"
-                style={{ gap: 5, padding: '0 9px', borderColor: 'rgba(245, 158, 11, 0.35)', background: 'rgba(245, 158, 11, 0.1)', color: '#fbbf24' }}
-              >
-                <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#f59e0b' }} />
-                <span style={{ fontSize: 11.5, fontWeight: 700 }}>{offlineQueueCount}</span>
-              </button>
-            )}
+                {showCartMoreMenu && (
+                  <div
+                    style={{
+                      position: 'absolute',
+                      top: 'calc(100% + 6px)',
+                      right: 0,
+                      zIndex: 80,
+                      minWidth: 190,
+                      padding: 6,
+                      borderRadius: 12,
+                      background: 'var(--color-bg-elevated, #181c28)',
+                      border: '1px solid var(--color-separator-opaque, rgba(255,255,255,0.12))',
+                      boxShadow: '0 12px 32px rgba(0, 0, 0, 0.35)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 4
+                    }}
+                  >
+                    {!isBillOnly && activeShift && (
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        style={{ justifyContent: 'space-between', padding: '8px 10px', borderRadius: 8 }}
+                        onClick={() => {
+                          setShowCartMoreMenu(false);
+                          setShowTillModal(true);
+                        }}
+                      >
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                          <Banknote size={15} color="#34d399" /> Cash Till
+                        </span>
+                        <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#10b981' }} />
+                      </button>
+                    )}
 
-            {/* 5. Held Orders Pill (only when held orders exist) */}
-            {heldOrders?.length > 0 && (
-              <button
-                type="button"
-                className="cart-unified-held-btn"
-                onClick={() => {
-                  hapticTap('light');
-                  setShowHeldOrdersModal(true);
-                }}
-                title={`View ${heldOrders.length} held order${heldOrders.length === 1 ? '' : 's'}`}
-              >
-                <PauseCircle size={16} />
-                <span className="cart-unified-held-count">{heldOrders.length}</span>
-              </button>
+                    {offlineQueueCount > 0 && (
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        style={{ justifyContent: 'space-between', padding: '8px 10px', borderRadius: 8 }}
+                        onClick={() => {
+                          setShowCartMoreMenu(false);
+                          window.dispatchEvent(new CustomEvent('kiwi:open-offline-sync'));
+                        }}
+                      >
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                          <AlertTriangle size={15} color="#fbbf24" /> Outbox
+                        </span>
+                        <span className="badge badge-orange" style={{ fontSize: 10 }}>{offlineQueueCount}</span>
+                      </button>
+                    )}
+
+                    {heldOrders?.length > 0 && (
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        style={{ justifyContent: 'space-between', padding: '8px 10px', borderRadius: 8 }}
+                        onClick={() => {
+                          setShowCartMoreMenu(false);
+                          setShowHeldOrdersModal(true);
+                        }}
+                      >
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                          <PauseCircle size={15} color="#60a5fa" /> Held Orders
+                        </span>
+                        <span className="badge badge-blue" style={{ fontSize: 10 }}>{heldOrders.length}</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
             )}
 
             {/* 5. Clear Cart Button (fixed 38px slot; expands inward on confirm so it never clips) */}
