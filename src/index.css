@@ -35856,8 +35856,12 @@ html.dark .form-input.customer-modal-input:focus {
     padding-bottom: 0;
   }
 
+  .menu-grid {
+    padding-bottom: 104px !important;
+  }
+
   .pos-category-scroll {
-    padding-bottom: 88px;
+    padding-bottom: 92px !important;
   }
 }
 
