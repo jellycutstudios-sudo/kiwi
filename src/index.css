@@ -35739,8 +35739,8 @@ html.dark .form-input.customer-modal-input:focus {
   z-index: 90;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 12px 14px calc(18px + env(safe-area-inset-bottom, 0px));
+  gap: 12px;
+  padding: 12px 16px calc(18px + env(safe-area-inset-bottom, 0px));
   background: rgba(255, 255, 255, 0.8);
   -webkit-backdrop-filter: blur(20px) saturate(165%);
   backdrop-filter: blur(20px) saturate(165%);
@@ -35763,8 +35763,9 @@ html.dark .form-input.customer-modal-input:focus {
 }
 
 .pos-global-bottom-nav.is-pos .pos-global-nav-btn {
-  flex: 1;
+  flex: 0 1 170px;
   min-width: 0;
+  padding: 0 20px;
 }
 
 .pos-global-bottom-nav.is-pos .pos-global-nav-btn.is-icon-only,
@@ -35778,10 +35779,12 @@ html.dark .form-input.customer-modal-input:focus {
 .pos-global-bottom-nav.is-pos .pos-global-nav-btn.is-brand-menu,
 .pos-global-nav-btn.is-brand-menu {
   flex: 0 0 auto;
-  padding: 0 14px;
-  gap: 8px;
-  background: rgba(148, 163, 184, 0.1);
+  padding: 0 10px 0 4px;
+  gap: 10px;
+  background: transparent;
+  border-color: transparent;
   color: var(--color-label);
+  margin-right: auto;
 }
 
 .pos-dock-brand-logo {
@@ -35789,6 +35792,10 @@ html.dark .form-input.customer-modal-input:focus {
   width: auto;
   display: block;
   object-fit: contain;
+}
+
+[data-theme="dark"] .pos-dock-brand-logo {
+  filter: brightness(0) invert(1);
 }
 
 .pos-global-bottom-nav.is-pos .pos-global-nav-search-wrap {
