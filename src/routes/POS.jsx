@@ -3250,6 +3250,7 @@ export default function POS() {
               <button
                 type="button"
                 className={`cart-unified-chip cart-unified-chip--customer is-empty ${orderType !== 'delivery' ? 'is-icon-only' : ''}`}
+                style={{ marginLeft: 'auto', minWidth: 42, height: 42 }}
                 onClick={() => {
                   hapticTap('light');
                   setModalInitialPhone('');
@@ -3264,14 +3265,14 @@ export default function POS() {
                     <span className="cart-unified-label" style={{ color: '#f59e0b', fontWeight: 750 }}>Delivery Info</span>
                   </>
                 ) : (
-                  <UserPlus size={16} className="cart-unified-icon" />
+                  <UserPlus size={17} className="cart-unified-icon" />
                 )}
               </button>
             )}
 
-            {/* 4. Compact More Menu (Till, Offline Outbox, Held Orders) */}
-            {((!isBillOnly && activeShift) || offlineQueueCount > 0 || heldOrders?.length > 0) && (
-              <div ref={cartMoreMenuRef} style={{ position: 'relative', marginLeft: 'auto', flexShrink: 0 }}>
+            {/* 4. Compact More Menu (Till, Offline Outbox, Held Orders, Clear Cart) */}
+            {((!isBillOnly && activeShift) || offlineQueueCount > 0 || heldOrders?.length > 0 || items.length > 0) && (
+              <div ref={cartMoreMenuRef} style={{ position: 'relative', flexShrink: 0 }}>
                 <button
                   type="button"
                   id="cart-header-more-btn"
@@ -3280,18 +3281,18 @@ export default function POS() {
                     hapticTap('light');
                     setShowCartMoreMenu(prev => !prev);
                   }}
-                  title="Till, Offline Outbox & Held Orders"
+                  title="Till, Outbox, Held Orders & Clear Cart"
                   aria-label="More cart options"
                   aria-expanded={showCartMoreMenu}
-                  style={{ position: 'relative', width: 38, padding: 0, justifyContent: 'center' }}
+                  style={{ position: 'relative', width: 42, height: 42, padding: 0, justifyContent: 'center', borderRadius: 11 }}
                 >
-                  <MoreHorizontal size={17} />
+                  <MoreHorizontal size={18} />
                   {(offlineQueueCount > 0 || heldOrders?.length > 0 || activeShift) && (
                     <span
                       style={{
                         position: 'absolute',
-                        top: 6,
-                        right: 6,
+                        top: 7,
+                        right: 7,
                         width: 6,
                         height: 6,
                         borderRadius: '50%',
@@ -3308,7 +3309,7 @@ export default function POS() {
                       top: 'calc(100% + 6px)',
                       right: 0,
                       zIndex: 80,
-                      minWidth: 190,
+                      minWidth: 200,
                       padding: 6,
                       borderRadius: 12,
                       background: 'var(--color-bg-elevated, #181c28)',
@@ -3323,7 +3324,7 @@ export default function POS() {
                       <button
                         type="button"
                         className="btn btn-ghost btn-sm"
-                        style={{ justifyContent: 'space-between', padding: '8px 10px', borderRadius: 8 }}
+                        style={{ justifyContent: 'space-between', padding: '10px 12px', borderRadius: 9, minHeight: 40 }}
                         onClick={() => {
                           setShowCartMoreMenu(false);
                           setShowTillModal(true);
@@ -3340,7 +3341,7 @@ export default function POS() {
                       <button
                         type="button"
                         className="btn btn-ghost btn-sm"
-                        style={{ justifyContent: 'space-between', padding: '8px 10px', borderRadius: 8 }}
+                        style={{ justifyContent: 'space-between', padding: '10px 12px', borderRadius: 9, minHeight: 40 }}
                         onClick={() => {
                           setShowCartMoreMenu(false);
                           window.dispatchEvent(new CustomEvent('kiwi:open-offline-sync'));
@@ -3357,7 +3358,7 @@ export default function POS() {
                       <button
                         type="button"
                         className="btn btn-ghost btn-sm"
-                        style={{ justifyContent: 'space-between', padding: '8px 10px', borderRadius: 8 }}
+                        style={{ justifyContent: 'space-between', padding: '10px 12px', borderRadius: 9, minHeight: 40 }}
                         onClick={() => {
                           setShowCartMoreMenu(false);
                           setShowHeldOrdersModal(true);
@@ -3369,35 +3370,40 @@ export default function POS() {
                         <span className="badge badge-blue" style={{ fontSize: 10 }}>{heldOrders.length}</span>
                       </button>
                     )}
+
+                    {items.length > 0 && (
+                      <button
+                        type="button"
+                        id="clear-cart-btn"
+                        className="btn btn-ghost btn-sm"
+                        style={{
+                          justifyContent: 'space-between',
+                          padding: '10px 12px',
+                          borderRadius: 9,
+                          minHeight: 40,
+                          color: '#f87171',
+                          background: confirmClearCart ? 'rgba(239, 68, 68, 0.14)' : 'transparent'
+                        }}
+                        onClick={() => {
+                          if (!confirmClearCart) {
+                            hapticTap('light');
+                            setConfirmClearCart(true);
+                            setTimeout(() => setConfirmClearCart(false), 3000);
+                          } else {
+                            hapticTap('medium');
+                            clearCart();
+                            setConfirmClearCart(false);
+                            setShowCartMoreMenu(false);
+                          }
+                        }}
+                      >
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                          <Trash2 size={15} /> {confirmClearCart ? 'Tap again to clear' : 'Clear Cart'}
+                        </span>
+                      </button>
+                    )}
                   </div>
                 )}
-              </div>
-            )}
-
-            {/* 5. Clear Cart Button (fixed 38px slot; expands inward on confirm so it never clips) */}
-            {items.length > 0 && (
-              <div className="cart-unified-clear-slot">
-                <button
-                  type="button"
-                  className={`cart-unified-clear-cart-btn ${confirmClearCart ? 'is-confirming' : ''}`}
-                  onClick={() => {
-                    if (!confirmClearCart) {
-                      hapticTap('light');
-                      setConfirmClearCart(true);
-                      setTimeout(() => setConfirmClearCart(false), 3000);
-                    } else {
-                      hapticTap('medium');
-                      clearCart();
-                      setConfirmClearCart(false);
-                    }
-                  }}
-                  id="clear-cart-btn"
-                  title={confirmClearCart ? 'Click again to confirm clearing all items' : 'Clear active cart items'}
-                  aria-label="Clear active cart items"
-                >
-                  <Trash2 size={16} strokeWidth={confirmClearCart ? 2.5 : 2} />
-                  {confirmClearCart && <span className="cart-unified-clear-label">Clear?</span>}
-                </button>
               </div>
             )}
           </div>
