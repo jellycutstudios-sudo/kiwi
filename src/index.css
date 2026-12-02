@@ -2888,7 +2888,7 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator:hover {
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
   outline: none !important;
-  transition: none !important;
+  transition: background 0.14s ease, color 0.14s ease !important;
   transform: none !important;
 }
 
@@ -2905,16 +2905,27 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator:hover {
   transform: none !important;
 }
 
-/* 6px Chromatic Accent Stripe */
+/* Subtle Minimal Accent Stripe */
 .category-chip-accent-stripe {
   position: absolute;
   left: 0;
-  top: 0;
-  bottom: 0;
-  width: 6px;
+  top: 10px;
+  bottom: 10px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
   background-color: var(--cat-stripe, #64748b);
+  opacity: 0.7;
   z-index: 2;
   pointer-events: none;
+  transition: opacity 0.14s ease, top 0.14s ease, bottom 0.14s ease;
+}
+
+.pos-menu-panel.categories-left .category-chip.active .category-chip-accent-stripe {
+  top: 0;
+  bottom: 0;
+  border-radius: 0;
+  opacity: 1;
+  background-color: #60a5fa;
 }
 
 /* Remove emojis in Left Category Rail as requested */
@@ -2947,29 +2958,29 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator:hover {
   align-self: center;
 }
 
-/* Dark Theme Flush Category Blocks */
+/* Premium Minimal Dark Category Rail */
 [data-theme="dark"] .pos-menu-panel.categories-left .category-chip {
-  background: #141722 !important;
-  color: #f1f5f9 !important;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+  background: transparent !important;
+  color: #cbd5e1 !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.045) !important;
 }
 
 [data-theme="dark"] .pos-menu-panel.categories-left .category-chip:hover:not(.active) {
-  background: #1c2030 !important;
+  background: rgba(255, 255, 255, 0.05) !important;
   color: #ffffff !important;
 }
 
-/* Calm Frosted Accent Active State (replaces harsh solid block) */
+/* Calm Gradient Wash Active State */
 [data-theme="dark"] .pos-menu-panel.categories-left .pos-category-scroll .category-chip.active {
-  background: rgba(59, 130, 246, 0.14) !important;
-  color: #93c5fd !important;
+  background: linear-gradient(90deg, rgba(59, 130, 246, 0.2) 0%, rgba(59, 130, 246, 0.05) 100%) !important;
+  color: #ffffff !important;
   font-weight: 700 !important;
-  box-shadow: inset 3px 0 0 #3b82f6 !important;
+  box-shadow: inset 3px 0 0 #60a5fa !important;
 }
 
 [data-theme="dark"] .pos-menu-panel.categories-left .pos-category-scroll .category-chip.active .category-chip-name {
-  color: #93c5fd !important;
-  font-weight: 700 !important;
+  color: #ffffff !important;
+  font-weight: 750 !important;
 }
 
 [data-theme="dark"] .pos-menu-panel.categories-left .pos-category-scroll .category-chip.active .category-chip-count {
