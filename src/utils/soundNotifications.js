@@ -11,16 +11,20 @@ export const TONE_PRESETS = [
 
 // Singleton AudioContext — browsers allow ~6 concurrent contexts; reusing one avoids silent failures
 let _audioCtx = null;
+let _lastToneAt = 0;
+
 function getAudioContext() {
   const AudioContext = window.AudioContext || window.webkitAudioContext;
   if (!AudioContext) return null;
   if (!_audioCtx) {
     _audioCtx = new AudioContext();
   }
-  if (_audioCtx.state === 'suspended') {
-    _audioCtx.resume().catch(() => {});
-  }
   return _audioCtx;
+}
+
+export function isAudioUnlocked() {
+  if (typeof window === 'undefined') return true;
+  return !_audioCtx || _audioCtx.state === 'running';
 }
 
 // Automatically unlock AudioContext on first user interaction to comply with mobile browser autoplay policies
@@ -38,29 +42,26 @@ if (typeof window !== 'undefined') {
   });
 }
 
-export function playNotificationTone(toneType = 'loud-siren', volume = 1.0) {
-  try {
-    const ctx = getAudioContext();
-    if (!ctx) return;
-    const now = ctx.currentTime;
+function scheduleTone(ctx, toneType, volume) {
+  const now = ctx.currentTime;
 
-    // Master volume gain clamped between 0.1 and 1.0
-    const masterGain = ctx.createGain();
-    const effectiveVolume = Math.min(1.0, Math.max(0.1, Number(volume) || 1.0));
-    masterGain.gain.setValueAtTime(effectiveVolume, now);
+  // Master volume gain clamped between 0.1 and 1.0
+  const masterGain = ctx.createGain();
+  const effectiveVolume = Math.min(1.0, Math.max(0.1, Number(volume) || 1.0));
+  masterGain.gain.setValueAtTime(effectiveVolume, now);
 
-    // Dynamic range compressor/limiter: prevents digital clipping while boosting perceived loudness
-    const compressor = ctx.createDynamicsCompressor();
-    compressor.threshold.setValueAtTime(-6, now);
-    compressor.knee.setValueAtTime(10, now);
-    compressor.ratio.setValueAtTime(8, now);
-    compressor.attack.setValueAtTime(0.003, now);
-    compressor.release.setValueAtTime(0.2, now);
+  // Dynamic range compressor/limiter: prevents digital clipping while boosting perceived loudness
+  const compressor = ctx.createDynamicsCompressor();
+  compressor.threshold.setValueAtTime(-6, now);
+  compressor.knee.setValueAtTime(10, now);
+  compressor.ratio.setValueAtTime(8, now);
+  compressor.attack.setValueAtTime(0.003, now);
+  compressor.release.setValueAtTime(0.2, now);
 
-    masterGain.connect(compressor);
-    compressor.connect(ctx.destination);
+  masterGain.connect(compressor);
+  compressor.connect(ctx.destination);
 
-    if (toneType === 'loud-siren') {
+  if (toneType === 'loud-siren') {
       // 🚨 High-Decibel Kitchen Alert: 3 alternating dual-frequency pulses (987 Hz & 1318 Hz)
       // Triangle + Sine waves for maximum psychoacoustic presence in noisy kitchens
       const pulses = [0, 0.22, 0.44];
@@ -166,6 +167,23 @@ export function playNotificationTone(toneType = 'loud-siren', volume = 1.0) {
         osc.stop(now + 1.0);
       });
     }
+}
+
+export function playNotificationTone(toneType = 'loud-siren', volume = 1.0, { coalesceMs = 750 } = {}) {
+  try {
+    const nowMs = Date.now();
+    if (coalesceMs > 0 && (nowMs - _lastToneAt) < coalesceMs) return;
+    _lastToneAt = nowMs;
+
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') {
+      ctx.resume().then(() => {
+        scheduleTone(ctx, toneType, volume);
+      }).catch(() => {});
+      return;
+    }
+    scheduleTone(ctx, toneType, volume);
   } catch (err) {
     console.warn('Web Audio notification failed or was blocked by browser autoplay policy:', err);
   }

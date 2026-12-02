@@ -26,6 +26,7 @@ import { usePwaInstall } from '../../hooks/usePwaInstall';
 import { useUpdateStore } from '../../stores/updateStore';
 import ThemeToggle from '../shared/ThemeToggle';
 import { triggerMorningCheer } from '../../utils/morningCheer';
+import { playNotificationTone } from '../../utils/soundNotifications';
 import { useOfflineQueueStore } from '../../stores/offlineQueueStore';
 import { useShiftStore } from '../../stores/shiftStore';
 import OfflineSyncModal from '../pos/OfflineSyncModal';
@@ -110,6 +111,25 @@ export default function AppShell() {
     const cleanup = useOfflineQueueStore.getState().initNetworkListeners();
     return () => cleanup && cleanup();
   }, []);
+
+  // Repeat alert chime every 20s while unaccepted online orders are waiting for approval
+  useEffect(() => {
+    if (pendingOnlineOrdersCount <= 0) return;
+    if (staffDoc?.role === 'kitchen') return;
+    if (!['/pos', '/tables', '/online-orders', '/orders', '/dashboard'].includes(location.pathname)) return;
+
+    const timer = setInterval(() => {
+      const notifConfig = useAuthStore.getState().restaurant?.notifications ?? {};
+      const vol = notifConfig.soundVolume === 'soft' ? 0.6 : notifConfig.soundVolume === 'normal' ? 0.8 : 1.0;
+      playNotificationTone('alert', vol);
+      toast(`🔔 ${pendingOnlineOrdersCount} online ${pendingOnlineOrdersCount === 1 ? 'order' : 'orders'} waiting for approval`, {
+        id: 'online-order-pending-repeat',
+        duration: 3000,
+      });
+    }, 20000);
+
+    return () => clearInterval(timer);
+  }, [pendingOnlineOrdersCount, staffDoc?.role, location.pathname]);
 
   // Subtle 1-time transition toast when entering or recovering from offline mode
   const isFirstRender = useRef(true);

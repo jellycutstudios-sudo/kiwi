@@ -1985,12 +1985,11 @@ export const useOrderStore = create((set, get) => ({
           const data = change.doc.data();
           const orderId = change.doc.id;
 
-          const playChime = () => {
+          const playChime = (tone = 'loud-siren') => {
             try {
-              // High-loudness penetrating synthesizer alert for busy restaurants
-              playNotificationTone('loud-siren', 1.0);
-              const audio = new Audio('/sounds/order-chime.wav');
-              audio.play().catch(() => {});
+              const notifConfig = useAuthStore.getState().restaurant?.notifications ?? {};
+              const effectiveVolume = notifConfig.soundVolume === 'soft' ? 0.6 : notifConfig.soundVolume === 'normal' ? 0.8 : 1.0;
+              playNotificationTone(tone, effectiveVolume);
             } catch (err) {
               console.warn('Failed to play order chime:', err);
             }
@@ -2002,14 +2001,14 @@ export const useOrderStore = create((set, get) => ({
               localCreatedOrderIds.delete(orderId);
               return;
             }
-            // New Online Order (Pending) — alert cashier/manager with single deduped toast
+            // New Online Order (Pending) — distinct energetic chime + deduped toast
             if (data.type === 'online' && data.status === 'pending') {
-              playChime();
+              playChime('alert');
               toast('🔔 New online order received!', { id: 'online-order-new', duration: 4000 });
             }
             // New POS/Dine-In/Takeaway Order placed by another terminal — alert KDS only (avoid spamming cashiers)
             else if (data.status === 'pending' && isKdsActiveTab()) {
-              playChime();
+              playChime('loud-siren');
             }
           }
 

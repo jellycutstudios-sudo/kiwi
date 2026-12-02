@@ -65,6 +65,7 @@ export default function WaiterReadySlidePopup() {
   const [isQueueOpen, setIsQueueOpen] = useState(false);
   const currentOrderIdRef = useRef(null);
   const notifiedOrderIdsRef = useRef(new Set());
+  const hasSeededReadyRef = useRef(false);
 
   // Filter ready orders according to role and audience mode
   const readyOrdersList = useMemo(() => {
@@ -115,30 +116,43 @@ export default function WaiterReadySlidePopup() {
 
   // Handle incoming ready orders (sound, vibrate, push)
   useEffect(() => {
-    const newlyReady = readyOrdersList.filter(o => !notifiedOrderIdsRef.current.has(o.id));
-    if (newlyReady.length > 0) {
-      newlyReady.forEach(o => notifiedOrderIdsRef.current.add(o.id));
+    if (!hasSeededReadyRef.current) {
+      hasSeededReadyRef.current = true;
+      readyOrdersList.forEach(o => notifiedOrderIdsRef.current.add(o.id));
+    } else {
+      const newlyReady = readyOrdersList.filter(o => !notifiedOrderIdsRef.current.has(o.id));
+      if (newlyReady.length > 0) {
+        newlyReady.forEach(o => notifiedOrderIdsRef.current.add(o.id));
 
-      playNotificationTone(chimeTone, 0.7);
+        const isCashier = userRole === 'cashier';
+        const isWaiter = isFloorStaff || isManagerOrAdmin;
+        const allowSound = (isCashier && notificationConfig?.cashierFoodReadyChime !== false)
+          || (isWaiter && notificationConfig?.waiterFoodReadyChime !== false);
 
-      if (isVibrateEnabled) {
-        vibrateDevice([180, 90, 180]);
-      }
+        if (allowSound) {
+          const vol = notificationConfig?.soundVolume === 'soft' ? 0.6 : notificationConfig?.soundVolume === 'normal' ? 0.8 : 1.0;
+          playNotificationTone(chimeTone, vol);
+        }
 
-      if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
-        newlyReady.forEach(orderItem => {
-          try {
-            const tableLabel = orderItem.tableName ? `Table ${orderItem.tableName}` : (orderItem.token ? `Token #${orderItem.token}` : 'Takeaway');
-            const itemList = (orderItem.items || []).map(i => `${i.qty}× ${i.name}`).slice(0, 3).join(', ');
-            new Notification(`🔔 Order Ready: ${tableLabel}!`, {
-              body: itemList ? `${itemList} ready at pass` : 'Food plated and ready for pickup!',
-              icon: '/favicon.ico',
-              tag: `order-ready-${orderItem.id}`,
-            });
-          } catch (e) {
-            console.debug('Browser notification failed:', e);
-          }
-        });
+        if (isVibrateEnabled) {
+          vibrateDevice([180, 90, 180]);
+        }
+
+        if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+          newlyReady.forEach(orderItem => {
+            try {
+              const tableLabel = orderItem.tableName ? `Table ${orderItem.tableName}` : (orderItem.token ? `Token #${orderItem.token}` : 'Takeaway');
+              const itemList = (orderItem.items || []).map(i => `${i.qty}× ${i.name}`).slice(0, 3).join(', ');
+              new Notification(`🔔 Order Ready: ${tableLabel}!`, {
+                body: itemList ? `${itemList} ready at pass` : 'Food plated and ready for pickup!',
+                icon: '/favicon.ico',
+                tag: `order-ready-${orderItem.id}`,
+              });
+            } catch (e) {
+              console.debug('Browser notification failed:', e);
+            }
+          });
+        }
       }
     }
 
@@ -153,7 +167,7 @@ export default function WaiterReadySlidePopup() {
       currentOrderIdRef.current = null;
       setCurrentOrder(null);
     }
-  }, [readyOrdersList, chimeTone, isVibrateEnabled]);
+  }, [readyOrdersList, chimeTone, isVibrateEnabled, notificationConfig, userRole, isFloorStaff, isManagerOrAdmin]);
 
   // Tab Title Flashing
   useEffect(() => {
