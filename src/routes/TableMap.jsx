@@ -1119,8 +1119,36 @@ export default function TableMap() {
     <div className="tm-root">
       {/* ═══ TOUCH-FIRST CONTROLS BAR ═══ */}
       <div className="tm-controls-bar">
-        {/* Left Side: Floor Tabs & Status Filters */}
+        {/* Left Side: Back to POS, Floor Tabs & Status Filters */}
         <div className="tm-controls-left">
+          {/* Back to POS Navigation Button */}
+          <button
+            type="button"
+            className="tm-back-to-pos-btn"
+            onClick={() => navigate('/pos')}
+            title="Return to POS Menu & Cart"
+            id="tablemap-back-to-pos-btn"
+            style={{
+              height: 36,
+              padding: '0 12px',
+              borderRadius: 10,
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              fontWeight: 700,
+              fontSize: 13,
+              background: 'rgba(148, 163, 184, 0.12)',
+              border: '1px solid rgba(148, 163, 184, 0.24)',
+              color: 'var(--color-label)',
+              cursor: 'pointer',
+              flexShrink: 0,
+              transition: 'background-color 0.12s ease, border-color 0.12s ease'
+            }}
+          >
+            <ArrowLeft size={14} strokeWidth={2.2} />
+            <span>POS</span>
+          </button>
+
           {/* Mobile 1-Tap Section Picker Button (replaces horizontal scroll rail on phones) */}
           <button
             type="button"

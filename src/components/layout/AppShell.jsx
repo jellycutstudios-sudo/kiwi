@@ -1029,8 +1029,8 @@ export default function AppShell() {
           </ErrorBoundary>
         </main>
 
-        {/* Unified Global Bottom Navigation Bar (POS, Tables & KDS only) */}
-        {(isPOS || isTableMap || isKDS) && (
+        {/* Unified Global Bottom Navigation Bar (POS Terminal only — Tables & KDS use single top bar for max vertical space) */}
+        {isPOS && (
         <nav
           className={`pos-global-bottom-nav ${isPOS ? 'is-pos' : ''}`}
           aria-label="Primary terminal navigation"
