@@ -3306,101 +3306,110 @@ export default function POS() {
                   <div
                     style={{
                       position: 'absolute',
-                      top: 'calc(100% + 6px)',
+                      top: 'calc(100% + 8px)',
                       right: 0,
                       zIndex: 80,
-                      minWidth: 200,
-                      padding: 6,
-                      borderRadius: 12,
-                      background: 'var(--color-bg-elevated, #181c28)',
+                      minWidth: 236,
+                      padding: 8,
+                      borderRadius: 16,
+                      background: 'var(--color-bg-elevated, rgba(22, 26, 38, 0.94))',
+                      WebkitBackdropFilter: 'blur(20px) saturate(160%)',
+                      backdropFilter: 'blur(20px) saturate(160%)',
                       border: '1px solid var(--color-separator-opaque, rgba(255,255,255,0.12))',
-                      boxShadow: '0 12px 32px rgba(0, 0, 0, 0.35)',
+                      boxShadow: '0 16px 40px rgba(0, 0, 0, 0.42)',
                       display: 'flex',
                       flexDirection: 'column',
-                      gap: 4
+                      gap: 6
                     }}
                   >
                     {!isBillOnly && activeShift && (
                       <button
                         type="button"
-                        className="btn btn-ghost btn-sm"
-                        style={{ justifyContent: 'space-between', padding: '10px 12px', borderRadius: 9, minHeight: 40 }}
+                        className="btn btn-ghost"
+                        style={{ justifyContent: 'space-between', padding: '0 14px', borderRadius: 12, minHeight: 48, fontSize: 14, fontWeight: 700 }}
                         onClick={() => {
                           setShowCartMoreMenu(false);
                           setShowTillModal(true);
                         }}
                       >
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                          <Banknote size={15} color="#34d399" /> Cash Till
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+                          <Banknote size={18} color="#34d399" /> Cash Till
                         </span>
-                        <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#10b981' }} />
+                        <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#10b981' }} />
                       </button>
                     )}
 
                     {offlineQueueCount > 0 && (
                       <button
                         type="button"
-                        className="btn btn-ghost btn-sm"
-                        style={{ justifyContent: 'space-between', padding: '10px 12px', borderRadius: 9, minHeight: 40 }}
+                        className="btn btn-ghost"
+                        style={{ justifyContent: 'space-between', padding: '0 14px', borderRadius: 12, minHeight: 48, fontSize: 14, fontWeight: 700 }}
                         onClick={() => {
                           setShowCartMoreMenu(false);
                           window.dispatchEvent(new CustomEvent('kiwi:open-offline-sync'));
                         }}
                       >
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                          <AlertTriangle size={15} color="#fbbf24" /> Outbox
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+                          <AlertTriangle size={18} color="#fbbf24" /> Outbox
                         </span>
-                        <span className="badge badge-orange" style={{ fontSize: 10 }}>{offlineQueueCount}</span>
+                        <span className="badge badge-orange" style={{ fontSize: 11, padding: '2px 8px' }}>{offlineQueueCount}</span>
                       </button>
                     )}
 
                     {heldOrders?.length > 0 && (
                       <button
                         type="button"
-                        className="btn btn-ghost btn-sm"
-                        style={{ justifyContent: 'space-between', padding: '10px 12px', borderRadius: 9, minHeight: 40 }}
+                        className="btn btn-ghost"
+                        style={{ justifyContent: 'space-between', padding: '0 14px', borderRadius: 12, minHeight: 48, fontSize: 14, fontWeight: 700 }}
                         onClick={() => {
                           setShowCartMoreMenu(false);
                           setShowHeldOrdersModal(true);
                         }}
                       >
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                          <PauseCircle size={15} color="#60a5fa" /> Held Orders
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+                          <PauseCircle size={18} color="#60a5fa" /> Held Orders
                         </span>
-                        <span className="badge badge-blue" style={{ fontSize: 10 }}>{heldOrders.length}</span>
+                        <span className="badge badge-blue" style={{ fontSize: 11, padding: '2px 8px' }}>{heldOrders.length}</span>
                       </button>
                     )}
 
                     {items.length > 0 && (
-                      <button
-                        type="button"
-                        id="clear-cart-btn"
-                        className="btn btn-ghost btn-sm"
-                        style={{
-                          justifyContent: 'space-between',
-                          padding: '10px 12px',
-                          borderRadius: 9,
-                          minHeight: 40,
-                          color: '#f87171',
-                          background: confirmClearCart ? 'rgba(239, 68, 68, 0.14)' : 'transparent'
-                        }}
-                        onClick={() => {
-                          if (!confirmClearCart) {
-                            hapticTap('light');
-                            setConfirmClearCart(true);
-                            setTimeout(() => setConfirmClearCart(false), 3000);
-                          } else {
-                            hapticTap('medium');
-                            clearCart();
-                            setConfirmClearCart(false);
-                            setShowCartMoreMenu(false);
-                          }
-                        }}
-                      >
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                          <Trash2 size={15} /> {confirmClearCart ? 'Tap again to clear' : 'Clear Cart'}
-                        </span>
-                      </button>
+                      <>
+                        {((!isBillOnly && activeShift) || offlineQueueCount > 0 || heldOrders?.length > 0) && (
+                          <div style={{ height: 1, background: 'var(--color-separator, rgba(255,255,255,0.08))', margin: '2px 4px' }} />
+                        )}
+                        <button
+                          type="button"
+                          id="clear-cart-btn"
+                          className="btn btn-ghost"
+                          style={{
+                            justifyContent: 'space-between',
+                            padding: '0 14px',
+                            borderRadius: 12,
+                            minHeight: 48,
+                            fontSize: 14,
+                            fontWeight: 700,
+                            color: '#f87171',
+                            background: confirmClearCart ? 'rgba(239, 68, 68, 0.16)' : 'transparent'
+                          }}
+                          onClick={() => {
+                            if (!confirmClearCart) {
+                              hapticTap('light');
+                              setConfirmClearCart(true);
+                              setTimeout(() => setConfirmClearCart(false), 3000);
+                            } else {
+                              hapticTap('medium');
+                              clearCart();
+                              setConfirmClearCart(false);
+                              setShowCartMoreMenu(false);
+                            }
+                          }}
+                        >
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+                            <Trash2 size={18} /> {confirmClearCart ? 'Tap again to clear' : 'Clear Cart'}
+                          </span>
+                        </button>
+                      </>
                     )}
                   </div>
                 )}
