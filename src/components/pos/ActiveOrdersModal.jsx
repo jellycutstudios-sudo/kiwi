@@ -7,7 +7,7 @@ import { printReceipt } from '../../utils/print';
 import { splitItemModifiersForBill } from '../../utils/taxUtils';
 import { sendWhatsAppReceipt } from '../../services/whatsappService';
 import { getOrderElapsedSeconds, getOrderTimestampMs } from '../../utils/timezoneUtils';
-import { collection, query, where, getDocs, orderBy, limit } from 'firebase/firestore';
+import { collection, query, where, getDocs, orderBy, limit, doc, updateDoc } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { 
   X, ArrowLeft, ArrowUpDown, Printer, Check, ShoppingBag, Utensils, Clock, Zap, Search,
@@ -166,6 +166,9 @@ export default function ActiveOrdersModal({
   const settleOrder = useOrderStore(s => s.settleOrder);
   const markBillPrinted = useOrderStore(s => s.markBillPrinted);
   const offlineQueue = useOfflineQueueStore(s => s.queue);
+  const tables = useTableStore(s => s.tables);
+  const [activeTableMenuOrderId, setActiveTableMenuOrderId] = useState(null);
+  const [movingTableId, setMovingTableId] = useState(null);
 
   // Primary navigation: 'open' | 'completed' | 'voids'
   const [activeTab, setActiveTab] = useState('open');
@@ -531,6 +534,30 @@ export default function ActiveOrdersModal({
       toast.success(`Bill printed · ${order.tableName ? `Table ${order.tableName}` : (order.token ? `Token #${order.token}` : 'Order')}`, { id: 'pos-action', icon: '🖨️' });
     } catch (err) {
       toast.error('Print failed: ' + err.message);
+    }
+  };
+
+  const handleMoveOrderTable = async (order, targetTable) => {
+    if (!order?.id || !targetTable?.id || !restaurant?.id) return;
+    setMovingTableId(targetTable.id);
+    try {
+      await updateDoc(doc(db, 'restaurants', restaurant.id, 'orders', order.id), {
+        tableId: targetTable.id,
+        tableName: targetTable.name,
+        updatedAt: new Date().toISOString()
+      });
+      useOrderStore.setState(state => ({
+        activeOrders: (state.activeOrders || []).map(o =>
+          o.id === order.id ? { ...o, tableId: targetTable.id, tableName: targetTable.name } : o
+        ),
+        ...(state.editingOrderId === order.id ? { tableId: targetTable.id, tableName: targetTable.name } : {})
+      }));
+      toast.success(`Moved to Table ${targetTable.name}`, { id: 'pos-action' });
+      setActiveTableMenuOrderId(null);
+    } catch (err) {
+      toast.error('Failed to move table: ' + (err?.message || 'Unknown error'));
+    } finally {
+      setMovingTableId(null);
     }
   };
 
@@ -1879,14 +1906,142 @@ export default function ActiveOrdersModal({
                             {/* Top Bar: Table/Order Title + Meta Info on Left, Bill Amount on Right */}
                             <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
                               <div style={{ minWidth: 0, flex: 1 }}>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
-                                  <span style={{ fontSize: 16, fontWeight: 800, color: 'var(--color-label)', letterSpacing: '-0.3px' }}>
-                                    {cleanTableName 
-                                      ? `Table ${cleanTableName}` 
-                                      : (order.token 
-                                          ? `Token #${order.token}` 
-                                          : (isDelivery ? 'Delivery' : (isTakeaway ? 'Takeaway' : (isOnline ? 'Online Order' : 'Order'))))}
-                                  </span>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap', position: 'relative' }}>
+                                  {cleanTableName ? (
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setActiveTableMenuOrderId(prev => prev === order.id ? null : order.id);
+                                      }}
+                                      title="Tap to move table, open floor map, or edit items"
+                                      style={{
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: 6,
+                                        padding: '3px 9px 3px 0',
+                                        borderRadius: 8,
+                                        border: 'none',
+                                        background: activeTableMenuOrderId === order.id ? 'rgba(99, 102, 241, 0.14)' : 'transparent',
+                                        fontSize: 16,
+                                        fontWeight: 800,
+                                        color: 'var(--color-label)',
+                                        letterSpacing: '-0.3px',
+                                        cursor: 'pointer'
+                                      }}
+                                    >
+                                      <span>Table {cleanTableName}</span>
+                                      <ChevronDown size={14} style={{ opacity: 0.7 }} />
+                                    </button>
+                                  ) : (
+                                    <span style={{ fontSize: 16, fontWeight: 800, color: 'var(--color-label)', letterSpacing: '-0.3px' }}>
+                                      {order.token
+                                        ? `Token #${order.token}`
+                                        : (isDelivery ? 'Delivery' : (isTakeaway ? 'Takeaway' : (isOnline ? 'Online Order' : 'Order')))}
+                                    </span>
+                                  )}
+
+                                  {cleanTableName && activeTableMenuOrderId === order.id && (() => {
+                                    const occupiedIds = new Set(
+                                      (activeOrders || [])
+                                        .filter(o => o.tableId && !['cancelled', 'void', 'voided', 'settled'].includes(String(o.status || '').toLowerCase()))
+                                        .map(o => o.tableId)
+                                    );
+                                    const freeTables = (tables || []).filter(t => t.id !== order.tableId && !occupiedIds.has(t.id)).slice(0, 12);
+                                    return (
+                                      <div
+                                        onClick={e => e.stopPropagation()}
+                                        style={{
+                                          position: 'absolute',
+                                          top: 'calc(100% + 6px)',
+                                          left: 0,
+                                          zIndex: 40,
+                                          minWidth: 230,
+                                          maxWidth: 280,
+                                          padding: 8,
+                                          borderRadius: 12,
+                                          background: 'var(--color-bg-elevated, #181c28)',
+                                          border: '1px solid var(--color-separator-opaque, rgba(255,255,255,0.14))',
+                                          boxShadow: '0 14px 36px rgba(0,0,0,0.42)',
+                                          display: 'flex',
+                                          flexDirection: 'column',
+                                          gap: 6
+                                        }}
+                                      >
+                                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '2px 4px' }}>
+                                          <span style={{ fontSize: 11, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--color-label-secondary)' }}>
+                                            Table {cleanTableName} Controls
+                                          </span>
+                                          <button
+                                            type="button"
+                                            onClick={() => setActiveTableMenuOrderId(null)}
+                                            style={{ background: 'transparent', border: 'none', color: 'var(--color-label-tertiary)', cursor: 'pointer', padding: 2 }}
+                                          >
+                                            <X size={13} />
+                                          </button>
+                                        </div>
+
+                                        {freeTables.length > 0 && (
+                                          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                                            <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--color-label-tertiary)', padding: '0 4px' }}>
+                                              Move to Free Table
+                                            </span>
+                                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+                                              {freeTables.map(ft => (
+                                                <button
+                                                  key={ft.id}
+                                                  type="button"
+                                                  disabled={movingTableId === ft.id}
+                                                  onClick={() => handleMoveOrderTable(order, ft)}
+                                                  style={{
+                                                    padding: '6px 10px',
+                                                    borderRadius: 8,
+                                                    border: '1px solid rgba(99, 102, 241, 0.35)',
+                                                    background: 'rgba(99, 102, 241, 0.14)',
+                                                    color: '#a5b4fc',
+                                                    fontSize: 12,
+                                                    fontWeight: 800,
+                                                    cursor: 'pointer'
+                                                  }}
+                                                >
+                                                  {movingTableId === ft.id ? '...' : ft.name}
+                                                </button>
+                                              ))}
+                                            </div>
+                                          </div>
+                                        )}
+
+                                        <div style={{ display: 'flex', gap: 6, paddingTop: 2 }}>
+                                          <button
+                                            type="button"
+                                            className="btn btn-secondary btn-sm"
+                                            style={{ flex: 1, fontSize: 12, fontWeight: 700, minHeight: 36 }}
+                                            onClick={() => {
+                                              setActiveTableMenuOrderId(null);
+                                              onClose();
+                                              window.dispatchEvent(new CustomEvent('kiwi:open-tables'));
+                                            }}
+                                          >
+                                            <LayoutGrid size={13} /> Floor Map
+                                          </button>
+                                          {onLoadOrderToCart && (
+                                            <button
+                                              type="button"
+                                              className="btn btn-primary btn-sm"
+                                              style={{ flex: 1, fontSize: 12, fontWeight: 700, minHeight: 36 }}
+                                              onClick={() => {
+                                                setActiveTableMenuOrderId(null);
+                                                onLoadOrderToCart(order);
+                                                onClose();
+                                              }}
+                                            >
+                                              <Edit2 size={13} /> Edit Check
+                                            </button>
+                                          )}
+                                        </div>
+                                      </div>
+                                    );
+                                  })()}
                                   {isOnline && (
                                     <span style={{
                                       fontSize: 10,
