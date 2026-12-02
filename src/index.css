@@ -35839,3 +35839,33 @@ html.dark .form-input.customer-modal-input:focus {
   }
 }
 
+/* Ultra-Slim 42px Status Strip on POS */
+:has(.pos-layout) {
+  --topbar-height: 42px;
+}
+
+:has(.pos-layout) .top-bar.pos-top-bar {
+  height: 42px !important;
+  min-height: 42px !important;
+  padding: 4px 14px !important;
+  border-bottom: none !important;
+  box-shadow: none !important;
+}
+
+:has(.pos-layout) .pos-top-bar .pos-topbar-brand-btn,
+:has(.pos-layout) .pos-top-bar .pos-topbar-till-btn,
+:has(.pos-layout) .pos-top-bar .pos-topbar-more-btn,
+:has(.pos-layout) .pos-top-bar #network-outbox-status-btn {
+  height: 32px !important;
+  min-height: 32px !important;
+  padding: 0 10px !important;
+  border-radius: 9px !important;
+  font-size: 12px !important;
+  border: none !important;
+}
+
+:has(.pos-layout) .pos-top-bar .pos-topbar-more-btn {
+  width: 34px !important;
+  padding: 0 !important;
+}
+
