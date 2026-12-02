@@ -7452,6 +7452,10 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator:hover {
   color: #38bdf8;
 }
 
+[data-theme="dark"] .cart-unified-mode-icon--takeaway {
+  color: #34d399;
+}
+
 [data-theme="dark"] .cart-unified-mode-icon--delivery {
   color: #fbbf24;
 }
