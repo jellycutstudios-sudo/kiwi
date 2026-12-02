@@ -1,20 +1,27 @@
 import { useRef, useState } from 'react';
-import { Trash2 } from 'lucide-react';
+import { Trash2, Clock, Flame, ShoppingBag, PackageCheck } from 'lucide-react';
 import { hapticTap } from '../../utils/soundNotifications';
 
 const SWIPE_OPEN_OFFSET = -76;
 const PEEK_THRESHOLD = -36;
 const FULL_DELETE_THRESHOLD = -130;
 const MAX_LEFT_DRAG = -165;
+const PEEK_RIGHT_THRESHOLD = 36;
+const MAX_RIGHT_DRAG = 165;
 
 /**
- * Touch-friendly left-swipe container for cart rows.
+ * Touch-friendly bidirectional swipe container for cart rows.
  * - Vertical drags pass through seamlessly to list scrolling.
- * - Short left swipe reveals the Delete button; full left swipe deletes immediately.
+ * - Left swipe reveals Delete (full left swipe deletes immediately).
+ * - Right swipe reveals reversible kitchen quick actions (Hold/Fire & Pack).
  */
 export default function SwipeToDeleteRow({
   children,
   onDelete,
+  onToggleHold = null,
+  onTogglePack = null,
+  isHeld = false,
+  isPacked = false,
   itemLabel = 'item',
 }) {
   const [offsetX, setOffsetX] = useState(0);
@@ -25,6 +32,10 @@ export default function SwipeToDeleteRow({
   const baseOffsetRef = useRef(0);
   const lockAxisRef = useRef(null); // null | 'x' | 'y'
   const suppressClickRef = useRef(false);
+
+  const hasRightActions = Boolean(onToggleHold || onTogglePack);
+  const rightActionCount = (onToggleHold ? 1 : 0) + (onTogglePack ? 1 : 0);
+  const rightOpenOffset = rightActionCount >= 2 ? 144 : 74;
 
   const handleTouchStart = (e) => {
     const touch = e.touches?.[0];
@@ -55,7 +66,8 @@ export default function SwipeToDeleteRow({
       suppressClickRef.current = true;
     }
 
-    const next = Math.max(MAX_LEFT_DRAG, Math.min(0, baseOffsetRef.current + dx));
+    const maxRight = hasRightActions ? MAX_RIGHT_DRAG : 0;
+    const next = Math.max(MAX_LEFT_DRAG, Math.min(maxRight, baseOffsetRef.current + dx));
     setOffsetX(next);
   };
 
@@ -82,6 +94,13 @@ export default function SwipeToDeleteRow({
       return;
     }
 
+    if (hasRightActions && offsetX >= PEEK_RIGHT_THRESHOLD) {
+      hapticTap('light');
+      suppressClickRef.current = false;
+      setOffsetX(rightOpenOffset);
+      return;
+    }
+
     setOffsetX(0);
     setTimeout(() => {
       suppressClickRef.current = false;
@@ -89,12 +108,12 @@ export default function SwipeToDeleteRow({
   };
 
   const handleClickCapture = (e) => {
-    if (e.target.closest?.('.swipe-delete-btn')) {
+    if (e.target.closest?.('.swipe-delete-btn') || e.target.closest?.('.swipe-right-action-btn')) {
       suppressClickRef.current = false;
       return;
     }
     // If row is currently slid open, tapping the row closes the tray instead of opening modal
-    if (offsetX < 0) {
+    if (offsetX !== 0) {
       e.stopPropagation();
       e.preventDefault();
       suppressClickRef.current = false;
@@ -108,7 +127,8 @@ export default function SwipeToDeleteRow({
     }
   };
 
-  const showTray = offsetX < 0;
+  const showDeleteTray = offsetX < 0;
+  const showRightTray = hasRightActions && offsetX > 0;
 
   return (
     <div
@@ -119,7 +139,7 @@ export default function SwipeToDeleteRow({
       onTouchCancel={handleTouchEnd}
       onClickCapture={handleClickCapture}
     >
-      {showTray && (
+      {showDeleteTray && (
         <div className="swipe-delete-action-bg">
           <button
             type="button"
@@ -135,6 +155,43 @@ export default function SwipeToDeleteRow({
             <Trash2 size={15} strokeWidth={2.2} />
             <span>Delete</span>
           </button>
+        </div>
+      )}
+
+      {showRightTray && (
+        <div className="swipe-right-action-bg">
+          {onToggleHold && (
+            <button
+              type="button"
+              className={`swipe-right-action-btn ${isHeld ? 'is-fire' : 'is-hold'}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                hapticTap('light');
+                setOffsetX(0);
+                onToggleHold();
+              }}
+              aria-label={isHeld ? `Fire ${itemLabel}` : `Hold ${itemLabel}`}
+            >
+              {isHeld ? <Flame size={15} strokeWidth={2.2} /> : <Clock size={15} strokeWidth={2.2} />}
+              <span>{isHeld ? 'Fire' : 'Hold'}</span>
+            </button>
+          )}
+          {onTogglePack && (
+            <button
+              type="button"
+              className={`swipe-right-action-btn ${isPacked ? 'is-packed' : 'is-pack'}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                hapticTap('light');
+                setOffsetX(0);
+                onTogglePack();
+              }}
+              aria-label={isPacked ? `Unpack ${itemLabel}` : `Pack ${itemLabel}`}
+            >
+              {isPacked ? <PackageCheck size={15} strokeWidth={2.2} /> : <ShoppingBag size={15} strokeWidth={2.2} />}
+              <span>{isPacked ? 'Packed' : 'Pack'}</span>
+            </button>
+          )}
         </div>
       )}
 

@@ -3529,6 +3529,20 @@ export default function POS() {
                             <SwipeToDeleteRow
                               key={`${i.id}-${i.sentToKitchen ? 'sent' : 'new'}`}
                               onDelete={() => handleCartRemove(i)}
+                              onToggleHold={() => setItemDetails(
+                                i.id,
+                                { prepState: i.prepState === 'hold' ? 'fired' : 'hold' },
+                                i.selectedModifiers,
+                                editingOrderId ? Boolean(i.sentToKitchen) : undefined
+                              )}
+                              onTogglePack={orderType === 'dine-in' ? () => setItemDetails(
+                                i.id,
+                                { isTakeaway: !i.isTakeaway },
+                                i.selectedModifiers,
+                                editingOrderId ? Boolean(i.sentToKitchen) : undefined
+                              ) : null}
+                              isHeld={i.prepState === 'hold'}
+                              isPacked={Boolean(i.isTakeaway)}
                               itemLabel={i.name}
                             >
                             <div

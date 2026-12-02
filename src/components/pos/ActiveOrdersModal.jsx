@@ -56,8 +56,22 @@ export const formatOrderTimestamp = (order, preferredFields = ['paidAt', 'update
 };
 
 const renderOrderItemRows = (items, currency, { compact = false } = {}) => {
-  return (items || []).map((item, idx) => {
-    const { qtyNum, baseLineAmount, addons } = splitItemModifiersForBill(item);
+  const consolidated = [];
+  (items || []).forEach((item) => {
+    const modKey = JSON.stringify(item.selectedModifiers ?? []);
+    const key = `${item.id || item.name}__${Number(item.price) || 0}__${modKey}__${item.itemNote || ''}__${Boolean(item.isTakeaway)}`;
+    const existing = consolidated.find(c => c._key === key);
+    const qty = Number(item.qty) || 1;
+    if (existing) {
+      existing.qty += qty;
+    } else {
+      consolidated.push({ ...item, qty, _key: key });
+    }
+  });
+
+  return consolidated.map((item, idx) => {
+    const { qtyNum, baseLineAmount, addons, displayName } = splitItemModifiersForBill(item);
+    const label = displayName || item.name;
     return (
       <div
         key={idx}
@@ -72,14 +86,14 @@ const renderOrderItemRows = (items, currency, { compact = false } = {}) => {
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
           {compact ? (
             <span style={{ fontSize: 11.5, color: 'var(--color-label)' }}>
-              <strong style={{ color: 'var(--color-label)' }}>{qtyNum}×</strong> {item.name}
+              <strong style={{ color: 'var(--color-label)' }}>{qtyNum}×</strong> {label}
             </span>
           ) : (
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
               <span style={{ minWidth: 22, height: 22, borderRadius: 6, background: 'var(--color-fill)', color: 'var(--color-label)', fontSize: 11.5, fontWeight: 800, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                 {qtyNum}
               </span>
-              <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-label)' }}>{item.name}</span>
+              <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-label)' }}>{label}</span>
             </div>
           )}
           <span style={{ fontSize: compact ? 11.5 : 13, fontWeight: 750, color: compact ? 'var(--color-label-secondary)' : 'var(--color-label)', fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>
@@ -110,7 +124,7 @@ const renderOrderItemRows = (items, currency, { compact = false } = {}) => {
         ))}
 
         {item.itemNote && (
-          <div style={{ paddingLeft: compact ? 16 : 30, fontSize: 11, color: '#fbbf24' }}>
+          <div style={{ paddingLeft: compact ? 16 : 30, fontSize: 11, color: 'var(--color-orange, #d97706)', fontWeight: 600 }}>
             Note: {item.itemNote}
           </div>
         )}
@@ -1128,40 +1142,96 @@ export default function ActiveOrdersModal({
                                     fontWeight: 750,
                                     padding: '2px 8px',
                                     borderRadius: 6,
-                                    background: isReady ? 'rgba(16, 185, 129, 0.16)' : (needsApproval ? 'rgba(168, 85, 247, 0.18)' : 'rgba(245, 158, 11, 0.14)'),
-                                    color: isReady ? '#34d399' : (needsApproval ? '#c084fc' : '#fbbf24'),
+                                    background: isReady ? 'rgba(16, 185, 129, 0.16)' : (needsApproval ? 'rgba(139, 92, 246, 0.16)' : 'rgba(217, 119, 6, 0.14)'),
+                                    color: isReady ? '#059669' : (needsApproval ? '#7c3aed' : '#b45309'),
                                     flexShrink: 0,
                                   }}>
                                     {needsApproval ? 'Needs Approval' : isReady ? 'Ready' : isServed ? 'Served' : 'In Kitchen'}
                                   </span>
                                 </div>
-                                {isConfirmingVoid ? (
-                                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                                  {!isConfirmingVoid && (
+                                    <>
+                                      <button
+                                        type="button"
+                                        onClick={() => handlePrint(selectedOrder)}
+                                        className="orders-btn-bill"
+                                        aria-label={selectedOrder.billPrinted ? 'Bill printed' : 'Bill'}
+                                        style={{
+                                          height: 30,
+                                          padding: '0 10px',
+                                          borderRadius: 7,
+                                          fontSize: 11.5,
+                                          fontWeight: 700,
+                                          display: 'inline-flex',
+                                          alignItems: 'center',
+                                          gap: 4,
+                                          cursor: 'pointer',
+                                          background: selectedOrder.billPrinted ? 'rgba(2, 132, 199, 0.14)' : 'var(--color-fill)',
+                                          border: '1px solid var(--border-default)',
+                                          color: selectedOrder.billPrinted ? '#0284c7' : 'var(--color-label)',
+                                          touchAction: 'manipulation'
+                                        }}
+                                      >
+                                        {selectedOrder.billPrinted ? <Check size={12} strokeWidth={2.5} /> : <Printer size={12} />}
+                                        <span>{selectedOrder.billPrinted ? 'Bill ✓' : 'Bill'}</span>
+                                      </button>
+                                      {onLoadOrderToCart && (
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            onLoadOrderToCart(selectedOrder);
+                                            onClose();
+                                          }}
+                                          style={{
+                                            height: 30,
+                                            padding: '0 10px',
+                                            borderRadius: 7,
+                                            fontSize: 11.5,
+                                            fontWeight: 700,
+                                            display: 'inline-flex',
+                                            alignItems: 'center',
+                                            gap: 4,
+                                            cursor: 'pointer',
+                                            background: 'var(--color-fill)',
+                                            border: '1px solid var(--border-default)',
+                                            color: 'var(--color-label)',
+                                            touchAction: 'manipulation'
+                                          }}
+                                        >
+                                          <Edit2 size={12} /> Edit
+                                        </button>
+                                      )}
+                                    </>
+                                  )}
+                                  {isConfirmingVoid ? (
+                                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleCancelOrder(selectedOrder)}
+                                        style={{ height: 30, padding: '0 10px', borderRadius: 7, background: '#ef4444', border: 'none', color: '#fff', fontSize: 11.5, fontWeight: 800, cursor: 'pointer' }}
+                                      >
+                                        Confirm Void
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => setConfirmVoidId(null)}
+                                        style={{ height: 30, padding: '0 8px', borderRadius: 7, background: 'var(--surface-subtle)', border: '1px solid var(--border-default)', color: 'var(--text-secondary)', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}
+                                      >
+                                        Keep
+                                      </button>
+                                    </div>
+                                  ) : (
                                     <button
                                       type="button"
-                                      onClick={() => handleCancelOrder(selectedOrder)}
-                                      style={{ height: 30, padding: '0 10px', borderRadius: 7, background: '#ef4444', border: 'none', color: '#fff', fontSize: 11.5, fontWeight: 800, cursor: 'pointer' }}
+                                      onClick={() => setConfirmVoidId(selectedOrder.id)}
+                                      title="Void / Cancel Order"
+                                      style={{ height: 30, padding: '0 9px', borderRadius: 7, background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.3)', color: '#dc2626', fontSize: 11.5, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4, cursor: 'pointer' }}
                                     >
-                                      Confirm Void
+                                      <Trash2 size={12} /> Void
                                     </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => setConfirmVoidId(null)}
-                                      style={{ height: 30, padding: '0 8px', borderRadius: 7, background: 'var(--surface-subtle)', border: '1px solid var(--border-default)', color: 'var(--text-secondary)', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}
-                                    >
-                                      Keep
-                                    </button>
-                                  </div>
-                                ) : (
-                                  <button
-                                    type="button"
-                                    onClick={() => setConfirmVoidId(selectedOrder.id)}
-                                    title="Void / Cancel Order"
-                                    style={{ height: 30, padding: '0 9px', borderRadius: 7, background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.3)', color: '#f87171', fontSize: 11.5, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4, cursor: 'pointer' }}
-                                  >
-                                    <Trash2 size={12} /> Void
-                                  </button>
-                                )}
+                                  )}
+                                </div>
                               </div>
 
                               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, fontSize: 12, color: 'var(--color-label-secondary)' }}>
@@ -1181,7 +1251,7 @@ export default function ActiveOrdersModal({
                                 <span>Placed {formatOrderTime(selectedOrder)}</span>
                               </div>
                               {(selectedOrder.deliveryAddress || selectedOrder.customer?.address) && (
-                                <div style={{ fontSize: 11.5, color: '#fbbf24', display: 'flex', alignItems: 'center', gap: 4 }}>
+                                <div style={{ fontSize: 11.5, color: 'var(--color-orange, #d97706)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 4 }}>
                                   <MapPin size={12} /> {selectedOrder.deliveryAddress || selectedOrder.customer?.address}
                                 </div>
                               )}
@@ -1238,99 +1308,43 @@ export default function ActiveOrdersModal({
                               </div>
                             </div>
 
-                            {/* Inspector Sticky Action Dock (Row 1: Utilities/Kitchen, Row 2: Primary Checkout) */}
-                            <div style={{ padding: '12px 16px', borderTop: '1px solid var(--color-separator)', background: 'var(--color-bg-elevated)', display: 'flex', flexDirection: 'column', gap: 8 }}>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                            {/* Inspector Sticky Action Dock (Single-row clean payment & status bar) */}
+                            <div style={{ padding: '12px 16px', borderTop: '1px solid var(--color-separator)', background: 'var(--color-bg-elevated)', display: 'flex', alignItems: 'center', gap: 8 }}>
+                              {needsApproval ? (
                                 <button
                                   type="button"
-                                  onClick={() => handlePrint(selectedOrder)}
-                                  className="orders-btn-bill"
-                                  aria-label={selectedOrder.billPrinted ? 'Bill printed' : 'Bill'}
-                                  style={{
-                                    flex: 1,
-                                    height: 40,
-                                    borderRadius: 10,
-                                    fontSize: 13,
-                                    fontWeight: 700,
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'center',
-                                    gap: 5,
-                                    cursor: 'pointer',
-                                    background: selectedOrder.billPrinted ? 'rgba(56, 189, 248, 0.14)' : 'var(--color-fill)',
-                                    border: 'none',
-                                    color: selectedOrder.billPrinted ? '#38bdf8' : 'var(--color-label)',
-                                    touchAction: 'manipulation'
-                                  }}
+                                  onClick={() => handleAdvanceStatus(selectedOrder, 'preparing', 'Order accepted & sent to kitchen ✓')}
+                                  style={{ flex: 1, height: 46, borderRadius: 11, background: 'rgba(139, 92, 246, 0.16)', border: 'none', color: '#7c3aed', fontSize: 13.5, fontWeight: 750, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5, cursor: 'pointer', touchAction: 'manipulation' }}
                                 >
-                                  {selectedOrder.billPrinted ? <Check size={14} strokeWidth={2.5} /> : <Printer size={14} />}
-                                  <span>{selectedOrder.billPrinted ? 'Bill ✓' : 'Bill'}</span>
+                                  <Check size={14} strokeWidth={2.5} /> Accept
                                 </button>
-
-                                {onLoadOrderToCart && (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      onLoadOrderToCart(selectedOrder);
-                                      onClose();
-                                    }}
-                                    style={{
-                                      flex: 1,
-                                      height: 40,
-                                      borderRadius: 10,
-                                      fontSize: 13,
-                                      fontWeight: 700,
-                                      display: 'inline-flex',
-                                      alignItems: 'center',
-                                      justifyContent: 'center',
-                                      gap: 5,
-                                      cursor: 'pointer',
-                                      background: 'var(--color-fill)',
-                                      border: 'none',
-                                      color: 'var(--color-label)',
-                                      touchAction: 'manipulation'
-                                    }}
-                                  >
-                                    <Edit2 size={13} /> Edit
-                                  </button>
-                                )}
-
-                                {needsApproval ? (
-                                  <button
-                                    type="button"
-                                    onClick={() => handleAdvanceStatus(selectedOrder, 'preparing', 'Order accepted & sent to kitchen ✓')}
-                                    style={{ flex: 1.4, height: 40, borderRadius: 10, background: 'rgba(139, 92, 246, 0.18)', border: 'none', color: '#c4b5fd', fontSize: 13, fontWeight: 750, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5, cursor: 'pointer', touchAction: 'manipulation' }}
-                                  >
-                                    <Check size={14} strokeWidth={2.5} /> Accept
-                                  </button>
-                                ) : (selectedOrder.status === 'pending' || isPreparing) ? (
-                                  <button
-                                    type="button"
-                                    id="orders-mark-ready-btn"
-                                    onClick={() => {
-                                      if (!isUnpaid && !hasTable) {
-                                        handleAdvanceStatus(selectedOrder, 'completed', 'Order ready & completed ✓');
-                                      } else {
-                                        handleAdvanceStatus(selectedOrder, 'ready', 'Order marked Ready ✓');
-                                      }
-                                    }}
-                                    style={{ flex: 1.3, height: 40, borderRadius: 10, background: 'var(--color-fill)', border: 'none', color: 'var(--color-label)', fontSize: 13, fontWeight: 700, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5, cursor: 'pointer', touchAction: 'manipulation' }}
-                                  >
-                                    <Bell size={14} /> Order Ready
-                                  </button>
-                                ) : isReady && isDineIn && hasTable ? (
-                                  <button
-                                    type="button"
-                                    onClick={() => handleAdvanceStatus(selectedOrder, 'served', 'Order marked Served ✓')}
-                                    style={{ flex: 1.3, height: 40, borderRadius: 10, background: 'rgba(16, 185, 129, 0.16)', border: 'none', color: '#34d399', fontSize: 13, fontWeight: 750, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5, cursor: 'pointer', touchAction: 'manipulation' }}
-                                  >
-                                    <ChefHat size={14} /> Mark Served
-                                  </button>
-                                ) : null}
-                              </div>
+                              ) : (selectedOrder.status === 'pending' || isPreparing) ? (
+                                <button
+                                  type="button"
+                                  id="orders-mark-ready-btn"
+                                  onClick={() => {
+                                    if (!isUnpaid && !hasTable) {
+                                      handleAdvanceStatus(selectedOrder, 'completed', 'Order ready & completed ✓');
+                                    } else {
+                                      handleAdvanceStatus(selectedOrder, 'ready', 'Order marked Ready ✓');
+                                    }
+                                  }}
+                                  style={{ flex: 1, height: 46, borderRadius: 11, background: 'var(--color-fill)', border: '1px solid var(--border-default)', color: 'var(--color-label)', fontSize: 13.5, fontWeight: 700, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5, cursor: 'pointer', touchAction: 'manipulation' }}
+                                >
+                                  <Bell size={14} /> Order Ready
+                                </button>
+                              ) : isReady && isDineIn && hasTable ? (
+                                <button
+                                  type="button"
+                                  onClick={() => handleAdvanceStatus(selectedOrder, 'served', 'Order marked Served ✓')}
+                                  style={{ flex: 1, height: 46, borderRadius: 11, background: 'rgba(16, 185, 129, 0.16)', border: 'none', color: '#059669', fontSize: 13.5, fontWeight: 750, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5, cursor: 'pointer', touchAction: 'manipulation' }}
+                                >
+                                  <ChefHat size={14} /> Mark Served
+                                </button>
+                              ) : null}
 
                               {isUnpaid && (
-                                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                <>
                                   {onOpenPayment && (
                                     <button
                                       type="button"
@@ -1352,9 +1366,9 @@ export default function ActiveOrdersModal({
                                         justifyContent: 'center',
                                         gap: 6,
                                         cursor: 'pointer',
-                                        background: 'rgba(56, 189, 248, 0.16)',
-                                        border: 'none',
-                                        color: '#38bdf8',
+                                        background: 'rgba(2, 132, 199, 0.14)',
+                                        border: '1px solid rgba(2, 132, 199, 0.28)',
+                                        color: '#0284c7',
                                         touchAction: 'manipulation'
                                       }}
                                     >
@@ -1388,7 +1402,7 @@ export default function ActiveOrdersModal({
                                   >
                                     <Zap size={15} fill="#fff" /> Quick Cash
                                   </button>
-                                </div>
+                                </>
                               )}
                               {(!isUnpaid && ['ready', 'served'].includes(selectedOrder.status)) && (
                                 <button

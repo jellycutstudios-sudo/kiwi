@@ -1436,17 +1436,19 @@ export default function KDS() {
       ) : (
         kdsOrders.length === 0 ? (
           <div style={{
+            flex: 1,
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
             justifyContent: 'center',
             textAlign: 'center',
             padding: '48px 20px',
+            marginTop: 14,
             background: 'var(--color-bg-elevated)',
             borderRadius: 'var(--radius-xl)',
             border: '1px solid var(--color-separator-opaque)',
             boxShadow: 'var(--shadow-xs)',
-            minHeight: 320
+            minHeight: 'calc(100vh - 120px)'
           }}>
             <div style={{
               width: 60,
