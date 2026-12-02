@@ -1063,21 +1063,8 @@ export default function KDS() {
     <div className="kds-layout">
       {/* ── Clean Toast-Style Kitchen Header ── */}
       <div className="kds-compact-header">
-        {/* Left Section: POS Back + Active/Ready Switcher + Sort + Unclipped Station Filters */}
+        {/* Left Section: Active/Ready Switcher + Sort + Station Filters */}
         <div className="kds-header-left">
-          {!isDedicatedKitchen && (
-            <button
-              type="button"
-              className="kds-back-btn"
-              onClick={() => navigate('/pos')}
-              title="Return to POS register"
-              aria-label="Return to POS register"
-            >
-              <ArrowLeft size={16} />
-              <span className="desktop-only">POS</span>
-            </button>
-          )}
-
           {/* Active Queue vs Plated & Ready Tabs */}
           <div className="kds-queue-tabs">
             <button
