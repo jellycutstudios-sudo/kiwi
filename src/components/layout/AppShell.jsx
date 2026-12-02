@@ -1129,16 +1129,17 @@ export default function AppShell() {
               <button
                 type="button"
                 id="pos-bottom-search-btn"
-                className={`pos-global-nav-btn is-search ${search?.trim() ? 'is-active' : ''}`}
+                className={`pos-global-nav-btn is-search ${search?.trim() ? 'is-active' : 'is-icon-only'}`}
                 onClick={() => window.dispatchEvent(new CustomEvent('kiwi:open-pos-search'))}
                 title="Search dishes, codes (e.g. 101*2), or filters (/)"
                 aria-label="Search menu"
               >
-                <Search size={16} strokeWidth={2.4} />
-                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {search?.trim() ? `“${search.trim()}”` : 'Search'}
-                </span>
-                <kbd className="pos-floating-search-kbd">/</kbd>
+                <Search size={18} strokeWidth={2.4} />
+                {search?.trim() && (
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 90 }}>
+                    “{search.trim()}”
+                  </span>
+                )}
               </button>
               {search?.trim() && (
                 <button
@@ -1174,13 +1175,13 @@ export default function AppShell() {
           <button
             type="button"
             id="pos-nav-more-btn"
-            className="pos-global-nav-btn is-more"
+            className="pos-global-nav-btn is-more is-icon-only"
             style={!isPOS && !(cartItemCount > 0 || cartTableName || editingOrderId) ? { marginLeft: 'auto' } : undefined}
             onClick={() => setMobileSidebarOpen(true)}
             title="Online Orders, Reports, Menu, Settings & More"
+            aria-label="More navigation options"
           >
-            <Menu size={17} strokeWidth={2.2} />
-            <span>More</span>
+            <Menu size={18} strokeWidth={2.2} />
           </button>
         </nav>
       </div>

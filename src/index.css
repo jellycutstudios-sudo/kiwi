@@ -35761,15 +35761,26 @@ html.dark .form-input.customer-modal-input:focus {
 
 .pos-global-bottom-nav.is-pos .pos-global-nav-btn {
   flex: 1;
+  min-width: 0;
+}
+
+.pos-global-bottom-nav.is-pos .pos-global-nav-btn.is-icon-only,
+.pos-global-nav-btn.is-icon-only {
+  flex: 0 0 44px;
+  width: 44px;
+  min-width: 44px;
+  padding: 0;
 }
 
 .pos-global-bottom-nav.is-pos .pos-global-nav-search-wrap {
   margin-left: 0;
-  flex: 1.15;
+  flex: 0 0 auto;
+  min-width: 0;
 }
 
-.pos-global-bottom-nav.is-pos .pos-global-nav-search-wrap .pos-global-nav-btn.is-search {
-  flex: 1;
+.pos-global-bottom-nav.is-pos .pos-global-nav-search-wrap .pos-global-nav-btn.is-search:not(.is-icon-only) {
+  flex: 0 1 auto;
+  max-width: 140px;
 }
 
 [dir="rtl"] .pos-global-bottom-nav.is-pos {
