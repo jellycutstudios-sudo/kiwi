@@ -595,7 +595,19 @@ export default function KDS() {
   const { updateKDSItemStatus, updateKDSStationStatus, ringWaiterForOrder } = useKdsStore();
   const { callSpecificToken } = useTokenStore();
   
-  const [activeStation, setActiveStation] = useState('All');
+  const [activeStation, setActiveStation] = useState(() => {
+    try {
+      return localStorage.getItem('dineos_kds_station') || 'All';
+    } catch {
+      return 'All';
+    }
+  });
+  const handleStationChange = useCallback((station) => {
+    setActiveStation(station);
+    try {
+      localStorage.setItem('dineos_kds_station', station);
+    } catch {}
+  }, []);
   const [viewTab, setViewTab] = useState('active'); // 'active' | 'recent'
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(true);
@@ -658,10 +670,11 @@ export default function KDS() {
   }, [restaurant, activeOrders]);
 
   useEffect(() => {
+    if (!restaurant?.id) return;
     if (activeStation !== 'All' && !stationsList.some(s => s.toLowerCase() === activeStation.toLowerCase())) {
-      setActiveStation('All');
+      handleStationChange('All');
     }
-  }, [stationsList, activeStation]);
+  }, [restaurant?.id, stationsList, activeStation, handleStationChange]);
 
   // Listen for browser fullscreen changes
   useEffect(() => {
@@ -985,7 +998,7 @@ export default function KDS() {
           const nextIdx = e.key === 'ArrowRight'
             ? (currentIdx + 1) % stationsList.length
             : (currentIdx - 1 + stationsList.length) % stationsList.length;
-          setActiveStation(stationsList[nextIdx]);
+          handleStationChange(stationsList[nextIdx]);
         }
         return;
       }
@@ -1078,7 +1091,7 @@ export default function KDS() {
                 <button
                   key={station}
                   type="button"
-                  onClick={() => setActiveStation(station)}
+                  onClick={() => handleStationChange(station)}
                   className={`kds-station-chip ${isActive ? 'active' : ''}`}
                   title={`Filter by ${station}`}
                 >
