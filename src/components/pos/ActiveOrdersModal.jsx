@@ -1855,6 +1855,8 @@ export default function ActiveOrdersModal({
                         const cleanTableName = String(order.tableName || '').trim();
                         const cleanCustomerName = String(order.customerName || '').trim();
                         const displayCustomerName = cleanCustomerName && cleanCustomerName.toLowerCase() !== 'customer' ? cleanCustomerName : '';
+                        const displayPhone = String(order.customerPhone || order.customer?.phone || '').trim();
+                        const displayAddress = String(order.deliveryAddress || order.customerAddress || order.customer?.address || '').trim();
 
                         return (
                           <div
@@ -1964,6 +1966,41 @@ export default function ActiveOrdersModal({
                                     </>
                                   )}
                                 </div>
+                                {(isDelivery || isOnline) && (displayPhone || displayAddress) && (
+                                  <div style={{
+                                    marginTop: 4,
+                                    fontSize: 11.5,
+                                    color: 'var(--color-label-secondary)',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: 8,
+                                    minWidth: 0,
+                                    overflow: 'hidden'
+                                  }}>
+                                    {displayPhone && (
+                                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3.5, flexShrink: 0, fontWeight: 600, color: 'var(--color-label)' }}>
+                                        <Phone size={10.5} color="#38bdf8" /> {displayPhone}
+                                      </span>
+                                    )}
+                                    {displayAddress && (
+                                      <span
+                                        title={displayAddress}
+                                        style={{
+                                          display: 'inline-flex',
+                                          alignItems: 'center',
+                                          gap: 3.5,
+                                          minWidth: 0,
+                                          overflow: 'hidden',
+                                          textOverflow: 'ellipsis',
+                                          whiteSpace: isExpanded ? 'normal' : 'nowrap'
+                                        }}
+                                      >
+                                        <MapPin size={10.5} color="#f59e0b" style={{ flexShrink: 0 }} />
+                                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{displayAddress}</span>
+                                      </span>
+                                    )}
+                                  </div>
+                                )}
                               </div>
 
                               <div style={{ textAlign: 'right', flexShrink: 0 }}>
