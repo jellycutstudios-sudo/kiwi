@@ -115,9 +115,17 @@ export default function CustomerModal({
     if (e) e.preventDefault();
 
     const cleanPhone = phone.replace(/\D/g, '');
-    if (cleanPhone.length < 8) {
-      toast.error('Please enter a valid mobile number (at least 8 digits)');
+    const cleanName = name.trim();
+    const cleanAddress = address.trim();
+
+    if (cleanPhone.length > 0 && cleanPhone.length < 8) {
+      toast.error('Enter at least 8 digits for mobile, or leave mobile blank');
       phoneInputRef.current?.focus();
+      return;
+    }
+
+    if (!cleanPhone && !cleanName && !cleanAddress) {
+      toast.error('Enter a mobile number, name, or address');
       return;
     }
 
@@ -127,13 +135,14 @@ export default function CustomerModal({
       return;
     }
 
-    const finalName = name.trim() || existingProfile?.name || 'Customer';
+    const finalName = cleanName || existingProfile?.name || 'Customer';
+    const finalAddress = cleanAddress || existingProfile?.address || '';
     setIsSaving(true);
 
     const payload = {
       name: finalName,
       phone: cleanPhone,
-      address: address.trim() || existingProfile?.address || '',
+      address: finalAddress,
       gstin: cleanGstin || existingProfile?.gstin || '',
       points: existingProfile?.points || customer?.points || 0,
       khataBalance: existingProfile?.khataBalance || customer?.khataBalance || 0,
@@ -143,18 +152,21 @@ export default function CustomerModal({
     };
 
     try {
-      if (restaurant?.id) {
+      if (restaurant?.id && cleanPhone.length >= 8) {
         await ensureAnonymousAuth();
         await setDoc(doc(db, 'restaurants', restaurant.id, 'customers', cleanPhone), payload, { merge: true });
       }
       onAttach(payload);
-      toast.success(`Attached: ${finalName} (${cleanPhone})`, { icon: '👤' });
+      toast.success(
+        cleanPhone ? `Attached: ${finalName} (${cleanPhone})` : `Attached: ${cleanName || finalAddress}`,
+        { icon: '👤' }
+      );
       onClose();
     } catch (err) {
       console.warn('Customer save error:', err?.message);
       // Fallback: attach directly to current order
       onAttach(payload);
-      toast.success(`Attached to order: ${finalName}`);
+      toast.success(`Attached to order: ${cleanName || finalAddress || finalName}`);
       onClose();
     } finally {
       setIsSaving(false);
@@ -542,7 +554,7 @@ export default function CustomerModal({
 
             <button
               type="submit"
-              disabled={isSaving || phone.replace(/\D/g, '').length < 8}
+              disabled={isSaving || (phone.replace(/\D/g, '').length === 0 ? (!name.trim() && !address.trim()) : phone.replace(/\D/g, '').length < 8)}
               className="btn btn-primary"
               style={{
                 flex: 1.4,
