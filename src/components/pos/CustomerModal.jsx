@@ -293,7 +293,7 @@ export default function CustomerModal({
               <input
                 ref={phoneInputRef}
                 type="tel"
-                className="form-input"
+                className="form-input customer-modal-input"
                 placeholder="10-digit mobile"
                 value={phone}
                 onChange={handlePhoneChange}
@@ -363,7 +363,7 @@ export default function CustomerModal({
             <input
               ref={nameInputRef}
               type="text"
-              className="form-input"
+              className="form-input customer-modal-input"
               placeholder="Customer name"
               value={name}
               onChange={e => setName(e.target.value)}
@@ -392,7 +392,7 @@ export default function CustomerModal({
             </label>
             <input
               type="text"
-              className="form-input"
+              className="form-input customer-modal-input"
               placeholder="Street, flat, landmark (optional)"
               value={address}
               onChange={e => setAddress(e.target.value)}
@@ -456,7 +456,7 @@ export default function CustomerModal({
                   id="customer-gstin-input"
                   type="text"
                   maxLength={15}
-                  className="form-input"
+                  className="form-input customer-modal-input"
                   placeholder="27AAAAA0000A1Z5"
                   value={gstin}
                   onChange={e => setGstin(e.target.value.toUpperCase())}

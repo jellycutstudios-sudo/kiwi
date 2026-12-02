@@ -23702,6 +23702,25 @@ html.dark .modal-footer {
   color: #ffffff !important;
 }
 
+.customer-modal-input {
+  border: none !important;
+  outline: none;
+  background: var(--color-bg-secondary) !important;
+  color: var(--color-label) !important;
+  box-shadow: none !important;
+}
+
+.customer-modal-input:focus {
+  border: none !important;
+  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.35) !important;
+}
+
+[data-theme="dark"] .customer-modal-input {
+  background: rgba(255, 255, 255, 0.06) !important;
+  color: #ffffff !important;
+  border: none !important;
+}
+
 .payment-denom-btn {
   padding: 12px 14px;
   min-height: 52px;
