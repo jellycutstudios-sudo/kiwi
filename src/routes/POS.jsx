@@ -2760,39 +2760,6 @@ export default function POS() {
                   </div>
                 ) : (
                   <>
-                    {/* Dual-Tier Subcategory Pill Bar — Clean Assigned Subcategories with 1-Tap Toggle */}
-                    {availableSubCategories.length > 0 && (
-                      <div
-                        className={`pos-subcategory-bar ${activeCat === 'all' && activeSubCat === 'all' ? 'is-all-cats' : ''}`}
-                        role="tablist"
-                        aria-label="Sub-Categories"
-                      >
-                        {availableSubCategories.map(sub => {
-                          const isActive = activeSubCat.toLowerCase() === sub.name.toLowerCase();
-                          return (
-                            <button
-                              key={sub.name}
-                              type="button"
-                              role="tab"
-                              aria-selected={isActive}
-                              className={`pos-subcat-pill ${isActive ? 'active' : ''}`}
-                              onPointerDown={(e) => fireInstantMouse(e, () => {
-                                hapticTap('light');
-                                setActiveSubCat(isActive ? 'all' : sub.name);
-                              })}
-                              onClick={(e) => fireClickIfNotHandled(e, () => {
-                                hapticTap('light');
-                                setActiveSubCat(isActive ? 'all' : sub.name);
-                              })}
-                            >
-                              <span>{sub.name}</span>
-                              <span className="pos-subcat-count">{sub.count}</span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-
                     <div
                       className={`menu-grid ${menuDensity === 'dense' ? 'dense' : ''} ${isModernGrid && !trimmedSearch ? 'toast-board' : ''}`}
                       onWheel={isModernGrid && !trimmedSearch ? (e) => {
@@ -2922,6 +2889,39 @@ export default function POS() {
                         );
                       })}
                     </div>
+
+                    {/* Dual-Tier Subcategory Pill Bar — Bottom-docked above POS nav for thumb reach */}
+                    {availableSubCategories.length > 0 && (
+                      <div
+                        className={`pos-subcategory-bar ${activeCat === 'all' && activeSubCat === 'all' ? 'is-all-cats' : ''}`}
+                        role="tablist"
+                        aria-label="Sub-Categories"
+                      >
+                        {availableSubCategories.map(sub => {
+                          const isActive = activeSubCat.toLowerCase() === sub.name.toLowerCase();
+                          return (
+                            <button
+                              key={sub.name}
+                              type="button"
+                              role="tab"
+                              aria-selected={isActive}
+                              className={`pos-subcat-pill ${isActive ? 'active' : ''}`}
+                              onPointerDown={(e) => fireInstantMouse(e, () => {
+                                hapticTap('light');
+                                setActiveSubCat(isActive ? 'all' : sub.name);
+                              })}
+                              onClick={(e) => fireClickIfNotHandled(e, () => {
+                                hapticTap('light');
+                                setActiveSubCat(isActive ? 'all' : sub.name);
+                              })}
+                            >
+                              <span>{sub.name}</span>
+                              <span className="pos-subcat-count">{sub.count}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
                   </>
                 )}
               </>
