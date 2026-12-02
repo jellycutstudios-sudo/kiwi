@@ -540,17 +540,41 @@ export default function ActiveOrdersModal({
   const handleMoveOrderTable = async (order, targetTable) => {
     if (!order?.id || !targetTable?.id || !restaurant?.id) return;
     setMovingTableId(targetTable.id);
+    const oldTableId = order.tableId;
     try {
-      await updateDoc(doc(db, 'restaurants', restaurant.id, 'orders', order.id), {
-        tableId: targetTable.id,
-        tableName: targetTable.name,
-        updatedAt: new Date().toISOString()
-      });
+      const updates = [
+        updateDoc(doc(db, 'restaurants', restaurant.id, 'orders', order.id), {
+          tableId: targetTable.id,
+          tableName: targetTable.name,
+          updatedAt: new Date().toISOString()
+        }),
+        updateDoc(doc(db, 'restaurants', restaurant.id, 'tables', targetTable.id), {
+          status: 'occupied',
+          currentOrderId: order.id
+        })
+      ];
+      if (oldTableId && oldTableId !== targetTable.id) {
+        updates.push(
+          updateDoc(doc(db, 'restaurants', restaurant.id, 'tables', oldTableId), {
+            status: 'free',
+            currentOrderId: null
+          })
+        );
+      }
+      await Promise.all(updates);
+
       useOrderStore.setState(state => ({
         activeOrders: (state.activeOrders || []).map(o =>
           o.id === order.id ? { ...o, tableId: targetTable.id, tableName: targetTable.name } : o
         ),
         ...(state.editingOrderId === order.id ? { tableId: targetTable.id, tableName: targetTable.name } : {})
+      }));
+      useTableStore.setState(state => ({
+        tables: (state.tables || []).map(t => {
+          if (t.id === targetTable.id) return { ...t, status: 'occupied', currentOrderId: order.id };
+          if (oldTableId && t.id === oldTableId) return { ...t, status: 'free', currentOrderId: null };
+          return t;
+        })
       }));
       toast.success(`Moved to Table ${targetTable.name}`, { id: 'pos-action' });
       setActiveTableMenuOrderId(null);
@@ -1896,6 +1920,8 @@ export default function ActiveOrdersModal({
                               display: 'flex',
                               flexDirection: 'column',
                               gap: 10,
+                              position: 'relative',
+                              zIndex: activeTableMenuOrderId === order.id ? 25 : undefined,
                               boxShadow: isOnlinePending
                                 ? '0 0 0 1.5px rgba(168, 85, 247, 0.55), var(--shadow-sm)'
                                 : isReady
@@ -1919,9 +1945,10 @@ export default function ActiveOrdersModal({
                                         display: 'inline-flex',
                                         alignItems: 'center',
                                         gap: 6,
-                                        padding: '3px 9px 3px 0',
+                                        padding: '3px 9px 3px 6px',
                                         borderRadius: 8,
                                         border: 'none',
+                                        outline: 'none',
                                         background: activeTableMenuOrderId === order.id ? 'rgba(99, 102, 241, 0.14)' : 'transparent',
                                         fontSize: 16,
                                         fontWeight: 800,
@@ -1947,7 +1974,10 @@ export default function ActiveOrdersModal({
                                         .filter(o => o.tableId && !['cancelled', 'void', 'voided', 'settled'].includes(String(o.status || '').toLowerCase()))
                                         .map(o => o.tableId)
                                     );
-                                    const freeTables = (tables || []).filter(t => t.id !== order.tableId && !occupiedIds.has(t.id)).slice(0, 12);
+                                    const freeTables = (tables || [])
+                                      .filter(t => t.id !== order.tableId && !occupiedIds.has(t.id))
+                                      .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), undefined, { numeric: true, sensitivity: 'base' }))
+                                      .slice(0, 12);
                                     return (
                                       <div
                                         onClick={e => e.stopPropagation()}
