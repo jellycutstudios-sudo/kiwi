@@ -2886,8 +2886,15 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator:hover {
   cursor: pointer;
   user-select: none;
   touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  outline: none !important;
   transition: none !important;
   transform: none !important;
+}
+
+.pos-menu-panel.categories-left .category-chip:focus,
+.pos-menu-panel.categories-left .category-chip:focus-visible {
+  outline: none !important;
 }
 
 .pos-menu-panel.categories-left .category-chip:hover,
