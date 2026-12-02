@@ -771,18 +771,18 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
 
   return (
     <div className="modal-overlay payment-modal-overlay" onClick={e => e.target === e.currentTarget && onClose()} style={{ backdropFilter: 'blur(8px)', background: 'rgba(0, 0, 0, 0.68)' }}>
-      <div className="modal animate-slide-up payment-modal-mobile" style={{ maxWidth: 620, width: 'min(620px, 95vw)', maxHeight: '94dvh', borderRadius: 24, overflow: 'hidden', border: '1px solid rgba(255, 255, 255, 0.1)', boxShadow: '0 25px 60px -15px rgba(0, 0, 0, 0.5)', display: 'flex', flexDirection: 'column' }}>
+      <div className="modal animate-slide-up payment-modal-mobile" style={{ maxWidth: 620, width: 'min(620px, 95vw)', maxHeight: '94dvh', borderRadius: 24, overflow: 'hidden', border: 'none', boxShadow: '0 25px 60px -15px rgba(0, 0, 0, 0.55)', display: 'flex', flexDirection: 'column' }}>
         {/* Unified Calm Header + Hero Amount */}
-        <div style={{ padding: '16px 22px 12px', borderBottom: '1px solid var(--color-separator)', flexShrink: 0, position: 'relative' }}>
+        <div style={{ padding: '16px 22px 10px', flexShrink: 0, position: 'relative' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
             <span style={{
-              fontSize: 11.5,
+              fontSize: 12,
               fontWeight: 700,
               color: 'var(--color-label-secondary)',
               background: 'var(--color-bg-secondary)',
-              padding: '4px 10px',
+              padding: '5px 12px',
               borderRadius: 999,
-              border: '1px solid var(--color-separator)'
+              border: 'none'
             }}>
               {orderType === 'delivery'
                 ? `Delivery · ${customerName || customer?.name || 'Customer'}`
@@ -1335,10 +1335,10 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
           {paymentMethod === 'cash' && (
             <div style={{
               marginTop: 0,
-              padding: '12px 14px',
-              background: 'var(--color-bg-secondary)',
-              borderRadius: 14,
-              border: '1px solid var(--color-separator)'
+              padding: '14px 16px',
+              background: 'rgba(255, 255, 255, 0.035)',
+              borderRadius: 16,
+              border: 'none'
             }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
                 <span style={{ fontSize: 11, fontWeight: 800, color: 'var(--color-label-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
@@ -1804,8 +1804,8 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
                   type="button"
                   onClick={() => setShowTipSection(true)}
                   style={{
-                    background: 'none',
-                    border: '1px dashed var(--color-separator)',
+                    background: 'var(--color-bg-secondary)',
+                    border: 'none',
                     minHeight: 42,
                     padding: '0 14px',
                     borderRadius: 10,
@@ -1855,8 +1855,8 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
                   type="button"
                   onClick={() => setIsVoucherOpen(true)}
                   style={{
-                    background: 'none',
-                    border: '1px dashed var(--color-separator)',
+                    background: 'var(--color-bg-secondary)',
+                    border: 'none',
                     minHeight: 42,
                     padding: '0 14px',
                     borderRadius: 10,
@@ -2034,72 +2034,85 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
             )}
           </div>
 
-          {/* Touch-Friendly Receipt & Kitchen Preferences Row */}
+          {/* Touch-Friendly Highlighted Print, Kitchen & WhatsApp Row */}
           {(() => {
-            const getToggleStyle = (active) => ({
-              height: 52,
-              padding: '0 14px',
-              borderRadius: 12,
-              background: active ? 'rgba(16, 185, 129, 0.12)' : 'var(--color-bg-secondary)',
-              border: active ? '1.5px solid rgba(16, 185, 129, 0.4)' : '1px solid var(--color-separator)',
-              color: active ? 'var(--color-label)' : 'var(--color-label-secondary)',
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 8,
-              cursor: 'pointer',
-              fontSize: 14,
-              fontWeight: 700,
-              minWidth: 0,
-              whiteSpace: 'nowrap',
-              touchAction: 'manipulation'
-            });
-            const renderCheckBadge = (checked) => (
+            const getToggleStyle = (active, variant = 'emerald') => {
+              const activeBg = variant === 'amber'
+                ? 'rgba(245, 158, 11, 0.22)'
+                : variant === 'sky'
+                  ? 'rgba(56, 189, 248, 0.22)'
+                  : 'rgba(16, 185, 129, 0.22)';
+              const idleBg = variant === 'amber'
+                ? 'rgba(245, 158, 11, 0.10)'
+                : variant === 'sky'
+                  ? 'rgba(56, 189, 248, 0.10)'
+                  : 'var(--color-bg-secondary)';
+              return {
+                height: 54,
+                padding: '0 14px',
+                borderRadius: 14,
+                background: active ? activeBg : idleBg,
+                border: 'none',
+                color: 'var(--color-label)',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 8,
+                cursor: 'pointer',
+                fontSize: 14.5,
+                fontWeight: 800,
+                minWidth: 0,
+                whiteSpace: 'nowrap',
+                touchAction: 'manipulation',
+                transition: 'background-color 0.12s ease, transform 0.08s ease'
+              };
+            };
+            const renderCheckBadge = (checked, color = '#10b981') => (
               <span style={{
-                width: 20,
-                height: 20,
-                borderRadius: 6,
-                background: checked ? '#10b981' : 'transparent',
-                border: checked ? 'none' : '1.5px solid var(--color-separator-opaque)',
+                width: 22,
+                height: 22,
+                borderRadius: 7,
+                background: checked ? color : 'rgba(148, 163, 184, 0.18)',
+                border: 'none',
                 color: '#fff',
                 display: 'inline-flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 flexShrink: 0
               }}>
-                {checked && <Check size={13} strokeWidth={3} />}
+                {checked && <Check size={14} strokeWidth={3} />}
               </span>
             );
             const hasWa = Boolean((restaurant?.whatsapp?.phoneNumberId || restaurant?.settings?.whatsapp?.phoneNumberId) && (restaurant?.whatsapp?.enabled !== false && restaurant?.settings?.whatsapp?.enabled !== false));
 
             return (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 4 }}>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(100px, 1fr))', gap: 8 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 2 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))', gap: 10 }}>
                   <button
                     type="button"
                     onClick={() => setShouldPrintReceipt(prev => !prev)}
-                    style={getToggleStyle(shouldPrintReceipt)}
+                    style={getToggleStyle(shouldPrintReceipt, 'sky')}
                     title="Print customer receipt"
                   >
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
-                      <Printer size={15} color={shouldPrintReceipt ? '#10b981' : 'var(--color-label-secondary)'} style={{ flexShrink: 0 }} />
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                      <Printer size={18} color={shouldPrintReceipt ? '#38bdf8' : 'var(--color-label)'} style={{ flexShrink: 0 }} />
                       <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>Print</span>
                     </span>
-                    {renderCheckBadge(shouldPrintReceipt)}
+                    {renderCheckBadge(shouldPrintReceipt, '#0284c7')}
                   </button>
 
                   {!isExistingOrder && kitchenEnabled && (
                     <button
                       type="button"
                       onClick={() => setSendToKitchen(prev => !prev)}
-                      style={getToggleStyle(sendToKitchen)}
+                      style={getToggleStyle(sendToKitchen, 'amber')}
                       title={sendToKitchen ? 'Send order to kitchen (KDS & KOT)' : 'Skip kitchen — bill & complete immediately'}
                     >
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
-                        <ChefHat size={15} color={sendToKitchen ? '#10b981' : 'var(--color-label-secondary)'} style={{ flexShrink: 0 }} />
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                        <ChefHat size={18} color={sendToKitchen ? '#fbbf24' : 'var(--color-label)'} style={{ flexShrink: 0 }} />
                         <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>Kitchen</span>
                       </span>
-                      {renderCheckBadge(sendToKitchen)}
+                      {renderCheckBadge(sendToKitchen, '#f59e0b')}
                     </button>
                   )}
 
@@ -2107,15 +2120,15 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
                     <button
                       type="button"
                       onClick={() => setEditingWaPhone(p => !p)}
-                      style={getToggleStyle(Boolean(customerPhone || customer?.phone))}
+                      style={getToggleStyle(Boolean(customerPhone || customer?.phone), 'emerald')}
                     >
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-                        <Phone size={14} color={(customerPhone || customer?.phone) ? '#10b981' : 'var(--color-label-secondary)'} style={{ flexShrink: 0 }} />
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
+                        <Phone size={16} color={(customerPhone || customer?.phone) ? '#10b981' : 'var(--color-label-secondary)'} style={{ flexShrink: 0 }} />
                         <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
                           {(customerPhone || customer?.phone) ? (customerPhone || customer?.phone) : 'WhatsApp'}
                         </span>
                       </span>
-                      <span style={{ fontSize: 11.5, color: '#10b981', fontWeight: 750, flexShrink: 0 }}>
+                      <span style={{ fontSize: 12, color: '#10b981', fontWeight: 800, flexShrink: 0 }}>
                         {editingWaPhone ? 'Done' : ((customerPhone || customer?.phone) ? 'Edit' : '+')}
                       </span>
                     </button>
@@ -2151,18 +2164,17 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
         </div>
 
         <div className="modal-footer" style={{
-          padding: '14px 22px',
-          borderTop: '1px solid var(--color-separator)',
+          padding: '12px 22px 18px',
           display: 'flex',
           gap: 10,
-          background: 'var(--color-bg-elevated)',
+          background: 'transparent',
           flexShrink: 0
         }}>
           <button 
             className="btn btn-secondary" 
             onClick={onClose} 
             id="payment-cancel-btn"
-            style={{ flex: '0 0 auto', padding: '0 22px', height: 54, borderRadius: 14, fontWeight: 700, fontSize: 15, touchAction: 'manipulation' }}
+            style={{ flex: '0 0 auto', padding: '0 22px', height: 54, borderRadius: 14, fontWeight: 700, fontSize: 15, border: 'none', touchAction: 'manipulation' }}
           >
             {t('cancel')}
           </button>

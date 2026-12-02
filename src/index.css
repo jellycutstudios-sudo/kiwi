@@ -23643,66 +23643,62 @@ html.dark .modal-footer {
   padding: 14px 6px;
   min-height: 66px;
   border-radius: 14px;
-  border: 1px solid var(--color-separator);
-  background: var(--color-bg-elevated);
+  border: none;
+  background: var(--color-bg-secondary);
   color: var(--color-label);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+  box-shadow: none;
   cursor: pointer;
-  transition: all 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: background-color 0.12s ease, transform 0.08s ease;
   font-family: var(--font-family);
   touch-action: manipulation;
 }
 
 .payment-method-btn:hover:not(.selected) {
-  background: var(--color-bg-secondary);
-  border-color: var(--color-separator-opaque);
+  background: var(--color-bg-tertiary, rgba(15, 23, 42, 0.08));
 }
 
 .payment-method-btn.selected {
-  border: 1.5px solid #0f172a;
+  border: none;
   background: #0f172a;
   color: #ffffff;
-  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.25);
-  transform: translateY(-1px);
+  box-shadow: none;
 }
 
 [data-theme="dark"] .payment-method-btn {
-  background: #181926;
-  border-color: rgba(255, 255, 255, 0.09);
-  color: #d1d5db;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+  background: rgba(255, 255, 255, 0.05);
+  color: #cbd5e1;
+  box-shadow: none;
 }
 
 [data-theme="dark"] .payment-method-btn:hover:not(.selected) {
-  background: #202232;
-  border-color: rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.09);
   color: #ffffff;
 }
 
 [data-theme="dark"] .payment-method-btn.selected {
-  background: rgba(56, 189, 248, 0.16);
-  border: 1.5px solid #38bdf8;
+  background: rgba(56, 189, 248, 0.2);
+  border: none;
   color: #ffffff;
-  box-shadow: 0 0 16px rgba(56, 189, 248, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  box-shadow: none;
 }
 
 .payment-cash-input {
   font-size: 22px;
   font-weight: 800;
   height: 48px;
-  border-radius: 10px;
+  border-radius: 12px;
   padding-left: 36px;
   padding-right: 36px;
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
   background: var(--color-bg-elevated);
   color: var(--color-label);
-  border: 1px solid var(--color-separator);
+  border: none;
 }
 
 [data-theme="dark"] .payment-cash-input {
-  background: #161722 !important;
-  border-color: rgba(255, 255, 255, 0.14) !important;
+  background: rgba(255, 255, 255, 0.06) !important;
+  border: none !important;
   color: #ffffff !important;
 }
 
@@ -23711,46 +23707,43 @@ html.dark .modal-footer {
   min-height: 52px;
   background: var(--color-bg-elevated);
   color: var(--color-label);
-  border: 1px solid var(--color-separator);
+  border: none;
   border-radius: 12px;
   cursor: pointer;
-  transition: all 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: background-color 0.12s ease, transform 0.08s ease;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+  box-shadow: none;
   touch-action: manipulation;
 }
 
 .payment-denom-btn:hover:not(.selected) {
-  background: var(--color-bg-secondary);
-  border-color: var(--color-separator-opaque);
+  background: var(--color-bg-tertiary, rgba(15, 23, 42, 0.08));
 }
 
 .payment-denom-btn.selected {
-  background: #0f172a;
+  background: #059669;
   color: #ffffff;
-  border: 1.5px solid #0f172a;
-  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.2);
+  border: none;
+  box-shadow: none;
 }
 
 [data-theme="dark"] .payment-denom-btn {
-  background: #181926;
-  border-color: rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.06);
   color: #ffffff;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+  box-shadow: none;
 }
 
 [data-theme="dark"] .payment-denom-btn:hover:not(.selected) {
-  background: #202232;
-  border-color: rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.1);
 }
 
 [data-theme="dark"] .payment-denom-btn.selected {
-  background: rgba(16, 185, 129, 0.18);
-  border: 1.5px solid #10b981;
+  background: rgba(16, 185, 129, 0.24);
+  border: none;
   color: #ffffff;
-  box-shadow: 0 0 14px rgba(16, 185, 129, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  box-shadow: none;
 }
 
 .payment-bill-btn {
