@@ -422,17 +422,16 @@ export default function AppShell() {
               </button>
             )}
 
-            {/* Clean Minimal Burger Menu + Rupos SVG Logo on POS */}
+            {/* Clean Rupos SVG Logo on POS */}
             {isPOS && (
               <button
                 type="button"
                 className="pos-topbar-brand-btn"
                 onClick={() => setMobileSidebarOpen(prev => !prev)}
                 id="pos-topbar-brand-btn"
-                title="Rupos — Tap to open navigation"
-                aria-label="Open navigation menu"
+                title="Rupos"
+                aria-label="Rupos"
               >
-                <Menu size={15} strokeWidth={2.2} className="pos-topbar-brand-menu-icon" />
                 <img
                   src="/logorupos.svg"
                   alt="Rupos"
