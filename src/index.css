@@ -25654,12 +25654,13 @@ html.dark .btn-secondary:hover {
 
 .modal-unified-editor .modal-header {
   flex-shrink: 0;
-  padding: calc(14px + env(safe-area-inset-top, 0px)) 24px 14px;
+  padding: calc(10px + env(safe-area-inset-top, 0px)) 20px 10px;
   border-bottom: 1px solid var(--border);
   background: var(--bg);
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 16px;
 }
 
 .modal-tabs-segmented-wrapper {
@@ -25773,9 +25774,9 @@ html.dark .btn-secondary:hover {
 }
 
 .menu-editor-desktop-right-tabs {
-  padding: 12px 24px 10px;
-  border-bottom: 1px solid var(--border);
-  background: var(--surface);
+  padding: 0;
+  border-bottom: none;
+  background: transparent;
   flex-shrink: 0;
 }
 

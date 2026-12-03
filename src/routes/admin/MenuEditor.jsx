@@ -2438,11 +2438,11 @@ export default function MenuEditor() {
       {showItemForm && (
         <div className="modal-overlay" onClick={e => e.target === e.currentTarget && setShowItemForm(false)}>
           <div className="modal modal-unified-editor">
-            {/* Modal Header */}
-            <div className="modal-header">
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <div>
-                  <h2 className="modal-title" style={{ margin: 0, fontSize: '17px' }}>
+            {/* Unified Top Bar: Title + Desktop Right-Pane Tabs + Primary Actions */}
+            <div className="modal-header menu-editor-unified-header">
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+                <div style={{ minWidth: 0 }}>
+                  <h2 className="modal-title" style={{ margin: 0, fontSize: '16px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                     {editItem ? `Edit: ${editItem.name || 'Item'}` : `Add New ${terms.item || 'Item'}`}
                   </h2>
                   <span style={{ fontSize: '11px', color: 'var(--color-label-secondary)' }}>
@@ -2453,15 +2453,62 @@ export default function MenuEditor() {
                   </span>
                 </div>
               </div>
-              <button
-                className="btn btn-secondary btn-icon"
-                id="close-item-modal-btn"
-                onClick={() => setShowItemForm(false)}
-                title="Close"
-                style={{ width: 42, height: 42, minWidth: 42, minHeight: 42, borderRadius: 12, display: 'flex', alignItems: 'center', justifyContent: 'center', touchAction: 'manipulation' }}
-              >
-                <X size={18} />
-              </button>
+
+              {/* Desktop Right-Pane Switcher (inline in header) */}
+              <div className="menu-editor-desktop-right-tabs">
+                <div className="modal-tabs-segmented" style={{ gridTemplateColumns: 'repeat(2, auto)', padding: 3 }}>
+                  <button
+                    type="button"
+                    className={`modal-tab-segmented-btn ${activeTab !== 'recipe' ? 'active' : ''}`}
+                    onClick={() => switchTab('modifiers')}
+                    style={{ minHeight: 32, padding: '5px 12px', fontSize: '12.5px' }}
+                  >
+                    Portions & Add-ons
+                    {(itemForm.modifierGroups?.length ?? 0) > 0 && (
+                      <span className="modal-tab-badge">{itemForm.modifierGroups.length}</span>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    className={`modal-tab-segmented-btn ${activeTab === 'recipe' ? 'active' : ''}`}
+                    onClick={() => switchTab('recipe')}
+                    style={{ minHeight: 32, padding: '5px 12px', fontSize: '12.5px' }}
+                  >
+                    Recipe & COGS
+                    {(itemForm.recipe?.length ?? 0) > 0 && (
+                      <span className="modal-tab-badge">{itemForm.recipe.length}</span>
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+                <button
+                  className="btn btn-secondary"
+                  id="cancel-item-btn"
+                  onClick={() => setShowItemForm(false)}
+                  style={{ height: 36, padding: '0 14px', fontSize: '12.5px', fontWeight: 600, borderRadius: '9px', touchAction: 'manipulation' }}
+                >
+                  Cancel
+                </button>
+                <button
+                  className="btn btn-primary"
+                  id="save-item-btn"
+                  onClick={saveItem}
+                  style={{ height: 36, padding: '0 18px', fontSize: '12.5px', fontWeight: 700, borderRadius: '9px', touchAction: 'manipulation' }}
+                >
+                  {editItem ? 'Save Changes' : 'Add Item'}
+                </button>
+                <button
+                  className="btn btn-secondary btn-icon"
+                  id="close-item-modal-btn"
+                  onClick={() => setShowItemForm(false)}
+                  title="Close"
+                  style={{ width: 36, height: 36, minWidth: 36, minHeight: 36, borderRadius: 9, display: 'flex', alignItems: 'center', justifyContent: 'center', touchAction: 'manipulation' }}
+                >
+                  <X size={16} />
+                </button>
+              </div>
             </div>
 
             {/* Segmented Pill Tab Bar (Mobile: 3 tabs; Desktop Split-View: Right-pane switcher only) */}
@@ -3116,32 +3163,6 @@ export default function MenuEditor() {
 
               {/* Right Pane: Portions & Add-ons / Recipe & COGS */}
               <div className={`menu-editor-right-pane ${activeTab === 'general' ? 'is-hidden-mobile' : ''}`}>
-                {/* Desktop Right-Pane Switcher */}
-                <div className="menu-editor-desktop-right-tabs">
-                  <div className="modal-tabs-segmented" style={{ maxWidth: 380 }}>
-                    <button
-                      type="button"
-                      className={`modal-tab-segmented-btn ${activeTab !== 'recipe' ? 'active' : ''}`}
-                      onClick={() => switchTab('modifiers')}
-                    >
-                      Portions & Add-ons
-                      {(itemForm.modifierGroups?.length ?? 0) > 0 && (
-                        <span className="modal-tab-badge">{itemForm.modifierGroups.length}</span>
-                      )}
-                    </button>
-                    <button
-                      type="button"
-                      className={`modal-tab-segmented-btn ${activeTab === 'recipe' ? 'active' : ''}`}
-                      onClick={() => switchTab('recipe')}
-                    >
-                      Recipe & COGS
-                      {(itemForm.recipe?.length ?? 0) > 0 && (
-                        <span className="modal-tab-badge">{itemForm.recipe.length}</span>
-                      )}
-                    </button>
-                  </div>
-                </div>
-
                 {/* Portions & Add-ons Section */}
                 {activeTab !== 'recipe' && (
                   <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
@@ -3706,26 +3727,6 @@ export default function MenuEditor() {
               </div>
                 )}
               </div>
-            </div>
-
-            {/* Modal Footer (Sticky) */}
-            <div className="modal-footer" style={{ padding: '14px 24px', gap: '12px' }}>
-              <button
-                className="btn btn-secondary"
-                id="cancel-item-btn"
-                onClick={() => setShowItemForm(false)}
-                style={{ height: 44, padding: '0 22px', fontSize: '13.5px', fontWeight: 600, borderRadius: '10px', touchAction: 'manipulation' }}
-              >
-                Cancel
-              </button>
-              <button
-                className="btn btn-primary"
-                id="save-item-btn"
-                onClick={saveItem}
-                style={{ height: 44, padding: '0 26px', fontSize: '13.5px', fontWeight: 700, borderRadius: '10px', touchAction: 'manipulation' }}
-              >
-                {editItem ? 'Save Changes' : 'Add Item'}
-              </button>
             </div>
           </div>
         </div>
