@@ -81,7 +81,7 @@ describe('MenuEditor Enhancements: All Items, Global Search, and Category Reorde
     const sidebarAll = document.getElementById('cat-sidebar-all');
     expect(sidebarAll).toBeTruthy();
     expect(sidebarAll.textContent).toContain('All Items');
-    expect(sidebarAll.textContent).toMatch(/3 total (items|dishes)/);
+    expect(sidebarAll.textContent).toContain('3');
 
     const mobileStripAll = document.getElementById('cat-mobile-strip-all');
     expect(mobileStripAll).toBeTruthy();
@@ -228,8 +228,8 @@ describe('MenuEditor Enhancements: All Items, Global Search, and Category Reorde
       fireEvent.click(reorderBtn);
     });
 
-    // Find shift buttons
-    const moveRightBtns = screen.getAllByTitle('Move item right / later');
+    // Find shift buttons (List View default uses Move item down)
+    const moveRightBtns = screen.getAllByTitle('Move item down');
     expect(moveRightBtns.length).toBeGreaterThan(0);
 
     // Shift first item (Cheeseburger Deluxe) to the right

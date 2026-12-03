@@ -92,11 +92,11 @@ export default function MenuEditor() {
   const [viewMode, setViewModeState] = useState(() => {
     try {
       const saved = localStorage.getItem('kiwi_menu_editor_view_mode');
-      return saved === 'list' || saved === 'grid' ? saved : 'grid';
+      return saved === 'list' || saved === 'grid' ? saved : 'list';
     } catch {
-      return 'grid';
+      return 'list';
     }
-  }); // 'grid' | 'list'
+  }); // 'list' | 'grid'
   const setViewMode = (mode) => {
     setViewModeState(mode);
     try {
@@ -1121,6 +1121,17 @@ export default function MenuEditor() {
           >
             <FileSpreadsheet size={14} /> Bulk CSV
           </button>
+          {categories.length > 0 && (
+            <button
+              type="button"
+              className="btn btn-primary btn-sm desktop-only"
+              id="add-item-btn"
+              onClick={() => openAddItemModal(isAllItems ? null : activeCatId)}
+              style={{ height: 36, padding: '0 14px', fontSize: '12.5px', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 6, borderRadius: 'var(--radius-md)' }}
+            >
+              <Plus size={15} /> Add {terms.item || 'Item'}
+            </button>
+          )}
         </div>
       </div>
 
@@ -1204,26 +1215,20 @@ export default function MenuEditor() {
                   onClick={() => { setActiveCat('all'); setIsReorderMode(false); setMobileViewTab('items'); }}
                   style={{
                     borderBottom: '1px solid var(--color-separator-opaque)',
-                    borderLeft: `4px solid ${allColors.stripe}`,
+                    borderLeft: `3px solid ${allColors.stripe}`,
+                    marginBottom: 4,
                   }}
                 >
                   <div className="cat-item-icon-box" style={{ background: isAllItems ? 'var(--color-accent)' : 'var(--color-fill)', color: isAllItems ? '#ffffff' : 'inherit' }}>
                     <span>🍽️</span>
                   </div>
-                  <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <span className="cat-item-name" style={{ fontWeight: 700 }}>
-                        All Items
-                      </span>
-                      {isAllItems && (
-                        <span className="badge badge-accent mobile-only" style={{ fontSize: '9.5px', padding: '1px 6px' }}>Active</span>
-                      )}
-                    </div>
-                    <span className="cat-item-count">
-                      {allDishes.length} total {terms.items?.toLowerCase() || 'items'}
-                    </span>
-                  </div>
-                  <ChevronRight size={18} className="cat-item-chevron mobile-only" />
+                  <span className="cat-item-name" style={{ flex: 1, minWidth: 0, fontWeight: 700 }}>
+                    All Items
+                  </span>
+                  <span className="cat-item-count">
+                    {allDishes.length}
+                  </span>
+                  <ChevronRight size={16} className="cat-item-chevron mobile-only" />
                 </div>
               );
             })()}
@@ -1244,76 +1249,63 @@ export default function MenuEditor() {
                   className={`menu-editor-cat-item ${isSelected ? 'active' : ''} ${isDragging ? 'is-dragging' : ''} ${isOver ? 'drag-over' : ''}`}
                   onClick={() => { setActiveCat(c.id); setMobileViewTab('items'); }}
                   style={{
-                    borderLeft: `4px solid ${catColors.stripe}`,
+                    borderLeft: `3px solid ${catColors.stripe}`,
                   }}
                 >
                   <span
                     className="cat-drag-handle"
                     title="Drag to reorder category"
                     onClick={(e) => e.stopPropagation()}
-                    style={{ marginTop: 2 }}
                   >
-                    <GripVertical size={14} />
+                    <GripVertical size={13} />
                   </span>
                   <div className="cat-item-icon-box">
                     <span>{c.emoji || '🍽️'}</span>
                   </div>
-                  <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: '3px' }}>
-                    {/* Line 1: Full-width Category Name */}
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 }}>
-                      <span className="cat-item-name" style={{ flex: 1, minWidth: 0, fontSize: '13.5px', fontWeight: 650 }} title={c.name}>
-                        {c.name}
-                      </span>
-                      {isSelected && (
-                        <span className="badge badge-accent mobile-only" style={{ fontSize: '9.5px', padding: '1px 6px', flexShrink: 0 }}>Active</span>
-                      )}
-                    </div>
-
-                    {/* Line 2: Count metadata on left & Quick actions on right */}
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '4px', marginTop: '2px' }}>
-                      <span className="cat-item-count" style={{ whiteSpace: 'nowrap' }}>
-                        {c.items?.length ?? 0} {terms.items?.toLowerCase() || 'items'}
-                      </span>
-                      <div className="cat-item-actions" onClick={e => e.stopPropagation()}>
-                        <button
-                          type="button"
-                          onClick={() => moveCategory(index, -1)}
-                          disabled={index === 0}
-                          className="cat-touch-action-btn reorder-btn"
-                          title="Move category up"
-                        >
-                          <ChevronUp size={12} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => moveCategory(index, 1)}
-                          disabled={index === categories.length - 1}
-                          className="cat-touch-action-btn reorder-btn"
-                          title="Move category down"
-                        >
-                          <ChevronDown size={12} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => openEditCategory(c)}
-                          className="cat-touch-action-btn edit"
-                          title="Edit category"
-                          id={`edit-cat-${c.id}`}
-                        >
-                          <Edit2 size={12} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => deleteCategory(c.id)}
-                          className="cat-touch-action-btn delete"
-                          title="Delete category"
-                        >
-                          <Trash2 size={12} />
-                        </button>
-                      </div>
-                    </div>
+                  <span className="cat-item-name" style={{ flex: 1, minWidth: 0 }} title={c.name}>
+                    {c.name}
+                  </span>
+                  <span className="cat-item-count">
+                    {c.items?.length ?? 0}
+                  </span>
+                  <div className="cat-item-actions" onClick={e => e.stopPropagation()}>
+                    <button
+                      type="button"
+                      onClick={() => moveCategory(index, -1)}
+                      disabled={index === 0}
+                      className="cat-touch-action-btn reorder-btn"
+                      title="Move category up"
+                    >
+                      <ChevronUp size={12} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => moveCategory(index, 1)}
+                      disabled={index === categories.length - 1}
+                      className="cat-touch-action-btn reorder-btn"
+                      title="Move category down"
+                    >
+                      <ChevronDown size={12} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openEditCategory(c)}
+                      className="cat-touch-action-btn edit"
+                      title="Edit category"
+                      id={`edit-cat-${c.id}`}
+                    >
+                      <Edit2 size={12} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => deleteCategory(c.id)}
+                      className="cat-touch-action-btn delete"
+                      title="Delete category"
+                    >
+                      <Trash2 size={12} />
+                    </button>
                   </div>
-                  <ChevronRight size={18} className="cat-item-chevron mobile-only" />
+                  <ChevronRight size={16} className="cat-item-chevron mobile-only" />
                 </div>
               );
             })}
@@ -1328,44 +1320,44 @@ export default function MenuEditor() {
         {/* Items panel */}
         <div className={`card ${mobileViewTab !== 'items' ? 'desktop-only' : ''}`} style={{ flex: 1 }}>
           {/* Desktop Card Header */}
-          <div className="card-header desktop-only" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 'var(--space-3)' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <span className="card-title" style={{ margin: 0 }}>
+          <div className="card-header desktop-only" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 'var(--space-3)', flexWrap: 'wrap', padding: '12px 16px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+              <span className="card-title" style={{ margin: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', fontSize: '15px' }}>
                 {isAllItems ? '🍽️ All Items' : `${activeCatData?.emoji || '🍽️'} ${activeCatData?.name ?? 'Select a category'}`}
               </span>
-              <span className="badge badge-gray" style={{ fontSize: '11px', fontWeight: 600 }}>
-                {isAllItems ? allDishes.length : (activeCatData?.items?.length ?? 0)} {terms.items?.toLowerCase() || 'items'}
+              <span className="badge badge-gray" style={{ fontSize: '11px', fontWeight: 600, whiteSpace: 'nowrap', flexShrink: 0 }}>
+                {isAllItems ? allDishes.length : (activeCatData?.items?.length ?? 0)}
               </span>
               {!isAllItems && activeCatData && (
                 <button
                   type="button"
                   className="btn btn-secondary btn-icon"
                   onClick={() => openEditCategory(activeCatData)}
-                  style={{ width: 28, height: 28, padding: 0 }}
+                  style={{ width: 26, height: 26, padding: 0, flexShrink: 0 }}
                   title={`Edit ${activeCatData.name}`}
                   id="edit-active-cat-btn"
                 >
-                  <Edit2 size={13} />
+                  <Edit2 size={12} />
                 </button>
               )}
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
               {categories.length > 0 && (
                 <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
                   <Search size={13} style={{ position: 'absolute', left: 10, color: 'var(--color-label-tertiary)', pointerEvents: 'none' }} />
                   <input
                     type="text"
-                    placeholder={isAllItems ? 'Search all items...' : `Search in ${activeCatData?.name || 'category'}...`}
+                    placeholder={isAllItems ? 'Search items...' : `Search ${activeCatData?.name || ''}...`}
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     className="form-input"
                     style={{
                       paddingLeft: 28,
                       paddingRight: searchQuery ? 24 : 10,
-                      height: 32,
+                      height: 30,
                       fontSize: '12px',
-                      width: 170,
+                      width: 200,
                       borderRadius: 8
                     }}
                   />
@@ -1385,21 +1377,21 @@ export default function MenuEditor() {
               <div style={{ display: 'inline-flex', background: 'var(--color-bg-secondary)', padding: '2px', borderRadius: '8px', border: '1px solid var(--color-separator)' }}>
                 <button
                   type="button"
-                  className={`btn btn-sm ${viewMode === 'grid' ? 'btn-primary' : 'btn-secondary'}`}
-                  style={{ padding: '4px 8px', height: 28, borderRadius: 6, border: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-                  onClick={() => setViewMode('grid')}
-                  title="Card Grid"
-                >
-                  <LayoutGrid size={13} />
-                </button>
-                <button
-                  type="button"
                   className={`btn btn-sm ${viewMode === 'list' ? 'btn-primary' : 'btn-secondary'}`}
-                  style={{ padding: '4px 8px', height: 28, borderRadius: 6, border: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                  style={{ padding: '4px 8px', height: 26, borderRadius: 6, border: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
                   onClick={() => setViewMode('list')}
                   title="List View"
                 >
                   <List size={13} />
+                </button>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${viewMode === 'grid' ? 'btn-primary' : 'btn-secondary'}`}
+                  style={{ padding: '4px 8px', height: 26, borderRadius: 6, border: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                  onClick={() => setViewMode('grid')}
+                  title="Card Grid"
+                >
+                  <LayoutGrid size={13} />
                 </button>
               </div>
 
@@ -1410,10 +1402,10 @@ export default function MenuEditor() {
                   onClick={handleBatchAiTranslateCategory}
                   disabled={isBatchTranslating}
                   title={isAllItems ? "Translate all unpolished dishes across entire menu using AI" : "Translate dishes in this category using AI"}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', height: 28 }}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', height: 30 }}
                 >
                   <Sparkles size={13} className={isBatchTranslating ? 'animate-spin' : ''} />
-                  <span>{isBatchTranslating ? 'Translating…' : '✨ AI Polish'}</span>
+                  <span>{isBatchTranslating ? 'Translating…' : 'Polish'}</span>
                 </button>
               )}
 
@@ -1427,7 +1419,7 @@ export default function MenuEditor() {
                     display: 'inline-flex',
                     alignItems: 'center',
                     gap: '5px',
-                    height: 28,
+                    height: 30,
                     fontWeight: isReorderMode ? 700 : 500
                   }}
                   title={isReorderMode ? "Finish arranging items" : "Rearrange item display order for POS terminal"}
@@ -1435,12 +1427,12 @@ export default function MenuEditor() {
                   {isReorderMode ? (
                     <>
                       <Check size={13} />
-                      <span>✓ Done</span>
+                      <span>Done</span>
                     </>
                   ) : (
                     <>
                       <ArrowUpDown size={13} />
-                      <span>⇄ Reorder</span>
+                      <span>Reorder</span>
                     </>
                   )}
                 </button>
@@ -1458,17 +1450,11 @@ export default function MenuEditor() {
                       toast.success(`Arranging items for "${categories[0].name}"`);
                     }
                   }}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', height: 28 }}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', height: 30 }}
                   title="Rearrange item display order for POS terminal"
                 >
                   <ArrowUpDown size={13} />
-                  <span>⇄ Reorder</span>
-                </button>
-              )}
-
-              {categories.length > 0 && (
-                <button className="btn btn-primary btn-sm" id="add-item-btn" onClick={() => openAddItemModal(isAllItems ? null : activeCatId)}>
-                  <Plus size={14} /> Add {terms.item || 'Item'}
+                  <span>Reorder</span>
                 </button>
               )}
             </div>
@@ -2023,10 +2009,6 @@ export default function MenuEditor() {
                           <h4 className="menu-editor-card-title">{item.name}</h4>
                         </div>
 
-                        {item.description && (
-                          <p className="menu-editor-card-desc">{item.description}</p>
-                        )}
-
                         {item.modifierGroups?.length > 0 && (
                           <div className="menu-editor-card-modifiers">
                             <span>⚡ {item.modifierGroups.length} {item.modifierGroups.length === 1 ? 'Portion' : 'Portions'}</span>
@@ -2145,16 +2127,20 @@ export default function MenuEditor() {
                       onDragEnd={isReorderMode ? handleItemDragEnd : undefined}
                       onDrop={isReorderMode ? (e) => handleItemDrop(e, index) : undefined}
                       className={`menu-item-row ${isReorderMode ? 'is-reordering' : ''} ${isDragging ? 'is-dragging' : ''} ${isOver ? 'drag-over' : ''}`}
-                      style={{ opacity: item.available === false ? 0.5 : 1 }}
+                      style={{ opacity: item.available === false ? 0.55 : 1 }}
+                      onClick={() => {
+                        if (isReorderMode) return;
+                        openEditItemModal(item);
+                      }}
                     >
                       {isReorderMode && (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginRight: 6 }} onClick={e => e.stopPropagation()}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginRight: 4 }} onClick={e => e.stopPropagation()}>
                           <GripVertical size={15} style={{ color: 'var(--color-label-tertiary)', cursor: 'grab' }} />
                           <span className="item-pos-badge" style={{ fontSize: '10.5px', padding: '1px 6px' }}>#{index + 1}</span>
                         </div>
                       )}
                       {item.imageUrl ? (
-                        <div style={{ width: 44, height: 44, borderRadius: 'var(--radius-md)', overflow: 'hidden', border: '1.5px solid var(--color-separator)', flexShrink: 0 }}>
+                        <div style={{ width: 38, height: 38, borderRadius: '8px', overflow: 'hidden', border: '1px solid var(--color-separator)', flexShrink: 0 }}>
                           <img src={item.imageUrl} alt={item.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                         </div>
                       ) : (() => {
@@ -2164,11 +2150,11 @@ export default function MenuEditor() {
                             className="dish-monogram-badge"
                             data-palette={visuals.palette}
                             style={{
-                              width: 44,
-                              height: 44,
-                              borderRadius: 'var(--radius-md)',
+                              width: 38,
+                              height: 38,
+                              borderRadius: '8px',
                               overflow: 'hidden',
-                              border: `1.5px solid ${visuals.border}`,
+                              border: `1px solid ${visuals.border}`,
                               background: visuals.bg,
                               display: 'flex',
                               alignItems: 'center',
@@ -2176,14 +2162,14 @@ export default function MenuEditor() {
                               flexShrink: 0
                             }}
                           >
-                            <span className="dish-monogram-text" style={{ color: visuals.color, fontSize: 16, fontWeight: 800, letterSpacing: '-0.02em' }}>
+                            <span className="dish-monogram-text" style={{ color: visuals.color, fontSize: 14, fontWeight: 800, letterSpacing: '-0.02em' }}>
                               {visuals.monogram}
                             </span>
                           </div>
                         );
                       })()}
-                      <div style={{ flex: 1, minWidth: 150 }}>
-                        <div style={{ fontWeight: 'var(--weight-semibold)', fontSize: 'var(--text-subhead)', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                      <div style={{ flex: 1, minWidth: 140 }}>
+                        <div style={{ fontWeight: 'var(--weight-semibold)', fontSize: '13.5px', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                           <span
                             className={isVegetarianItem(item) ? "food-badge-veg" : "food-badge-nonveg"}
                             title={isVegetarianItem(item) ? "Vegetarian" : "Non-Vegetarian"}
@@ -2205,20 +2191,23 @@ export default function MenuEditor() {
                               <span>{item.categoryName}</span>
                             </button>
                           )}
+                          {item.subCategory && (
+                            <span style={{ fontSize: '10.5px', color: '#60a5fa', background: 'rgba(59, 130, 246, 0.12)', padding: '1px 6px', borderRadius: '5px', fontWeight: 600 }}>
+                              {item.subCategory}
+                            </span>
+                          )}
                           {item.highMargin && <span title="High Margin">⭐</span>}
                           {(item.isBestseller || item.bestseller) && <span title="Bestseller">🔥</span>}
-                          {item.barcode && <span style={{ fontSize: '10.5px', color: 'var(--color-label-tertiary)', background: 'var(--color-bg-secondary)', padding: '1px 5px', borderRadius: '4px' }}>🏷️ {item.barcode}</span>}
                           {item.modifierGroups?.length > 0 && (
-                            <span style={{ fontSize: '10.5px', color: 'var(--color-accent)', background: 'var(--color-accent-light, rgba(0,122,255,0.08))', border: '1px solid var(--color-accent)', padding: '1px 6px', borderRadius: '4px', fontWeight: 600 }}>
-                              ⚡ {item.modifierGroups.length} {item.modifierGroups.length === 1 ? 'Portion/Size' : 'Portions/Modifiers'}
+                            <span style={{ fontSize: '10.5px', color: 'var(--color-accent)', background: 'var(--color-accent-light, rgba(0,122,255,0.08))', border: '1px solid var(--color-accent)', padding: '1px 6px', borderRadius: '5px', fontWeight: 600 }}>
+                              ⚡ {item.modifierGroups.length} {item.modifierGroups.length === 1 ? 'Portion' : 'Portions'}
                             </span>
                           )}
                         </div>
-                        {item.description && <div style={{ fontSize: 'var(--text-caption1)', color: 'var(--color-label-secondary)', marginTop: 2 }}>{item.description}</div>}
                       </div>
 
-                      <div className="menu-item-meta-actions">
-                        <div style={{ fontWeight: 'var(--weight-bold)', color: 'var(--color-accent)', minWidth: 80, textAlign: 'right', fontSize: 'var(--text-subhead)' }}>
+                      <div className="menu-item-meta-actions" onClick={e => e.stopPropagation()}>
+                        <div style={{ fontWeight: 'var(--weight-bold)', color: 'var(--color-accent)', minWidth: 76, textAlign: 'right', fontSize: '13.5px', whiteSpace: 'nowrap' }}>
                           {item.modifierGroups?.length > 0 && parseFloat(item.price) === 0 ? (
                             (() => {
                               const allPrices = item.modifierGroups.flatMap(g => g.options?.map(o => o.priceAdd) || []).filter(p => p > 0);
@@ -2232,7 +2221,7 @@ export default function MenuEditor() {
                         </div>
                         <div className="menu-item-actions">
                           {isReorderMode && (
-                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4, marginRight: 4 }} onClick={e => e.stopPropagation()}>
+                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4, marginRight: 4 }}>
                               <button
                                 type="button"
                                 className="cat-touch-action-btn reorder-btn"
@@ -2259,22 +2248,12 @@ export default function MenuEditor() {
                             style={{ cursor: 'pointer', border: 'none', fontFamily: 'var(--font-family)' }}
                             title="Toggle availability"
                           >
-                            {item.available !== false ? 'Available' : 'Unavailable'}
+                            {item.available !== false ? 'Available' : 'Out of Stock'}
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => toggleBestseller(item.categoryId || activeCatId, item)}
-                            className={`badge ${item.isBestseller || item.bestseller ? 'badge-yellow' : 'badge-gray'}`}
-                            style={{ cursor: 'pointer', border: 'none', fontFamily: 'var(--font-family)', display: 'inline-flex', alignItems: 'center', gap: 3 }}
-                            title={item.isBestseller || item.bestseller ? 'Remove Bestseller' : 'Mark as Bestseller'}
-                          >
-                            <span>🔥</span>
-                            <span>{item.isBestseller || item.bestseller ? 'Bestseller' : 'Best'}</span>
-                          </button>
-                          <button className="btn btn-secondary btn-icon btn-sm" onClick={() => openEditItemModal(item)} id={`edit-item-${item.id}`}>
+                          <button className="btn btn-secondary btn-icon btn-sm" onClick={() => openEditItemModal(item)} id={`edit-item-${item.id}`} title="Edit item">
                             <Edit2 size={12} />
                           </button>
-                          <button className="btn btn-icon btn-sm" style={{ color: 'var(--color-red)' }} onClick={() => deleteItem(item.categoryId || activeCatId, item.id)} id={`delete-item-${item.id}`}>
+                          <button className="btn btn-icon btn-sm" style={{ color: 'var(--color-red)' }} onClick={() => deleteItem(item.categoryId || activeCatId, item.id)} id={`delete-item-${item.id}`} title="Delete item">
                             <Trash2 size={12} />
                           </button>
                         </div>
