@@ -156,7 +156,7 @@ export default function TableSelectModal({ restaurantId, currency = 'INR', table
   return (
     <div className="modal-overlay" onClick={e => e.target === e.currentTarget && onClose()}>
       <div className="modal table-select-modal">
-        {/* Single Minimal Top Bar: Search + Free-Only Toggle + Close */}
+        {/* Single Minimal Top Bar (2 clean rows on mobile, 1 row on desktop) */}
         <div className="table-select-controls" style={{ paddingTop: 14 }}>
           <div className="table-select-search-wrap" style={{ flex: 1 }}>
             <Search size={15} className="table-select-search-icon" />
@@ -182,29 +182,31 @@ export default function TableSelectModal({ restaurantId, currency = 'INR', table
             )}
           </div>
 
-          <button
-            type="button"
-            className={`table-filter-pill free ${filterStatus === 'free' ? 'active' : ''}`}
-            onClick={() => setFilterStatus(prev => prev === 'free' ? 'all' : 'free')}
-            title="Show only free tables"
-            style={{ height: 40, padding: '0 14px' }}
-          >
-            <span className="table-filter-dot free" />
-            Free Only ({counts.free})
-          </button>
-
-          {onOpenFloorMap && (
+          <div className="table-select-actions-row" style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
             <button
               type="button"
-              className="table-filter-pill"
-              onClick={onOpenFloorMap}
-              title="Open full visual Floor Map"
-              style={{ height: 40, padding: '0 14px', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+              className={`table-filter-pill free ${filterStatus === 'free' ? 'active' : ''}`}
+              onClick={() => setFilterStatus(prev => prev === 'free' ? 'all' : 'free')}
+              title="Show only free tables"
+              style={{ height: 44, padding: '0 14px', flex: 1 }}
             >
-              <LayoutGrid size={14} />
-              Floor Map
+              <span className="table-filter-dot free" />
+              Free Only ({counts.free})
             </button>
-          )}
+
+            {onOpenFloorMap && (
+              <button
+                type="button"
+                className="table-filter-pill"
+                onClick={onOpenFloorMap}
+                title="Open full visual Floor Map"
+                style={{ height: 44, padding: '0 14px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, flex: 1 }}
+              >
+                <LayoutGrid size={14} />
+                Floor Map
+              </button>
+            )}
+          </div>
 
           <button
             type="button"

@@ -18594,6 +18594,11 @@ html.dark .settings-nav-item.active .settings-nav-icon {
     }
   }
 
+  /* Hide duplicate top operations strip on mobile (Tables & Orders live in bottom thumb dock) */
+  .pos-operations-strip {
+    display: none !important;
+  }
+
   /* Mobile POS Bottom Action Dock (Thumb-Zone Ergonomics) */
   .pos-mobile-bottom-dock {
     display: flex !important;
@@ -21902,16 +21907,47 @@ html.dark .settings-nav-item.active .settings-nav-icon {
   border-bottom: 1px solid var(--color-separator);
   background: var(--color-bg-secondary);
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
   flex-shrink: 0;
 }
 
 @media (min-width: 641px) {
   .table-select-controls {
-    flex-direction: row;
-    align-items: center;
+    flex-wrap: nowrap;
     gap: 10px;
+  }
+
+  .table-select-search-wrap {
+    order: 1;
+  }
+
+  .table-select-actions-row {
+    order: 2;
+  }
+
+  .table-select-close-btn {
+    order: 3;
+  }
+}
+
+@media (max-width: 640px) {
+  .table-select-search-wrap {
+    order: 1;
+    flex: 1 1 0%;
+    min-width: 0;
+  }
+
+  .table-select-close-btn {
+    order: 2;
+    flex-shrink: 0;
+  }
+
+  .table-select-actions-row {
+    order: 3;
+    width: 100%;
   }
 }
 
@@ -22265,23 +22301,23 @@ html.dark .settings-nav-item.active .settings-nav-icon {
   }
 
   .table-compact-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
-    gap: 8px !important;
-    padding: 4px 0 24px !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px !important;
+    padding: 6px 0 24px !important;
     width: 100% !important;
   }
 
   .table-compact-card {
-    min-height: 60px !important;
-    padding: 7px 8px !important;
-    border-radius: 12px !important;
+    min-height: 82px !important;
+    padding: 12px 14px !important;
+    border-radius: 14px !important;
     min-width: 0 !important;
     width: 100% !important;
     box-sizing: border-box !important;
   }
 
   .table-compact-name {
-    font-size: 14px !important;
+    font-size: 16px !important;
   }
 
   .table-compact-capacity {
@@ -25064,43 +25100,51 @@ html.dark .btn-secondary:hover {
 
 @media (max-width: 760px) {
   .orders-topbar-row1 {
-    padding: 8px 10px;
-    gap: 8px;
-    flex-wrap: wrap;
+    padding: 10px 12px !important;
+    gap: 8px !important;
+    flex-wrap: wrap !important;
   }
 
   .orders-topbar-divider {
     display: none;
   }
 
-  .orders-topbar-left {
-    display: contents;
+  .orders-topbar-left,
+  .orders-topbar-right {
+    display: contents !important;
   }
 
   .orders-back-btn {
     order: 1;
-    height: 36px;
-    padding: 0 10px;
+    height: 42px !important;
+    padding: 0 12px !important;
   }
 
-  .orders-topbar-right {
+  .orders-filter-pills {
     order: 2;
     margin-left: auto;
   }
 
-  .orders-segmented-tabs {
+  .orders-print-toggle {
     order: 3;
-    width: 100%;
+    height: 42px !important;
+    width: 42px !important;
+  }
+
+  .orders-segmented-tabs {
+    order: 4;
+    width: 100% !important;
     justify-content: space-between;
   }
 
   .orders-seg-tab {
     flex: 1;
+    height: 40px !important;
     justify-content: center;
   }
 
   .orders-view-switcher {
-    display: none;
+    display: none !important;
   }
 
   .orders-modal-root.is-mobile-detail-open .orders-filter-bar {
@@ -25108,7 +25152,12 @@ html.dark .btn-secondary:hover {
   }
 
   .orders-search-wrap {
-    width: 100%;
+    order: 5;
+    width: 100% !important;
+  }
+
+  .orders-topbar-row1 .orders-search-input {
+    height: 42px !important;
   }
 }
 
