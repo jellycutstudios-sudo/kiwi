@@ -1664,18 +1664,12 @@ export default function TableMap() {
               return (
                 <div key={floor} className="tm-all-floors-group" id={`tm-floor-section-${floor.replace(/\s+/g, '-').toLowerCase()}`}>
                   <div className="tm-floor-section-header">
-                    <div className="tm-floor-section-title-wrap">
-                      <Building2 size={15} className="tm-floor-section-icon" />
-                      <h3 className="tm-floor-section-name">{floor}</h3>
-                      <span className="tm-floor-section-count-badge">
-                        {floorTablesRaw.length} {floorTablesRaw.length === 1 ? 'Table' : 'Tables'}
-                      </span>
-                    </div>
-                    <div className="tm-floor-section-stats">
-                      <span className="tm-floor-stat-pill free">{fFree} Free</span>
-                      <span className="tm-floor-stat-pill occupied">{fOccupied} Seated</span>
-                      {fReserved > 0 && <span className="tm-floor-stat-pill reserved">{fReserved} Reserved</span>}
-                    </div>
+                    <h3 className="tm-floor-section-name">{floor}</h3>
+                    <span className="tm-floor-section-summary">
+                      {fFree} free
+                      {fOccupied > 0 ? ` · ${fOccupied} seated` : ''}
+                      {fReserved > 0 ? ` · ${fReserved} reserved` : ''}
+                    </span>
                   </div>
                   {floorTablesFiltered.length > 0 ? (
                     <div className={`tm-grid tm-grid--section ${floorTablesRaw.length > 20 || (isDesktopViewport && selected && selectedTable) ? 'tm-grid--dense' : ''}`}>
