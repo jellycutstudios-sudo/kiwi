@@ -30542,6 +30542,13 @@ html.dark .login-page .password-toggle-btn:hover,
   color: #0f172a !important;
 }
 
+.password-toggle-btn:active,
+.login-page .password-toggle-btn:active,
+html.dark .login-page .password-toggle-btn:active,
+[data-theme="dark"] .login-page .password-toggle-btn:active {
+  transform: translateY(-50%) !important;
+}
+
 .login-page .login-submit-btn,
 html.dark .login-page .login-submit-btn,
 [data-theme="dark"] .login-page .login-submit-btn {
