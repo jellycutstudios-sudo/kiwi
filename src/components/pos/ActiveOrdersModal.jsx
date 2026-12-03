@@ -2229,22 +2229,22 @@ export default function ActiveOrdersModal({
                               </div>
 
                               <div style={{ textAlign: 'right', flexShrink: 0 }}>
-                                <span style={{ fontSize: 18, fontWeight: 900, color: '#38bdf8' }}>
+                                <span style={{ fontSize: 18, fontWeight: 800, color: 'var(--color-label)', fontVariantNumeric: 'tabular-nums', letterSpacing: '-0.02em' }}>
                                   {formatCurrency(order.total ?? 0, currency)}
                                 </span>
                               </div>
                             </div>
 
                             {/* Items Preview Line */}
-                            <div 
+                            <div
                               onClick={() => toggleOrderExpand(order.id)}
-                              style={{ cursor: 'pointer', padding: '2px 0' }}
+                              style={{ cursor: 'pointer', padding: '4px 0' }}
                             >
                               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                                <span style={{ fontSize: 12.5, color: 'var(--text-secondary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1 }}>
+                                <span style={{ fontSize: 12, color: 'var(--text-secondary)', opacity: 0.85, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1 }}>
                                   {(order.items || []).map(i => `${i.qty > 1 ? `${i.qty}× ` : ''}${i.name}`).join(', ')}
                                 </span>
-                                <span style={{ color: 'var(--text-muted)' }}>
+                                <span style={{ color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center' }}>
                                   {isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
                                 </span>
                               </div>
@@ -2265,11 +2265,12 @@ export default function ActiveOrdersModal({
                               )}
                             </div>
 
-                            {/* Action Buttons — single-line big icon tiles with compact labels */}
-                            <div style={{ display: 'flex', alignItems: 'stretch', gap: 6, paddingTop: 4, marginTop: 'auto', width: '100%' }}>
+                            {/* Action Buttons — clean minimal touch-optimized tiles */}
+                            <div style={{ display: 'flex', alignItems: 'stretch', gap: 8, paddingTop: 6, marginTop: 'auto', width: '100%' }}>
                               {onLoadOrderToCart && (
                                 <button
                                   type="button"
+                                  className="active-order-tile-btn"
                                   onClick={() => {
                                     onLoadOrderToCart(order);
                                     onClose();
@@ -2277,49 +2278,50 @@ export default function ActiveOrdersModal({
                                   style={{
                                     flex: 1,
                                     minWidth: 0,
-                                    height: 54,
+                                    height: 58,
                                     padding: '6px 4px',
-                                    borderRadius: 11,
+                                    borderRadius: 12,
                                     background: 'var(--color-fill)',
-                                    border: 'none',
+                                    border: '1px solid rgba(148, 163, 184, 0.12)',
                                     color: 'var(--color-label)',
                                     display: 'flex',
                                     flexDirection: 'column',
                                     alignItems: 'center',
                                     justifyContent: 'center',
-                                    gap: 4,
+                                    gap: 5,
                                     cursor: 'pointer',
                                     touchAction: 'manipulation'
                                   }}
                                 >
-                                  <Edit2 size={19} />
-                                  <span style={{ fontSize: 10.5, fontWeight: 700, lineHeight: 1.1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%' }}>Add Items</span>
+                                  <Edit2 size={18} strokeWidth={1.75} />
+                                  <span style={{ fontSize: 11, fontWeight: 600, lineHeight: 1.1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%' }}>Add Items</span>
                                 </button>
                               )}
 
                               <button
                                 type="button"
+                                className="active-order-tile-btn"
                                 onClick={() => handlePrint(order)}
                                 style={{
                                   flex: 1,
                                   minWidth: 0,
-                                  height: 54,
+                                  height: 58,
                                   padding: '6px 4px',
-                                  borderRadius: 11,
-                                  background: order.billPrinted ? 'rgba(56, 189, 248, 0.16)' : 'var(--color-fill)',
-                                  border: 'none',
-                                  color: order.billPrinted ? 'var(--status-info)' : 'var(--text-primary)',
+                                  borderRadius: 12,
+                                  background: order.billPrinted ? 'rgba(16, 185, 129, 0.12)' : 'var(--color-fill)',
+                                  border: order.billPrinted ? '1px solid rgba(16, 185, 129, 0.25)' : '1px solid rgba(148, 163, 184, 0.12)',
+                                  color: order.billPrinted ? '#34d399' : 'var(--color-label)',
                                   display: 'flex',
                                   flexDirection: 'column',
                                   alignItems: 'center',
                                   justifyContent: 'center',
-                                  gap: 4,
+                                  gap: 5,
                                   cursor: 'pointer',
                                   touchAction: 'manipulation'
                                 }}
                               >
-                                {order.billPrinted ? <Check size={19} strokeWidth={2.5} /> : <Printer size={19} />}
-                                <span style={{ fontSize: 10.5, fontWeight: 700, lineHeight: 1.1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%' }}>{order.billPrinted ? 'Printed' : 'Print Bill'}</span>
+                                {order.billPrinted ? <Check size={18} strokeWidth={2.2} /> : <Printer size={18} strokeWidth={1.75} />}
+                                <span style={{ fontSize: 11, fontWeight: 600, lineHeight: 1.1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%' }}>{order.billPrinted ? 'Printed' : 'Print Bill'}</span>
                               </button>
 
                               {isUnpaid ? (
@@ -2327,6 +2329,7 @@ export default function ActiveOrdersModal({
                                   {onOpenPayment && (
                                     <button
                                       type="button"
+                                      className="active-order-tile-btn"
                                       onClick={() => {
                                         onLoadOrderToCart?.(order);
                                         onClose();
@@ -2335,52 +2338,52 @@ export default function ActiveOrdersModal({
                                       style={{
                                         flex: 1,
                                         minWidth: 0,
-                                        height: 54,
+                                        height: 58,
                                         padding: '6px 4px',
-                                        borderRadius: 11,
-                                        background: 'rgba(2, 132, 199, 0.16)',
-                                        border: 'none',
-                                        color: '#38bdf8',
+                                        borderRadius: 12,
+                                        background: 'var(--color-fill)',
+                                        border: '1px solid rgba(148, 163, 184, 0.12)',
+                                        color: 'var(--color-label)',
                                         display: 'flex',
                                         flexDirection: 'column',
                                         alignItems: 'center',
                                         justifyContent: 'center',
-                                        gap: 4,
+                                        gap: 5,
                                         cursor: 'pointer',
                                         touchAction: 'manipulation'
                                       }}
                                     >
-                                      <CreditCard size={19} />
-                                      <span style={{ fontSize: 10.5, fontWeight: 700, lineHeight: 1.1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%' }}>Card / UPI</span>
+                                      <CreditCard size={18} strokeWidth={1.75} />
+                                      <span style={{ fontSize: 11, fontWeight: 600, lineHeight: 1.1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%' }}>Card / UPI</span>
                                     </button>
                                   )}
 
                                   <button
                                     type="button"
+                                    className="active-order-tile-btn"
                                     aria-label="Cash Paid"
                                     onClick={() => handleQuickCashSettle(order, autoPrintOnSettle ? !order.billPrinted : false)}
                                     disabled={settlingId === order.id}
                                     style={{
                                       flex: 1.15,
                                       minWidth: 0,
-                                      height: 54,
+                                      height: 58,
                                       padding: '6px 4px',
-                                      borderRadius: 11,
-                                      background: '#10b981',
+                                      borderRadius: 12,
+                                      background: '#059669',
                                       border: 'none',
                                       color: '#ffffff',
                                       display: 'flex',
                                       flexDirection: 'column',
                                       alignItems: 'center',
                                       justifyContent: 'center',
-                                      gap: 4,
+                                      gap: 5,
                                       cursor: 'pointer',
-                                      touchAction: 'manipulation',
-                                      boxShadow: '0 2px 8px rgba(16, 185, 129, 0.25)'
+                                      touchAction: 'manipulation'
                                     }}
                                   >
-                                    <Zap size={19} fill="#fff" />
-                                    <span style={{ fontSize: 10.5, fontWeight: 800, lineHeight: 1.1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%' }}>Cash Paid</span>
+                                    <Zap size={18} strokeWidth={2} />
+                                    <span style={{ fontSize: 11, fontWeight: 700, lineHeight: 1.1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%' }}>Cash Paid</span>
                                   </button>
                                 </>
                               ) : (
