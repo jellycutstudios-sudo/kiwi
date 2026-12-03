@@ -36894,3 +36894,22 @@ html.dark .form-input.customer-modal-input:focus {
   background: rgba(255, 255, 255, 0.055) !important;
 }
 
+/* Keep left category sidebar full-height and prevent size/wrap shift on selection */
+.pos-menu-panel.categories-left {
+  align-items: stretch !important;
+}
+
+.pos-menu-panel.categories-left .pos-category-bar,
+[data-theme="dark"] .pos-menu-panel.categories-left .pos-category-bar {
+  height: 100% !important;
+  align-self: stretch !important;
+  border-bottom: none !important;
+}
+
+.pos-menu-panel.categories-left .category-chip,
+.pos-menu-panel.categories-left .category-chip.active,
+.pos-menu-panel.categories-left .category-chip .category-chip-name,
+.pos-menu-panel.categories-left .category-chip.active .category-chip-name {
+  font-weight: 700 !important;
+}
+
