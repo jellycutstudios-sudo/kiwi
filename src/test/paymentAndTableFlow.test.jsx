@@ -52,7 +52,7 @@ describe('PaymentModal & TableSelectModal Production Flows', () => {
     });
   });
 
-  it('defaults Print and Kitchen to unchecked and passes flags on confirm', async () => {
+  it('defaults Print to checked and Kitchen to unchecked and passes flags on confirm', async () => {
     const onConfirm = vi.fn().mockResolvedValue(undefined);
     render(
       <PaymentModal
@@ -67,10 +67,10 @@ describe('PaymentModal & TableSelectModal Production Flows', () => {
 
     const completeBtn = screen.getByRole('button', { name: /Complete Payment/i });
     fireEvent.click(completeBtn);
-    expect(onConfirm).toHaveBeenCalledWith({ shouldPrintReceipt: false, sendToKitchen: false });
+    expect(onConfirm).toHaveBeenCalledWith({ shouldPrintReceipt: true, sendToKitchen: false });
   });
 
-  it('toggles Print and Kitchen ON when tapped and opens Touch Cash Numpad on input tap', async () => {
+  it('toggles Print OFF and Kitchen ON when tapped and opens Touch Cash Numpad on input tap', async () => {
     const onConfirm = vi.fn().mockResolvedValue(undefined);
     render(
       <PaymentModal
@@ -95,12 +95,12 @@ describe('PaymentModal & TableSelectModal Production Flows', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
     expect(cashInput.value).toBe('600');
 
-    // Toggle Print & Kitchen ON
+    // Toggle Print OFF & Kitchen ON
     fireEvent.click(screen.getByTitle('Print customer receipt'));
     fireEvent.click(screen.getByTitle(/Skip kitchen/i));
 
     fireEvent.click(screen.getByRole('button', { name: /Complete Payment/i }));
-    expect(onConfirm).toHaveBeenCalledWith({ shouldPrintReceipt: true, sendToKitchen: true });
+    expect(onConfirm).toHaveBeenCalledWith({ shouldPrintReceipt: false, sendToKitchen: true });
   });
 
   it('renders TableSelectModal in single compact view without Visual toggle and shows Seated', () => {

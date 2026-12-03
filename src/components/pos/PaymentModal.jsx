@@ -45,7 +45,7 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
       clearTerminalTimers();
     };
   }, []);
-  const [shouldPrintReceipt, setShouldPrintReceipt] = useState(false);
+  const [shouldPrintReceipt, setShouldPrintReceipt] = useState(true);
   const [sendToKitchen, setSendToKitchen] = useState(false);
   const [isCashPadOpen, setIsCashPadOpen] = useState(false);
   const [cashPadDraft, setCashPadDraft] = useState('');
