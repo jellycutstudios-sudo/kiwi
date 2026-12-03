@@ -35318,14 +35318,13 @@ html.dark #pos-spotlight-search-input:focus-visible,
   flex-direction: column;
 }
 
-.pos-focus-mode:has(.tm-root) .main-content {
-  padding-top: 0 !important;
-  padding-left: 14px !important;
-  padding-right: 14px !important;
+.main-content:has(.tm-root),
+.page-content:has(.tm-root) {
+  padding: 0 !important;
 }
 
 .tm-controls-bar {
-  margin: 0 -14px !important;
+  margin: 0 !important;
 }
 
 .kds-compact-header {
