@@ -308,6 +308,13 @@ const VisualMenuItemCard = memo(function VisualMenuItemCard({
             </span>
           </div>
         )}
+        <span
+          className={`pos-diet-badge ${isVegItem ? 'veg' : 'nonveg'}`}
+          title={isVegItem ? 'Vegetarian' : 'Non-Vegetarian'}
+          aria-label={isVegItem ? 'Vegetarian' : 'Non-Vegetarian'}
+        >
+          <span className="pos-diet-badge-dot" />
+        </span>
       </div>
       <div className="menu-item-body">
         {showCatTag && catName && (
@@ -320,7 +327,6 @@ const VisualMenuItemCard = memo(function VisualMenuItemCard({
         </div>
         <div className="menu-item-price">
           <span className="menu-item-price-val" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-            <span className={`pos-diet-dot ${isVegItem ? 'veg' : 'nonveg'}`} title={isVegItem ? 'Vegetarian' : 'Non-Vegetarian'} />
             <span>
               {String((formattedPrice.isFrom ? formattedPrice.text : formatCurrency(item.price, currency)) || '').replace(/\.00$/, '')}{formattedPrice.isFrom ? '+' : ''}
             </span>

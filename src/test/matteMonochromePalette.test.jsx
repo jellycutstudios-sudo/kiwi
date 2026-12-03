@@ -101,7 +101,7 @@ describe('Matte Monochrome Palette System', () => {
     const themePath = path.resolve(__dirname, '../styles/theme.css');
     const themeCss = fs.readFileSync(themePath, 'utf-8');
     expect(themeCss).toContain('--bg: #F5F6F8');
-    expect(themeCss).toContain('--bg: #0B0E14');
+    expect(themeCss).toContain('--bg: #10131A');
     expect(themeCss).toContain('--accent: #2563EB');
     expect(themeCss).toContain('--pay: #15803D');
     expect(themeCss).toContain('--color-card: var(--surface-card)');

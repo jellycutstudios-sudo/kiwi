@@ -2905,19 +2905,19 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator:hover {
   transform: none !important;
 }
 
-/* Subtle Minimal Accent Stripe */
+/* Single Accent Bar + Tint on Selected Category Only (No Rainbow Stripes) */
 .category-chip-accent-stripe {
   position: absolute;
   left: 0;
-  top: 10px;
-  bottom: 10px;
+  top: 0;
+  bottom: 0;
   width: 3px;
-  border-radius: 0 3px 3px 0;
-  background-color: var(--cat-stripe, #64748b);
-  opacity: 0.7;
+  border-radius: 0;
+  background-color: var(--accent);
+  opacity: 0;
   z-index: 2;
   pointer-events: none;
-  transition: opacity 0.14s ease, top 0.14s ease, bottom 0.14s ease;
+  transition: opacity 0.14s ease;
 }
 
 .pos-menu-panel.categories-left .category-chip.active .category-chip-accent-stripe {
@@ -2925,7 +2925,7 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator:hover {
   bottom: 0;
   border-radius: 0;
   opacity: 1;
-  background-color: #60a5fa;
+  background-color: var(--accent);
 }
 
 /* Remove emojis in Left Category Rail as requested */
@@ -5669,28 +5669,65 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator:hover {
   text-overflow: ellipsis;
 }
 
-/* Micro Dietary Hairline Tick (quiet inline veg / non-veg indicator) */
-.pos-diet-dot {
-  display: inline-block;
-  width: 2px;
-  height: 10px;
-  border-radius: 2px;
-  flex-shrink: 0;
-  opacity: 0.58;
-  transition: opacity 0.15s ease;
+/* Standard Square Outline + Dot Dietary Marker */
+.pos-diet-badge {
+  position: absolute;
+  bottom: 6px;
+  right: 6px;
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  background: var(--surface);
+  border: 1.5px solid #16a34a;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 2;
+  pointer-events: none;
 }
 
-.pos-diet-dot.veg {
-  background-color: #22c55e;
+.pos-diet-badge.nonveg {
+  border-color: #dc2626;
+}
+
+.pos-diet-badge-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: #16a34a;
+}
+
+.pos-diet-badge.nonveg .pos-diet-badge-dot {
+  background: #dc2626;
+}
+
+.pos-diet-dot {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  border: 1.5px solid #16a34a;
+  background: transparent;
+  flex-shrink: 0;
+}
+
+.pos-diet-dot::after {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border-radius: 9999px;
+  background-color: #16a34a;
 }
 
 .pos-diet-dot.nonveg {
-  background-color: #ef4444;
+  border-color: #dc2626;
 }
 
-.menu-key-card:hover .pos-diet-dot,
-.menu-item-card:hover .pos-diet-dot {
-  opacity: 0.9;
+.pos-diet-dot.nonveg::after {
+  background-color: #dc2626;
 }
 
 .menu-item-from-prefix {
@@ -31341,37 +31378,37 @@ html.dark .login-page .login-back-btn:hover,
    High-contrast neutral grey keys over pure black canvas — zero border noise.
    ===================================================================== */
 
-/* 1. True black backdrop + noticeably lifted neutral charcoal cart panel */
+/* 1. Surface Ladder: --bg (#10131A) canvas + --surface (#1C2230) ticket panel */
 [data-theme="dark"] .pos-menu-panel,
 [data-theme="dark"] .pos-menu-content-area {
-  background: #040507 !important;
+  background: var(--bg) !important;
 }
 
 [data-theme="dark"] .pos-cart-panel,
 [data-theme="dark"] .cart-items,
 [data-theme="dark"] .cart-totals,
 [data-theme="dark"] .cart-action-buttons {
-  background: #1a1d24 !important;
+  background: var(--surface) !important;
 }
 
 [data-theme="dark"] .pos-cart-panel {
-  border-left: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-left: 1px solid var(--border) !important;
 }
 
 [data-theme="dark"] .top-bar.pos-top-bar {
-  background: #040507 !important;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.07) !important;
+  background: var(--bg) !important;
+  border-bottom: 1px solid var(--border) !important;
 }
 
-/* 2. Flatten Topbar Chrome (Neutral Elevated Charcoal Keys) */
+/* 2. Flatten Topbar Chrome */
 [data-theme="dark"] .pos-search-input {
-  background: #1e222d !important;
-  border: 1px solid transparent !important;
-  color: #f8fafc !important;
+  background: var(--surface-2) !important;
+  border: 1px solid var(--border) !important;
+  color: var(--text) !important;
 }
 
 [data-theme="dark"] .pos-search-input::placeholder {
-  color: #9ca3af !important;
+  color: var(--text-3) !important;
 }
 
 [data-theme="dark"] .pos-search-input:focus {
@@ -31484,83 +31521,79 @@ html.dark .login-page .login-back-btn:hover,
   color: #ffffff !important;
 }
 
-/* 4. Calm Left Category Rail & Pinned Buttons (Elevated Neutral Charcoal) */
+/* 4. Calm Left Category Rail (Single Accent on Selected Only) */
 [data-theme="dark"] .pos-menu-panel.categories-left .pos-category-bar {
-  background: #090b10 !important;
-  border-right: 1px solid rgba(255, 255, 255, 0.07) !important;
+  background: var(--bg) !important;
+  border-right: 1px solid var(--border) !important;
 }
 
 [data-theme="dark"] .pos-menu-panel.categories-left .pos-category-bar-pinned {
-  border-bottom: 1px solid rgba(255, 255, 255, 0.07) !important;
+  border-bottom: 1px solid var(--border) !important;
 }
 
 [data-theme="dark"] .pos-menu-panel.categories-left .pos-op-card {
-  background: #1e222d !important;
-  border-color: transparent !important;
+  background: var(--surface-2) !important;
+  border-color: var(--border) !important;
   box-shadow: none !important;
-  color: #f8fafc !important;
+  color: var(--text) !important;
 }
 
 [data-theme="dark"] .pos-menu-panel.categories-left .pos-op-card:hover {
-  background: #282d3b !important;
+  background: var(--surface) !important;
 }
 
 .pos-menu-panel.categories-left .category-chip-accent-stripe {
   width: 3px !important;
-  opacity: 0.48 !important;
+  background-color: var(--accent) !important;
+  opacity: 0 !important;
   transition: opacity 0.14s ease !important;
 }
 
-.pos-menu-panel.categories-left .category-chip.active .category-chip-accent-stripe,
-.pos-menu-panel.categories-left .category-chip:hover .category-chip-accent-stripe {
-  opacity: 0.95 !important;
+.pos-menu-panel.categories-left .category-chip.active .category-chip-accent-stripe {
+  opacity: 1 !important;
 }
 
 [data-theme="dark"] .pos-menu-panel.categories-left .category-chip {
   background: transparent !important;
-  color: #cbd5e1 !important;
+  color: var(--text-2) !important;
   border: none !important;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.045) !important;
+  border-bottom: 1px solid var(--border) !important;
 }
 
 [data-theme="dark"] .pos-menu-panel.categories-left .category-chip:hover:not(.active) {
-  background: rgba(255, 255, 255, 0.05) !important;
-  color: #ffffff !important;
+  background: var(--surface) !important;
+  color: var(--text) !important;
 }
 
 [data-theme="dark"] .pos-menu-panel.categories-left .pos-category-scroll .category-chip.active,
 [data-theme="dark"] .pos-menu-panel.categories-left .pos-category-scroll .category-chip.active:hover {
-  background: linear-gradient(90deg, rgba(59, 130, 246, 0.2) 0%, rgba(59, 130, 246, 0.05) 100%) !important;
-  color: #ffffff !important;
+  background: color-mix(in srgb, var(--accent) 14%, transparent) !important;
+  color: var(--accent-text) !important;
   border: none !important;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.045) !important;
-  box-shadow: inset 3px 0 0 #60a5fa !important;
+  border-bottom: 1px solid var(--border) !important;
+  box-shadow: inset 3px 0 0 var(--accent) !important;
 }
 
-/* 5. High-Contrast Neutral Slate Cards over True Black Canvas */
+/* 5. Distinct Elevated Cards (--surface) with 1px Border (--border) */
 [data-theme="dark"] .menu-item-card {
-  background: #222631 !important;
-  border: 1px solid rgba(255, 255, 255, 0.05) !important;
+  background: var(--surface) !important;
+  border: 1px solid var(--border) !important;
   box-shadow: none !important;
 }
 
 [data-theme="dark"] .menu-item-card:hover {
-  background: #2a2f3d !important;
-  border-color: rgba(255, 255, 255, 0.18) !important;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45) !important;
+  background: var(--surface-2) !important;
+  border-color: var(--border-strong) !important;
+  box-shadow: none !important;
 }
 
 [data-theme="dark"] .menu-item-card .menu-item-body {
-  background: linear-gradient(135deg,
-      color-mix(in srgb, var(--key-cat-stripe, #64748b) 7%, #222631) 0%,
-      #222631 100%) !important;
+  background: var(--surface) !important;
   border-top: none !important;
 }
 
 [data-theme="dark"] .menu-item-card:hover .menu-item-body {
-  background: linear-gradient(135deg,
-      color-mix(in srgb, var(--key-cat-stripe, #64748b) 10%, #2a2f3d) 0%,
-      #2a2f3d 100%) !important;
+  background: var(--surface-2) !important;
 }
 
 [data-theme="dark"] .menu-item-img-placeholder--muted {
@@ -34693,57 +34726,57 @@ html.dark #pos-spotlight-search-input:focus-visible,
 [data-theme="dark"] .pos-menu-content-area,
 [data-theme="dark"] .menu-grid,
 [data-theme="dark"] .menu-grid.dense {
-  background: var(--surface-canvas) !important;
+  background: var(--bg) !important;
 }
 
 [data-theme="dark"] .top-bar.pos-top-bar {
-  background: var(--surface-chrome) !important;
-  border-bottom: 1px solid var(--border-subtle) !important;
+  background: var(--bg) !important;
+  border-bottom: 1px solid var(--border) !important;
 }
 
 [data-theme="dark"] .pos-menu-panel.categories-left .pos-category-bar {
-  background: var(--surface-chrome) !important;
-  border-right: 1px solid var(--border-subtle) !important;
+  background: var(--bg) !important;
+  border-right: 1px solid var(--border) !important;
 }
 
 [data-theme="dark"] .pos-menu-panel.categories-left .category-chip {
-  color: var(--text-secondary) !important;
-  border-bottom: 1px solid var(--border-subtle) !important;
+  color: var(--text-2) !important;
+  border-bottom: 1px solid var(--border) !important;
 }
 
 [data-theme="dark"] .pos-cart-panel {
-  background: var(--surface-chrome) !important;
-  border-left: 1px solid var(--border-subtle) !important;
+  background: var(--surface) !important;
+  border-left: 1px solid var(--border) !important;
 }
 
 [data-theme="dark"] .menu-item-card,
 [data-theme="dark"] .menu-key-card {
-  background: var(--surface-card) !important;
-  border: 1px solid rgba(255, 255, 255, 0.08) !important;
-  box-shadow: var(--shadow-card) !important;
+  background: var(--surface) !important;
+  border: 1px solid var(--border) !important;
+  box-shadow: none !important;
 }
 
 [data-theme="dark"] .menu-item-card .menu-item-body {
-  background: var(--surface-card) !important;
+  background: var(--surface) !important;
 }
 
 [data-theme="dark"] .menu-item-card:hover,
 [data-theme="dark"] .menu-key-card:hover {
-  background: var(--surface-hover) !important;
-  border-color: rgba(255, 255, 255, 0.16) !important;
+  background: var(--surface-2) !important;
+  border-color: var(--border-strong) !important;
 }
 
 [data-theme="dark"] .menu-item-card.in-cart,
 [data-theme="dark"] .menu-key-card.in-cart {
-  border: 1.5px solid #3b82f6 !important;
-  box-shadow: 0 0 0 1px rgba(59, 130, 246, 0.35), 0 6px 16px rgba(0, 0, 0, 0.5) !important;
+  border: 1.5px solid var(--accent) !important;
+  box-shadow: none !important;
 }
 
 [data-theme="dark"] .menu-item-card .menu-item-name,
 [data-theme="dark"] .menu-key-card .menu-key-name,
 [data-theme="dark"] .menu-item-card .menu-item-price,
 [data-theme="dark"] .menu-key-card .menu-key-price {
-  color: var(--text-primary) !important;
+  color: var(--text) !important;
 }
 
 [data-theme="dark"] .pos-top-bar .pos-topbar-brand-btn {
@@ -36226,9 +36259,9 @@ html.dark .form-input.customer-modal-input:focus {
 }
 
 [data-theme="dark"] .pos-global-bottom-nav {
-  background: rgba(15, 17, 26, 0.76);
-  border-top-color: rgba(255, 255, 255, 0.12);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  background: var(--bg);
+  border-top-color: var(--border);
+  box-shadow: none;
 }
 
 .pos-global-nav-btn {

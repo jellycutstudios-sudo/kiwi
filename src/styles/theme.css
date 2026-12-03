@@ -200,14 +200,14 @@
 html.dark {
   color-scheme: dark;
 
-  --bg: #0B0E14;
-  --surface: #131822;
-  --surface-2: #1B2130;
-  --border: #262D3D;
-  --border-strong: #343C50;
+  --bg: #10131A;
+  --surface: #1C2230;
+  --surface-2: #283044;
+  --border: #3A4358;
+  --border-strong: #4B5670;
   --text: #F2F4F8;
   --text-2: #B4BCCB;
-  --text-3: #8B94A7;
+  --text-3: #98A1B3;
   --accent: #2563EB;
   --accent-text: #7AA2FF;
   --on-accent: #FFFFFF;
