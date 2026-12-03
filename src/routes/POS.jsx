@@ -2952,7 +2952,7 @@ export default function POS() {
 
           {/* Mobile POS Bottom Action Dock: Menu, Categories, Tables, Orders, Search & Cart */}
           <div className="pos-mobile-bottom-dock" role="region" aria-label="Quick operations dock">
-            <div className="pos-mobile-dock-left" style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, flex: 1 }}>
+            <div className="pos-mobile-dock-left">
               <button
                 type="button"
                 id="pos-mobile-menu-btn"
@@ -2963,13 +2963,12 @@ export default function POS() {
                 }}
                 title="Open navigation menu"
                 aria-label="Open navigation menu"
-                style={{ width: 42, height: 42, minWidth: 42, borderRadius: 11, border: '1px solid var(--color-separator)', background: 'var(--color-bg-secondary)', color: 'var(--color-label)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}
               >
                 <Menu size={18} />
               </button>
               <button
                 type="button"
-                className={`pos-mobile-dock-view-btn pos-mobile-cat-dock-btn ${activeCat !== 'all' ? 'is-filtered' : ''}`}
+                className={`pos-mobile-dock-icon-btn pos-mobile-dock-view-btn pos-mobile-cat-dock-btn ${activeCat !== 'all' ? 'is-filtered' : ''}`}
                 onClick={() => {
                   hapticTap('light');
                   setShowCategoryModal(true);
@@ -2990,6 +2989,7 @@ export default function POS() {
                 <button
                   type="button"
                   id="pos-mobile-tables-btn"
+                  className={`pos-mobile-dock-icon-btn is-tables ${tableName ? 'has-table' : ''}`}
                   onClick={() => {
                     hapticTap('light');
                     setTableSelAction('assign');
@@ -2997,7 +2997,6 @@ export default function POS() {
                   }}
                   title={tableName ? `Table ${tableName}` : 'Tables'}
                   aria-label="Tables"
-                  style={{ width: 42, height: 42, minWidth: 42, borderRadius: 11, border: tableName ? '1px solid rgba(16, 185, 129, 0.45)' : '1px solid rgba(99, 102, 241, 0.35)', background: tableName ? 'rgba(16, 185, 129, 0.2)' : 'rgba(99, 102, 241, 0.16)', color: tableName ? '#34d399' : '#a5b4fc', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}
                 >
                   <Armchair size={18} />
                 </button>
@@ -3005,29 +3004,30 @@ export default function POS() {
               <button
                 type="button"
                 id="pos-mobile-orders-btn"
+                className={`pos-mobile-dock-icon-btn is-orders ${readyOrdersCount > 0 ? 'has-ready' : runningOrders.length > 0 ? 'has-live' : ''}`}
                 onClick={() => {
                   hapticTap('light');
                   openActiveOrdersModal(readyOrdersCount > 0 ? 'ready' : 'all');
                 }}
                 title="Active Orders"
                 aria-label="Active Orders"
-                style={{ position: 'relative', width: 42, height: 42, minWidth: 42, borderRadius: 11, border: '1px solid rgba(56, 189, 248, 0.35)', background: runningOrders.length > 0 ? 'rgba(245, 158, 11, 0.18)' : 'rgba(56, 189, 248, 0.14)', color: runningOrders.length > 0 ? '#fcd34d' : '#7dd3fc', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}
+                style={{ position: 'relative' }}
               >
                 <Receipt size={18} />
                 {runningOrders.length > 0 && (
-                  <span style={{ position: 'absolute', top: 6, right: 6, width: 7, height: 7, borderRadius: '50%', background: readyOrdersCount > 0 ? '#10b981' : '#f59e0b' }} />
+                  <span style={{ position: 'absolute', top: 7, right: 7, width: 7, height: 7, borderRadius: '50%', background: readyOrdersCount > 0 ? '#10b981' : '#f59e0b' }} />
                 )}
               </button>
               <button
                 type="button"
                 id="pos-mobile-search-btn"
+                className="pos-mobile-dock-icon-btn"
                 onClick={() => {
                   hapticTap('light');
                   setSearchModalOpen(true);
                 }}
                 title="Search Menu"
                 aria-label="Search Menu"
-                style={{ width: 42, height: 42, minWidth: 42, borderRadius: 11, border: '1px solid var(--color-separator)', background: 'var(--color-bg-secondary)', color: 'var(--color-label)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}
               >
                 <Search size={18} />
               </button>
