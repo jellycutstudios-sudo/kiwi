@@ -36105,7 +36105,7 @@ html.dark .form-input.customer-modal-input:focus {
 }
 
 .pos-global-bottom-nav.is-pos .pos-global-nav-search-wrap {
-  margin-left: 0;
+  margin-left: auto;
   flex: 0 0 auto;
   min-width: 0;
 }
