@@ -3051,16 +3051,17 @@ export default function POS() {
             aria-label="Close cart"
             style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 12px' }}
           >
-            <div style={{ width: 24 }} />
+            <div style={{ width: 40 }} />
             <div className="cart-mobile-grab-bar" />
             <button
               type="button"
               className="btn btn-ghost btn-icon"
               onClick={(e) => { e.stopPropagation(); setMobileCartOpen(false); }}
-              style={{ width: '24px', height: '24px', padding: 0 }}
+              style={{ width: 40, height: 40, padding: 0, borderRadius: 10 }}
               title="Close cart"
+              aria-label="Close cart"
             >
-              <X size={15} />
+              <X size={20} />
             </button>
           </div>
 

@@ -16249,107 +16249,107 @@ body,
     border-right: none !important;
   }
 
-  /* ── Mobile Cart Chrome: Every pixel counts ── */
+  /* ── Mobile Cart Chrome: Thumb-Friendly Touch Targets ── */
 
   /* 1. Header row */
   .cart-header {
-    padding: 6px 12px 4px;
-    min-height: 34px;
+    padding: 8px 14px 6px;
+    min-height: 42px;
   }
 
   /* 2. Order-type tabs */
   .cart-type-tabs {
-    margin: 0 10px 2px;
-    padding: 2px;
-    border-radius: 9px;
+    margin: 0 12px 6px;
+    padding: 3px;
+    border-radius: 11px;
   }
 
   .cart-type-glider {
-    top: 2px;
-    bottom: 2px;
-    left: 2px;
-    border-radius: 7px;
+    top: 3px;
+    bottom: 3px;
+    left: 3px;
+    border-radius: 9px;
   }
 
   .cart-type-tab {
-    padding: 3px 6px;
-    font-size: 11px;
-    border-radius: 7px;
-    min-height: 26px;
-    gap: 4px;
+    padding: 6px 10px;
+    font-size: 13px;
+    border-radius: 9px;
+    min-height: 40px;
+    gap: 6px;
   }
 
   /* 3. Service details (table + loyalty) */
   .cart-service-details {
-    margin: 0 10px 4px;
-    border-radius: 10px;
+    margin: 0 12px 6px;
+    border-radius: 11px;
   }
 
   .cart-service-row {
-    min-height: 30px;
+    min-height: 40px;
   }
 
   .cart-table-select-trigger,
   .cart-customer-search-input {
-    height: 30px;
-    font-size: 11px;
+    height: 40px;
+    font-size: 13px;
   }
 
   /* 4. Cart items scroll area */
   .cart-items {
-    padding: 2px 8px;
-    gap: 3px;
+    padding: 4px 12px;
+    gap: 6px;
   }
 
   /* 5. Course group + thin divider header */
   .cart-course-section {
-    gap: 2px;
+    gap: 4px;
   }
 
   .cart-course-header {
     padding: 0;
-    margin-top: 4px;
-    margin-bottom: 0;
+    margin-top: 6px;
+    margin-bottom: 2px;
   }
 
   .cart-course-pill {
-    font-size: 8.5px;
-    padding: 1px 5px;
+    font-size: 10px;
+    padding: 2px 7px;
     letter-spacing: 0.03em;
   }
 
   .cart-course-count {
-    font-size: 8.5px;
+    font-size: 10px;
   }
 
   .cart-course-cards {
-    gap: 3px;
+    gap: 6px;
   }
 
-  /* 6. Ultra-compact card (~46px tall) */
+  /* 6. Touch-friendly cart item card */
   .cart-item-card {
-    padding: 5px 8px;
-    gap: 2px;
-    border-radius: 9px;
+    padding: 10px 12px;
+    gap: 6px;
+    border-radius: 12px;
   }
 
   .cart-item-card-top {
-    gap: 6px;
+    gap: 8px;
     align-items: center;
   }
 
   .cart-item-card-name {
-    font-size: 12px;
-    line-height: 1.2;
+    font-size: 14px;
+    line-height: 1.25;
   }
 
   .cart-item-card-price {
-    font-size: 12px;
+    font-size: 14px;
     font-weight: 800;
   }
 
   .cart-item-card-bottom {
-    gap: 8px;
+    gap: 10px;
   }
 
   /* Hide Fired/Hold badge on mobile — not actionable during ordering, frees full row width */
@@ -16358,34 +16358,34 @@ body,
   }
 
   .cart-course-btn {
-    height: 19px;
-    padding: 0 5px;
-    font-size: 11px;
-    border-radius: 5px;
+    height: 28px;
+    padding: 0 8px;
+    font-size: 12px;
+    border-radius: 7px;
   }
 
   .cart-item-card-remove {
-    width: 28px;
-    height: 28px;
-    border-radius: 7px;
+    width: 36px;
+    height: 36px;
+    border-radius: 9px;
     flex-shrink: 0;
   }
 
-  /* Stepper: larger targets for thumbs */
+  /* Stepper: spacious targets for thumbs */
   .cart-stepper {
-    border-radius: 7px;
-    padding: 1px;
+    border-radius: 9px;
+    padding: 2px;
   }
 
   .cart-stepper-btn {
-    width: 28px;
-    height: 28px;
-    border-radius: 5px;
+    width: 36px;
+    height: 36px;
+    border-radius: 7px;
   }
 
   .cart-stepper-count {
-    min-width: 20px;
-    font-size: 12px;
+    min-width: 26px;
+    font-size: 14px;
     font-weight: 800;
     cursor: pointer;
     touch-action: manipulation;
@@ -16474,14 +16474,15 @@ body,
 
   /* 7. Addon / discount / note bar */
   .cart-addons-bar {
-    padding: 2px 10px;
-    gap: 6px;
+    padding: 4px 12px;
+    gap: 8px;
   }
 
   .cart-addon-btn {
-    padding: 2px 8px;
-    font-size: 11px;
-    height: 24px;
+    padding: 0 12px;
+    font-size: 12.5px;
+    height: 36px;
+    border-radius: 9px;
   }
 
   /* 8. Totals strip */
