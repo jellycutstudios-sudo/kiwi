@@ -549,7 +549,7 @@ export function splitItemModifiersForBill(item) {
   const mods = Array.isArray(item?.selectedModifiers) ? item.selectedModifiers.filter(m => m?.name) : [];
 
   const isAddonGroup = (name = '') => /side|addon|add-on|extra|topping|dip|sauce|chutney/i.test(name);
-  const isGenericVariantGroup = (name = '') => /^(variations?|variants?|sizes?|portions?|options?|select|choose|pick)$/i.test(String(name || '').trim());
+  const isGenericVariantGroup = (name = '') => /^(variations?|variants?|sizes?|portions?|options?|select|choose|pick|preparation(\s*\/\s*style)?|style|portion\s*\/\s*size|portions?\s*(?:&|and|\/)\s*sizes?|spice\s*level)$/i.test(String(name || '').trim());
 
   const entries = mods.map(m => {
     const modQty = Number(m.qty) || 1;

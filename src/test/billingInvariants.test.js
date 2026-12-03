@@ -98,6 +98,22 @@ describe('Billing Invariants & Audit Fixes', () => {
     expect(split.addons).toEqual([{ name: 'Add-ons: Extra Cheese', unitPrice: 30, lineAmount: 30 }]);
   });
 
+  it('omits verbose Preparation / Style and Portion / Size prefixes in displayName', () => {
+    const split = splitItemModifiersForBill({
+      name: 'Garlic chicken',
+      qty: 1,
+      price: 220,
+      selectedModifiers: [
+        { modifierGroupName: 'Preparation / Style', name: 'Gravy', priceAdd: 0, isVariantAxis: true },
+        { modifierGroupName: 'Portion / Size', name: 'Quarter', priceAdd: 220, isVariantAxis: true },
+      ],
+    });
+
+    expect(split.displayName).toBe('Garlic chicken [Gravy, Quarter]');
+    expect(split.baseUnitPrice).toBe(220);
+    expect(split.addons).toEqual([]);
+  });
+
   it('resets billPrinted to false whenever cart items or discounts are modified', () => {
     const store = useOrderStore.getState();
     store.addItem({ id: 'i1', name: 'Fries', price: 100 });
