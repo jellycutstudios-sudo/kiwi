@@ -12,7 +12,7 @@ import { useTableStore } from '../../stores/tableStore';
 import {
   Bell, Menu, Search, X, Download, Minimize2, Maximize2,
   RefreshCw, LayoutGrid, ArrowLeft, Flame, Zap, Banknote, Languages, MoreHorizontal, Moon, Sun,
-  Receipt, ArrowUpRight
+  Receipt, ArrowUpRight, Armchair, ClipboardList
 } from 'lucide-react';
 import { SUPPORTED_WAITER_LANGUAGES } from '../../utils/foodTransliteration';
 import { useThemeStore } from '../../stores/themeStore';
@@ -516,7 +516,7 @@ export default function AppShell() {
                       onClick={() => navigate('/tables')}
                       title="Open Floor Map & Tables"
                     >
-                      <LayoutGrid size={14} strokeWidth={2.2} />
+                      <Armchair size={15} strokeWidth={1.75} />
                       <span>{cartTableName ? `T·${cartTableName}` : 'TABLES'}</span>
                     </button>
                   )}
@@ -529,9 +529,9 @@ export default function AppShell() {
                     title="Open Active Orders, Bills & Voids (F9)"
                   >
                     {readyOrdersCount > 0 ? (
-                      <Bell size={14} strokeWidth={2.2} />
+                      <Bell size={15} strokeWidth={1.75} />
                     ) : (
-                      <Receipt size={14} strokeWidth={2.2} />
+                      <ClipboardList size={15} strokeWidth={1.75} />
                     )}
                     <span>
                       {readyOrdersCount > 0
@@ -1101,8 +1101,8 @@ export default function AppShell() {
                 onClick={() => navigate('/tables')}
                 title="Open Floor Map & Tables"
               >
-                <LayoutGrid size={17} strokeWidth={2.2} />
-                <span>{cartTableName ? `T·${cartTableName}` : 'Tables'}</span>
+                <Armchair size={16} strokeWidth={1.75} />
+                <span>{cartTableName ? `T·${cartTableName}` : 'TABLES'}</span>
               </button>
               {cartTableName && (
                 <button
@@ -1129,15 +1129,15 @@ export default function AppShell() {
             }}
             title="Open Active Orders, Bills & Voids (F9)"
           >
-            {readyOrdersCount > 0 ? <Bell size={17} strokeWidth={2.2} /> : <Receipt size={17} strokeWidth={2.2} />}
+            {readyOrdersCount > 0 ? <Bell size={16} strokeWidth={1.75} /> : <ClipboardList size={16} strokeWidth={1.75} />}
             <span>
               {readyOrdersCount > 0
-                ? `${readyOrdersCount} Ready`
+                ? `${readyOrdersCount} READY`
                 : pendingOnlineOrdersCount > 0
-                  ? `${pendingOnlineOrdersCount} Online`
+                  ? `${pendingOnlineOrdersCount} ONLINE`
                   : runningOrders.length > 0
-                    ? `Orders · ${runningOrders.length}`
-                    : 'Orders'}
+                    ? `ORDERS · ${runningOrders.length}`
+                    : 'ORDERS'}
             </span>
             {readyOrdersCount > 0 ? (
               <span className="pos-op-pulse-dot" />

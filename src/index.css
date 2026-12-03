@@ -36382,22 +36382,28 @@ html.dark .form-input.customer-modal-input:focus {
 .pos-global-nav-btn {
   height: 50px;
   min-height: 50px;
-  padding: 0 14px;
+  padding: 0 16px;
   border-radius: 12px;
   border: none !important;
   background: var(--surface-2);
   color: var(--text);
-  font-size: 13.5px;
-  font-weight: 800;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
+  gap: 8px;
   cursor: pointer;
   white-space: nowrap;
   flex-shrink: 0;
   touch-action: manipulation;
   transition: background-color 0.12s ease, color 0.12s ease, transform 0.08s ease;
+}
+
+.pos-global-nav-btn svg {
+  opacity: 0.85;
 }
 
 .pos-global-nav-btn:active {
