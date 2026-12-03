@@ -312,13 +312,29 @@ export default function Sidebar({ collapsed, setCollapsed, mobileOpen, setMobile
         )}
         {mobileOpen && (
           <button
-            className="btn btn-ghost btn-icon sidebar-close-btn"
+            type="button"
+            className="sidebar-close-btn"
             onClick={() => setMobileOpen(false)}
             title="Close menu"
             aria-label="Close navigation menu"
-            style={{ width: '38px', height: '38px', borderRadius: '10px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+            style={{
+              width: '44px',
+              height: '44px',
+              minWidth: '44px',
+              minHeight: '44px',
+              borderRadius: '12px',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              background: 'var(--surface-2)',
+              border: '1px solid var(--border)',
+              color: 'var(--text)',
+              cursor: 'pointer',
+              padding: 0,
+              flexShrink: 0,
+            }}
           >
-            <X size={20} />
+            <X size={22} strokeWidth={2.3} />
           </button>
         )}
       </div>
