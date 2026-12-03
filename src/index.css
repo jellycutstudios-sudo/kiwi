@@ -36900,54 +36900,64 @@ html.dark .form-input.customer-modal-input:focus {
   min-height: 0 !important;
 }
 
-.pos-menu-panel.categories-left {
-  align-items: stretch !important;
-  height: 100% !important;
-}
+@media (min-width: 821px) {
+  .pos-menu-panel.categories-left {
+    align-items: stretch !important;
+    height: 100% !important;
+  }
 
-.pos-menu-panel.categories-left .pos-category-bar,
-[data-theme="dark"] .pos-menu-panel.categories-left .pos-category-bar {
-  height: 100% !important;
-  align-self: stretch !important;
-  border-bottom: none !important;
-}
+  .pos-menu-panel.categories-left .pos-category-bar,
+  [data-theme="dark"] .pos-menu-panel.categories-left .pos-category-bar {
+    height: 100% !important;
+    align-self: stretch !important;
+    border-bottom: none !important;
+  }
 
-.pos-menu-panel.categories-left .pos-category-scroll {
-  padding: 8px !important;
-  gap: 3px !important;
-}
+  .pos-menu-panel.categories-left .pos-category-scroll {
+    padding: 8px !important;
+    gap: 3px !important;
+  }
 
-.pos-menu-panel.categories-left .pos-category-scroll .category-chip,
-[data-theme="dark"] .pos-menu-panel.categories-left .pos-category-scroll .category-chip {
-  border-radius: 10px !important;
-  padding: 10px 12px !important;
-  min-height: 46px !important;
-  border-bottom: none !important;
-  transition: background 0.14s ease, color 0.14s ease !important;
-}
+  .pos-menu-panel.categories-left .pos-category-scroll .category-chip,
+  [data-theme="dark"] .pos-menu-panel.categories-left .pos-category-scroll .category-chip {
+    border-radius: 10px !important;
+    padding: 10px 12px !important;
+    min-height: 46px !important;
+    border-bottom: none !important;
+    transition: background 0.14s ease, color 0.14s ease !important;
+  }
 
-.pos-menu-panel.categories-left .category-chip-accent-stripe {
-  display: none !important;
-}
+  .pos-menu-panel.categories-left .category-chip-accent-stripe {
+    display: none !important;
+  }
 
-[data-theme="dark"] .pos-menu-panel.categories-left .pos-category-scroll .category-chip.active,
-[data-theme="dark"] .pos-menu-panel.categories-left .pos-category-scroll .category-chip.active:hover {
-  background: rgba(59, 130, 246, 0.16) !important;
-  color: #f8fafc !important;
-  box-shadow: none !important;
-}
+  [data-theme="dark"] .pos-menu-panel.categories-left .pos-category-scroll .category-chip.active,
+  [data-theme="dark"] .pos-menu-panel.categories-left .pos-category-scroll .category-chip.active:hover {
+    background: rgba(59, 130, 246, 0.16) !important;
+    color: #f8fafc !important;
+    box-shadow: none !important;
+  }
 
-.pos-menu-panel.categories-left .pos-category-scroll .category-chip.category-chip--custom,
-[data-theme="dark"] .pos-menu-panel.categories-left .pos-category-scroll .category-chip.category-chip--custom {
-  margin-top: 8px !important;
-  background: rgba(255, 255, 255, 0.04) !important;
-  color: #94a3b8 !important;
-}
+  .pos-menu-panel.categories-left .pos-category-scroll .category-chip.category-chip--custom {
+    margin-top: 8px !important;
+    background: var(--color-fill) !important;
+    color: var(--color-label-secondary) !important;
+  }
 
-.pos-menu-panel.categories-left .pos-category-scroll .category-chip.category-chip--custom:hover,
-[data-theme="dark"] .pos-menu-panel.categories-left .pos-category-scroll .category-chip.category-chip--custom:hover {
-  background: rgba(255, 255, 255, 0.08) !important;
-  color: #f8fafc !important;
+  .pos-menu-panel.categories-left .pos-category-scroll .category-chip.category-chip--custom:hover {
+    background: rgba(148, 163, 184, 0.2) !important;
+    color: var(--color-label) !important;
+  }
+
+  [data-theme="dark"] .pos-menu-panel.categories-left .pos-category-scroll .category-chip.category-chip--custom {
+    background: rgba(255, 255, 255, 0.04) !important;
+    color: #94a3b8 !important;
+  }
+
+  [data-theme="dark"] .pos-menu-panel.categories-left .pos-category-scroll .category-chip.category-chip--custom:hover {
+    background: rgba(255, 255, 255, 0.08) !important;
+    color: #f8fafc !important;
+  }
 }
 
 .pos-menu-panel.categories-left .pos-category-scroll .category-chip,
