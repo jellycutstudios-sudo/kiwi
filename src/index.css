@@ -31488,9 +31488,9 @@ html.dark .login-page .login-back-btn:hover,
 }
 
 [data-theme="dark"] .pos-subcat-pill {
-  background: #1e222d !important;
-  border: 1px solid transparent !important;
-  color: #e2e8f0 !important;
+  background: var(--surface) !important;
+  border: none !important;
+  color: var(--text) !important;
   border-radius: 9px !important;
   height: 30px !important;
   padding: 0 11px !important;
@@ -31498,8 +31498,8 @@ html.dark .login-page .login-back-btn:hover,
 }
 
 [data-theme="dark"] .pos-subcat-pill:hover {
-  background: #282d3b !important;
-  color: #ffffff !important;
+  background: var(--surface-2) !important;
+  color: var(--text) !important;
 }
 
 [data-theme="dark"] .pos-subcat-pill.active {
@@ -31561,7 +31561,7 @@ html.dark .login-page .login-back-btn:hover,
   background: transparent !important;
   color: var(--text-2) !important;
   border: none !important;
-  border-bottom: 1px solid var(--border) !important;
+  border-bottom: none !important;
 }
 
 [data-theme="dark"] .pos-menu-panel.categories-left .category-chip:hover:not(.active) {
@@ -31574,20 +31574,20 @@ html.dark .login-page .login-back-btn:hover,
   background: color-mix(in srgb, var(--accent) 14%, transparent) !important;
   color: var(--accent-text) !important;
   border: none !important;
-  border-bottom: 1px solid var(--border) !important;
+  border-bottom: none !important;
   box-shadow: inset 3px 0 0 var(--accent) !important;
 }
 
-/* 5. Distinct Elevated Cards (--surface) with 1px Border (--border) */
+/* 5. Clean Borderless Cards (--surface) over --bg Canvas */
 [data-theme="dark"] .menu-item-card {
   background: var(--surface) !important;
-  border: 1px solid var(--border) !important;
+  border: none !important;
   box-shadow: none !important;
 }
 
 [data-theme="dark"] .menu-item-card:hover {
   background: var(--surface-2) !important;
-  border-color: var(--border-strong) !important;
+  border: none !important;
   box-shadow: none !important;
 }
 
@@ -34747,7 +34747,7 @@ html.dark #pos-spotlight-search-input:focus-visible,
 
 [data-theme="dark"] .pos-menu-panel.categories-left .category-chip {
   color: var(--text-2) !important;
-  border-bottom: 1px solid var(--border) !important;
+  border-bottom: none !important;
 }
 
 [data-theme="dark"] .pos-cart-panel {
@@ -34758,7 +34758,7 @@ html.dark #pos-spotlight-search-input:focus-visible,
 [data-theme="dark"] .menu-item-card,
 [data-theme="dark"] .menu-key-card {
   background: var(--surface) !important;
-  border: 1px solid var(--border) !important;
+  border: none !important;
   box-shadow: none !important;
 }
 
@@ -34838,9 +34838,9 @@ html.dark #pos-spotlight-search-input:focus-visible,
 [data-theme="dark"] .pos-cart-panel .pos-empty-action-btn,
 [data-theme="dark"] .pos-cart-panel .pos-empty-till-btn,
 [data-theme="dark"] .pos-cart-panel .pos-empty-orders-btn:not(.is-live):not(.is-ready) {
-  background: var(--surface-card) !important;
-  border: 1px solid rgba(255, 255, 255, 0.08) !important;
-  color: var(--text-primary) !important;
+  background: var(--surface-2) !important;
+  border: none !important;
+  color: var(--text) !important;
 }
 
 [data-theme="dark"] .cart-action-buttons {
