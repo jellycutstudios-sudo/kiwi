@@ -2485,8 +2485,8 @@ export default function MenuEditor() {
               </button>
             </div>
 
-            {/* Segmented Pill Tab Bar */}
-            <div className="modal-tabs-segmented-wrapper">
+            {/* Segmented Pill Tab Bar (Mobile: 3 tabs; Desktop Split-View: Right-pane switcher only) */}
+            <div className="modal-tabs-segmented-wrapper menu-editor-mobile-tabs">
               <div className="modal-tabs-segmented">
                 <button
                   type="button"
@@ -2518,9 +2518,13 @@ export default function MenuEditor() {
               </div>
             </div>
 
-            {/* Tab 1: General Info (Compact, Touch-Friendly, Zero-Scroll Essentials) */}
-            {activeTab === 'general' && (
-              <div className="modal-body" ref={modalBodyRef} style={{ display: 'flex', flexDirection: 'column', gap: '12px', minHeight: 0, padding: '16px 20px' }}>
+            <div className="menu-editor-split-grid">
+              {/* Left Pane: General Info (Always visible on desktop split-view) */}
+              <div
+                className={`modal-body menu-editor-left-pane ${activeTab !== 'general' ? 'is-hidden-mobile' : ''}`}
+                ref={modalBodyRef}
+                style={{ display: 'flex', flexDirection: 'column', gap: '12px', minHeight: 0, padding: '18px 22px' }}
+              >
                 {/* 1. Item Name & Availability */}
                 <div className="form-group" style={{ margin: 0 }}>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '5px' }}>
@@ -3128,11 +3132,38 @@ export default function MenuEditor() {
                   )}
                 </div>
               </div>
-            )}
 
-            {/* Tab 2: Portions & Add-ons */}
-            {activeTab === 'modifiers' && (
-              <div className="modal-body" ref={modalBodyRef} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
+              {/* Right Pane: Portions & Add-ons / Recipe & COGS */}
+              <div className={`menu-editor-right-pane ${activeTab === 'general' ? 'is-hidden-mobile' : ''}`}>
+                {/* Desktop Right-Pane Switcher */}
+                <div className="menu-editor-desktop-right-tabs">
+                  <div className="modal-tabs-segmented" style={{ maxWidth: 380 }}>
+                    <button
+                      type="button"
+                      className={`modal-tab-segmented-btn ${activeTab !== 'recipe' ? 'active' : ''}`}
+                      onClick={() => switchTab('modifiers')}
+                    >
+                      Portions & Add-ons
+                      {(itemForm.modifierGroups?.length ?? 0) > 0 && (
+                        <span className="modal-tab-badge">{itemForm.modifierGroups.length}</span>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      className={`modal-tab-segmented-btn ${activeTab === 'recipe' ? 'active' : ''}`}
+                      onClick={() => switchTab('recipe')}
+                    >
+                      Recipe & COGS
+                      {(itemForm.recipe?.length ?? 0) > 0 && (
+                        <span className="modal-tab-badge">{itemForm.recipe.length}</span>
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Portions & Add-ons Section */}
+                {activeTab !== 'recipe' && (
+                  <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
                 {/* Header with Title + Expand/Collapse All + Add Group */}
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 'var(--space-2)', flexWrap: 'wrap' }}>
                   <div>
@@ -3501,11 +3532,11 @@ export default function MenuEditor() {
                   )}
                 </div>
               </div>
-            )}
+                )}
 
-            {/* Tab 3: Recipe & COGS */}
-            {activeTab === 'recipe' && (
-              <div className="modal-body" ref={modalBodyRef} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
+                {/* Recipe & COGS Section */}
+                {activeTab === 'recipe' && (
+                  <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid var(--color-separator)', paddingBottom: 'var(--space-2)' }}>
                   <div>
                     <h3 style={{ margin: 0, fontWeight: 700, fontSize: '14.5px', color: 'var(--color-label)' }}>
@@ -3700,7 +3731,9 @@ export default function MenuEditor() {
                   )}
                 </div>
               </div>
-            )}
+                )}
+              </div>
+            </div>
 
             {/* Modal Footer (Sticky) */}
             <div className="modal-footer" style={{ padding: '14px 24px', gap: '12px' }}>
