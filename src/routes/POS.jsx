@@ -3397,7 +3397,7 @@ export default function POS() {
                       </button>
                     )}
 
-                    {items.length > 0 && !editingOrderId && (
+                    {items.length > 0 && !editingOrderId && orderType === 'takeaway' && !isComplimentary && (
                       <button
                         type="button"
                         className="btn btn-ghost"
@@ -3432,7 +3432,7 @@ export default function POS() {
 
                     {items.length > 0 && (
                       <>
-                        {((!isBillOnly && activeShift) || offlineQueueCount > 0 || heldOrders?.length > 0) && (
+                        {((!isBillOnly && activeShift) || offlineQueueCount > 0 || heldOrders?.length > 0 || (!editingOrderId && orderType === 'takeaway' && !isComplimentary)) && (
                           <div style={{ height: 1, background: 'var(--color-separator, rgba(255,255,255,0.08))', margin: '2px 4px' }} />
                         )}
                         <button
