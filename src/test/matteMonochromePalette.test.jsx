@@ -191,20 +191,20 @@ describe('Matte Monochrome Palette System', () => {
       expect(css).toContain('.table-3d-item-wrapper');
       expect(css).toContain('.table-3d-chair');
 
-      // Occupied 3D card uses Cloudflare Blue
+      // Occupied 3D card uses solid Slate-Blue
       const occupied3d = css.match(/\.table-3d-card\.occupied\s*\{([^}]+)\}/);
       expect(occupied3d).not.toBeNull();
-      expect(occupied3d[1]).toContain('#0051c3');
+      expect(occupied3d[1]).toContain('#dbeafe');
 
-      // Billed 3D card uses Golden Amber
+      // Billed 3D card uses solid Warm Amber
       const billed3d = css.match(/\.table-3d-card\.billed\s*\{([^}]+)\}/);
       expect(billed3d).not.toBeNull();
-      expect(billed3d[1]).toContain('#f59e0b');
+      expect(billed3d[1]).toContain('#fef3c7');
 
-      // Reserved 3D card uses Royal Purple
+      // Reserved 3D card uses solid Soft Violet
       const reserved3d = css.match(/\.table-3d-card\.reserved\s*\{([^}]+)\}/);
       expect(reserved3d).not.toBeNull();
-      expect(reserved3d[1]).toContain('#8b5cf6');
+      expect(reserved3d[1]).toContain('#ede9fe');
     });
   });
 });
