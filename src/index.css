@@ -2221,8 +2221,8 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator:hover {
   flex-direction: column;
   background: #f8fafc;
   overflow: hidden;
-  border-left: 1.5px solid var(--color-separator);
-  box-shadow: -4px 0 24px rgba(15, 23, 42, 0.04);
+  border-left: 1px solid var(--color-separator);
+  box-shadow: none;
   transform: translateZ(0);
   backface-visibility: hidden;
 }
@@ -22704,12 +22704,12 @@ html.dark .settings-nav-item.active .settings-nav-icon {
 [data-theme="dark"] .pos-cart-panel {
   background: #0e121c !important;
   border-left: 1px solid rgba(255, 255, 255, 0.12) !important;
-  box-shadow: -8px 0 28px rgba(0, 0, 0, 0.6) !important;
+  box-shadow: none !important;
 }
 
 [data-theme="dark"] [dir="rtl"] .pos-cart-panel {
   border-right: 1px solid rgba(255, 255, 255, 0.12) !important;
-  box-shadow: 8px 0 28px rgba(0, 0, 0, 0.6) !important;
+  box-shadow: none !important;
 }
 
 /* POS Category Bar — Clear Column Boundary & Tactile Chips */
@@ -34942,6 +34942,7 @@ html.dark #pos-spotlight-search-input:focus-visible,
 [data-theme="dark"] .pos-cart-panel {
   background: var(--surface) !important;
   border-left: 1px solid var(--border) !important;
+  box-shadow: none !important;
 }
 
 [data-theme="dark"] .menu-item-card,
