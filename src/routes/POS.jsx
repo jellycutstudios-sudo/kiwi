@@ -4259,9 +4259,10 @@ export default function POS() {
                     display: 'inline-flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    color: 'var(--color-label-secondary)',
-                    background: 'var(--color-fill)',
-                    border: 'none'
+                    color: items.length ? 'var(--text)' : 'var(--text-3)',
+                    background: 'var(--surface-2)',
+                    border: items.length ? '1px solid var(--border-strong)' : '1px solid var(--border)',
+                    opacity: items.length ? 1 : 0.4
                   }}
                   title="Hold / Park Order (Resume anytime)"
                   aria-label="Hold Order"
