@@ -212,6 +212,13 @@ export default function TableMap() {
     return Array.from(new Set(list.filter(Boolean)));
   }, [tables, emptyFloors, restaurant?.floors]);
 
+  // Reset stale persisted floor if branch switched or floor was removed
+  useEffect(() => {
+    if (activeFloor !== 'all' && allFloors.length > 0 && !allFloors.includes(activeFloor)) {
+      setActiveFloor('all');
+    }
+  }, [activeFloor, allFloors, setActiveFloor]);
+
   const popoverRef = useRef(null);
 
   const [reorderMode, setReorderMode] = useState(false);

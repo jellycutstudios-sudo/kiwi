@@ -624,6 +624,13 @@ export default function POS() {
     }
   }, [isModernGrid, activeCat]);
 
+  // Reset stale persisted category if branch switched or category was deleted
+  useEffect(() => {
+    if (activeCat !== 'all' && activeCat !== 'deals' && categories.length > 0 && !categories.some(c => c.id === activeCat)) {
+      setActiveCat('all');
+    }
+  }, [activeCat, categories, setActiveCat]);
+
   // Reset subcategory filter whenever main category changes
   useEffect(() => {
     setActiveSubCat('all');
