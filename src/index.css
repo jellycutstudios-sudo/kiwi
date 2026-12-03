@@ -24964,9 +24964,13 @@ html.dark .btn-secondary:hover {
   opacity: 0.92;
 }
 
+.orders-filter-chip.is-empty:not(.is-active) {
+  display: none;
+}
+
 .orders-search-wrap {
   position: relative;
-  width: 185px;
+  width: clamp(135px, 14vw, 175px);
   max-width: 100%;
   flex-shrink: 0;
 }
@@ -25017,14 +25021,6 @@ html.dark .btn-secondary:hover {
   }
 
   .orders-view-switcher {
-    display: none;
-  }
-
-  .orders-print-label {
-    display: none;
-  }
-
-  .orders-filter-chip.is-empty:not(.is-active) {
     display: none;
   }
 

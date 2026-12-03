@@ -809,7 +809,6 @@ export default function ActiveOrdersModal({
                 className={`orders-filter-chip ${filterType === 'all' ? 'is-active' : ''}`}
               >
                 <span>All</span>
-                <span className="orders-chip-count">{runningOrders.length}</span>
               </button>
 
               {pendingOnlineCount > 0 && (
@@ -950,7 +949,6 @@ export default function ActiveOrdersModal({
                 className={`orders-print-toggle ${autoPrintOnSettle ? 'is-on' : 'is-off'}`}
               >
                 <Printer size={15} />
-                <span className="orders-print-label">{autoPrintOnSettle ? 'Print' : 'Silent'}</span>
               </button>
 
               <div className="orders-view-switcher">
