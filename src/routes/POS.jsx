@@ -4303,7 +4303,7 @@ export default function POS() {
                     height: 50,
                     borderRadius: 12,
                     border: 'none',
-                    background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                    background: 'var(--pay)',
                     color: '#ffffff',
                     opacity: items.length ? 1 : 0.4,
                     display: 'flex',
@@ -4337,7 +4337,7 @@ export default function POS() {
                   alignItems: 'center',
                   justifyContent: 'center',
                   padding: '0 8px',
-                  background: isComplimentary ? 'linear-gradient(135deg, #10b981 0%, #059669 100%)' : undefined
+                  background: isComplimentary ? 'var(--pay)' : undefined
                 }}
                 title={isComplimentary ? 'Settle Complimentary / NC Order directly' : orderType === 'takeaway' ? "Collect payment immediately & fire order to kitchen (KOT)" : "Proceed to payment & checkout"}
               >
@@ -4430,7 +4430,7 @@ export default function POS() {
                   alignItems: 'center',
                   justifyContent: 'center',
                   padding: '0 8px',
-                  background: isComplimentary ? 'linear-gradient(135deg, #10b981 0%, #059669 100%)' : undefined
+                  background: isComplimentary ? 'var(--pay)' : undefined
                 }}
               >
                 <span className="cart-checkout-title" style={{ fontSize: 13.5, fontWeight: 800, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>

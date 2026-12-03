@@ -90,24 +90,23 @@ describe('Matte Monochrome Palette System', () => {
     expect(darkFocusMatch[1]).not.toContain('#10b981');
   });
 
-  it('sets dark mode TableMap floor tab to electric blue active state', () => {
-    const darkFloorTabMatch = css.match(/\[data-theme="dark"\]\s+\.tm-floor-tab--active[^{]*\{([^}]+)\}/);
+  it('sets dark mode TableMap floor tab to derived accent tint active state', () => {
+    const darkFloorTabMatch = css.match(/\[data-theme="dark"\]\s+\.tm-controls-bar\s+\.tm-floor-tab--active[^{]*\{([^}]+)\}/);
     expect(darkFloorTabMatch).not.toBeNull();
-    expect(darkFloorTabMatch[1]).toContain('background: #3b82f6 !important');
-    expect(darkFloorTabMatch[1]).toContain('color: #ffffff !important');
+    expect(darkFloorTabMatch[1]).toContain('background: color-mix(in srgb, var(--accent) 14%, transparent) !important');
+    expect(darkFloorTabMatch[1]).toContain('color: var(--accent-text) !important');
   });
 
-  it('defines unified semantic tokens and legacy aliases in theme.css', () => {
+  it('defines simplified semantic tokens and legacy aliases in theme.css', () => {
     const themePath = path.resolve(__dirname, '../styles/theme.css');
     const themeCss = fs.readFileSync(themePath, 'utf-8');
-    expect(themeCss).toContain('--surface-canvas: #eef1f5');
-    expect(themeCss).toContain('--accent-primary: #0051c3');
-    expect(themeCss).toContain('--accent-warm: #f38020');
-    expect(themeCss).toContain('--surface-canvas: #040508');
-    expect(themeCss).toContain('--accent-primary: #3b82f6');
+    expect(themeCss).toContain('--bg: #F5F6F8');
+    expect(themeCss).toContain('--bg: #0B0E14');
+    expect(themeCss).toContain('--accent: #2563EB');
+    expect(themeCss).toContain('--pay: #15803D');
     expect(themeCss).toContain('--color-card: var(--surface-card)');
     expect(themeCss).toContain('--color-bg-card: var(--surface-card)');
-    expect(themeCss).toContain('--color-bg-base: var(--surface-canvas)');
+    expect(themeCss).toContain('--color-bg-base: var(--bg)');
     expect(themeCss).toContain('--color-label-primary: var(--text-primary)');
     expect(themeCss).toContain('--color-surface: var(--surface-card)');
   });
