@@ -3252,10 +3252,55 @@ export default function MenuEditor() {
 
                 {/* Collapsible Modifier Groups List */}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                  {(itemForm.modifierGroups ?? []).map((group, gIdx) => {
+                {(() => {
+                  const basePriceNum = parseFloat(itemForm.price) || 0;
+                  const currencyCode = restaurant?.currency ?? 'INR';
+                  const updateGroup = (gIdx, patch) => {
+                    setItemForm(f => ({
+                      ...f,
+                      modifierGroups: f.modifierGroups.map((g, idx) => (idx === gIdx ? { ...g, ...patch } : g)),
+                    }));
+                  };
+                  const updateOption = (gIdx, oIdx, patch) => {
+                    setItemForm(f => ({
+                      ...f,
+                      modifierGroups: f.modifierGroups.map((g, idx) =>
+                        idx === gIdx
+                          ? { ...g, options: g.options.map((o, j) => (j === oIdx ? { ...o, ...patch } : o)) }
+                          : g
+                      ),
+                    }));
+                  };
+                  const addOption = (gIdx) => {
+                    const newOpt = { id: `${Date.now()}-opt-${Math.random()}`, name: '', priceAdd: 0 };
+                    setItemForm(f => ({
+                      ...f,
+                      modifierGroups: f.modifierGroups.map((g, idx) =>
+                        idx === gIdx ? { ...g, options: [...g.options, newOpt] } : g
+                      ),
+                    }));
+                  };
+                  const removeOption = (gIdx, oIdx) => {
+                    setItemForm(f => ({
+                      ...f,
+                      modifierGroups: f.modifierGroups.map((g, idx) =>
+                        idx === gIdx ? { ...g, options: g.options.filter((_, j) => j !== oIdx) } : g
+                      ),
+                    }));
+                  };
+                  const removeGroup = (gIdx) => {
+                    setItemForm(f => ({
+                      ...f,
+                      modifierGroups: f.modifierGroups.filter((_, idx) => idx !== gIdx),
+                    }));
+                  };
+
+                  return (itemForm.modifierGroups ?? []).map((group, gIdx) => {
                     const isPortionType = group.required && group.maxSelect === 1;
-                    const basePriceNum = parseFloat(itemForm.price) || 0;
                     const isCollapsed = !!collapsedGroups[group.id];
+                    const isUnlimited = group.maxSelect === 0 || group.maxSelect === null || group.maxSelect === undefined;
+                    const showTotalColumn = isPortionType && basePriceNum > 0;
+                    const optionGridCols = showTotalColumn ? '1fr 92px 92px 32px' : '1fr 104px 32px';
 
                     return (
                       <div
@@ -3301,10 +3346,7 @@ export default function MenuEditor() {
 
                             <button
                               type="button"
-                              onClick={() => {
-                                const updated = itemForm.modifierGroups.filter((_, idx) => idx !== gIdx);
-                                setItemForm(f => ({ ...f, modifierGroups: updated }));
-                              }}
+                              onClick={() => removeGroup(gIdx)}
                               className="modifier-group-action-btn btn-delete-group"
                               title="Delete group"
                             >
@@ -3316,45 +3358,36 @@ export default function MenuEditor() {
                         {/* Accordion Body (Only shown when expanded) */}
                         {!isCollapsed && (
                           <div className="modifier-group-accordion-body">
-                            {/* Group Name input + Segmented Type Switcher */}
-                            <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-                              <div style={{ flex: 1, minWidth: 180 }}>
-                                <label style={{ display: 'block', fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', color: 'var(--color-label-tertiary)', marginBottom: 3 }}>
+                            {/* Group Settings */}
+                            <div style={{ display: 'flex', gap: 10, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+                              <div style={{ flex: 1, minWidth: 160 }}>
+                                <label style={{ display: 'block', fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.4px', color: 'var(--color-label-tertiary)', marginBottom: 4 }}>
                                   Group Label
                                 </label>
                                 <input
                                   className="form-input"
-                                  placeholder="e.g. Portion / Size or Choice of Dip"
+                                  placeholder="e.g. Portion / Size or Add-ons"
                                   value={group.name}
-                                  onChange={e => {
-                                    const updated = itemForm.modifierGroups.map((g, idx) => idx === gIdx ? { ...g, name: e.target.value } : g);
-                                    setItemForm(f => ({ ...f, modifierGroups: updated }));
-                                  }}
-                                  style={{ height: 32, padding: '2px 8px', fontSize: 12.5, fontWeight: 600 }}
+                                  onChange={e => updateGroup(gIdx, { name: e.target.value })}
+                                  style={{ height: 34, padding: '0 10px', fontSize: 13, fontWeight: 600 }}
                                 />
                               </div>
 
                               <div>
-                                <label style={{ display: 'block', fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', color: 'var(--color-label-tertiary)', marginBottom: 3 }}>
-                                  Selection Rule
+                                <label style={{ display: 'block', fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.4px', color: 'var(--color-label-tertiary)', marginBottom: 4 }}>
+                                  Rule
                                 </label>
                                 <div className="modifier-rule-segmented">
                                   <button
                                     type="button"
-                                    onClick={() => {
-                                      const updated = itemForm.modifierGroups.map((g, idx) => idx === gIdx ? { ...g, required: true, maxSelect: 1 } : g);
-                                      setItemForm(f => ({ ...f, modifierGroups: updated }));
-                                    }}
+                                    onClick={() => updateGroup(gIdx, { required: true, maxSelect: 1 })}
                                     className={`modifier-rule-btn ${isPortionType ? 'active portion' : ''}`}
                                   >
                                     Portion (Pick 1)
                                   </button>
                                   <button
                                     type="button"
-                                    onClick={() => {
-                                      const updated = itemForm.modifierGroups.map((g, idx) => idx === gIdx ? { ...g, required: false, maxSelect: 0 } : g);
-                                      setItemForm(f => ({ ...f, modifierGroups: updated }));
-                                    }}
+                                    onClick={() => updateGroup(gIdx, { required: false, maxSelect: 0 })}
                                     className={`modifier-rule-btn ${!isPortionType ? 'active extra' : ''}`}
                                   >
                                     Optional Extras
@@ -3363,145 +3396,116 @@ export default function MenuEditor() {
                               </div>
                             </div>
 
-                            {/* Behavior Info Row */}
-                            <div style={{ fontSize: 11, color: 'var(--color-label-tertiary)', display: 'flex', alignItems: 'center', gap: 6 }}>
-                              {isPortionType ? (
-                                <span style={{ color: '#10b981', fontWeight: 600 }}>
-                                  ✓ Required: Cashier must select exactly 1 portion before ordering.
+                            {/* Selection Limit / Rule Note */}
+                            {isPortionType ? (
+                              <div style={{ fontSize: 11.5, color: '#10b981', fontWeight: 600 }}>
+                                Required · Cashier picks 1 portion
+                              </div>
+                            ) : (
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                                <span style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.4px', color: 'var(--color-label-tertiary)' }}>
+                                  Max Picks
                                 </span>
-                              ) : (() => {
-                                const isUnlimited = group.maxSelect === 0 || group.maxSelect === null || group.maxSelect === undefined;
-                                return (
-                                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', width: '100%' }}>
-                                    <span style={{ fontSize: 11.5, color: 'var(--color-label-secondary)', fontWeight: 600 }}>
-                                      Selection Limit
-                                    </span>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                                      <div className="modifier-rule-segmented">
-                                        <button
-                                          type="button"
-                                          onClick={() => {
-                                            const updated = itemForm.modifierGroups.map((g, idx) => idx === gIdx ? { ...g, maxSelect: 0 } : g);
-                                            setItemForm(f => ({ ...f, modifierGroups: updated }));
-                                          }}
-                                          className={`modifier-rule-btn ${isUnlimited ? 'active extra' : ''}`}
-                                        >
-                                          Unlimited
-                                        </button>
-                                        <button
-                                          type="button"
-                                          onClick={() => {
-                                            if (isUnlimited) {
-                                              const nextVal = Math.max(group.options?.length || 1, 3);
-                                              const updated = itemForm.modifierGroups.map((g, idx) => idx === gIdx ? { ...g, maxSelect: nextVal } : g);
-                                              setItemForm(f => ({ ...f, modifierGroups: updated }));
-                                            }
-                                          }}
-                                          className={`modifier-rule-btn ${!isUnlimited ? 'active extra' : ''}`}
-                                        >
-                                          Max Limit
-                                        </button>
-                                      </div>
-                                      {!isUnlimited && (
-                                        <input
-                                          type="number"
-                                          min={1}
-                                          value={group.maxSelect ?? 1}
-                                          onChange={e => {
-                                            const val = Math.max(1, parseInt(e.target.value, 10) || 1);
-                                            const updated = itemForm.modifierGroups.map((g, idx) => idx === gIdx ? { ...g, maxSelect: val } : g);
-                                            setItemForm(f => ({ ...f, modifierGroups: updated }));
-                                          }}
-                                          aria-label="Maximum selections allowed"
-                                          style={{ width: 56, height: 34, textAlign: 'center', fontSize: 13, fontWeight: 700, padding: '0 6px', borderRadius: 8 }}
-                                          className="form-input"
-                                        />
-                                      )}
-                                    </div>
-                                  </div>
-                                );
-                              })()}
-                            </div>
+                                <div className="modifier-rule-segmented">
+                                  <button
+                                    type="button"
+                                    onClick={() => updateGroup(gIdx, { maxSelect: 0 })}
+                                    className={`modifier-rule-btn ${isUnlimited ? 'active extra' : ''}`}
+                                  >
+                                    Unlimited
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      if (isUnlimited) {
+                                        updateGroup(gIdx, { maxSelect: Math.max(group.options?.length || 1, 3) });
+                                      }
+                                    }}
+                                    className={`modifier-rule-btn ${!isUnlimited ? 'active extra' : ''}`}
+                                  >
+                                    Limit
+                                  </button>
+                                </div>
+                                {!isUnlimited && (
+                                  <input
+                                    type="number"
+                                    min={1}
+                                    value={group.maxSelect ?? 1}
+                                    onChange={e => updateGroup(gIdx, { maxSelect: Math.max(1, parseInt(e.target.value, 10) || 1) })}
+                                    aria-label="Maximum selections allowed"
+                                    style={{ width: 52, height: 32, textAlign: 'center', fontSize: 13, fontWeight: 700, padding: '0 6px', borderRadius: 8 }}
+                                    className="form-input"
+                                  />
+                                )}
+                              </div>
+                            )}
 
-                            {/* Options Table Header */}
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 4 }}>
-                              <div style={{ display: 'grid', gridTemplateColumns: basePriceNum > 0 ? '1fr 90px 100px 28px' : '1fr 100px 28px', gap: 8, alignItems: 'center', padding: '0 2px' }}>
+                            {/* Options Table */}
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                              <div style={{ display: 'grid', gridTemplateColumns: optionGridCols, gap: 8, alignItems: 'center', padding: '0 2px' }}>
                                 <span style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: 'var(--color-label-tertiary)', letterSpacing: '0.4px' }}>
-                                  Option / Size Name
+                                  {isPortionType ? 'Option / Size' : 'Option'}
                                 </span>
                                 <span style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: 'var(--color-label-tertiary)', letterSpacing: '0.4px' }}>
-                                  Price Added
+                                  Price (+)
                                 </span>
-                                {basePriceNum > 0 && (
+                                {showTotalColumn && (
                                   <span style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: 'var(--color-label-tertiary)', letterSpacing: '0.4px' }}>
-                                    Total Price
+                                    Total
                                   </span>
                                 )}
                                 <span />
                               </div>
 
-                              {/* Options List */}
                               {group.options.map((opt, oIdx) => {
                                 const finalPrice = basePriceNum + (opt.priceAdd || 0);
 
                                 return (
-                                  <div key={opt.id} style={{ display: 'grid', gridTemplateColumns: basePriceNum > 0 ? '1fr 90px 100px 28px' : '1fr 100px 28px', gap: 8, alignItems: 'center' }}>
+                                  <div key={opt.id} style={{ display: 'grid', gridTemplateColumns: optionGridCols, gap: 8, alignItems: 'center' }}>
                                     <input
                                       className="form-input"
-                                      placeholder="e.g. Regular, Quarter, Extra Cheese"
+                                      placeholder={isPortionType ? 'e.g. Regular, Large' : 'e.g. Extra Cheese'}
                                       value={opt.name}
-                                      onChange={e => {
-                                        const updatedOpts = group.options.map((o, idx) => idx === oIdx ? { ...o, name: e.target.value } : o);
-                                        const updatedGroups = itemForm.modifierGroups.map((g, idx) => idx === gIdx ? { ...g, options: updatedOpts } : g);
-                                        setItemForm(f => ({ ...f, modifierGroups: updatedGroups }));
-                                      }}
-                                      style={{ height: 32, padding: '2px 8px', fontSize: 12 }}
+                                      onChange={e => updateOption(gIdx, oIdx, { name: e.target.value })}
+                                      style={{ height: 34, padding: '0 10px', fontSize: 12.5 }}
                                     />
 
                                     <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-                                      <span style={{ position: 'absolute', left: 8, fontSize: 11, color: 'var(--color-label-tertiary)' }}>+</span>
+                                      <span style={{ position: 'absolute', left: 10, fontSize: 11.5, color: 'var(--color-label-tertiary)' }}>+</span>
                                       <input
                                         className="form-input"
                                         type="number"
                                         placeholder="0"
-                                        style={{ width: '100%', height: 32, paddingLeft: 18, fontSize: 12 }}
+                                        style={{ width: '100%', height: 34, paddingLeft: 20, fontSize: 12.5 }}
                                         value={opt.priceAdd === 0 ? '' : opt.priceAdd}
-                                        onChange={e => {
-                                          const val = parseFloat(e.target.value) || 0;
-                                          const updatedOpts = group.options.map((o, idx) => idx === oIdx ? { ...o, priceAdd: val } : o);
-                                          const updatedGroups = itemForm.modifierGroups.map((g, idx) => idx === gIdx ? { ...g, options: updatedOpts } : g);
-                                          setItemForm(f => ({ ...f, modifierGroups: updatedGroups }));
-                                        }}
+                                        onChange={e => updateOption(gIdx, oIdx, { priceAdd: parseFloat(e.target.value) || 0 })}
                                       />
                                     </div>
 
-                                    {basePriceNum > 0 && (
+                                    {showTotalColumn && (
                                       <div style={{
                                         display: 'flex',
                                         alignItems: 'center',
-                                        padding: '2px 8px',
+                                        padding: '0 8px',
                                         background: 'var(--color-bg)',
                                         borderRadius: 'var(--radius-md)',
                                         border: '1px solid var(--color-separator)',
-                                        fontSize: 11.5,
+                                        fontSize: 12,
                                         fontWeight: 600,
                                         color: 'var(--color-label)',
                                         fontVariantNumeric: 'tabular-nums',
-                                        height: 32,
+                                        height: 34,
                                         whiteSpace: 'nowrap'
                                       }}>
-                                        {formatCurrency(finalPrice, restaurant?.currency ?? 'INR')}
+                                        {formatCurrency(finalPrice, currencyCode)}
                                       </div>
                                     )}
 
                                     <button
                                       type="button"
-                                      onClick={() => {
-                                        const updatedOpts = group.options.filter((_, idx) => idx !== oIdx);
-                                        const updatedGroups = itemForm.modifierGroups.map((g, idx) => idx === gIdx ? { ...g, options: updatedOpts } : g);
-                                        setItemForm(f => ({ ...f, modifierGroups: updatedGroups }));
-                                      }}
-                                      style={{ background: 'none', border: 'none', color: 'var(--color-label-tertiary)', cursor: 'pointer', padding: 2, display: 'flex', alignItems: 'center' }}
+                                      onClick={() => removeOption(gIdx, oIdx)}
+                                      className="modifier-group-action-btn btn-delete-group"
+                                      style={{ width: 32, height: 32 }}
                                       title="Delete option"
                                     >
                                       <X size={14} />
@@ -3513,22 +3517,18 @@ export default function MenuEditor() {
                               <button
                                 type="button"
                                 className="btn btn-ghost btn-xs"
-                                onClick={() => {
-                                  const newOpt = { id: Date.now().toString() + '-opt-' + Math.random(), name: '', priceAdd: 0 };
-                                  const updatedOpts = [...group.options, newOpt];
-                                  const updatedGroups = itemForm.modifierGroups.map((g, idx) => idx === gIdx ? { ...g, options: updatedOpts } : g);
-                                  setItemForm(f => ({ ...f, modifierGroups: updatedGroups }));
-                                }}
-                                style={{ alignSelf: 'flex-start', fontSize: 11, padding: '4px 10px', marginTop: 2, border: '1px dashed var(--color-separator)', borderRadius: 'var(--radius-md)' }}
+                                onClick={() => addOption(gIdx)}
+                                style={{ alignSelf: 'flex-start', fontSize: 11.5, height: 32, padding: '0 12px', marginTop: 2, border: '1px dashed var(--color-separator)', borderRadius: 'var(--radius-md)' }}
                               >
-                                + Add Option / Size
+                                + Add Option
                               </button>
                             </div>
                           </div>
                         )}
                       </div>
                     );
-                  })}
+                  });
+                })()}
 
                   {(!itemForm.modifierGroups || itemForm.modifierGroups.length === 0) && (
                     <div className="modifier-empty-state">
