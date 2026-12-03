@@ -74,10 +74,15 @@ export default function App() {
 
   const isAuth = Boolean(staffDoc || (user && !user.isAnonymous && !user.isPinLogin));
 
-  // Preload TableMap chunk after sign-in so first switch to /tables is instant without Suspense flash
+  // Preload core POS, TableMap & KDS chunks + request persistent offline storage after sign-in
   useEffect(() => {
     if (isAuth && isApproved) {
+      import('./routes/POS').catch(() => {});
       import('./routes/TableMap').catch(() => {});
+      import('./routes/KDS').catch(() => {});
+      if (typeof navigator !== 'undefined' && navigator.storage?.persist) {
+        navigator.storage.persist().catch(() => {});
+      }
     }
   }, [isAuth, isApproved]);
 

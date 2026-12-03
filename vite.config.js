@@ -84,6 +84,14 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2,wav,mp3}'],
+        globIgnores: [
+          '**/AreaChart-*.js',
+          '**/Reports-*.js',
+          '**/PosterManager-*.js',
+          '**/Settings-*.js',
+          '**/Restaurants-*.js',
+          '**/Payroll-*.js'
+        ],
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/__/],
         cleanupOutdatedCaches: true,
@@ -112,11 +120,11 @@ export default defineConfig({
           },
           {
             urlPattern: /^https:\/\/firebasestorage\.googleapis\.com/,
-            handler: 'StaleWhileRevalidate',
+            handler: 'CacheFirst',
             options: {
               cacheName: 'firebase-storage-images',
               expiration: {
-                maxEntries: 200,
+                maxEntries: 500,
                 maxAgeSeconds: 60 * 60 * 24 * 30 // 30 days
               },
               cacheableResponse: {
@@ -126,11 +134,11 @@ export default defineConfig({
           },
           {
             urlPattern: /\.(?:png|jpg|jpeg|svg|webp|gif)$/,
-            handler: 'StaleWhileRevalidate',
+            handler: 'CacheFirst',
             options: {
               cacheName: 'menu-assets-cache',
               expiration: {
-                maxEntries: 200,
+                maxEntries: 500,
                 maxAgeSeconds: 60 * 60 * 24 * 30 // 30 days
               },
               cacheableResponse: {
