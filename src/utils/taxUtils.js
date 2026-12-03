@@ -146,6 +146,8 @@ export function computeOrderTaxes(items = [], categoriesMap = {}, taxConfig = {}
       mode: taxConfig?.mode || 'exclusive',
       baseSubtotal: 0,
       lines: [],
+      inclusiveTaxTotal: 0,
+      exclusiveTaxTotal: 0,
       taxTotal: 0,
       total: 0
     };
@@ -155,6 +157,8 @@ export function computeOrderTaxes(items = [], categoriesMap = {}, taxConfig = {}
   let grossSubtotal = 0;
   let computedBaseSubtotal = 0;
   let totalCalculatedTax = 0;
+  let totalInclusiveTax = 0;
+  let totalExclusiveTax = 0;
 
   // Total discounts to distribute proportionally across line items
   const totalItemSubtotal = items.reduce((sum, i) => sum + (Number(i.price) || 0) * (Number(i.quantity ?? i.qty) || 1), 0);
@@ -213,6 +217,7 @@ export function computeOrderTaxes(items = [], categoriesMap = {}, taxConfig = {}
 
         computedBaseSubtotal += base;
         totalCalculatedTax += lineTax;
+        totalInclusiveTax += lineTax;
 
         taxLinesMap[cgstLabel] = { label: cgstLabel, amount: (taxLinesMap[cgstLabel]?.amount || 0) + cgstAmt };
         taxLinesMap[sgstLabel] = { label: sgstLabel, amount: (taxLinesMap[sgstLabel]?.amount || 0) + sgstAmt };
@@ -223,6 +228,7 @@ export function computeOrderTaxes(items = [], categoriesMap = {}, taxConfig = {}
 
         computedBaseSubtotal += lineNetTotal;
         totalCalculatedTax += lineTax;
+        totalExclusiveTax += lineTax;
 
         taxLinesMap[cgstLabel] = { label: cgstLabel, amount: (taxLinesMap[cgstLabel]?.amount || 0) + cgstAmt };
         taxLinesMap[sgstLabel] = { label: sgstLabel, amount: (taxLinesMap[sgstLabel]?.amount || 0) + sgstAmt };
@@ -236,6 +242,7 @@ export function computeOrderTaxes(items = [], categoriesMap = {}, taxConfig = {}
 
         computedBaseSubtotal += base;
         totalCalculatedTax += lineTax;
+        totalInclusiveTax += lineTax;
 
         taxLinesMap[taxLabel] = { label: taxLabel, amount: (taxLinesMap[taxLabel]?.amount || 0) + lineTax };
       } else {
@@ -243,6 +250,7 @@ export function computeOrderTaxes(items = [], categoriesMap = {}, taxConfig = {}
 
         computedBaseSubtotal += lineNetTotal;
         totalCalculatedTax += lineTax;
+        totalExclusiveTax += lineTax;
 
         taxLinesMap[taxLabel] = { label: taxLabel, amount: (taxLinesMap[taxLabel]?.amount || 0) + lineTax };
       }
@@ -255,6 +263,7 @@ export function computeOrderTaxes(items = [], categoriesMap = {}, taxConfig = {}
     if (scDefaultRate > 0) {
       const scTax = Math.round(((serviceChargeAmount * scDefaultRate) / 100) * 100) / 100;
       totalCalculatedTax += scTax;
+      totalExclusiveTax += scTax;
       const scLabel = `Tax on Service Charge (${scDefaultRate}%)`;
       taxLinesMap[scLabel] = { label: scLabel, amount: scTax };
     }
@@ -270,6 +279,7 @@ export function computeOrderTaxes(items = [], categoriesMap = {}, taxConfig = {}
         const cgstAmt = Math.round(((packagingAmount * cgstRate) / 100) * 100) / 100;
         const sgstAmt = Math.round(((packagingAmount * sgstRate) / 100) * 100) / 100;
         totalCalculatedTax += cgstAmt + sgstAmt;
+        totalExclusiveTax += cgstAmt + sgstAmt;
         const cgstLabel = `CGST (${cgstRate}%)`;
         const sgstLabel = `SGST (${sgstRate}%)`;
         taxLinesMap[cgstLabel] = { label: cgstLabel, amount: (taxLinesMap[cgstLabel]?.amount || 0) + cgstAmt };
@@ -280,6 +290,7 @@ export function computeOrderTaxes(items = [], categoriesMap = {}, taxConfig = {}
       if (pkgRate > 0) {
         const pkgTax = Math.round(((packagingAmount * pkgRate) / 100) * 100) / 100;
         totalCalculatedTax += pkgTax;
+        totalExclusiveTax += pkgTax;
         const pkgLabel = taxConfig.type === 'vat' ? `VAT (${pkgRate}%)` : `Tax (${pkgRate}%)`;
         taxLinesMap[pkgLabel] = { label: pkgLabel, amount: (taxLinesMap[pkgLabel]?.amount || 0) + pkgTax };
       }
@@ -293,14 +304,122 @@ export function computeOrderTaxes(items = [], categoriesMap = {}, taxConfig = {}
   }));
 
   const finalTaxTotal = Math.round(totalCalculatedTax * 100) / 100;
+  const inclusiveTaxTotal = Math.round(totalInclusiveTax * 100) / 100;
+  const exclusiveTaxTotal = Math.round(totalExclusiveTax * 100) / 100;
 
   return {
     type: taxConfig?.type || 'none',
     mode: taxConfig?.mode || 'exclusive',
     baseSubtotal: Math.round(computedBaseSubtotal * 100) / 100,
     lines,
+    inclusiveTaxTotal,
+    exclusiveTaxTotal,
     taxTotal: finalTaxTotal,
     total: Math.round((computedBaseSubtotal + finalTaxTotal) * 100) / 100
+  };
+}
+
+/**
+ * Single Source of Truth Bill Calculator.
+ * Used across cart totals, table merges, split checks, and receipts so all numbers stay identical.
+ */
+export function calculateBillSummary({
+  items = [],
+  categoriesMap = {},
+  restaurant = {},
+  orderType = 'dine-in',
+  discount = 0,
+  discountType = 'fixed',
+  promoDiscount = 0,
+  pointsDiscount = 0,
+  isComplimentary = false,
+  packagingWaived = false,
+  tipAmount = 0,
+  giftCardDeduction = 0,
+} = {}) {
+  const subtotal = Math.round(
+    (items || []).reduce((sum, i) => sum + (Number(i.price) || 0) * (Number(i.quantity ?? i.qty) || 0), 0) * 100
+  ) / 100;
+
+  let manualDiscountAmount = 0;
+  if (!isComplimentary && discount > 0) {
+    if (discountType === 'percent') {
+      const effectiveRate = Math.min(Math.max(0, Number(discount) || 0), 100);
+      manualDiscountAmount = Math.round(((subtotal * effectiveRate) / 100) * 100) / 100;
+    } else {
+      manualDiscountAmount = Math.min(Math.max(0, Number(discount) || 0), subtotal);
+    }
+  }
+
+  const promoDiscountAmount = isComplimentary ? 0 : Math.max(0, Number(promoDiscount) || 0);
+  const discountAmount = isComplimentary
+    ? subtotal
+    : Math.min(subtotal, Math.round((manualDiscountAmount + promoDiscountAmount) * 100) / 100);
+
+  const effectivePointsDiscount = isComplimentary
+    ? 0
+    : Math.min(Math.max(0, Number(pointsDiscount) || 0), Math.max(0, subtotal - discountAmount));
+
+  const baseTaxable = Math.max(0, Math.round((subtotal - discountAmount - effectivePointsDiscount) * 100) / 100);
+
+  const serviceChargeRate = Number(restaurant?.serviceChargeRate) || 0;
+  const serviceChargeAmount = (!isComplimentary && serviceChargeRate > 0)
+    ? Math.round(((baseTaxable * serviceChargeRate) / 100) * 100) / 100
+    : 0;
+  const serviceChargeTaxable = restaurant?.serviceChargeTaxable === 'yes';
+
+  const packagingAmount = isComplimentary
+    ? 0
+    : computePackagingCharge({
+        items,
+        orderType,
+        baseSubtotal: baseTaxable,
+        packagingConfig: restaurant?.workflowConfig?.packagingConfig,
+        waived: Boolean(packagingWaived),
+      });
+  const packagingTaxable = restaurant?.workflowConfig?.packagingConfig?.taxable !== false;
+
+  const taxConfig = restaurant?.taxConfig ?? { type: 'none', rate: 0 };
+  const taxInfo = computeOrderTaxes(items, categoriesMap, taxConfig, {
+    discountAmount,
+    pointsDiscount: effectivePointsDiscount,
+    serviceChargeAmount,
+    serviceChargeTaxable,
+    packagingAmount,
+    packagingTaxable,
+    orderType,
+  });
+
+  const exclusiveTaxToAdd = taxInfo?.exclusiveTaxTotal != null
+    ? Number(taxInfo.exclusiveTaxTotal) || 0
+    : (taxInfo?.mode === 'inclusive' ? 0 : (Number(taxInfo?.taxTotal) || 0));
+
+  const tipAmt = isComplimentary ? 0 : Math.max(0, Number(tipAmount) || 0);
+  const giftDed = isComplimentary ? 0 : Math.max(0, Number(giftCardDeduction) || 0);
+  const totalBeforeGiftCard = baseTaxable + exclusiveTaxToAdd + serviceChargeAmount + packagingAmount + tipAmt;
+  const rawTotal = isComplimentary ? 0 : Math.max(0, Math.round((totalBeforeGiftCard - giftDed) * 100) / 100);
+
+  const cashRounding = restaurant?.workflowConfig?.cashRounding || 'exact';
+  const { roundOffAmount, roundedTotal: total } = isComplimentary
+    ? { roundOffAmount: 0, roundedTotal: 0 }
+    : computeRoundOff(rawTotal, cashRounding);
+
+  return {
+    subtotal,
+    manualDiscountAmount,
+    promoDiscountAmount,
+    discountAmount,
+    pointsDiscount: effectivePointsDiscount,
+    baseTaxable,
+    serviceChargeAmount,
+    packagingAmount,
+    taxInfo,
+    taxTotal: Number(taxInfo?.taxTotal) || 0,
+    inclusiveTaxTotal: Number(taxInfo?.inclusiveTaxTotal) || 0,
+    exclusiveTaxTotal: exclusiveTaxToAdd,
+    rawTotal,
+    roundOffAmount,
+    total,
   };
 }
 
@@ -429,23 +548,25 @@ export function splitItemModifiersForBill(item) {
   const itemNameNorm = String(item?.name || '').trim().toLowerCase();
   const mods = Array.isArray(item?.selectedModifiers) ? item.selectedModifiers.filter(m => m?.name) : [];
 
+  const isAddonGroup = (name = '') => /side|addon|add-on|extra|topping|dip|sauce|chutney/i.test(name);
+  const isGenericVariantGroup = (name = '') => /^(variations?|variants?|sizes?|portions?|options?|select|choose|pick)$/i.test(String(name || '').trim());
+
   const entries = mods.map(m => {
     const modQty = Number(m.qty) || 1;
-    const rawUnit = !m.isVariantAxis ? (Number(m.priceAdd ?? m.price) || 0) : 0;
+    const isVariant = Boolean(m.isVariantAxis) || isGenericVariantGroup(m.modifierGroupName);
+    const rawUnit = !isVariant ? (Number(m.priceAdd ?? m.price) || 0) : 0;
     // ModifierModal stores total (unitAdd * optQty) in priceAdd and prefixes name with "2× " when baseName is set
     const alreadyScaled = Boolean(m.baseName) || (modQty > 1 && /^\d+\s*[×x]\s*/i.test(String(m.name || '')));
     const addonPerItemUnit = alreadyScaled ? rawUnit : (rawUnit * modQty);
     const displayLabel = m.modifierGroupName ? `${m.modifierGroupName}: ${m.name}` : m.name;
     return {
       m,
+      isVariant,
       name: (modQty > 1 && !alreadyScaled) ? `${modQty}x ${displayLabel}` : displayLabel,
       rawNameNorm: String(m.name || '').trim().toLowerCase(),
       addonPerItemUnit,
     };
   });
-
-  const isAddonGroup = (name = '') => /side|addon|add-on|extra|topping|dip|sauce|chutney/i.test(name);
-  const isGenericVariantGroup = (name = '') => /^(variations?|variants?|sizes?|portions?|options?|select|choose|pick)$/i.test(String(name || '').trim());
 
   let addonUnitTotal = entries.reduce((sum, e) => sum + e.addonPerItemUnit, 0);
 
@@ -470,7 +591,7 @@ export function splitItemModifiersForBill(item) {
       return;
     }
     // Inline non-addon variations (e.g. Full, Half, PASTE: Half, MASALA: Half) right after the product name
-    if (e.addonPerItemUnit <= 0 && (e.m.isVariantAxis || !isAddonGroup(e.m.modifierGroupName))) {
+    if (e.addonPerItemUnit <= 0 && (e.isVariant || !isAddonGroup(e.m.modifierGroupName))) {
       const variantName = String(e.m.name || '').trim();
       const groupName = String(e.m.modifierGroupName || '').trim();
       if (variantName) {

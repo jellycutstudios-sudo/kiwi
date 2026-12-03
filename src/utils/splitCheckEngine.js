@@ -3,7 +3,7 @@
  * Benchmark: Toast POS ($15B+) / Square for Restaurants Top 0.1% Architecture
  */
 
-import { computeOrderTaxes } from './taxUtils';
+import { calculateBillSummary } from './taxUtils';
 
 /**
  * Distributes an exact penny amount across N parts without rounding losses.
@@ -49,8 +49,7 @@ export function computeCheckTotals(items = [], options = {}) {
   for (const item of items) {
     const qty = Number(item.quantity ?? item.qty) || 1;
     const unitPrice = Number(item.price) || 0;
-    const modifierTotal = Number(item.modifierTotal) || 0;
-    checkSubtotal += (unitPrice + modifierTotal) * qty;
+    checkSubtotal += unitPrice * qty;
   }
   checkSubtotal = Math.round(checkSubtotal * 100) / 100;
 
@@ -59,22 +58,11 @@ export function computeCheckTotals(items = [], options = {}) {
   if (orderDiscount > 0) {
     if (orderDiscountType === 'percent') {
       checkDiscount = Math.round((checkSubtotal * (orderDiscount / 100)) * 100) / 100;
-    } else {
-      // Fixed discount: proportional to check's share of total subtotal
-      if (totalOrderSubtotal > 0) {
-        const ratio = checkSubtotal / totalOrderSubtotal;
-        checkDiscount = Math.round((orderDiscount * ratio) * 100) / 100;
-      } else {
-        checkDiscount = 0;
-      }
+    } else if (totalOrderSubtotal > 0) {
+      const ratio = checkSubtotal / totalOrderSubtotal;
+      checkDiscount = Math.round((orderDiscount * ratio) * 100) / 100;
     }
   }
-
-  // Service charge
-  const scRate = Number(restaurant?.serviceChargeRate) || 0;
-  const checkServiceCharge = scRate > 0 
-    ? Math.round((checkSubtotal * (scRate / 100)) * 100) / 100 
-    : 0;
 
   const taxConfig = restaurant?.taxConfig || {
     rate: restaurant?.taxRate || 0,
@@ -82,25 +70,27 @@ export function computeCheckTotals(items = [], options = {}) {
     mode: restaurant?.taxInclusive ? 'inclusive' : 'exclusive'
   };
 
-  const taxCalc = computeOrderTaxes(items, categoriesMap, taxConfig, {
-    discountAmount: checkDiscount,
-    serviceChargeAmount: checkServiceCharge,
-    orderType
+  const bill = calculateBillSummary({
+    items,
+    categoriesMap,
+    restaurant: {
+      ...restaurant,
+      taxConfig,
+    },
+    orderType,
+    discount: checkDiscount,
+    discountType: 'fixed',
   });
 
-  const checkTaxTotal = Number(taxCalc?.taxTotal) || 0;
-  const isTaxInclusive = taxConfig.mode === 'inclusive';
-  const checkTotal = isTaxInclusive
-    ? Math.max(0, Math.round((checkSubtotal - checkDiscount + checkServiceCharge) * 100) / 100)
-    : Math.max(0, Math.round((checkSubtotal - checkDiscount + checkServiceCharge + checkTaxTotal) * 100) / 100);
-
   return {
-    subtotal: checkSubtotal,
-    taxTotal: checkTaxTotal,
-    serviceChargeAmount: checkServiceCharge,
-    discountAmount: checkDiscount,
-    total: checkTotal,
-    taxInfo: taxCalc
+    subtotal: bill.subtotal,
+    taxTotal: bill.taxTotal,
+    serviceChargeAmount: bill.serviceChargeAmount,
+    discountAmount: bill.discountAmount,
+    packagingAmount: bill.packagingAmount,
+    roundOffAmount: bill.roundOffAmount,
+    total: bill.total,
+    taxInfo: bill.taxInfo
   };
 }
 

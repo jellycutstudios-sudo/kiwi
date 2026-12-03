@@ -4,7 +4,7 @@ import {
   collection, updateDoc, setDoc, doc, getDoc, serverTimestamp, onSnapshot, query, where, limit, increment, writeBatch
 } from 'firebase/firestore';
 import { db } from '../firebase';
-import { computeTax, computePackagingCharge, computeRoundOff } from '../utils/taxUtils';
+import { computeTax, computePackagingCharge, computeRoundOff, calculateBillSummary } from '../utils/taxUtils';
 import { useTableStore } from './tableStore';
 import { useMenuStore } from './menuStore';
 import { useAuthStore } from './authStore';
@@ -269,7 +269,7 @@ export const useOrderStore = create((set, get) => ({
       }];
     }
     const nextOffer = recalculateAppliedOffer(get().appliedOffer, nextItems);
-    set({ items: nextItems, appliedOffer: nextOffer });
+    set({ items: nextItems, appliedOffer: nextOffer, billPrinted: false });
   },
 
   removeItem: (id, selectedModifiers, matchSent) => {
@@ -288,7 +288,7 @@ export const useOrderStore = create((set, get) => ({
       nextItems = get().items.filter(i => i.id !== id);
     }
     const nextOffer = recalculateAppliedOffer(get().appliedOffer, nextItems);
-    set({ items: nextItems, appliedOffer: nextOffer });
+    set({ items: nextItems, appliedOffer: nextOffer, billPrinted: false });
   },
 
   updateQty: (id, qty, selectedModifiers, matchSent) => {
@@ -310,7 +310,7 @@ export const useOrderStore = create((set, get) => ({
       nextItems = get().items.map(i => i.id === id ? { ...i, qty } : i);
     }
     const nextOffer = recalculateAppliedOffer(get().appliedOffer, nextItems);
-    set({ items: nextItems, appliedOffer: nextOffer });
+    set({ items: nextItems, appliedOffer: nextOffer, billPrinted: false });
   },
 
   replaceCartItem: (oldItem, newItem) => {
@@ -367,7 +367,7 @@ export const useOrderStore = create((set, get) => ({
     }
 
     const nextOffer = recalculateAppliedOffer(get().appliedOffer, nextItems);
-    set({ items: nextItems, appliedOffer: nextOffer });
+    set({ items: nextItems, appliedOffer: nextOffer, billPrinted: false });
   },
 
   loadOrderToCart: (order) => {
@@ -622,30 +622,30 @@ export const useOrderStore = create((set, get) => ({
     if (useGiftCardStore.getState().giftCardCode) {
       useGiftCardStore.getState().clearGiftCard();
     }
-    set({ discount, discountType });
+    set({ discount, discountType, billPrinted: false });
   },
   setAppliedOffer: (offer) => {
     if (useGiftCardStore.getState().giftCardCode) {
       useGiftCardStore.getState().clearGiftCard();
     }
-    set({ appliedOffer: offer });
+    set({ appliedOffer: offer, billPrinted: false });
   },
-  clearAppliedOffer: () => set({ appliedOffer: null }),
+  clearAppliedOffer: () => set({ appliedOffer: null, billPrinted: false }),
   getPromoDiscountAmount: () => Number(get().appliedOffer?.discountAmount) || 0,
   setCustomerProfile:(c) => set({ customer: c }),
-  setRedeemingPoints:(r) => set({ redeemingPoints: r }),
+  setRedeemingPoints:(r) => set({ redeemingPoints: r, billPrinted: false }),
   setTip: (amt) => {
     // Changing the tip changes the total, which makes any applied gift card deduction stale
     if (useGiftCardStore.getState().giftCardCode) {
       useGiftCardStore.getState().clearGiftCard();
     }
-    set({ tipAmount: Math.max(0, Math.round(amt * 100) / 100) });
+    set({ tipAmount: Math.max(0, Math.round(amt * 100) / 100), billPrinted: false });
   },
   setUpiRef: (upiRef) => set({ upiRef }),
   setTerminalTx: (tx) => set({ terminalTx: tx }),
   setRider: (riderName) => set({ assignedRiderName: riderName }),
-  setPackagingWaived: (waived) => set({ packagingWaived: Boolean(waived) }),
-  togglePackagingWaived: () => set(s => ({ packagingWaived: !s.packagingWaived })),
+  setPackagingWaived: (waived) => set({ packagingWaived: Boolean(waived), billPrinted: false }),
+  togglePackagingWaived: () => set(s => ({ packagingWaived: !s.packagingWaived, billPrinted: false })),
   setCustomerGstin: (gstin) => set({ customerGstin: String(gstin || '').toUpperCase().trim() }),
 
   setComplimentary: (isComp, reason = 'Manager Comp') => {
@@ -659,7 +659,8 @@ export const useOrderStore = create((set, get) => ({
       isComplimentary,
       complimentaryReason: isComplimentary ? reason : '',
       discount: isComplimentary ? 100 : 0,
-      discountType: 'percent'
+      discountType: 'percent',
+      billPrinted: false
     });
   },
 
@@ -928,68 +929,38 @@ export const useOrderStore = create((set, get) => ({
 
       const subtotal = mergedItems.reduce((sum, i) => sum + i.price * i.qty, 0);
       
-      let discountAmount = 0;
-      if (primaryOrder.discount > 0) {
-        if (primaryOrder.discountType === 'percent') {
-          discountAmount = (subtotal * primaryOrder.discount) / 100;
-        } else {
-          discountAmount = primaryOrder.discount;
-        }
-      }
-      
-      const pointsDiscount = primaryOrder.pointsDiscount ?? 0;
-      const baseTaxable = Math.max(0, subtotal - discountAmount - pointsDiscount);
-      
       const rest = useAuthStore.getState().restaurant;
-      const serviceChargeRate = rest?.serviceChargeRate ?? 0;
-      const serviceChargeAmt = serviceChargeRate > 0
-        ? Math.round(((baseTaxable * serviceChargeRate) / 100) * 100) / 100
-        : 0;
-
-      let taxableAmountForTax = baseTaxable;
-      if (rest?.serviceChargeTaxable === 'yes') {
-        taxableAmountForTax += serviceChargeAmt;
-      }
-      const packagingAmt = computePackagingCharge({
-        items: mergedItems,
-        orderType: primaryOrder.type || 'dine-in',
-        baseSubtotal: baseTaxable,
-        packagingConfig: rest?.workflowConfig?.packagingConfig,
-        waived: Boolean(primaryOrder.packagingWaived)
-      });
-      const packagingTaxable = rest?.workflowConfig?.packagingConfig?.taxable !== false;
-
       const categories = useMenuStore.getState().categories || [];
       const categoriesMap = Object.fromEntries(categories.map(c => [c.id, c]));
-      const taxRes = computeTax(taxableAmountForTax, rest?.taxConfig ?? { type: 'none', rate: 0 }, {
+      const bill = calculateBillSummary({
         items: mergedItems,
         categoriesMap,
-        discountAmount,
-        pointsDiscount,
-        serviceChargeAmount: serviceChargeAmt,
-        serviceChargeTaxable: rest?.serviceChargeTaxable === 'yes',
-        packagingAmount: packagingAmt,
-        packagingTaxable,
-        orderType: primaryOrder.type || 'dine-in'
+        restaurant: rest,
+        orderType: primaryOrder.type || 'dine-in',
+        discount: primaryOrder.discount || 0,
+        discountType: primaryOrder.discountType || 'fixed',
+        promoDiscount: Number(primaryOrder.promoDiscount ?? primaryOrder.appliedOffer?.discountAmount) || 0,
+        pointsDiscount: primaryOrder.pointsDiscount ?? 0,
+        isComplimentary: Boolean(primaryOrder.isComplimentary),
+        packagingWaived: Boolean(primaryOrder.packagingWaived),
+        tipAmount: primaryOrder.tipAmount ?? 0,
+        giftCardDeduction: primaryOrder.giftCardDeduction ?? 0,
       });
-      const tipAmt = primaryOrder.tipAmount ?? 0;
-      const taxToAdd = taxRes.mode === 'inclusive' ? 0 : (Number(taxRes.taxTotal) || 0);
-      const totalBeforeGiftCard = baseTaxable + taxToAdd + serviceChargeAmt + packagingAmt + tipAmt;
-      const giftCardDeduction = primaryOrder.giftCardDeduction ?? 0;
-      const rawTotal = Math.max(0, totalBeforeGiftCard - giftCardDeduction);
-      const { roundOffAmount, roundedTotal: total } = computeRoundOff(rawTotal, rest?.workflowConfig?.cashRounding || 'exact');
 
       const mergedUpdates = {
         items: mergedItems,
-        subtotal,
-        discountAmount,
-        serviceChargeAmount: serviceChargeAmt,
-        packagingAmount: packagingAmt,
-        taxInfo: taxRes,
-        taxTotal: taxRes.taxTotal,
-        rawTotal,
-        roundOffAmount,
-        total,
+        subtotal: bill.subtotal,
+        discountAmount: bill.discountAmount,
+        promoDiscount: bill.promoDiscountAmount,
+        ...(primaryOrder.appliedOffer ? { appliedOffer: primaryOrder.appliedOffer } : {}),
+        serviceChargeRate: rest?.serviceChargeRate ?? 0,
+        serviceChargeAmount: bill.serviceChargeAmount,
+        packagingAmount: bill.packagingAmount,
+        taxInfo: bill.taxInfo,
+        taxTotal: bill.taxTotal,
+        rawTotal: bill.rawTotal,
+        roundOffAmount: bill.roundOffAmount,
+        total: bill.total,
         updatedAt: new Date().toISOString()
       };
 
@@ -1156,19 +1127,23 @@ export const useOrderStore = create((set, get) => ({
   },
 
   getRawTotal: (restaurant) => {
-    const subtotal = get().getSubtotal();
-    const discountAmt = get().getDiscountAmount();
-    const pointsDiscount = get().getPointsDiscountAmount();
-    const serviceChargeAmt = get().getServiceChargeAmount(restaurant);
-    const packagingAmt = get().getPackagingAmount(restaurant);
-    const baseTaxable = Math.max(0, subtotal - discountAmt - pointsDiscount);
-
-    const taxRes = get().getTaxInfo(restaurant);
-    const tipAmt = Number(get().tipAmount) || 0;
-    const taxToAdd = taxRes?.mode === 'inclusive' ? 0 : (Number(taxRes?.taxTotal) || 0);
-    const totalBeforeGiftCard = baseTaxable + taxToAdd + (Number(serviceChargeAmt) || 0) + (Number(packagingAmt) || 0) + tipAmt;
-    const giftCardDeduction = Number(useGiftCardStore.getState().giftCardDeduction) || 0;
-    return Math.max(0, Math.round((totalBeforeGiftCard - giftCardDeduction) * 100) / 100);
+    const state = get();
+    const categories = useMenuStore.getState().categories || [];
+    const categoriesMap = Object.fromEntries(categories.map(c => [c.id, c]));
+    return calculateBillSummary({
+      items: state.items || [],
+      categoriesMap,
+      restaurant,
+      orderType: state.orderType || 'dine-in',
+      discount: state.discount,
+      discountType: state.discountType,
+      promoDiscount: state.getPromoDiscountAmount ? state.getPromoDiscountAmount() : 0,
+      pointsDiscount: state.getPointsDiscountAmount ? state.getPointsDiscountAmount() : 0,
+      isComplimentary: Boolean(state.isComplimentary),
+      packagingWaived: Boolean(state.packagingWaived),
+      tipAmount: Number(state.tipAmount) || 0,
+      giftCardDeduction: Number(useGiftCardStore.getState().giftCardDeduction) || 0,
+    }).rawTotal;
   },
 
   getRoundOffAmount: (restaurant) => {
@@ -2527,7 +2502,12 @@ export const useOrderStore = create((set, get) => ({
       }
 
       // 5. Apply immediately to activeShift for instant X/Z report & till drawer accuracy
-      const wasAlreadyPaid = existingOrder?.paid === true || (existingOrder?.paymentMethod && existingOrder?.paymentMethod !== 'unpaid');
+      const existingOverride = get().settledOrderOverrides?.[orderId];
+      const wasAlreadyPaid =
+        existingOrder?.paid === true ||
+        (existingOrder?.paymentMethod && existingOrder?.paymentMethod !== 'unpaid') ||
+        existingOverride?.paid === true ||
+        (existingOverride?.paymentMethod && existingOverride?.paymentMethod !== 'unpaid');
       const activeShift = useShiftStore.getState().activeShift;
       if (activeShift?.id && !wasAlreadyPaid) {
         useShiftStore.getState().applySaleToActiveShift({

@@ -53,6 +53,7 @@ import { getItemVisuals } from '../utils/itemVisuals';
 import { getCategoryChromaticColors } from '../utils/categoryColors';
 import { extractDietaryFromQuery, isVegMenuItem, parsePosSearchQuery, scoreMenuItemMatch } from '../utils/posSearch';
 import { computePosOrdersSummary } from '../utils/posOrdersSummary';
+import { splitItemModifiersForBill } from '../utils/taxUtils';
 
 const checkIsVegItem = isVegMenuItem;
 
@@ -3715,11 +3716,23 @@ export default function POS() {
 
                                 {hasMeta && (
                                   <div className="cart-toast-row-meta">
-                                    {i.selectedModifiers?.length > 0 && (
-                                      <span className="cart-toast-mod-inline">
-                                        {i.selectedModifiers.map(m => m.modifierGroupName ? `${m.modifierGroupName}: ${m.name}` : `+${m.name}`).join(', ')}
-                                      </span>
-                                    )}
+                                    {i.selectedModifiers?.length > 0 && (() => {
+                                      const { variants, addons } = splitItemModifiersForBill(i);
+                                      return (
+                                        <>
+                                          {variants.length > 0 && (
+                                            <span className="cart-toast-mod-inline" style={{ fontWeight: 700, color: 'var(--text-2)' }}>
+                                              {variants.join(', ')}
+                                            </span>
+                                          )}
+                                          {addons.length > 0 && (
+                                            <span className="cart-toast-mod-inline">
+                                              {addons.map(a => `+ ${a.name}${a.unitPrice > 0 ? ` (${formatCurrency(a.unitPrice, currency).replace(/\.00$/, '')})` : ''}`).join(', ')}
+                                            </span>
+                                          )}
+                                        </>
+                                      );
+                                    })()}
                                     {modMenuItem && (
                                       <button
                                         type="button"

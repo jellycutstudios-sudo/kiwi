@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import QRCode from 'qrcode';
 import { formatCurrency } from '../../utils/formatCurrency';
+import { splitItemModifiersForBill } from '../../utils/taxUtils';
 import { Check, X, Printer, MessageSquare, FileText, Send, Loader2 } from 'lucide-react';
 import { sendWhatsAppReceipt } from '../../services/whatsappService';
 import toast from 'react-hot-toast';
@@ -74,7 +75,11 @@ export default function DigitalReceiptModal({
     billText += `Date: ${new Date().toLocaleDateString()} ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}\n`;
     billText += `-------------------------\n`;
     items.forEach(it => {
-      billText += `• ${it.name} x${it.qty || 1} - ${formatCurrency((it.price || 0) * (it.qty || 1), currency)}\n`;
+      const { qtyNum, baseLineAmount, addons, displayName } = splitItemModifiersForBill(it);
+      billText += `• ${displayName || it.name} x${qtyNum} - ${formatCurrency(baseLineAmount, currency)}\n`;
+      addons.forEach(a => {
+        billText += `   + ${a.name}${a.lineAmount > 0 ? ` - ${formatCurrency(a.lineAmount, currency)}` : ''}\n`;
+      });
     });
     const orderSavings = (Number(order?.discountAmount) || 0) + (Number(order?.pointsDiscount) || 0);
     if (order?.appliedOffer?.name) {
