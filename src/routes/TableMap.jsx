@@ -3335,6 +3335,12 @@ export default function TableMap() {
             loadOrderToCart(order);
             navigate('/pos');
           }}
+          onOpenPayment={() => {
+            navigate('/pos');
+            setTimeout(() => {
+              window.dispatchEvent(new CustomEvent('kiwi:open-payment'));
+            }, 80);
+          }}
         />
       )}
     </div>
