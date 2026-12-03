@@ -962,8 +962,22 @@ export default function ActiveOrdersModal({
                 aria-label={autoPrintOnSettle ? 'Auto-Print ON' : 'No Bill on Cash Settle'}
                 title={autoPrintOnSettle ? 'Auto-Print Bill: ON (tap to settle cash silently)' : 'No Bill on Cash Settle (tap to auto-print bill)'}
                 className={`orders-print-toggle ${autoPrintOnSettle ? 'is-on' : 'is-off'}`}
+                style={{ position: 'relative' }}
               >
                 <Printer size={15} />
+                {!autoPrintOnSettle && (
+                  <span
+                    aria-hidden="true"
+                    style={{
+                      position: 'absolute',
+                      width: 20,
+                      height: 2,
+                      background: 'currentColor',
+                      transform: 'rotate(-45deg)',
+                      borderRadius: 2,
+                    }}
+                  />
+                )}
               </button>
 
               <div className="orders-view-switcher" style={{ position: 'relative' }}>
