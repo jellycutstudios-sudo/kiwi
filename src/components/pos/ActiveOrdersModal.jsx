@@ -1887,15 +1887,7 @@ export default function ActiveOrdersModal({
 
                   {/* MODE B: VISUAL CARDS VIEW */}
                   {viewMode === 'cards' && (
-                    <div style={{
-                      padding: '12px 14px',
-                      display: 'grid',
-                      gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 340px), 1fr))',
-                      alignContent: 'start',
-                      alignItems: 'stretch',
-                      flexShrink: 0,
-                      gap: 12
-                    }}>
+                    <div className="orders-cards-grid">
                       {displayedOrders.map(order => {
                         const { isOnline, isDelivery, isTakeaway, needsApproval } = classifyOrderChannel(order);
                         const isReady = order.status === 'ready';
