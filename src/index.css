@@ -4820,6 +4820,11 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator:hover {
   z-index: 1200;
 }
 
+.pos-more-dropdown.is-upward {
+  top: auto;
+  bottom: calc(100% + 10px);
+}
+
 :root:not([data-theme="dark"]) .pos-more-dropdown,
 [data-theme="light"] .pos-more-dropdown {
   background: #ffffff;

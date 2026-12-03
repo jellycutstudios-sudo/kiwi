@@ -183,20 +183,28 @@ export default function AppShell() {
   }, [isOnline]);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [showPosMoreMenu, setShowPosMoreMenu] = useState(false);
+  const [showBottomMoreMenu, setShowBottomMoreMenu] = useState(false);
   const posMoreMenuRef = useRef(null);
+  const bottomMoreMenuRef = useRef(null);
   const effectiveTheme = useThemeStore(s => s.effectiveTheme);
   const toggleTheme = useThemeStore(s => s.toggleTheme);
   const isDarkTheme = effectiveTheme === 'dark';
 
   useEffect(() => {
-    if (!showPosMoreMenu) return;
+    if (!showPosMoreMenu && !showBottomMoreMenu) return;
     const handleOutside = (e) => {
-      if (posMoreMenuRef.current && !posMoreMenuRef.current.contains(e.target)) {
+      if (showPosMoreMenu && posMoreMenuRef.current && !posMoreMenuRef.current.contains(e.target)) {
         setShowPosMoreMenu(false);
+      }
+      if (showBottomMoreMenu && bottomMoreMenuRef.current && !bottomMoreMenuRef.current.contains(e.target)) {
+        setShowBottomMoreMenu(false);
       }
     };
     const handleEsc = (e) => {
-      if (e.key === 'Escape') setShowPosMoreMenu(false);
+      if (e.key === 'Escape') {
+        setShowPosMoreMenu(false);
+        setShowBottomMoreMenu(false);
+      }
     };
     document.addEventListener('pointerdown', handleOutside);
     window.addEventListener('keydown', handleEsc);
@@ -204,7 +212,7 @@ export default function AppShell() {
       document.removeEventListener('pointerdown', handleOutside);
       window.removeEventListener('keydown', handleEsc);
     };
-  }, [showPosMoreMenu]);
+  }, [showPosMoreMenu, showBottomMoreMenu]);
 
   const [waiterLang, setWaiterLang] = useState(() => {
     try { return localStorage.getItem('kiwi_waiter_lang') || 'en'; } catch { return 'en'; }
@@ -1117,7 +1125,7 @@ export default function AppShell() {
           </button>
 
           {isPOS && (
-            <div className="pos-global-nav-search-wrap">
+            <div className="pos-global-nav-search-wrap" style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
               <button
                 type="button"
                 id="pos-bottom-search-btn"
@@ -1144,6 +1152,98 @@ export default function AppShell() {
                   <X size={14} strokeWidth={2.5} />
                 </button>
               )}
+
+              <div ref={bottomMoreMenuRef} style={{ position: 'relative', flexShrink: 0 }}>
+                <button
+                  type="button"
+                  id="pos-bottom-more-btn"
+                  className={`pos-global-nav-btn is-icon-only ${(showBottomMoreMenu || waiterLang !== 'en' || isFocusMode) ? 'is-active' : ''}`}
+                  onClick={() => setShowBottomMoreMenu(v => !v)}
+                  aria-expanded={showBottomMoreMenu}
+                  aria-haspopup="menu"
+                  aria-label="More terminal options"
+                  title="Menu Layout, Fullscreen, Language & Theme"
+                  style={{ position: 'relative' }}
+                >
+                  <MoreHorizontal size={18} strokeWidth={2.2} />
+                  {(offlineQueue.length > 0 || !isOnline) && (
+                    <span
+                      className="pos-more-mobile-alert-dot"
+                      title={offlineQueue.length > 0 ? `${offlineQueue.length} order(s) in outbox` : 'Offline mode'}
+                    />
+                  )}
+                </button>
+
+                {showBottomMoreMenu && (
+                  <div className="pos-more-dropdown is-upward" role="menu" aria-label="Terminal options">
+                    <div className="pos-more-section-label">Menu Layout</div>
+                    <div className="pos-more-layout-switch">
+                      <button
+                        type="button"
+                        onClick={() => { setMenuDensity('visual', true); setShowBottomMoreMenu(false); }}
+                        className={`pos-more-layout-btn ${menuDensity === 'visual' ? 'active' : ''}`}
+                      >
+                        <LayoutGrid size={14} />
+                        <span>Visual Cards</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => { setMenuDensity('dense', true); setShowBottomMoreMenu(false); }}
+                        className={`pos-more-layout-btn ${menuDensity === 'dense' ? 'active' : ''}`}
+                      >
+                        <Zap size={14} />
+                        <span>Fast Keys</span>
+                      </button>
+                    </div>
+
+                    <div className="pos-more-divider" />
+
+                    <button
+                      type="button"
+                      className="pos-more-item"
+                      role="menuitem"
+                      onClick={() => { setIsFocusMode(!isFocusMode); setShowBottomMoreMenu(false); }}
+                    >
+                      <span className="pos-more-item-left">
+                        {isFocusMode ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+                        <span>{isFocusMode ? 'Exit Fullscreen' : 'Fullscreen Mode'}</span>
+                      </span>
+                      <span className="pos-more-pill">{isFocusMode ? 'ON' : 'OFF'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      className="pos-more-item"
+                      role="menuitem"
+                      onClick={handleCycleWaiterLang}
+                    >
+                      <span className="pos-more-item-left">
+                        <Languages size={15} />
+                        <span>Menu Language</span>
+                      </span>
+                      <span className="pos-more-pill">
+                        {SUPPORTED_WAITER_LANGUAGES.find(l => l.code === waiterLang)?.label || 'English'}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      className="pos-more-item"
+                      role="menuitem"
+                      onClick={() => {
+                        toggleTheme();
+                        toast(`${isDarkTheme ? 'Light' : 'Dark'} mode enabled`, { icon: isDarkTheme ? '☀️' : '🌙', id: 'theme-toast', duration: 2000 });
+                      }}
+                    >
+                      <span className="pos-more-item-left">
+                        {isDarkTheme ? <Sun size={15} /> : <Moon size={15} />}
+                        <span>{isDarkTheme ? 'Switch to Light' : 'Switch to Dark'}</span>
+                      </span>
+                      <span className="pos-more-pill">{isDarkTheme ? 'Dark' : 'Light'}</span>
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
           )}
 
