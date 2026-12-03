@@ -548,4 +548,55 @@ describe('ModifierModal — Petpooja Style Variations & Sides workflow', () => {
     expect(qty).toBe(1);
     expect(selectedMods.map(m => m.id)).toEqual(['mayo', 'cheese', 'ketchup']);
   });
+
+  it('allows unlimited add-ons and quantities when maxSelect is 0 and shows Optional label', () => {
+    const onConfirm = vi.fn();
+    const wingsItem = {
+      id: 'wings-unlimited',
+      name: 'Buffalo Wings',
+      price: 350,
+      modifierGroups: [
+        {
+          id: 'addons',
+          name: 'ADD-ONS & EXTRAS',
+          required: false,
+          maxSelect: 0,
+          options: [
+            { id: 'mayo', name: 'Mayo', priceAdd: 10 },
+            { id: 'cheese', name: 'Cheese', priceAdd: 15 },
+            { id: 'ketchup', name: 'Ketchup', priceAdd: 5 },
+          ],
+        },
+      ],
+    };
+
+    render(
+      <ModifierModal
+        item={wingsItem}
+        currency="INR"
+        onConfirm={onConfirm}
+        onClose={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText('Optional')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /Mayo/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Cheese/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Ketchup/i }));
+
+    // Increment Mayo 5 more times (total add-on qty = 8, beyond old cap of 5)
+    const incMayo = screen.getByRole('button', { name: 'Increase Mayo' });
+    for (let i = 0; i < 5; i += 1) {
+      fireEvent.click(incMayo);
+    }
+
+    // 350 + 6*10 + 15 + 5 = 430
+    fireEvent.click(screen.getByRole('button', { name: /Add · ₹430/i }));
+
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+    const [selectedMods] = onConfirm.mock.calls[0];
+    expect(selectedMods).toHaveLength(3);
+    expect(selectedMods.find(m => m.id === 'mayo')?.qty).toBe(6);
+  });
 });

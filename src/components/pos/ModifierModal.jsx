@@ -6,6 +6,13 @@ import { getItemVisuals } from '../../utils/itemVisuals';
 import { hapticTap } from '../../utils/soundNotifications';
 import TouchQuantityPadModal from './TouchQuantityPadModal';
 
+/** Resolve a modifier group's selection cap (`0` or `null` means unlimited). */
+const resolveMaxSelect = (group) => {
+  if (!group) return 1;
+  if (group.maxSelect === 0 || group.maxSelect === null) return Infinity;
+  return group.maxSelect ?? 1;
+};
+
 /* ─────────────────────────────────────────────────────────────
    QUANTITY SELECTOR BAR (Stepper + Direct Input + Bulk Chips + Touch Keypad)
 ────────────────────────────────────────────────────────────── */
@@ -740,7 +747,7 @@ function ClassicModifierPicker({ item, currency, onConfirm, onClose, initialModi
   const handleSelect = (group, option) => {
     const groupId = group.id;
     const current = selections[groupId] ?? [];
-    const maxSelect = group.maxSelect ?? 1;
+    const maxSelect = resolveMaxSelect(group);
     let updated;
 
     if (maxSelect === 1) {
@@ -782,7 +789,7 @@ function ClassicModifierPicker({ item, currency, onConfirm, onClose, initialModi
     hapticTap('light');
     const groupId = group.id;
     const current = selections[groupId] ?? [];
-    const maxSelect = group.maxSelect ?? 1;
+    const maxSelect = resolveMaxSelect(group);
     const existing = current.find(o => o.id === option.id);
 
     if (!existing) {
@@ -830,7 +837,7 @@ function ClassicModifierPicker({ item, currency, onConfirm, onClose, initialModi
   // When basePrice === 0 and variation groups allow multi-select (each card has - 1 +),
   // hide the redundant bottom QuantityBar so there's only one clear qty control per card.
   const hasMultiVariationCards = basePrice === 0 && !multiQtyGroup && modifierGroups.some(
-    g => (g.maxSelect ?? 1) > 1 && !/side|addon|add-on|extra|topping|dip|sauce|chutney/i.test(g.name || '')
+    g => resolveMaxSelect(g) > 1 && !/side|addon|add-on|extra|topping|dip|sauce|chutney/i.test(g.name || '')
   );
   const selectedVariationCount = hasMultiVariationCards
     ? Object.values(selections).reduce((sum, opts) => sum + opts.reduce((s, o) => s + (o.qty ?? 1), 0), 0)
@@ -1036,7 +1043,7 @@ function ClassicModifierPicker({ item, currency, onConfirm, onClose, initialModi
             const isMultiGroup = multiQtyGroup && group.id === multiQtyGroup.id;
             const groupSelections = selections[group.id] ?? [];
             const satisfied = isGroupSatisfied(group);
-            const maxSelect = group.maxSelect ?? 1;
+            const maxSelect = resolveMaxSelect(group);
 
             if (isMultiGroup) {
               return (
@@ -1252,7 +1259,7 @@ function ClassicModifierPicker({ item, currency, onConfirm, onClose, initialModi
                     )}
                   </div>
                   <span style={{ fontSize: 12, color: 'var(--color-label-tertiary)' }}>
-                    {maxSelect === 1 ? 'Choose 1' : maxSelect ? `Choose up to ${maxSelect}` : 'Optional'}
+                    {maxSelect === 1 ? 'Choose 1' : Number.isFinite(maxSelect) ? `Choose up to ${maxSelect}` : 'Optional'}
                   </span>
                 </div>
 
@@ -1313,7 +1320,7 @@ function ClassicModifierPicker({ item, currency, onConfirm, onClose, initialModi
                               type="button"
                               className="mod-opt-stepper-btn"
                               onClick={() => handleAdjustOptionQty(group, opt, 1)}
-                              disabled={groupTotalQty >= maxSelect}
+                              disabled={Number.isFinite(maxSelect) && groupTotalQty >= maxSelect}
                               aria-label={`Increase ${opt.name}`}
                             >
                               <Plus size={12} strokeWidth={2.8} />
