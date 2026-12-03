@@ -541,16 +541,21 @@
 }
 
 @media (min-width: 768px) {
-  .tm-grid.tm-grid--dense {
-    grid-template-columns: repeat(auto-fill, minmax(144px, 1fr));
-    row-gap: 16px;
-    column-gap: 14px;
-  }
-
   .tm-grid.tm-grid--dense .tm-card,
   .tm-grid.tm-grid--dense .table-3d-card {
-    min-height: 92px;
+    min-height: 96px;
     padding: 10px 12px;
+  }
+
+  .tm-grid.tm-grid--dense .table-3d-frame.round,
+  .tm-grid.tm-grid--dense .table-3d-card.round {
+    height: 96px;
+    min-height: 96px;
+    max-height: 96px;
+    min-width: 96px;
+    width: auto;
+    max-width: 100%;
+    padding: 10px 18px;
   }
 }
 
