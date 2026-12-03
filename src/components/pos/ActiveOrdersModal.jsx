@@ -1998,40 +1998,42 @@ export default function ActiveOrdersModal({
                                         onClick={e => e.stopPropagation()}
                                         style={{
                                           position: 'absolute',
-                                          top: 'calc(100% + 6px)',
+                                          top: 'calc(100% + 8px)',
                                           left: 0,
                                           zIndex: 40,
-                                          minWidth: 230,
-                                          maxWidth: 280,
-                                          padding: 8,
-                                          borderRadius: 12,
-                                          background: 'var(--color-bg-elevated, #181c28)',
+                                          width: 'min(92vw, 380px)',
+                                          padding: 14,
+                                          borderRadius: 16,
+                                          background: 'var(--color-bg-elevated, rgba(22, 26, 38, 0.96))',
+                                          WebkitBackdropFilter: 'blur(20px) saturate(160%)',
+                                          backdropFilter: 'blur(20px) saturate(160%)',
                                           border: '1px solid var(--color-separator-opaque, rgba(255,255,255,0.14))',
-                                          boxShadow: '0 14px 36px rgba(0,0,0,0.42)',
+                                          boxShadow: '0 18px 44px rgba(0,0,0,0.48)',
                                           display: 'flex',
                                           flexDirection: 'column',
-                                          gap: 6
+                                          gap: 10
                                         }}
                                       >
-                                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '2px 4px' }}>
-                                          <span style={{ fontSize: 11, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--color-label-secondary)' }}>
+                                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '2px 2px' }}>
+                                          <span style={{ fontSize: 12, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--color-label-secondary)' }}>
                                             Table {cleanTableName} Controls
                                           </span>
                                           <button
                                             type="button"
                                             onClick={() => setActiveTableMenuOrderId(null)}
-                                            style={{ background: 'transparent', border: 'none', color: 'var(--color-label-tertiary)', cursor: 'pointer', padding: 2 }}
+                                            style={{ background: 'rgba(148, 163, 184, 0.14)', border: 'none', borderRadius: 8, width: 30, height: 30, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: 'var(--color-label-secondary)', cursor: 'pointer' }}
+                                            aria-label="Close table controls"
                                           >
-                                            <X size={13} />
+                                            <X size={15} />
                                           </button>
                                         </div>
 
                                         {freeTables.length > 0 && (
-                                          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                                            <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--color-label-tertiary)', padding: '0 4px' }}>
+                                          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                                            <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--color-label-tertiary)' }}>
                                               Move to Free Table
                                             </span>
-                                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, maxHeight: 150, overflowY: 'auto', paddingRight: 2 }}>
+                                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(64px, 1fr))', gap: 8, maxHeight: 220, overflowY: 'auto', paddingRight: 2 }}>
                                               {freeTables.map(ft => (
                                                 <button
                                                   key={ft.id}
@@ -2039,14 +2041,22 @@ export default function ActiveOrdersModal({
                                                   disabled={movingTableId === ft.id}
                                                   onClick={() => handleMoveOrderTable(order, ft)}
                                                   style={{
-                                                    padding: '6px 10px',
-                                                    borderRadius: 8,
-                                                    border: '1px solid rgba(99, 102, 241, 0.35)',
-                                                    background: 'rgba(99, 102, 241, 0.14)',
-                                                    color: '#a5b4fc',
-                                                    fontSize: 12,
+                                                    minHeight: 44,
+                                                    padding: '0 8px',
+                                                    borderRadius: 10,
+                                                    border: '1px solid rgba(129, 140, 248, 0.4)',
+                                                    background: 'rgba(99, 102, 241, 0.18)',
+                                                    color: '#c7d2fe',
+                                                    fontSize: 13,
                                                     fontWeight: 800,
-                                                    cursor: 'pointer'
+                                                    cursor: 'pointer',
+                                                    display: 'inline-flex',
+                                                    alignItems: 'center',
+                                                    justifyContent: 'center',
+                                                    whiteSpace: 'nowrap',
+                                                    overflow: 'hidden',
+                                                    textOverflow: 'ellipsis',
+                                                    touchAction: 'manipulation'
                                                   }}
                                                 >
                                                   {movingTableId === ft.id ? '...' : ft.name}
@@ -2056,31 +2066,31 @@ export default function ActiveOrdersModal({
                                           </div>
                                         )}
 
-                                        <div style={{ display: 'flex', gap: 6, paddingTop: 2 }}>
+                                        <div style={{ display: 'flex', gap: 8, paddingTop: 4 }}>
                                           <button
                                             type="button"
-                                            className="btn btn-secondary btn-sm"
-                                            style={{ flex: 1, fontSize: 12, fontWeight: 700, minHeight: 36 }}
+                                            className="btn btn-secondary"
+                                            style={{ flex: 1, fontSize: 13.5, fontWeight: 700, minHeight: 46, borderRadius: 11 }}
                                             onClick={() => {
                                               setActiveTableMenuOrderId(null);
                                               onClose();
                                               window.dispatchEvent(new CustomEvent('kiwi:open-tables'));
                                             }}
                                           >
-                                            <LayoutGrid size={13} /> Floor Map
+                                            <LayoutGrid size={15} /> Floor Map
                                           </button>
                                           {onLoadOrderToCart && (
                                             <button
                                               type="button"
-                                              className="btn btn-primary btn-sm"
-                                              style={{ flex: 1, fontSize: 12, fontWeight: 700, minHeight: 36 }}
+                                              className="btn btn-primary"
+                                              style={{ flex: 1, fontSize: 13.5, fontWeight: 700, minHeight: 46, borderRadius: 11 }}
                                               onClick={() => {
                                                 setActiveTableMenuOrderId(null);
                                                 onLoadOrderToCart(order);
                                                 onClose();
                                               }}
                                             >
-                                              <Edit2 size={13} /> Edit Check
+                                              <Edit2 size={15} /> Edit Check
                                             </button>
                                           )}
                                         </div>
