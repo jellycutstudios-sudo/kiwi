@@ -539,29 +539,31 @@ export default function ActiveOrdersModal({
 
   const handleMoveOrderTable = async (order, targetTable) => {
     if (!order?.id || !targetTable?.id || !restaurant?.id) return;
+    if (order.isOffline || String(order.id).startsWith('offline_')) {
+      toast.error('Cannot move an offline-buffered order until it syncs.', { id: 'pos-action' });
+      return;
+    }
     setMovingTableId(targetTable.id);
-    const oldTableId = order.tableId;
+    const normOldName = String(order.tableName || '').trim().toLowerCase();
+    const oldTableId = order.tableId || (tables || []).find(t => String(t.name || '').trim().toLowerCase() === normOldName)?.id;
     try {
-      const updates = [
-        updateDoc(doc(db, 'restaurants', restaurant.id, 'orders', order.id), {
-          tableId: targetTable.id,
-          tableName: targetTable.name,
-          updatedAt: new Date().toISOString()
-        }),
+      await updateDoc(doc(db, 'restaurants', restaurant.id, 'orders', order.id), {
+        tableId: targetTable.id,
+        tableName: targetTable.name,
+        updatedAt: new Date().toISOString()
+      });
+      await Promise.all([
         updateDoc(doc(db, 'restaurants', restaurant.id, 'tables', targetTable.id), {
           status: 'occupied',
           currentOrderId: order.id
-        })
-      ];
-      if (oldTableId && oldTableId !== targetTable.id) {
-        updates.push(
-          updateDoc(doc(db, 'restaurants', restaurant.id, 'tables', oldTableId), {
-            status: 'free',
-            currentOrderId: null
-          })
-        );
-      }
-      await Promise.all(updates);
+        }).catch(() => {}),
+        ...(oldTableId && oldTableId !== targetTable.id
+          ? [updateDoc(doc(db, 'restaurants', restaurant.id, 'tables', oldTableId), {
+              status: 'free',
+              currentOrderId: null
+            }).catch(() => {})]
+          : [])
+      ]);
 
       useOrderStore.setState(state => ({
         activeOrders: (state.activeOrders || []).map(o =>
@@ -1969,15 +1971,28 @@ export default function ActiveOrdersModal({
                                   )}
 
                                   {cleanTableName && activeTableMenuOrderId === order.id && (() => {
-                                    const occupiedIds = new Set(
-                                      (activeOrders || [])
-                                        .filter(o => o.tableId && !['cancelled', 'void', 'voided', 'settled'].includes(String(o.status || '').toLowerCase()))
-                                        .map(o => o.tableId)
-                                    );
+                                    const occupiedIds = new Set();
+                                    const occupiedNames = new Set();
+                                    (activeOrders || []).forEach(o => {
+                                      const st = String(o.status || '').toLowerCase();
+                                      if (['cancelled', 'void', 'voided', 'settled'].includes(st)) return;
+                                      if (o.tableId) occupiedIds.add(o.tableId);
+                                      if (o.tableName) occupiedNames.add(String(o.tableName).trim().toLowerCase());
+                                    });
+                                    const currentNorm = String(cleanTableName).trim().toLowerCase();
+                                    const seenNames = new Set();
                                     const freeTables = (tables || [])
-                                      .filter(t => t.id !== order.tableId && !occupiedIds.has(t.id))
-                                      .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), undefined, { numeric: true, sensitivity: 'base' }))
-                                      .slice(0, 12);
+                                      .filter(t => {
+                                        if (!t || t.deleted === true || t.isActive === false) return false;
+                                        if (t.id === order.tableId) return false;
+                                        const norm = String(t.name || '').trim().toLowerCase();
+                                        if (!norm || norm === currentNorm) return false;
+                                        if (occupiedIds.has(t.id) || occupiedNames.has(norm) || t.status === 'occupied') return false;
+                                        if (seenNames.has(norm)) return false;
+                                        seenNames.add(norm);
+                                        return true;
+                                      })
+                                      .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), undefined, { numeric: true, sensitivity: 'base' }));
                                     return (
                                       <div
                                         onClick={e => e.stopPropagation()}
@@ -2016,7 +2031,7 @@ export default function ActiveOrdersModal({
                                             <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--color-label-tertiary)', padding: '0 4px' }}>
                                               Move to Free Table
                                             </span>
-                                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+                                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, maxHeight: 150, overflowY: 'auto', paddingRight: 2 }}>
                                               {freeTables.map(ft => (
                                                 <button
                                                   key={ft.id}
