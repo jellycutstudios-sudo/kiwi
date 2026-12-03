@@ -23655,18 +23655,19 @@ html.dark .cart-takeaway-input:focus {
 
 [data-theme="dark"] .cart-action-btn-checkout,
 [data-theme="dark"] .cart-checkout-btn {
-  background: #3b82f6 !important;
-  color: #ffffff !important;
-  border: 1px solid #3b82f6 !important;
-  box-shadow: 0 4px 14px rgba(59, 130, 246, 0.38) !important;
+  background: var(--pay) !important;
+  color: var(--on-accent) !important;
+  border: none !important;
+  box-shadow: none !important;
   font-weight: 800 !important;
 }
 
 [data-theme="dark"] .cart-action-btn-checkout:hover:not(:disabled),
 [data-theme="dark"] .cart-checkout-btn:hover:not(:disabled) {
-  background: #2563eb !important;
-  border-color: #2563eb !important;
-  box-shadow: 0 6px 20px rgba(59, 130, 246, 0.5) !important;
+  background: var(--pay) !important;
+  filter: brightness(1.08);
+  border: none !important;
+  box-shadow: none !important;
   transform: translateY(-1px);
 }
 
@@ -31195,7 +31196,9 @@ html.dark .login-page .login-back-btn:hover,
 }
 
 .cart-action-btn-checkout,
-.cart-checkout-btn {
+.cart-checkout-btn,
+[data-theme="dark"] .cart-action-btn-checkout,
+[data-theme="dark"] .cart-checkout-btn {
   background: var(--pay) !important;
   color: var(--on-accent) !important;
   border: none !important;
@@ -31203,10 +31206,13 @@ html.dark .login-page .login-back-btn:hover,
 }
 
 .cart-action-btn-checkout:hover:not(:disabled),
-.cart-checkout-btn:hover:not(:disabled) {
-  background: var(--accent-primary-hover) !important;
-  border-color: var(--accent-primary-hover) !important;
-  box-shadow: var(--shadow-sm) !important;
+.cart-checkout-btn:hover:not(:disabled),
+[data-theme="dark"] .cart-action-btn-checkout:hover:not(:disabled),
+[data-theme="dark"] .cart-checkout-btn:hover:not(:disabled) {
+  background: var(--pay) !important;
+  filter: brightness(1.08);
+  border: none !important;
+  box-shadow: none !important;
 }
 
 /* ============================================================
