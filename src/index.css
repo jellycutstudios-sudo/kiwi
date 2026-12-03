@@ -2307,7 +2307,7 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator:hover {
     flex-direction: row;
     align-items: stretch;
     gap: 12px;
-    padding: 14px 20px 10px;
+    padding: 14px 20px 92px !important;
     flex: 1;
     min-height: 0;
     height: auto;
@@ -36152,6 +36152,30 @@ html.dark .form-input.customer-modal-input:focus {
 [dir="rtl"] .pos-global-bottom-nav.is-pos {
   right: 0;
   left: var(--pos-cart-width);
+}
+
+@media (min-width: 769px) {
+  :has(.pos-layout.is-modern-grid) .pos-global-bottom-nav.is-pos {
+    left: max(290px, 34%);
+    right: 0;
+  }
+
+  [dir="rtl"] :has(.pos-layout.is-modern-grid) .pos-global-bottom-nav.is-pos {
+    left: 0;
+    right: max(290px, 34%);
+  }
+}
+
+@media (min-width: 1025px) {
+  :has(.pos-layout.is-modern-grid) .pos-global-bottom-nav.is-pos {
+    left: var(--pos-cart-width);
+    right: 0;
+  }
+
+  [dir="rtl"] :has(.pos-layout.is-modern-grid) .pos-global-bottom-nav.is-pos {
+    left: 0;
+    right: var(--pos-cart-width);
+  }
 }
 
 @media (min-width: 769px) {
