@@ -552,9 +552,7 @@
     height: 96px;
     min-height: 96px;
     max-height: 96px;
-    min-width: 96px;
-    width: auto;
-    max-width: 100%;
+    width: 100%;
     padding: 10px 18px;
   }
 }
