@@ -83,6 +83,7 @@ export default function AppShell() {
 
   const unreadOnlineCount = useOrderStore(s => s.unreadOnlineCount);
   const activeOrders = useOrderStore(s => s.activeOrders);
+  const settledOrderOverrides = useOrderStore(s => s.settledOrderOverrides);
   const cartItems = useOrderStore(s => s.items);
   const cartTableName = useOrderStore(s => s.tableName);
   const setTable = useOrderStore(s => s.setTable);
@@ -90,7 +91,7 @@ export default function AppShell() {
   const loadOrderToCart = useOrderStore(s => s.loadOrderToCart);
   const subscribeActiveOrders = useOrderStore(s => s.subscribeActiveOrders);
   const markOnlineOrdersRead = useOrderStore(s => s.markOnlineOrdersRead);
-  const { runningOrders, readyOrdersCount, pendingOnlineOrdersCount, defaultFilter: topbarOrdersFilter } = computePosOrdersSummary(activeOrders);
+  const { runningOrders, readyOrdersCount, pendingOnlineOrdersCount, defaultFilter: topbarOrdersFilter } = computePosOrdersSummary(activeOrders, settledOrderOverrides);
   const currency = restaurant?.currency || '₹';
   const cartItemCount = (cartItems || []).reduce((sum, item) => sum + (Number(item.qty) || 1), 0);
   const cartSubtotal = (cartItems || []).reduce((sum, item) => sum + ((Number(item.price) || 0) * (Number(item.qty) || 1)), 0);

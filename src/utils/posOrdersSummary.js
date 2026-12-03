@@ -10,18 +10,23 @@
  *   defaultFilter: string,
  * }}
  */
-export function computePosOrdersSummary(activeOrders) {
-  const runningOrders = (activeOrders || []).filter(o => {
-    if (['billed', 'cancelled', 'void'].includes(o.status)) return false;
-    const pm = String(o.paymentMethod || '').toLowerCase().trim();
-    const isPaid =
-      o.paid === true ||
-      o.isComplimentary === true ||
-      Boolean(pm && pm !== 'unpaid' && !pm.includes('unpaid'));
-    if (o.status === 'completed' && isPaid) return false;
-    if (isPaid && o.type !== 'dine-in' && ['pending', 'preparing'].includes(o.status)) return false;
-    return true;
-  });
+export function computePosOrdersSummary(activeOrders, settledOrderOverrides = {}) {
+  const overrides = settledOrderOverrides || {};
+  const runningOrders = (activeOrders || [])
+    .map(o => (o && overrides[o.id] ? { ...o, ...overrides[o.id] } : o))
+    .filter(o => {
+      if (!o) return false;
+      if (['billed', 'cancelled', 'void', 'merged'].includes(o.status)) return false;
+      const pm = String(o.paymentMethod || '').toLowerCase().trim();
+      const isPaid =
+        o.paid === true ||
+        o.isComplimentary === true ||
+        o.isPrivateSale === true ||
+        Boolean(pm && pm !== 'unpaid' && !pm.includes('unpaid'));
+      if (o.status === 'completed' && isPaid) return false;
+      if (isPaid && o.type !== 'dine-in' && ['pending', 'preparing'].includes(o.status)) return false;
+      return true;
+    });
 
   const readyOrdersCount = runningOrders.filter(o => o.status === 'ready').length;
   const onlineOrdersCount = runningOrders.filter(
