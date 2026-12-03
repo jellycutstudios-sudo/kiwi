@@ -25888,14 +25888,14 @@ html.dark .modal-unified-editor .modal-footer {
 html.dark .item-editor-media-deck,
 [data-theme="dark"] .pronunciation-script-card,
 html.dark .pronunciation-script-card {
-  background: #0a0d15 !important;
-  border: 1.5px solid rgba(255, 255, 255, 0.22) !important;
+  background: rgba(255, 255, 255, 0.035) !important;
+  border: 1px solid rgba(255, 255, 255, 0.06) !important;
 }
 
 [data-theme="dark"] .optional-details-wrapper,
 html.dark .optional-details-wrapper {
-  background: #0a0d15;
-  border: 1.5px dashed rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.06);
 }
 
 [data-theme="dark"] .optional-details-toggle-btn:hover,
@@ -25919,29 +25919,30 @@ html.dark .optional-details-toggle-btn:hover {
 /* Modifier Quick Presets Section */
 .modifier-presets-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 10px;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
   width: 100%;
   box-sizing: border-box;
 }
 
-@media (max-width: 640px) {
+@media (max-width: 520px) {
   .modifier-presets-grid {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: 1fr;
   }
 }
 
 .modifier-preset-card {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justifyContent: center;
-  padding: 12px 14px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px;
   background: var(--color-bg-secondary);
-  border: 1px solid var(--color-separator);
-  border-radius: 12px;
+  border: 1px solid transparent;
+  border-radius: 10px;
   cursor: pointer;
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
   text-align: left;
   font-family: inherit;
   width: 100%;
@@ -25952,39 +25953,38 @@ html.dark .optional-details-toggle-btn:hover {
 .modifier-preset-card:hover {
   background: var(--color-bg-elevated);
   border-color: var(--color-accent, #10b981);
-  transform: translateY(-2px);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
 }
 
 .modifier-preset-card:active {
-  transform: scale(0.98);
+  transform: scale(0.99);
 }
 
 [data-theme="dark"] .modifier-preset-card {
-  background: #181926;
-  border-color: rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(255, 255, 255, 0.06);
 }
 
 [data-theme="dark"] .modifier-preset-card:hover {
-  background: #212336;
-  border-color: #10b981;
-  box-shadow: 0 4px 16px rgba(16, 185, 129, 0.18);
+  background: rgba(255, 255, 255, 0.075);
+  border-color: rgba(56, 189, 248, 0.45);
 }
 
 .preset-card-top {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 13.5px;
-  font-weight: 700;
+  gap: 7px;
+  font-size: 12.5px;
+  font-weight: 650;
   color: var(--color-label);
+  white-space: nowrap;
 }
 
 .preset-card-desc {
   font-size: 11px;
-  color: var(--color-label-secondary);
-  margin-top: 4px;
-  line-height: 1.3;
+  color: var(--color-label-tertiary);
+  margin-top: 0;
+  line-height: 1.2;
+  white-space: nowrap;
 }
 
 .modifier-empty-state {
@@ -26150,13 +26150,13 @@ html.dark .optional-details-toggle-btn:hover {
 }
 
 [data-theme="dark"] .modifier-group-accordion-card {
-  background: #171826;
-  border-color: rgba(255, 255, 255, 0.09);
+  background: rgba(255, 255, 255, 0.025);
+  border-color: rgba(255, 255, 255, 0.06);
 }
 
 [data-theme="dark"] .modifier-group-accordion-card:hover {
-  border-color: rgba(255, 255, 255, 0.18);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow: none;
 }
 
 [data-theme="dark"] .modifier-group-accordion-header:hover {
@@ -26524,8 +26524,8 @@ html.dark .bestseller-chip.is-active {
 
 /* Optional Details Collapsible */
 .optional-details-wrapper {
-  border: 1px dashed var(--color-separator);
-  border-radius: 12px;
+  border: 1px solid var(--color-separator);
+  border-radius: 10px;
   overflow: hidden;
   background: var(--color-bg-secondary);
   transition: all 0.2s ease;

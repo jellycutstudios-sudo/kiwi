@@ -2836,9 +2836,9 @@ export default function MenuEditor() {
                 <div
                   className="pronunciation-script-card"
                   style={{
-                    background: '#0a0d15',
-                    border: '1.5px solid rgba(255, 255, 255, 0.22)',
-                    borderRadius: '12px',
+                    background: 'var(--surface-subtle)',
+                    border: '1px solid var(--border-default)',
+                    borderRadius: '10px',
                     overflow: 'hidden',
                     transition: 'border-color 0.15s ease'
                   }}
@@ -2850,8 +2850,9 @@ export default function MenuEditor() {
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'space-between',
-                      padding: '10px 14px',
-                      minHeight: 44,
+                      gap: '8px',
+                      padding: '9px 12px',
+                      minHeight: 42,
                       cursor: 'pointer',
                       userSelect: 'none',
                       touchAction: 'manipulation',
@@ -2863,20 +2864,21 @@ export default function MenuEditor() {
                     onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setShowPronunciation(p => !p); } }}
                     title={showPronunciation ? 'Click to collapse pronunciation script' : 'Click to expand pronunciation script'}
                   >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0, flex: 1, paddingRight: '8px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0, flex: 1, overflow: 'hidden' }}>
                       <span style={{
                         display: 'inline-flex',
                         alignItems: 'center',
                         justifyContent: 'center',
                         color: 'var(--text-muted)',
+                        flexShrink: 0,
                         transition: 'transform 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
                         transform: showPronunciation ? 'rotate(180deg)' : 'rotate(0deg)'
                       }}>
                         <ChevronDown size={14} />
                       </span>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
-                        <Languages size={15} style={{ color: 'var(--color-label-secondary)' }} />
-                        <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--color-label)' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 }}>
+                        <Languages size={15} style={{ color: 'var(--color-label-secondary)', flexShrink: 0 }} />
+                        <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--color-label)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                           Waiter Pronunciation Script
                         </span>
                       </div>
@@ -2885,7 +2887,7 @@ export default function MenuEditor() {
                           <span style={{
                             fontSize: '9.5px',
                             fontWeight: 700,
-                            padding: '2px 8px',
+                            padding: '2px 7px',
                             borderRadius: '999px',
                             background: 'var(--accent-primary-tint)',
                             color: 'var(--accent-primary)',
@@ -2909,8 +2911,8 @@ export default function MenuEditor() {
                         </div>
                       ) : (
                         !showPronunciation && (
-                          <span style={{ fontSize: '11px', color: 'var(--text-muted)', flexShrink: 0 }}>
-                            (Auto-generated)
+                          <span style={{ fontSize: '11px', color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            Auto
                           </span>
                         )
                       )}
@@ -3145,14 +3147,9 @@ export default function MenuEditor() {
                   <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
                 {/* Header with Title + Expand/Collapse All + Add Group */}
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 'var(--space-2)', flexWrap: 'wrap' }}>
-                  <div>
-                    <h3 style={{ margin: 0, fontWeight: 700, fontSize: '14.5px', color: 'var(--color-label)' }}>
-                      Portions, Sizes & Add-ons
-                    </h3>
-                    <p style={{ margin: '2px 0 0', fontSize: '11.5px', color: 'var(--color-label-secondary)' }}>
-                      Configure portion sizes, spice levels, toppings, or sauce choices.
-                    </p>
-                  </div>
+                  <h3 style={{ margin: 0, fontWeight: 700, fontSize: '14.5px', color: 'var(--color-label)' }}>
+                    Portions & Add-ons
+                  </h3>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                     {(itemForm.modifierGroups ?? []).length > 1 && (
                       <button
@@ -3176,39 +3173,36 @@ export default function MenuEditor() {
                   </div>
                 </div>
 
-                {/* Structured Quick Template Cards */}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                    <span style={{ fontSize: '11px', fontWeight: 800, textTransform: 'uppercase', color: 'var(--color-label-secondary)', letterSpacing: '0.5px' }}>
-                      1-Click Quick Presets
-                    </span>
-                    <span style={{ fontSize: '11px', color: 'var(--color-label-tertiary)' }}>Tap to instantly add template</span>
-                  </div>
+                {/* Clean 2x2 Quick Presets */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                  <span style={{ fontSize: '10.5px', fontWeight: 700, textTransform: 'uppercase', color: 'var(--color-label-tertiary)', letterSpacing: '0.5px' }}>
+                    Quick Presets
+                  </span>
                   <div className="modifier-presets-grid">
                     <button type="button" className="modifier-preset-card" onClick={() => addModifierPreset('portions')}>
                       <div className="preset-card-top">
-                        <Layers size={15} style={{ color: 'var(--color-label-secondary)' }} />
+                        <Layers size={14} style={{ color: 'var(--color-label-secondary)' }} />
                         <span>Portions</span>
                       </div>
-                      <span className="preset-card-desc">Quarter · Half · Full</span>
+                      <span className="preset-card-desc">Qtr · Half · Full</span>
                     </button>
                     <button type="button" className="modifier-preset-card" onClick={() => addModifierPreset('sizes')}>
                       <div className="preset-card-top">
-                        <Maximize2 size={15} style={{ color: 'var(--color-label-secondary)' }} />
+                        <Maximize2 size={14} style={{ color: 'var(--color-label-secondary)' }} />
                         <span>Sizes</span>
                       </div>
-                      <span className="preset-card-desc">Small · Med · Large</span>
+                      <span className="preset-card-desc">S · M · L</span>
                     </button>
                     <button type="button" className="modifier-preset-card" onClick={() => addModifierPreset('spice')}>
                       <div className="preset-card-top">
-                        <Flame size={15} style={{ color: 'var(--color-label-secondary)' }} />
+                        <Flame size={14} style={{ color: 'var(--color-label-secondary)' }} />
                         <span>Spice Level</span>
                       </div>
                       <span className="preset-card-desc">Mild · Med · Hot</span>
                     </button>
                     <button type="button" className="modifier-preset-card" onClick={() => addModifierPreset('addons')}>
                       <div className="preset-card-top">
-                        <Plus size={15} style={{ color: 'var(--color-label-secondary)' }} />
+                        <Plus size={14} style={{ color: 'var(--color-label-secondary)' }} />
                         <span>Add-ons</span>
                       </div>
                       <span className="preset-card-desc">Extras & Sides</span>
