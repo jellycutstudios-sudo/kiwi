@@ -3366,8 +3366,8 @@ export default function MenuEditor() {
                         {!isCollapsed && (
                           <div className="modifier-group-accordion-body">
                             {/* Group Settings */}
-                            <div style={{ display: 'flex', gap: 10, alignItems: 'flex-end', flexWrap: 'wrap' }}>
-                              <div style={{ flex: 1, minWidth: 160 }}>
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                              <div>
                                 <label style={{ display: 'block', fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.4px', color: 'var(--color-label-tertiary)', marginBottom: 4 }}>
                                   Group Label
                                 </label>
@@ -3380,72 +3380,75 @@ export default function MenuEditor() {
                                 />
                               </div>
 
-                              <div>
-                                <label style={{ display: 'block', fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.4px', color: 'var(--color-label-tertiary)', marginBottom: 4 }}>
-                                  Rule
-                                </label>
-                                <div className="modifier-rule-segmented">
-                                  <button
-                                    type="button"
-                                    onClick={() => updateGroup(gIdx, { required: true, maxSelect: 1 })}
-                                    className={`modifier-rule-btn ${isPortionType ? 'active portion' : ''}`}
-                                  >
-                                    Portion (Pick 1)
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => updateGroup(gIdx, { required: false, maxSelect: 0 })}
-                                    className={`modifier-rule-btn ${!isPortionType ? 'active extra' : ''}`}
-                                  >
-                                    Optional Extras
-                                  </button>
+                              <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+                                <div>
+                                  <label style={{ display: 'block', fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.4px', color: 'var(--color-label-tertiary)', marginBottom: 4 }}>
+                                    Rule
+                                  </label>
+                                  <div className="modifier-rule-segmented">
+                                    <button
+                                      type="button"
+                                      onClick={() => updateGroup(gIdx, { required: true, maxSelect: 1 })}
+                                      className={`modifier-rule-btn ${isPortionType ? 'active portion' : ''}`}
+                                    >
+                                      Portion (Pick 1)
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => updateGroup(gIdx, { required: false, maxSelect: 0 })}
+                                      className={`modifier-rule-btn ${!isPortionType ? 'active extra' : ''}`}
+                                    >
+                                      Optional Extras
+                                    </button>
+                                  </div>
                                 </div>
-                              </div>
-                            </div>
 
-                            {/* Selection Limit / Rule Note */}
-                            {isPortionType ? (
-                              <div style={{ fontSize: 11.5, color: '#10b981', fontWeight: 600 }}>
-                                Required · Cashier picks 1 portion
-                              </div>
-                            ) : (
-                              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                                <span style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.4px', color: 'var(--color-label-tertiary)' }}>
-                                  Max Picks
-                                </span>
-                                <div className="modifier-rule-segmented">
-                                  <button
-                                    type="button"
-                                    onClick={() => updateGroup(gIdx, { maxSelect: 0 })}
-                                    className={`modifier-rule-btn ${isUnlimited ? 'active extra' : ''}`}
-                                  >
-                                    Unlimited
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      if (isUnlimited) {
-                                        updateGroup(gIdx, { maxSelect: Math.max(group.options?.length || 1, 3) });
-                                      }
-                                    }}
-                                    className={`modifier-rule-btn ${!isUnlimited ? 'active extra' : ''}`}
-                                  >
-                                    Limit
-                                  </button>
-                                </div>
-                                {!isUnlimited && (
-                                  <input
-                                    type="number"
-                                    min={1}
-                                    value={group.maxSelect ?? 1}
-                                    onChange={e => updateGroup(gIdx, { maxSelect: Math.max(1, parseInt(e.target.value, 10) || 1) })}
-                                    aria-label="Maximum selections allowed"
-                                    style={{ width: 52, height: 32, textAlign: 'center', fontSize: 13, fontWeight: 700, padding: '0 6px', borderRadius: 8 }}
-                                    className="form-input"
-                                  />
+                                {isPortionType ? (
+                                  <div style={{ fontSize: 11.5, color: '#10b981', fontWeight: 600, paddingBottom: 6 }}>
+                                    Required · Pick 1
+                                  </div>
+                                ) : (
+                                  <div>
+                                    <label style={{ display: 'block', fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.4px', color: 'var(--color-label-tertiary)', marginBottom: 4 }}>
+                                      Max Picks
+                                    </label>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                      <div className="modifier-rule-segmented">
+                                        <button
+                                          type="button"
+                                          onClick={() => updateGroup(gIdx, { maxSelect: 0 })}
+                                          className={`modifier-rule-btn ${isUnlimited ? 'active extra' : ''}`}
+                                        >
+                                          Unlimited
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            if (isUnlimited) {
+                                              updateGroup(gIdx, { maxSelect: Math.max(group.options?.length || 1, 3) });
+                                            }
+                                          }}
+                                          className={`modifier-rule-btn ${!isUnlimited ? 'active extra' : ''}`}
+                                        >
+                                          Limit
+                                        </button>
+                                      </div>
+                                      {!isUnlimited && (
+                                        <input
+                                          type="number"
+                                          min={1}
+                                          value={group.maxSelect ?? 1}
+                                          onChange={e => updateGroup(gIdx, { maxSelect: Math.max(1, parseInt(e.target.value, 10) || 1) })}
+                                          aria-label="Maximum selections allowed"
+                                          style={{ width: 48, height: 32, textAlign: 'center', fontSize: 13, fontWeight: 700, padding: '0 4px', borderRadius: 8 }}
+                                          className="form-input"
+                                        />
+                                      )}
+                                    </div>
+                                  </div>
                                 )}
                               </div>
-                            )}
+                            </div>
 
                             {/* Options Table */}
                             <div style={{ display: 'flex', flexDirection: 'column', gap: 6, paddingTop: 10, borderTop: '1px solid var(--color-separator)' }}>
