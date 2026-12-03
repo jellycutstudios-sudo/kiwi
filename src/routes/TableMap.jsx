@@ -1002,11 +1002,6 @@ export default function TableMap() {
               <span className="tm-status-dot billed" />
               <span>Billed</span>
             </span>
-          ) : (effectiveStatus === 'occupied' && elapsedMins >= 90) ? (
-            <span className="table-3d-status-pill overdue">
-              <AlertCircle size={10} strokeWidth={2.5} />
-              <span>Overdue {elapsedMins}m</span>
-            </span>
           ) : isReserved ? (
             <span className="table-3d-status-pill reserved">
               <Star size={10} fill="currentColor" />

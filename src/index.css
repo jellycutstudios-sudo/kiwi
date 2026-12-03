@@ -12824,19 +12824,19 @@ html.dark .tm-segmented-glider {
   box-shadow: 0 4px 14px rgba(245, 158, 11, 0.25);
 }
 
-/* Status: Overdue / Delayed (Alarm Red - strictly reserved for genuine urgency) */
+/* Status: Overdue / Delayed (Clean minimal red border without glow) */
 .tm-card--occupied.overdue,
 .tm-card--overdue {
-  background: rgba(239, 68, 68, 0.10) !important;
+  background: #fef2f2 !important;
   border: 1.5px solid #ef4444 !important;
   color: #dc2626 !important;
-  box-shadow: 0 0 0 1.5px rgba(239, 68, 68, 0.4), 0 4px 14px rgba(239, 68, 68, 0.25) !important;
+  box-shadow: none !important;
 }
 
 .tm-card--occupied.overdue:hover,
 .tm-card--overdue:hover {
   border-color: #dc2626 !important;
-  box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.5), 0 4px 16px rgba(239, 68, 68, 0.35) !important;
+  box-shadow: none !important;
 }
 
 /* Selected */
@@ -14131,10 +14131,10 @@ html.dark .tm-segmented-glider {
 .dark .tm-card--overdue,
 [data-theme="dark"] .tm-card--occupied.overdue,
 [data-theme="dark"] .tm-card--overdue {
-  background: linear-gradient(145deg, rgba(239, 68, 68, 0.26) 0%, rgba(153, 27, 27, 0.18) 100%) !important;
-  border: 1.5px solid #ef4444 !important;
-  color: #ffffff !important;
-  box-shadow: 0 0 0 1.5px rgba(239, 68, 68, 0.45), 0 4px 16px rgba(239, 68, 68, 0.35) !important;
+  background: color-mix(in srgb, var(--danger) 8%, var(--surface)) !important;
+  border: 1.5px solid var(--danger) !important;
+  color: var(--text) !important;
+  box-shadow: none !important;
 }
 
 :root[data-theme="dark"] .tm-card--occupied.overdue:hover,
@@ -14143,8 +14143,8 @@ html.dark .tm-segmented-glider {
 .dark .tm-card--overdue:hover,
 [data-theme="dark"] .tm-card--occupied.overdue:hover,
 [data-theme="dark"] .tm-card--overdue:hover {
-  border-color: #f87171 !important;
-  box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.55), 0 4px 18px rgba(239, 68, 68, 0.45) !important;
+  border-color: var(--danger) !important;
+  box-shadow: none !important;
 }
 
 
@@ -21129,19 +21129,19 @@ html.dark .settings-nav-item.active .settings-nav-icon {
   box-shadow: 0 4px 12px rgba(139, 92, 246, 0.2);
 }
 
-/* State: 🔴 Overdue (Clean Alert Red without heavy 3D lip) */
+/* State: 🔴 Overdue (Clean minimal red border without glow) */
 .table-3d-card.overdue,
 .table-3d-card.occupied.overdue {
   background: #fef2f2 !important;
   border-color: #ef4444 !important;
-  box-shadow: 0 1px 4px rgba(239, 68, 68, 0.16) !important;
+  box-shadow: none !important;
 }
 
 .table-3d-card.overdue:hover,
 .table-3d-card.occupied.overdue:hover {
   transform: translateY(-1px);
   border-color: #dc2626 !important;
-  box-shadow: 0 4px 12px rgba(239, 68, 68, 0.24) !important;
+  box-shadow: none !important;
 }
 
 /* Typography & Badges inside 3D Table */
