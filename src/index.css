@@ -36895,8 +36895,14 @@ html.dark .form-input.customer-modal-input:focus {
 }
 
 /* Keep left category sidebar full-height and prevent size/wrap shift on selection */
+.pos-layout {
+  height: 100% !important;
+  min-height: 0 !important;
+}
+
 .pos-menu-panel.categories-left {
   align-items: stretch !important;
+  height: 100% !important;
 }
 
 .pos-menu-panel.categories-left .pos-category-bar,
@@ -36906,10 +36912,17 @@ html.dark .form-input.customer-modal-input:focus {
   border-bottom: none !important;
 }
 
-.pos-menu-panel.categories-left .category-chip,
-.pos-menu-panel.categories-left .category-chip.active,
-.pos-menu-panel.categories-left .category-chip .category-chip-name,
-.pos-menu-panel.categories-left .category-chip.active .category-chip-name {
-  font-weight: 700 !important;
+.pos-menu-panel.categories-left .pos-category-scroll .category-chip,
+.pos-menu-panel.categories-left .pos-category-scroll .category-chip.active,
+.pos-menu-panel.categories-left .pos-category-scroll .category-chip .category-chip-name,
+.pos-menu-panel.categories-left .pos-category-scroll .category-chip.active .category-chip-name,
+[data-theme="dark"] .pos-menu-panel.categories-left .pos-category-scroll .category-chip .category-chip-name,
+[data-theme="dark"] .pos-menu-panel.categories-left .pos-category-scroll .category-chip.active .category-chip-name,
+:root:not([data-theme="dark"]) .pos-menu-panel.categories-left .pos-category-scroll .category-chip.active .category-chip-name,
+[data-theme="light"] .pos-menu-panel.categories-left .pos-category-scroll .category-chip.active .category-chip-name {
+  font-weight: 600 !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
 }
 
