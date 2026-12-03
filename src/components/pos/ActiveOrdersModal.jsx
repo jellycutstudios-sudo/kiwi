@@ -10,7 +10,7 @@ import { getOrderElapsedSeconds, getOrderTimestampMs } from '../../utils/timezon
 import { collection, query, where, getDocs, orderBy, limit, doc, updateDoc } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { 
-  X, ArrowLeft, ArrowUpDown, Printer, Check, ShoppingBag, Utensils, Clock, Zap, Search,
+  X, ArrowLeft, Printer, Check, ShoppingBag, Utensils, Clock, Zap, Search,
   Edit2, Bell, FileText, Globe, CreditCard, CheckCircle2, XCircle,
   ChevronDown, ChevronUp, LayoutList, LayoutGrid, Columns2, MessageCircle, AlertTriangle, AlertCircle, Armchair,
   Bike, MapPin, Phone, ChefHat, Trash2
@@ -194,7 +194,6 @@ export default function ActiveOrdersModal({
   const [confirmVoidId, setConfirmVoidId] = useState(null);
   const [filterType, setFilterType] = useState(initialFilter);
   const [searchQuery, setSearchQuery] = useState('');
-  const [sortOrder, setSortOrder] = useState('default'); // 'default' | 'ready' | 'table' | 'oldest'
   const [settlingId, setSettlingId] = useState(null);
   const [expandedOrderIds, setExpandedOrderIds] = useState(new Set());
   const [layoutCols, setLayoutCols] = useState('2');
@@ -462,28 +461,7 @@ export default function ActiveOrdersModal({
         return true;
       });
 
-      if (sortOrder === 'default') return filtered;
-
-      return [...filtered].sort((a, b) => {
-        if (sortOrder === 'table') {
-          const aKey = String(a.tableName || a.token || a.customerName || a.id || '');
-          const bKey = String(b.tableName || b.token || b.customerName || b.id || '');
-          return aKey.localeCompare(bKey, undefined, { numeric: true, sensitivity: 'base' });
-        }
-        if (sortOrder === 'oldest') {
-          return getOrderTimestampMs(a) - getOrderTimestampMs(b);
-        }
-        // 'ready': Ready first, then Needs Approval, then In Kitchen / Preparing, then Served; tie-break newest
-        const rank = (o) => {
-          if (o.status === 'ready') return 0;
-          if (classifyOrderChannel(o).needsApproval) return 1;
-          if (o.status === 'served' || o.status === 'completed') return 3;
-          return 2;
-        };
-        const diff = rank(a) - rank(b);
-        if (diff !== 0) return diff;
-        return getOrderTimestampMs(b) - getOrderTimestampMs(a);
-      });
+      return filtered;
     }
 
     if (activeTab === 'completed') {
@@ -512,7 +490,7 @@ export default function ActiveOrdersModal({
     }
 
     return [];
-  }, [activeTab, runningOrders, completedOrders, voidOrders, filterType, searchQuery, sortOrder]);
+  }, [activeTab, runningOrders, completedOrders, voidOrders, filterType, searchQuery]);
 
   const selectedOrder = useMemo(() => {
     if (!displayedOrders.length) return null;
@@ -766,7 +744,7 @@ export default function ActiveOrdersModal({
         animation: 'fadeIn 0.16s ease',
       }}
     >
-      {/* Line 1: Back to POS · Segmented Status Tabs · Auto-Print & View Mode */}
+      {/* Single Minimal Top Bar: POS · Status Tabs · Filters · Search · Print & View */}
       <div className="orders-topbar-row1">
         <div className="orders-topbar-left">
           <button
@@ -777,7 +755,7 @@ export default function ActiveOrdersModal({
             title="Back to POS (Esc)"
             className="orders-back-btn"
           >
-            <ArrowLeft size={18} />
+            <ArrowLeft size={17} />
             <span>POS</span>
           </button>
 
@@ -790,7 +768,7 @@ export default function ActiveOrdersModal({
               className={`orders-seg-tab ${activeTab === 'open' ? 'active' : ''}`}
               onClick={() => setActiveTab('open')}
             >
-              <Clock size={16} />
+              <Clock size={15} />
               <span>Open</span>
               <span className="orders-tab-badge">{runningOrders.length}</span>
             </button>
@@ -802,7 +780,7 @@ export default function ActiveOrdersModal({
               className={`orders-seg-tab ${activeTab === 'completed' ? 'active' : ''}`}
               onClick={() => setActiveTab('completed')}
             >
-              <CheckCircle2 size={16} />
+              <CheckCircle2 size={15} />
               <span>Paid</span>
               <span className="orders-tab-badge secondary">{completedOrders.length}</span>
             </button>
@@ -814,153 +792,102 @@ export default function ActiveOrdersModal({
               className={`orders-seg-tab ${activeTab === 'voids' ? 'active' : ''}`}
               onClick={() => setActiveTab('voids')}
             >
-              <XCircle size={16} />
+              <XCircle size={15} />
               <span>Voids</span>
               {voidOrders.length > 0 && <span className="orders-tab-badge danger">{voidOrders.length}</span>}
             </button>
           </div>
-        </div>
 
-        <div className="orders-topbar-right">
-          {activeTab === 'open' && (
-            <>
+          <span className="orders-topbar-divider" aria-hidden="true" />
+
+          {activeTab === 'open' ? (
+            <div className="orders-filter-pills">
               <button
                 type="button"
-                id="orders-autoprint-toggle"
-                onClick={toggleAutoPrintOnSettle}
-                aria-label={autoPrintOnSettle ? 'Auto-Print ON' : 'No Bill on Cash Settle'}
-                title={autoPrintOnSettle ? 'Auto-Print Bill: ON (tap to settle cash silently)' : 'No Bill on Cash Settle (tap to auto-print bill)'}
-                className={`orders-print-toggle ${autoPrintOnSettle ? 'is-on' : 'is-off'}`}
+                onClick={() => setFilterType('all')}
+                aria-label={`All Open (${runningOrders.length})`}
+                className={`orders-filter-chip ${filterType === 'all' ? 'is-active' : ''}`}
               >
-                <Printer size={16} />
-                <span className="orders-print-label">{autoPrintOnSettle ? 'Print' : 'Silent'}</span>
+                <span>All</span>
+                <span className="orders-chip-count">{runningOrders.length}</span>
               </button>
 
-              <div className="orders-view-switcher">
+              {pendingOnlineCount > 0 && (
                 <button
                   type="button"
-                  onClick={() => setViewMode('split')}
-                  className={`orders-view-btn ${viewMode === 'split' ? 'active' : ''}`}
-                  title="Split View"
-                  aria-label="Split View"
+                  onClick={() => setFilterType('needs_approval')}
+                  aria-label={`Needs Approval (${pendingOnlineCount})`}
+                  title={`Needs Approval (${pendingOnlineCount})`}
+                  className={`orders-filter-chip is-alert ${filterType === 'needs_approval' ? 'is-active' : ''}`}
                 >
-                  <Columns2 size={17} />
+                  <AlertCircle size={15} />
+                  <span className="orders-chip-count">{pendingOnlineCount}</span>
                 </button>
+              )}
+
+              {readyCount > 0 && (
                 <button
                   type="button"
-                  onClick={() => setViewMode('table')}
-                  className={`orders-view-btn ${viewMode === 'table' ? 'active' : ''}`}
-                  title="Table View"
-                  aria-label="Table View"
+                  onClick={() => setFilterType('ready')}
+                  aria-label={`Ready (${readyCount})`}
+                  title={`Ready for Pickup (${readyCount})`}
+                  className={`orders-filter-chip is-ready ${filterType === 'ready' ? 'is-active' : ''}`}
                 >
-                  <LayoutList size={17} />
+                  <Bell size={15} />
+                  <span className="orders-chip-count">{readyCount}</span>
                 </button>
+              )}
+
+              {onlineCount > 0 && (
                 <button
                   type="button"
-                  onClick={() => setViewMode('cards')}
-                  className={`orders-view-btn ${viewMode === 'cards' ? 'active' : ''}`}
-                  title="Cards View"
-                  aria-label="Cards View"
+                  onClick={() => setFilterType('online')}
+                  aria-label={`Online (${onlineCount})`}
+                  title={`Online (${onlineCount})`}
+                  className={`orders-filter-chip is-online ${filterType === 'online' ? 'is-active' : ''}`}
                 >
-                  <LayoutGrid size={17} />
+                  <Globe size={15} />
+                  <span className="orders-chip-count">{onlineCount}</span>
                 </button>
-              </div>
-            </>
-          )}
-        </div>
-      </div>
+              )}
 
-      {/* Line 2: Icon-First Channel Filters + Search */}
-      <div className="orders-filter-bar">
-        {activeTab === 'open' ? (
-          <div className="orders-filter-pills">
-            <button
-              type="button"
-              onClick={() => setFilterType('all')}
-              aria-label={`All Open (${runningOrders.length})`}
-              className={`orders-filter-chip ${filterType === 'all' ? 'is-active' : ''}`}
-            >
-              <span>All</span>
-              <span className="orders-chip-count">{runningOrders.length}</span>
-            </button>
-
-            {pendingOnlineCount > 0 && (
               <button
                 type="button"
-                onClick={() => setFilterType('needs_approval')}
-                aria-label={`Needs Approval (${pendingOnlineCount})`}
-                title={`Needs Approval (${pendingOnlineCount})`}
-                className={`orders-filter-chip is-alert ${filterType === 'needs_approval' ? 'is-active' : ''}`}
+                onClick={() => setFilterType('dine-in')}
+                aria-label={`Dine In (${dineInCount})`}
+                title={`Dine In (${dineInCount})`}
+                className={`orders-filter-chip ${filterType === 'dine-in' ? 'is-active' : ''} ${dineInCount === 0 ? 'is-empty' : ''}`}
               >
-                <AlertCircle size={16} />
-                <span className="orders-chip-count">{pendingOnlineCount}</span>
+                <Utensils size={14} />
+                <span>Dine-In</span>
+                {dineInCount > 0 && <span className="orders-chip-count">{dineInCount}</span>}
               </button>
-            )}
 
-            {readyCount > 0 && (
               <button
                 type="button"
-                onClick={() => setFilterType('ready')}
-                aria-label={`Ready (${readyCount})`}
-                title={`Ready for Pickup (${readyCount})`}
-                className={`orders-filter-chip is-ready ${filterType === 'ready' ? 'is-active' : ''}`}
+                onClick={() => setFilterType('takeaway')}
+                aria-label={`Takeaway (${takeawayCount})`}
+                title={`Takeaway (${takeawayCount})`}
+                className={`orders-filter-chip ${filterType === 'takeaway' ? 'is-active' : ''} ${takeawayCount === 0 ? 'is-empty' : ''}`}
               >
-                <Bell size={16} />
-                <span className="orders-chip-count">{readyCount}</span>
+                <ShoppingBag size={14} />
+                <span>Takeaway</span>
+                {takeawayCount > 0 && <span className="orders-chip-count">{takeawayCount}</span>}
               </button>
-            )}
 
-            {onlineCount > 0 && (
               <button
                 type="button"
-                onClick={() => setFilterType('online')}
-                aria-label={`Online (${onlineCount})`}
-                title={`Online (${onlineCount})`}
-                className={`orders-filter-chip is-online ${filterType === 'online' ? 'is-active' : ''}`}
+                onClick={() => setFilterType('delivery')}
+                aria-label={`Delivery (${deliveryCount})`}
+                title={`Delivery (${deliveryCount})`}
+                className={`orders-filter-chip is-delivery ${filterType === 'delivery' ? 'is-active' : ''} ${deliveryCount === 0 ? 'is-empty' : ''}`}
               >
-                <Globe size={16} />
-                <span className="orders-chip-count">{onlineCount}</span>
+                <Bike size={14} />
+                <span>Delivery</span>
+                {deliveryCount > 0 && <span className="orders-chip-count">{deliveryCount}</span>}
               </button>
-            )}
-
-            <button
-              type="button"
-              onClick={() => setFilterType('dine-in')}
-              aria-label={`Dine In (${dineInCount})`}
-              title={`Dine In (${dineInCount})`}
-              className={`orders-filter-chip ${filterType === 'dine-in' ? 'is-active' : ''} ${dineInCount === 0 ? 'is-empty' : ''}`}
-            >
-              <Utensils size={14} />
-              <span>Dine-In</span>
-              {dineInCount > 0 && <span className="orders-chip-count">{dineInCount}</span>}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setFilterType('takeaway')}
-              aria-label={`Takeaway (${takeawayCount})`}
-              title={`Takeaway (${takeawayCount})`}
-              className={`orders-filter-chip ${filterType === 'takeaway' ? 'is-active' : ''} ${takeawayCount === 0 ? 'is-empty' : ''}`}
-            >
-              <ShoppingBag size={14} />
-              <span>Takeaway</span>
-              {takeawayCount > 0 && <span className="orders-chip-count">{takeawayCount}</span>}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setFilterType('delivery')}
-              aria-label={`Delivery (${deliveryCount})`}
-              title={`Delivery (${deliveryCount})`}
-              className={`orders-filter-chip is-delivery ${filterType === 'delivery' ? 'is-active' : ''} ${deliveryCount === 0 ? 'is-empty' : ''}`}
-            >
-              <Bike size={14} />
-              <span>Delivery</span>
-              {deliveryCount > 0 && <span className="orders-chip-count">{deliveryCount}</span>}
-            </button>
-          </div>
-        ) : (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            </div>
+          ) : (
             <div className="orders-filter-pills" role="group" aria-label="Date range">
               {HISTORY_RANGES.map(r => (
                 <button
@@ -974,49 +901,15 @@ export default function ActiveOrdersModal({
                 </button>
               ))}
             </div>
-            <div style={{ fontSize: 12.5, color: 'var(--color-label-secondary)', fontWeight: 600 }}>
-              {(() => {
-                const rangeSummary = HISTORY_RANGES.find(r => r.key === historyRange)?.summary || 'today';
-                if (activeTab === 'completed') {
-                  return `Viewing ${displayedOrders.length} finalized customer bills (${rangeSummary})`;
-                }
-                if (activeTab === 'voids') {
-                  return `Viewing ${displayedOrders.length} voided/cancelled ticket audits (${rangeSummary})`;
-                }
-                return null;
-              })()}
-            </div>
-          </div>
-        )}
-
-        {/* Quick Search & Sort */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0, flexWrap: 'wrap' }}>
-          {activeTab === 'open' && (
-            <button
-              type="button"
-              onClick={() => setSortOrder(prev => (prev === 'default' ? 'ready' : prev === 'ready' ? 'table' : prev === 'table' ? 'oldest' : 'default'))}
-              className={`orders-filter-chip ${sortOrder !== 'default' ? 'active' : ''}`}
-              title="Cycle sort order: Default, Ready First, Table A-Z, Oldest"
-              style={{
-                height: 38,
-                padding: '0 12px',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 6,
-                fontSize: 12.5,
-                fontWeight: 700,
-                flexShrink: 0,
-              }}
-            >
-              <ArrowUpDown size={13} />
-              <span>{sortOrder === 'ready' ? 'Ready First' : sortOrder === 'table' ? 'Table A–Z' : sortOrder === 'oldest' ? 'Oldest' : 'Sort'}</span>
-            </button>
           )}
+        </div>
+
+        <div className="orders-topbar-right">
           <div className="orders-search-wrap">
-            <Search size={15} style={{ position: 'absolute', left: 13, top: '50%', transform: 'translateY(-50%)', color: 'var(--color-label-tertiary)', pointerEvents: 'none' }} />
+            <Search size={14} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: 'var(--color-label-tertiary)', pointerEvents: 'none' }} />
             <input
               type="text"
-              placeholder={activeTab === 'open' ? 'Search #, table, name...' : 'Search order #, customer...'}
+              placeholder={activeTab === 'open' ? 'Search #, table...' : 'Search order #...'}
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
               className="form-input orders-search-input"
@@ -1045,11 +938,71 @@ export default function ActiveOrdersModal({
               </button>
             )}
           </div>
+
+          {activeTab === 'open' && (
+            <>
+              <button
+                type="button"
+                id="orders-autoprint-toggle"
+                onClick={toggleAutoPrintOnSettle}
+                aria-label={autoPrintOnSettle ? 'Auto-Print ON' : 'No Bill on Cash Settle'}
+                title={autoPrintOnSettle ? 'Auto-Print Bill: ON (tap to settle cash silently)' : 'No Bill on Cash Settle (tap to auto-print bill)'}
+                className={`orders-print-toggle ${autoPrintOnSettle ? 'is-on' : 'is-off'}`}
+              >
+                <Printer size={15} />
+                <span className="orders-print-label">{autoPrintOnSettle ? 'Print' : 'Silent'}</span>
+              </button>
+
+              <div className="orders-view-switcher">
+                <button
+                  type="button"
+                  onClick={() => setViewMode('split')}
+                  className={`orders-view-btn ${viewMode === 'split' ? 'active' : ''}`}
+                  title="Split View"
+                  aria-label="Split View"
+                >
+                  <Columns2 size={16} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('table')}
+                  className={`orders-view-btn ${viewMode === 'table' ? 'active' : ''}`}
+                  title="Table View"
+                  aria-label="Table View"
+                >
+                  <LayoutList size={16} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('cards')}
+                  className={`orders-view-btn ${viewMode === 'cards' ? 'active' : ''}`}
+                  title="Cards View"
+                  aria-label="Cards View"
+                >
+                  <LayoutGrid size={16} />
+                </button>
+              </div>
+            </>
+          )}
         </div>
       </div>
 
-        {/* Order List / Table Body */}
-        <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>
+      {/* Order List / Table Body */}
+      <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>
+        {activeTab !== 'open' && (
+          <div style={{ fontSize: 12, color: 'var(--color-label-secondary)', fontWeight: 600, padding: '8px 18px 0' }}>
+            {(() => {
+              const rangeSummary = HISTORY_RANGES.find(r => r.key === historyRange)?.summary || 'today';
+              if (activeTab === 'completed') {
+                return `Viewing ${displayedOrders.length} finalized customer bills (${rangeSummary})`;
+              }
+              if (activeTab === 'voids') {
+                return `Viewing ${displayedOrders.length} voided/cancelled ticket audits (${rangeSummary})`;
+              }
+              return null;
+            })()}
+          </div>
+        )}
           {displayedOrders.length === 0 ? (
             <div style={{
               textAlign: 'center',
