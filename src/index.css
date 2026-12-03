@@ -24131,12 +24131,12 @@ html.dark .form-label {
 
 [data-theme="dark"] .form-input:not(.customer-modal-input),
 [data-theme="dark"] .form-select,
-[data-theme="dark"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(.ai-prompt-input):not(.open-item-num-input):not(.open-item-text-input):not(.table-select-search-input):not(.customer-modal-input),
+[data-theme="dark"] input:where(:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(.ai-prompt-input):not(.open-item-num-input):not(.open-item-text-input):not(.table-select-search-input):not(.customer-modal-input)),
 [data-theme="dark"] select,
 [data-theme="dark"] textarea,
 html.dark .form-input:not(.customer-modal-input),
 html.dark .form-select,
-html.dark input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(.ai-prompt-input):not(.open-item-num-input):not(.open-item-text-input):not(.table-select-search-input):not(.customer-modal-input),
+html.dark input:where(:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(.ai-prompt-input):not(.open-item-num-input):not(.open-item-text-input):not(.table-select-search-input):not(.customer-modal-input)),
 html.dark select,
 html.dark textarea {
   background-color: #05080e !important;
@@ -24159,12 +24159,12 @@ html.dark .form-select {
 
 [data-theme="dark"] .form-input:hover,
 [data-theme="dark"] .form-select:hover,
-[data-theme="dark"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(.ai-prompt-input):not(.open-item-num-input):not(.open-item-text-input):not(.table-select-search-input):hover,
+[data-theme="dark"] input:where(:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(.ai-prompt-input):not(.open-item-num-input):not(.open-item-text-input):not(.table-select-search-input)):hover,
 [data-theme="dark"] select:hover,
 [data-theme="dark"] textarea:hover,
 html.dark .form-input:hover,
 html.dark .form-select:hover,
-html.dark input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(.ai-prompt-input):not(.open-item-num-input):not(.open-item-text-input):not(.table-select-search-input):hover,
+html.dark input:where(:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(.ai-prompt-input):not(.open-item-num-input):not(.open-item-text-input):not(.table-select-search-input)):hover,
 html.dark select:hover,
 html.dark textarea:hover {
   border-color: rgba(255, 255, 255, 0.65) !important;
@@ -24173,12 +24173,12 @@ html.dark textarea:hover {
 
 [data-theme="dark"] .form-input:focus,
 [data-theme="dark"] .form-select:focus,
-[data-theme="dark"] input:not(.ai-prompt-input):not(.open-item-num-input):not(.open-item-text-input):not(.table-select-search-input):focus,
+[data-theme="dark"] input:where(:not(.ai-prompt-input):not(.open-item-num-input):not(.open-item-text-input):not(.table-select-search-input)):focus,
 [data-theme="dark"] select:focus,
 [data-theme="dark"] textarea:focus,
 html.dark .form-input:focus,
 html.dark .form-select:focus,
-html.dark input:not(.ai-prompt-input):not(.open-item-num-input):not(.open-item-text-input):not(.table-select-search-input):focus,
+html.dark input:where(:not(.ai-prompt-input):not(.open-item-num-input):not(.open-item-text-input):not(.table-select-search-input)):focus,
 html.dark select:focus,
 html.dark textarea:focus {
   border-color: #ffffff !important;
