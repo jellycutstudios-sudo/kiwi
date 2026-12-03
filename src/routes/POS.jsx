@@ -3391,6 +3391,22 @@ export default function POS() {
                       </button>
                     )}
 
+                    {items.length > 0 && !editingOrderId && (
+                      <button
+                        type="button"
+                        className="btn btn-ghost"
+                        style={{ justifyContent: 'space-between', padding: '0 14px', borderRadius: 12, minHeight: 48, fontSize: 14, fontWeight: 700 }}
+                        onClick={() => {
+                          setShowCartMoreMenu(false);
+                          handleHoldOrder();
+                        }}
+                      >
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+                          <PauseCircle size={18} color="#94a3b8" /> Hold Order
+                        </span>
+                      </button>
+                    )}
+
                     {heldOrders?.length > 0 && (
                       <button
                         type="button"
@@ -4221,7 +4237,7 @@ export default function POS() {
                     />
                   )}
                 </button>
-              ) : (
+              ) : !(orderType === 'takeaway' && !isComplimentary) ? (
                 <button
                   className="btn btn-secondary btn-sm"
                   id="hold-order-btn"
@@ -4247,7 +4263,7 @@ export default function POS() {
                   <PauseCircle size={18} style={{ flexShrink: 0 }} />
                   <span className="pos-footer-icon-label">Hold</span>
                 </button>
-              )}
+              ) : null}
               <button
                 className="cart-action-btn-kitchen"
                 id="send-to-kitchen-btn"
