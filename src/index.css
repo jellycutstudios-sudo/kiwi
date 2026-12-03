@@ -35306,7 +35306,12 @@ html.dark #pos-spotlight-search-input:focus-visible,
 }
 
 @media (max-width: 760px) {
-  .orders-topbar-row1 .orders-segmented-tabs {
+  .orders-topbar-row1 .pos-peer-switcher {
+    order: 1;
+    width: auto !important;
+  }
+
+  .orders-topbar-row1 .orders-segmented-tabs:not(.pos-peer-switcher) {
     width: 100% !important;
     justify-content: space-between !important;
   }

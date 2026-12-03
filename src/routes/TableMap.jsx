@@ -17,7 +17,7 @@ import {
   ArrowRightLeft, GitMerge, DoorOpen, CheckCircle2, Utensils, Clock, TrendingUp,
   Users, Banknote, CreditCard, QrCode, Trash2, Sliders, Download,
   Copy, Wand2, Sparkles, Calendar, Zap, User, FileText, Star, Building2, AlertCircle,
-  ArrowLeft, Bell, ChevronDown, MoreHorizontal, Check, ArrowUpDown, ChevronLeft, ChevronRight, Moon, Sun, LayoutList
+  ArrowLeft, Bell, ChevronDown, MoreHorizontal, Check, ArrowUpDown, ChevronLeft, ChevronRight, Moon, Sun
 } from 'lucide-react';
 import ActiveOrdersModal from '../components/pos/ActiveOrdersModal';
 import { useWakeLock } from '../hooks/useWakeLock';
@@ -1121,17 +1121,38 @@ export default function TableMap() {
       <div className="tm-controls-bar">
         {/* Left Side: Back to POS, Floor Tabs & Status Filters */}
         <div className="tm-controls-left">
-          {/* Back to POS Navigation Button */}
-          <button
-            type="button"
-            className="tm-back-to-pos-btn tm-pos-back-btn"
-            onClick={() => navigate('/pos')}
-            title="Return to POS Menu & Cart"
-            id="tablemap-back-to-pos-btn"
-          >
-            <ArrowLeft size={15} strokeWidth={2.2} />
-            <span>POS</span>
-          </button>
+          {/* 3-Way Cashier Peer Switcher: POS | Tables | Orders */}
+          <div className="tm-floor-tabs-group pos-peer-switcher" role="navigation" aria-label="Cashier workspaces">
+            <button
+              type="button"
+              id="tablemap-back-to-pos-btn"
+              className="tm-floor-tab"
+              onClick={() => navigate('/pos')}
+              title="POS Terminal"
+            >
+              <ArrowLeft size={14} strokeWidth={2.2} />
+              <span>POS</span>
+            </button>
+            <button
+              type="button"
+              className="tm-floor-tab tm-floor-tab--active"
+              aria-current="page"
+            >
+              <span>Tables</span>
+            </button>
+            <button
+              type="button"
+              id="tablemap-checks-list-btn"
+              className="tm-floor-tab"
+              onClick={() => setShowOrdersModal(true)}
+              title="Open Checks & Orders"
+            >
+              <span>Orders</span>
+              {(activeOrders?.length || 0) > 0 && (
+                <span className="orders-tab-badge secondary">{activeOrders.length}</span>
+              )}
+            </button>
+          </div>
 
           {/* Mobile 1-Tap Section Picker Button (replaces horizontal scroll rail on phones) */}
           <button
@@ -1226,18 +1247,6 @@ export default function TableMap() {
               </button>
             )}
           </div>
-
-          {/* 1-Tap Checks / Orders List Toggle */}
-          <button
-            type="button"
-            id="tablemap-checks-list-btn"
-            className="tm-search-trigger-btn"
-            onClick={() => setShowOrdersModal(true)}
-            title="Open Checks & Orders"
-            aria-label="Open Checks List"
-          >
-            <LayoutList size={15} />
-          </button>
 
           {/* Done Reordering quick-exit pill (shown on bar only while actively reordering) */}
           {canEditLayout && reorderMode && (
@@ -3293,6 +3302,11 @@ export default function TableMap() {
         <ActiveOrdersModal
           isOpen={showOrdersModal}
           onClose={() => setShowOrdersModal(false)}
+          onOpenPOS={() => {
+            setShowOrdersModal(false);
+            navigate('/pos');
+          }}
+          onOpenTables={() => setShowOrdersModal(false)}
           restaurant={restaurant}
           currency={currency}
           staffName={staffDoc?.name || 'Staff'}

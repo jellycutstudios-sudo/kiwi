@@ -1329,6 +1329,14 @@ export default function AppShell() {
         <ActiveOrdersModal
           isOpen={showActiveOrdersModal}
           onClose={() => setShowActiveOrdersModal(false)}
+          onOpenPOS={() => {
+            setShowActiveOrdersModal(false);
+            if (!isPOS) navigate('/pos');
+          }}
+          onOpenTables={() => {
+            setShowActiveOrdersModal(false);
+            navigate('/tables');
+          }}
           restaurant={restaurant}
           currency={currency}
           staffName={staffDoc?.name || 'Cashier'}

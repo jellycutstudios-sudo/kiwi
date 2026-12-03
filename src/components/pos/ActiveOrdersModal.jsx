@@ -153,6 +153,8 @@ export const classifyOrderChannel = (order) => {
 export default function ActiveOrdersModal({
   isOpen,
   onClose,
+  onOpenPOS,
+  onOpenTables,
   restaurant,
   currency = '₹',
   staffName = 'Cashier',
@@ -749,17 +751,38 @@ export default function ActiveOrdersModal({
       {/* Single Minimal Top Bar: POS · Status Tabs · Filters · Search · Print & View */}
       <div className="orders-topbar-row1">
         <div className="orders-topbar-left">
-          <button
-            type="button"
-            id="orders-back-to-pos-btn"
-            onClick={onClose}
-            aria-label="Back to POS"
-            title="Back to POS (Esc)"
-            className="orders-back-btn"
-          >
-            <ArrowLeft size={17} />
-            <span>POS</span>
-          </button>
+          {/* 3-Way Cashier Peer Switcher: POS | Tables | Orders */}
+          <div className="orders-segmented-tabs pos-peer-switcher" role="navigation" aria-label="Cashier workspaces">
+            <button
+              type="button"
+              id="orders-back-to-pos-btn"
+              onClick={() => (onOpenPOS ? onOpenPOS() : onClose())}
+              aria-label="Back to POS"
+              title="POS Terminal (Esc)"
+              className="orders-seg-tab"
+            >
+              <ArrowLeft size={14} />
+              <span>POS</span>
+            </button>
+            {onOpenTables && (
+              <button
+                type="button"
+                onClick={onOpenTables}
+                aria-label="Tables"
+                title="Tables & Floor Plan"
+                className="orders-seg-tab"
+              >
+                <span>Tables</span>
+              </button>
+            )}
+            <button
+              type="button"
+              className="orders-seg-tab active"
+              aria-current="page"
+            >
+              <span>Orders</span>
+            </button>
+          </div>
 
           {/* 3 Segmented Status Tabs */}
           <div className="orders-segmented-tabs" aria-label="Order views">
