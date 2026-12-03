@@ -547,7 +547,14 @@
     padding: 10px 12px;
   }
 
-  .tm-grid.tm-grid--dense .table-3d-frame.round,
+  .tm-grid.tm-grid--dense .table-3d-frame.round {
+    height: 96px;
+    min-height: 96px;
+    max-height: 96px;
+    width: 100%;
+    padding: 0;
+  }
+
   .tm-grid.tm-grid--dense .table-3d-card.round {
     height: 96px;
     min-height: 96px;
