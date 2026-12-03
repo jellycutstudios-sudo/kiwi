@@ -35318,6 +35318,12 @@ html.dark #pos-spotlight-search-input:focus-visible,
   flex-direction: column;
 }
 
+.pos-focus-mode:has(.tm-root) .main-content {
+  padding-top: 0 !important;
+  padding-left: 14px !important;
+  padding-right: 14px !important;
+}
+
 .tm-controls-bar {
   margin: 0 -14px !important;
 }
@@ -35335,8 +35341,10 @@ html.dark #pos-spotlight-search-input:focus-visible,
   border-right: none !important;
   border-bottom: 1px solid var(--color-separator-opaque, rgba(255, 255, 255, 0.1)) !important;
   background: var(--color-bg-secondary, #1a202c) !important;
-  padding: calc(10px + env(safe-area-inset-top, 0px)) 18px 10px !important;
-  min-height: calc(61px + env(safe-area-inset-top, 0px)) !important;
+  padding: calc(9px + env(safe-area-inset-top, 0px)) 18px 9px !important;
+  height: calc(60px + env(safe-area-inset-top, 0px)) !important;
+  min-height: calc(60px + env(safe-area-inset-top, 0px)) !important;
+  box-sizing: border-box !important;
   gap: 12px !important;
   box-shadow: none !important;
 }
@@ -35437,7 +35445,9 @@ html.dark #pos-spotlight-search-input:focus-visible,
   flex: 0 1 auto !important;
   width: fit-content !important;
   max-width: 100% !important;
-  gap: 4px !important;
+  height: 42px !important;
+  box-sizing: border-box !important;
+  gap: 3px !important;
   padding: 3px !important;
   border-radius: 10px !important;
   background: rgba(15, 23, 42, 0.05) !important;
@@ -35448,8 +35458,8 @@ html.dark #pos-spotlight-search-input:focus-visible,
 .kds-compact-header .kds-tab-btn,
 .kds-compact-header .kds-station-chip,
 .orders-topbar-row1 .orders-seg-tab {
-  height: 36px !important;
-  min-height: 36px !important;
+  height: 34px !important;
+  min-height: 34px !important;
   padding: 0 13px !important;
   border-radius: 8px !important;
   border: none !important;
@@ -35457,8 +35467,10 @@ html.dark #pos-spotlight-search-input:focus-visible,
   background: transparent !important;
   color: var(--text-secondary) !important;
   font-size: 13px !important;
+  line-height: 1 !important;
   font-weight: 700 !important;
-  gap: 7px !important;
+  gap: 6px !important;
+  box-sizing: border-box !important;
   box-shadow: none !important;
 }
 
