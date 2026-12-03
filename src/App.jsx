@@ -72,13 +72,20 @@ export default function App() {
     document.documentElement.setAttribute('lang', i18n.language);
   }, [i18n.language]);
 
+  const isAuth = Boolean(staffDoc || (user && !user.isAnonymous && !user.isPinLogin));
+
+  // Preload TableMap chunk after sign-in so first switch to /tables is instant without Suspense flash
+  useEffect(() => {
+    if (isAuth && isApproved) {
+      import('./routes/TableMap').catch(() => {});
+    }
+  }, [isAuth, isApproved]);
+
   if (!isFirebaseConfigured) {
     return <FirebaseSetupWizard />;
   }
 
   if (loading) return <LoadingScreen />;
-
-  const isAuth = Boolean(staffDoc || (user && !user.isAnonymous && !user.isPinLogin));
 
   const defaultRouteForRole = (role) => {
     if (role === 'super_admin') return '/admin/restaurants';

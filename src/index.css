@@ -10024,7 +10024,6 @@ html.dark .tm-settle-upi:hover:not(:disabled) {
   position: relative;
   z-index: 40;
   overflow: visible;
-  transition: all 0.2s ease;
 }
 
 [data-theme="dark"] .tm-controls-bar {

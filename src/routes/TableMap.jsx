@@ -1143,9 +1143,6 @@ export default function TableMap() {
               title="Open Checks & Orders"
             >
               <span>Orders</span>
-              {(activeOrders?.length || 0) > 0 && (
-                <span className="orders-tab-badge secondary">{activeOrders.length}</span>
-              )}
             </button>
           </div>
 
