@@ -2576,9 +2576,9 @@ export default function MenuEditor() {
                 </div>
 
                 {/* 2. Price & Category */}
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                   <div className="form-group" style={{ margin: 0 }}>
-                    <label className="form-label" style={{ fontWeight: 700, margin: '0 0 5px 0', fontSize: '12px' }}>
+                    <label className="form-label" style={{ fontWeight: 700, margin: '0 0 5px 0', fontSize: '11px', letterSpacing: '0.4px' }}>
                       Price ({restaurant?.currency ?? 'INR'})
                     </label>
                     <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
@@ -2594,19 +2594,19 @@ export default function MenuEditor() {
                         placeholder="0.00"
                         value={itemForm.price}
                         onChange={e => setItemForm(f => ({ ...f, price: e.target.value }))}
-                        style={{ paddingLeft: 28, height: 42, fontSize: '14.5px', fontWeight: 600, borderRadius: '10px' }}
+                        style={{ paddingLeft: 28, height: 40, fontSize: '14px', fontWeight: 600, borderRadius: '10px' }}
                       />
                     </div>
                   </div>
 
                   <div className="form-group" style={{ margin: 0 }}>
-                    <label className="form-label" style={{ fontWeight: 700, margin: '0 0 5px 0', fontSize: '12px' }}>Category</label>
+                    <label className="form-label" style={{ fontWeight: 700, margin: '0 0 5px 0', fontSize: '11px', letterSpacing: '0.4px' }}>Category</label>
                     <select
                       id="item-category-select"
                       className="form-select"
                       value={itemForm.categoryId || (categories[0]?.id ?? '')}
                       onChange={e => setItemForm(f => ({ ...f, categoryId: e.target.value }))}
-                      style={{ height: 42, fontSize: '13.5px', borderRadius: '10px' }}
+                      style={{ height: 40, fontSize: '13.5px', borderRadius: '10px' }}
                     >
                       {categories.map(c => (
                         <option key={c.id} value={c.id}>
@@ -2618,15 +2618,15 @@ export default function MenuEditor() {
                 </div>
 
                 {/* 3. Kitchen Station & Sub-Category */}
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', alignItems: 'start' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', alignItems: 'start' }}>
                   <div className="form-group" style={{ margin: 0 }}>
-                    <label className="form-label" style={{ fontWeight: 700, margin: '0 0 5px 0', fontSize: '12px', display: 'block' }}>Kitchen Station</label>
+                    <label className="form-label" style={{ fontWeight: 700, margin: '0 0 5px 0', fontSize: '11px', letterSpacing: '0.4px', display: 'block' }}>Kitchen Station</label>
                     {isAddingCustomStation ? (
                       <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
                         <input
                           type="text"
                           className="form-input"
-                          style={{ height: 42, padding: '0 10px', fontSize: '13px', flex: 1, borderRadius: '10px' }}
+                          style={{ height: 40, padding: '0 10px', fontSize: '13px', flex: 1, borderRadius: '10px' }}
                           placeholder="e.g. Pizza Oven, Bar"
                           value={newCustomStation}
                           onChange={e => setNewCustomStation(e.target.value)}
@@ -2644,7 +2644,7 @@ export default function MenuEditor() {
                         <button
                           type="button"
                           className="btn btn-primary btn-sm"
-                          style={{ height: 42, padding: '0 12px', flexShrink: 0, borderRadius: '10px' }}
+                          style={{ height: 40, padding: '0 12px', flexShrink: 0, borderRadius: '10px' }}
                           onClick={handleCreateCustomStation}
                         >
                           Add
@@ -2652,7 +2652,7 @@ export default function MenuEditor() {
                         <button
                           type="button"
                           className="btn btn-ghost btn-sm"
-                          style={{ height: 42, padding: '0 8px', flexShrink: 0, borderRadius: '10px' }}
+                          style={{ height: 40, padding: '0 8px', flexShrink: 0, borderRadius: '10px' }}
                           onClick={() => {
                             setIsAddingCustomStation(false);
                             setNewCustomStation('');
@@ -2673,7 +2673,7 @@ export default function MenuEditor() {
                             setItemForm(f => ({ ...f, station: e.target.value }));
                           }
                         }}
-                        style={{ height: 42, padding: '0 10px', fontSize: '13.5px', borderRadius: '10px' }}
+                        style={{ height: 40, padding: '0 10px', fontSize: '13.5px', borderRadius: '10px' }}
                       >
                         {availableStations.map(st => (
                           <option key={st} value={st}>{st}</option>
@@ -2684,7 +2684,7 @@ export default function MenuEditor() {
                   </div>
 
                   <div className="form-group" style={{ margin: 0 }}>
-                    <label className="form-label" style={{ fontWeight: 700, margin: '0 0 5px 0', fontSize: '12px', display: 'block' }}>
+                    <label className="form-label" style={{ fontWeight: 700, margin: '0 0 5px 0', fontSize: '11px', letterSpacing: '0.4px', display: 'block' }}>
                       Sub-Category (Optional)
                     </label>
                     <input
@@ -2694,7 +2694,7 @@ export default function MenuEditor() {
                       value={itemForm.subCategory || ''}
                       onChange={e => setItemForm(f => ({ ...f, subCategory: e.target.value }))}
                       list="existing-subcategories-list"
-                      style={{ height: 42, fontSize: '13px', borderRadius: '10px' }}
+                      style={{ height: 40, fontSize: '13px', borderRadius: '10px' }}
                     />
                     <datalist id="existing-subcategories-list">
                       {existingSubCategories.map((sub, sIdx) => (
@@ -2711,10 +2711,10 @@ export default function MenuEditor() {
                               type="button"
                               onClick={() => setItemForm(f => ({ ...f, subCategory: isSelected ? '' : sub }))}
                               style={{
-                                height: 26,
-                                padding: '0 9px',
+                                height: 24,
+                                padding: '0 8px',
                                 borderRadius: '999px',
-                                fontSize: '11px',
+                                fontSize: '10.5px',
                                 fontWeight: 600,
                                 cursor: 'pointer',
                                 touchAction: 'manipulation',
@@ -2733,10 +2733,10 @@ export default function MenuEditor() {
                   </div>
                 </div>
 
-                {/* 4. Dietary & Highlights (Single Compact Row) */}
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                {/* 4. Dietary & Highlights */}
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
-                    <label className="form-label" style={{ fontSize: '11.5px', fontWeight: 700, margin: 0 }}>
+                    <label className="form-label" style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.4px', margin: 0 }}>
                       Dietary
                     </label>
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
@@ -2745,7 +2745,7 @@ export default function MenuEditor() {
                         id="item-veg-toggle"
                         onClick={() => setItemForm(f => ({ ...f, isVeg: true, dietary: 'veg' }))}
                         style={{
-                          height: 42,
+                          height: 40,
                           borderRadius: '10px',
                           display: 'inline-flex',
                           alignItems: 'center',
@@ -2768,7 +2768,7 @@ export default function MenuEditor() {
                         id="item-nonveg-toggle"
                         onClick={() => setItemForm(f => ({ ...f, isVeg: false, dietary: 'non-veg' }))}
                         style={{
-                          height: 42,
+                          height: 40,
                           borderRadius: '10px',
                           display: 'inline-flex',
                           alignItems: 'center',
@@ -2790,7 +2790,7 @@ export default function MenuEditor() {
                   </div>
 
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
-                    <label className="form-label" style={{ fontSize: '11.5px', fontWeight: 700, margin: 0 }}>
+                    <label className="form-label" style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.4px', margin: 0 }}>
                       Highlights
                     </label>
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
@@ -2798,7 +2798,7 @@ export default function MenuEditor() {
                         type="button"
                         onClick={() => setItemForm(f => ({ ...f, highMargin: !f.highMargin }))}
                         className={`high-margin-chip ${itemForm.highMargin ? 'is-active' : ''}`}
-                        style={{ height: 42, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '5px', fontSize: '12px', fontWeight: 700, borderRadius: '10px', touchAction: 'manipulation', padding: '0 6px' }}
+                        style={{ height: 40, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '5px', fontSize: '12px', fontWeight: 700, borderRadius: '10px', touchAction: 'manipulation', padding: '0 6px' }}
                       >
                         <Sparkles size={13} />
                         <span>High Margin</span>
@@ -2809,7 +2809,7 @@ export default function MenuEditor() {
                         id="item-bestseller-toggle"
                         onClick={() => setItemForm(f => ({ ...f, isBestseller: !f.isBestseller }))}
                         className={`bestseller-chip ${itemForm.isBestseller ? 'is-active' : ''}`}
-                        style={{ height: 42, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '5px', fontSize: '12px', fontWeight: 700, borderRadius: '10px', touchAction: 'manipulation', padding: '0 6px' }}
+                        style={{ height: 40, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '5px', fontSize: '12px', fontWeight: 700, borderRadius: '10px', touchAction: 'manipulation', padding: '0 6px' }}
                       >
                         <Flame size={13} />
                         <span>Bestseller</span>
@@ -2818,7 +2818,7 @@ export default function MenuEditor() {
                   </div>
                 </div>
 
-                {/* 6. Photo Card (Minimal) */}
+                {/* 5. Photo Card */}
                 <div
                   className="item-editor-media-deck"
                   style={{
@@ -2827,144 +2827,113 @@ export default function MenuEditor() {
                     justifyContent: 'space-between',
                     gap: '12px',
                     background: 'var(--color-bg)',
-                    padding: '10px 14px',
-                    borderRadius: '12px',
+                    padding: '10px 12px',
+                    borderRadius: '10px',
                     border: '1px solid var(--color-separator)'
                   }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flex: 1, minWidth: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
                     {itemForm.imageUrl ? (
-                      <div style={{ position: 'relative', width: 46, height: 46, borderRadius: '10px', overflow: 'hidden', border: '1px solid var(--color-separator)', flexShrink: 0 }}>
+                      <div style={{ width: 42, height: 42, borderRadius: '8px', overflow: 'hidden', border: '1px solid var(--color-separator)', flexShrink: 0 }}>
                         <img src={itemForm.imageUrl} alt="preview" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                        <button
-                          type="button"
-                          onClick={() => setItemForm(f => ({ ...f, imageUrl: '' }))}
-                          style={{
-                            position: 'absolute', top: 2, right: 2,
-                            background: 'rgba(239, 68, 68, 0.95)', color: '#fff',
-                            border: 'none', borderRadius: '50%',
-                            width: 20, height: 20, display: 'flex', alignItems: 'center', justifyContent: 'center',
-                            fontSize: 10, cursor: 'pointer', fontWeight: 'bold',
-                            touchAction: 'manipulation'
-                          }}
-                          title="Remove photo"
-                        >
-                          <X size={11} />
-                        </button>
                       </div>
                     ) : (
-                      <div style={{ width: 46, height: 46, borderRadius: '10px', border: '1px dashed var(--color-separator)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--color-label-tertiary)', background: 'var(--color-bg-secondary)', flexShrink: 0 }}>
-                        <Camera size={18} />
+                      <div style={{ width: 42, height: 42, borderRadius: '8px', border: '1px dashed var(--color-separator)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--color-label-tertiary)', background: 'var(--color-bg-secondary)', flexShrink: 0 }}>
+                        <Camera size={16} />
                       </div>
                     )}
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', minWidth: 0 }}>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        id="item-image-file"
-                        onChange={handleImageChange}
-                        style={{ display: 'none' }}
-                      />
+                      <span style={{ fontSize: '12.5px', fontWeight: 700, color: 'var(--color-label)' }}>Item Photo</span>
+                      <span style={{ fontSize: '11px', color: 'var(--color-label-tertiary)' }}>
+                        {uploadingImage ? 'Optimizing image...' : (itemForm.imageUrl ? 'Displayed on POS & online menu' : 'Optional · Auto-compressed')}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      id="item-image-file"
+                      onChange={handleImageChange}
+                      style={{ display: 'none' }}
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => document.getElementById('item-image-file').click()}
+                      disabled={uploadingImage}
+                      style={{ height: 34, padding: '0 12px', fontSize: '12px', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 6, borderRadius: '8px', touchAction: 'manipulation' }}
+                    >
+                      <Camera size={13} />
+                      <span>{uploadingImage ? 'Uploading...' : (itemForm.imageUrl ? 'Change' : 'Upload')}</span>
+                    </button>
+                    {itemForm.imageUrl && (
                       <button
                         type="button"
-                        className="btn btn-secondary btn-sm"
-                        onClick={() => document.getElementById('item-image-file').click()}
-                        disabled={uploadingImage}
-                        style={{ height: 36, padding: '0 12px', fontSize: '12px', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 6, alignSelf: 'flex-start', borderRadius: '8px', touchAction: 'manipulation' }}
+                        onClick={() => setItemForm(f => ({ ...f, imageUrl: '' }))}
+                        className="modifier-group-action-btn btn-delete-group"
+                        style={{ width: 34, height: 34 }}
+                        title="Remove photo"
+                        aria-label="Remove photo"
                       >
-                        <Camera size={14} />
-                        <span>{uploadingImage ? 'Optimizing...' : (itemForm.imageUrl ? 'Change Photo' : 'Upload Photo')}</span>
+                        <Trash2 size={14} />
                       </button>
-                    </div>
+                    )}
                   </div>
                 </div>
 
-                {/* 7. Waiter Local Language Display & AI Translator (Collapsible Deck) */}
-                <div
-                  className="pronunciation-script-card"
-                  style={{
-                    background: 'var(--surface-subtle)',
-                    border: '1px solid var(--border-default)',
-                    borderRadius: '10px',
-                    overflow: 'hidden',
-                    transition: 'border-color 0.15s ease'
-                  }}
-                >
+                {/* 6. Collapsible Secondary Settings (Pronunciation & Optional Details) */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  {/* Waiter Pronunciation Script */}
                   <div
-                    id="toggle-waiter-pronunciation-btn"
-                    onClick={() => setShowPronunciation(p => !p)}
+                    className="pronunciation-script-card"
                     style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: '8px',
-                      padding: '9px 12px',
-                      minHeight: 42,
-                      cursor: 'pointer',
-                      userSelect: 'none',
-                      touchAction: 'manipulation',
-                      background: showPronunciation ? 'var(--surface-subtle)' : 'transparent',
-                      transition: 'background 0.15s ease'
+                      background: 'var(--color-bg)',
+                      border: '1px solid var(--color-separator)',
+                      borderRadius: '10px',
+                      overflow: 'hidden',
                     }}
-                    role="button"
-                    tabIndex={0}
-                    onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setShowPronunciation(p => !p); } }}
-                    title={showPronunciation ? 'Click to collapse pronunciation script' : 'Click to expand pronunciation script'}
                   >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0, flex: 1, overflow: 'hidden' }}>
-                      <span style={{
-                        display: 'inline-flex',
+                    <div
+                      id="toggle-waiter-pronunciation-btn"
+                      onClick={() => setShowPronunciation(p => !p)}
+                      style={{
+                        display: 'flex',
                         alignItems: 'center',
-                        justifyContent: 'center',
-                        color: 'var(--text-muted)',
-                        flexShrink: 0,
-                        transition: 'transform 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
-                        transform: showPronunciation ? 'rotate(180deg)' : 'rotate(0deg)'
-                      }}>
-                        <ChevronDown size={14} />
-                      </span>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 }}>
+                        justifyContent: 'space-between',
+                        gap: '8px',
+                        padding: '8px 12px',
+                        minHeight: 44,
+                        cursor: 'pointer',
+                        userSelect: 'none',
+                        touchAction: 'manipulation',
+                      }}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setShowPronunciation(p => !p); } }}
+                      title={showPronunciation ? 'Collapse pronunciation script' : 'Expand pronunciation script'}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0, flex: 1, overflow: 'hidden' }}>
+                        <ChevronDown
+                          size={15}
+                          style={{
+                            color: 'var(--color-label-tertiary)',
+                            flexShrink: 0,
+                            transition: 'transform 0.18s ease',
+                            transform: showPronunciation ? 'rotate(180deg)' : 'rotate(0deg)'
+                          }}
+                        />
                         <Languages size={15} style={{ color: 'var(--color-label-secondary)', flexShrink: 0 }} />
-                        <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--color-label)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        <span style={{ fontSize: '12.5px', fontWeight: 700, color: 'var(--color-label)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                           Waiter Pronunciation Script
                         </span>
+                        <span style={{ fontSize: '11px', color: 'var(--color-label-tertiary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                          {(itemForm.mlName || itemForm.hiName)
+                            ? [itemForm.mlName, itemForm.hiName].filter(Boolean).join(' · ')
+                            : 'Auto'}
+                        </span>
                       </div>
-                      {(itemForm.mlName || itemForm.hiName) ? (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 }}>
-                          <span style={{
-                            fontSize: '9.5px',
-                            fontWeight: 700,
-                            padding: '2px 7px',
-                            borderRadius: '999px',
-                            background: 'var(--accent-primary-tint)',
-                            color: 'var(--accent-primary)',
-                            border: '1px solid var(--accent-primary-border)',
-                            letterSpacing: '0.02em',
-                            flexShrink: 0
-                          }}>
-                            Configured
-                          </span>
-                          {!showPronunciation && (
-                            <span style={{
-                              fontSize: '11px',
-                              color: 'var(--text-secondary)',
-                              overflow: 'hidden',
-                              textOverflow: 'ellipsis',
-                              whiteSpace: 'nowrap'
-                            }}>
-                              {[itemForm.mlName, itemForm.hiName].filter(Boolean).join(' • ')}
-                            </span>
-                          )}
-                        </div>
-                      ) : (
-                        !showPronunciation && (
-                          <span style={{ fontSize: '11px', color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                            Auto
-                          </span>
-                        )
-                      )}
-                    </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }} onClick={e => e.stopPropagation()}>
                       <button
                         type="button"
                         onClick={(e) => {
@@ -2978,80 +2947,121 @@ export default function MenuEditor() {
                           display: 'inline-flex',
                           alignItems: 'center',
                           gap: '5px',
-                          padding: '4px 10px',
-                          minHeight: 32,
+                          padding: '0 10px',
+                          height: 30,
                           fontSize: '11.5px',
                           fontWeight: 700,
                           color: '#38bdf8',
-                          background: 'rgba(56, 189, 248, 0.15)',
-                          borderRadius: '8px',
-                          border: '1px solid rgba(56, 189, 248, 0.35)',
+                          background: 'rgba(56, 189, 248, 0.12)',
+                          borderRadius: '7px',
+                          border: '1px solid rgba(56, 189, 248, 0.3)',
                           cursor: itemForm.name?.trim() ? 'pointer' : 'not-allowed',
                           opacity: itemForm.name?.trim() ? 1 : 0.6,
+                          flexShrink: 0,
                           touchAction: 'manipulation'
                         }}
                         title="Generate native phonetic transliterations using AI"
                       >
                         <Sparkles size={12} className={isAiTranslating ? 'animate-spin' : ''} />
-                        <span>{isAiTranslating ? 'Translating…' : '✨ AI Polish'}</span>
+                        <span>{isAiTranslating ? 'Translating…' : 'AI Polish'}</span>
                       </button>
                     </div>
+
+                    {showPronunciation && (
+                      <div style={{
+                        padding: '10px 12px 12px',
+                        display: 'grid',
+                        gridTemplateColumns: '1fr 1fr',
+                        gap: '10px',
+                        borderTop: '1px solid var(--color-separator)',
+                        animation: 'fadeInAccordion 0.18s ease-out'
+                      }}>
+                        <div>
+                          <label style={{ fontSize: '11px', color: 'var(--color-label-secondary)', marginBottom: '4px', display: 'block', fontWeight: 700 }}>
+                            🌴 Malayalam (മലയാളം)
+                          </label>
+                          <input
+                            className="form-input"
+                            placeholder={itemForm.name ? transliterateFood(itemForm.name, 'ml') : 'ഗാർലിക് ചിക്കൻ'}
+                            value={itemForm.mlName || ''}
+                            onChange={e => setItemForm(f => ({ ...f, mlName: e.target.value }))}
+                            style={{ height: 38, fontSize: '13px', borderRadius: '8px' }}
+                          />
+                        </div>
+                        <div>
+                          <label style={{ fontSize: '11px', color: 'var(--color-label-secondary)', marginBottom: '4px', display: 'block', fontWeight: 700 }}>
+                            🇮🇳 Hindi (हिंदी)
+                          </label>
+                          <input
+                            className="form-input"
+                            placeholder={itemForm.name ? transliterateFood(itemForm.name, 'hi') : 'गार्लिक चिकन'}
+                            value={itemForm.hiName || ''}
+                            onChange={e => setItemForm(f => ({ ...f, hiName: e.target.value }))}
+                            style={{ height: 38, fontSize: '13px', borderRadius: '8px' }}
+                          />
+                        </div>
+                      </div>
+                    )}
                   </div>
 
-                  {showPronunciation && (
-                    <div style={{
-                      padding: '10px 14px 12px 14px',
-                      display: 'grid',
-                      gridTemplateColumns: '1fr 1fr',
-                      gap: '10px',
-                      borderTop: '1px solid var(--border-default)',
-                      animation: 'fadeInAccordion 0.18s ease-out'
-                    }}>
-                      <div>
-                        <label style={{ fontSize: '11px', color: 'var(--text-secondary)', marginBottom: '4px', display: 'block', fontWeight: 700 }}>
-                          🌴 Malayalam (മലയാളം)
-                        </label>
-                        <input
-                          className="form-input"
-                          placeholder={itemForm.name ? transliterateFood(itemForm.name, 'ml') : 'ഗാർലിക് ചിക്കൻ'}
-                          value={itemForm.mlName || ''}
-                          onChange={e => setItemForm(f => ({ ...f, mlName: e.target.value }))}
-                          style={{ height: 40, fontSize: '13px', borderRadius: '8px' }}
-                        />
-                      </div>
-                      <div>
-                        <label style={{ fontSize: '11px', color: 'var(--text-secondary)', marginBottom: '4px', display: 'block', fontWeight: 700 }}>
-                          🇮🇳 Hindi (हिंदी)
-                        </label>
-                        <input
-                          className="form-input"
-                          placeholder={itemForm.name ? transliterateFood(itemForm.name, 'hi') : 'गार्लिक चिकन'}
-                          value={itemForm.hiName || ''}
-                          onChange={e => setItemForm(f => ({ ...f, hiName: e.target.value }))}
-                          style={{ height: 40, fontSize: '13px', borderRadius: '8px' }}
-                        />
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {/* 8. Collapsible Optional Details (SKU, Tax, Unit, Description) */}
-                <div className="optional-details-wrapper">
-                  <button
-                    type="button"
-                    id="toggle-optional-details-btn"
-                    className="optional-details-toggle-btn"
-                    onClick={() => setShowAdvancedDetails(!showAdvancedDetails)}
-                    style={{ minHeight: 44, padding: '10px 14px', touchAction: 'manipulation' }}
+                  {/* Collapsible Optional Details (SKU, Tax, Unit, Description) */}
+                  <div
+                    className="optional-details-wrapper"
+                    style={{
+                      background: 'var(--color-bg)',
+                      border: '1px solid var(--color-separator)',
+                      borderRadius: '10px',
+                      overflow: 'hidden',
+                    }}
                   >
-                    <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      {showAdvancedDetails ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
-                      <span style={{ fontSize: '12px', fontWeight: 800, color: 'var(--text-primary)' }}>{showAdvancedDetails ? 'Hide Optional Details' : 'Optional Details (SKU, Tax, Description)'}</span>
-                    </span>
-                    {(itemForm.code || itemForm.barcode || itemForm.description || itemForm.taxRate !== '' || itemForm.packagingCharge !== '' || (itemForm.unit && itemForm.unit !== 'pcs')) && (
-                      <span className="optional-details-configured-badge" style={{ background: 'rgba(148, 163, 184, 0.16)', color: 'var(--color-label)', border: '1px solid var(--color-separator)', fontWeight: 700 }}>Configured</span>
-                    )}
-                  </button>
+                    <button
+                      type="button"
+                      id="toggle-optional-details-btn"
+                      onClick={() => setShowAdvancedDetails(!showAdvancedDetails)}
+                      style={{
+                        width: '100%',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '8px',
+                        padding: '8px 12px',
+                        minHeight: 44,
+                        background: 'transparent',
+                        border: 'none',
+                        cursor: 'pointer',
+                        touchAction: 'manipulation',
+                        textAlign: 'left',
+                      }}
+                    >
+                      <span style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+                        <ChevronDown
+                          size={15}
+                          style={{
+                            color: 'var(--color-label-tertiary)',
+                            flexShrink: 0,
+                            transition: 'transform 0.18s ease',
+                            transform: showAdvancedDetails ? 'rotate(180deg)' : 'rotate(0deg)'
+                          }}
+                        />
+                        <span style={{ fontSize: '12.5px', fontWeight: 700, color: 'var(--color-label)' }}>
+                          {showAdvancedDetails ? 'Hide Optional Details' : 'Optional Details (SKU, Tax, Description)'}
+                        </span>
+                      </span>
+                      {(itemForm.code || itemForm.barcode || itemForm.description || itemForm.taxRate !== '' || itemForm.packagingCharge !== '' || (itemForm.unit && itemForm.unit !== 'pcs')) && (
+                        <span style={{
+                          fontSize: '10.5px',
+                          fontWeight: 700,
+                          padding: '2px 8px',
+                          borderRadius: '999px',
+                          background: 'rgba(148, 163, 184, 0.14)',
+                          color: 'var(--color-label-secondary)',
+                          border: '1px solid var(--color-separator)',
+                          flexShrink: 0
+                        }}>
+                          Configured
+                        </span>
+                      )}
+                    </button>
 
                   {showAdvancedDetails && (
                     <div className="optional-details-content">
@@ -3158,6 +3168,7 @@ export default function MenuEditor() {
                       </div>
                     </div>
                   )}
+                  </div>
                 </div>
               </div>
 
