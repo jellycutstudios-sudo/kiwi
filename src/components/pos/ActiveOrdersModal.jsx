@@ -13,7 +13,7 @@ import {
   X, ArrowLeft, Printer, Check, ShoppingBag, Utensils, Clock, Zap, Search,
   Edit2, Bell, FileText, Globe, CreditCard, CheckCircle2, XCircle,
   ChevronDown, ChevronUp, LayoutList, LayoutGrid, Columns2, MessageCircle, AlertTriangle, AlertCircle, Armchair,
-  Bike, MapPin, Phone, ChefHat, Trash2
+  Bike, MapPin, Phone, ChefHat, Trash2, Plus
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 
@@ -1321,7 +1321,7 @@ export default function ActiveOrdersModal({
                                             touchAction: 'manipulation'
                                           }}
                                         >
-                                          <Edit2 size={15} /> Add Items
+                                          <Plus size={15} strokeWidth={2} /> Add Items
                                         </button>
                                       )}
                                     </>
@@ -1784,7 +1784,7 @@ export default function ActiveOrdersModal({
                                         }}
                                         title="Edit or add items to this order in POS"
                                       >
-                                        <Edit2 size={13} /> Add Items
+                                        <Plus size={13} strokeWidth={2} /> Add Items
                                       </button>
                                     )}
 
@@ -2293,7 +2293,7 @@ export default function ActiveOrdersModal({
                                     touchAction: 'manipulation'
                                   }}
                                 >
-                                  <Edit2 size={18} strokeWidth={1.75} />
+                                  <Plus size={18} strokeWidth={1.85} />
                                   <span style={{ fontSize: 11, fontWeight: 600, lineHeight: 1.1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%' }}>Add Items</span>
                                 </button>
                               )}
