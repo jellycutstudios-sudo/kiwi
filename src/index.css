@@ -35109,6 +35109,25 @@ html.dark #pos-spotlight-search-input:focus-visible,
 /* =====================================================================
    MODIFIER MODAL OPTION CARDS — Clean Minimal Monochrome + Smooth Motion
    ===================================================================== */
+.mod-options-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 560px) {
+  .mod-options-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 380px) {
+  .mod-options-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+}
+
 .mod-opt-card {
   background: var(--surface-canvas);
   border: 1px solid var(--border-default);
@@ -35258,7 +35277,26 @@ html.dark #pos-spotlight-search-input:focus-visible,
   background: rgba(255, 255, 255, 0.16);
 }
 
-[data-theme="dark"] .mod-opt-card {
+[data-theme="dark"] .mod-options-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 560px) {
+  .mod-options-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 380px) {
+  .mod-options-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+}
+
+.mod-opt-card {
   background: #252d42;
   border-color: transparent;
 }

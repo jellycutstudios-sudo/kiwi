@@ -815,6 +815,35 @@ function ClassicModifierPicker({ item, currency, onConfirm, onClose, initialModi
     setSelections(prev => ({ ...prev, [groupId]: updated }));
   };
 
+  const handleSetOptionQty = (group, option, rawNextQty) => {
+    const groupId = group.id;
+    const current = selections[groupId] ?? [];
+    const maxSelect = resolveMaxSelect(group);
+    const parsedQty = Math.max(0, parseInt(rawNextQty, 10) || 0);
+
+    if (parsedQty <= 0) {
+      setSelections(prev => ({
+        ...prev,
+        [groupId]: current.filter(o => o.id !== option.id),
+      }));
+      return;
+    }
+
+    const totalOtherQty = current
+      .filter(o => o.id !== option.id)
+      .reduce((s, o) => s + (o.qty ?? 1), 0);
+    const clampedQty = Number.isFinite(maxSelect)
+      ? Math.min(parsedQty, Math.max(1, maxSelect - totalOtherQty))
+      : parsedQty;
+
+    const existing = current.find(o => o.id === option.id);
+    const updated = existing
+      ? current.map(o => o.id === option.id ? { ...o, qty: clampedQty } : o)
+      : [...current, { ...option, qty: clampedQty }];
+
+    setSelections(prev => ({ ...prev, [groupId]: updated }));
+  };
+
   // Extra modifiers from groups other than multiQtyGroup
   const extraModifierTotal = Object.entries(selections).reduce((sum, [groupId, opts]) => {
     if (multiQtyGroup && groupId === multiQtyGroup.id) return sum;
@@ -1269,7 +1298,7 @@ function ClassicModifierPicker({ item, currency, onConfirm, onClose, initialModi
                   </span>
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', gap: 10 }}>
+                <div className="mod-options-grid">
                   {filteredOptions.map(opt => {
                     const selectedOpt = groupSelections.find(o => o.id === opt.id);
                     const isSelected = Boolean(selectedOpt);
@@ -1319,9 +1348,20 @@ function ClassicModifierPicker({ item, currency, onConfirm, onClose, initialModi
                             >
                               <Minus size={12} strokeWidth={2.8} />
                             </button>
-                            <span className="mod-opt-stepper-qty">
+                            <button
+                              type="button"
+                              className="mod-opt-stepper-qty mod-opt-stepper-qty-btn"
+                              onClick={() => setKeypadTarget({
+                                name: opt.name,
+                                qty: optQty,
+                                unitPrice: unitAdd,
+                                onConfirm: (newQ) => handleSetOptionQty(group, opt, newQ),
+                              })}
+                              title="Tap to enter custom quantity"
+                              aria-label={`Enter quantity for ${opt.name}`}
+                            >
                               {optQty}
-                            </span>
+                            </button>
                             <button
                               type="button"
                               className="mod-opt-stepper-btn"
