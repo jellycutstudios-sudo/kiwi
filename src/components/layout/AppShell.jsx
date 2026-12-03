@@ -1063,7 +1063,7 @@ export default function AppShell() {
           </button>
 
           {(restaurant?.features?.table || modes.includes('table')) && !isBillOnly && (
-            <div className="pos-global-nav-tables-wrap">
+            <div className={`pos-global-nav-tables-wrap ${cartTableName ? 'has-table' : ''}`}>
               <button
                 type="button"
                 id="pos-bottom-tables-btn"
