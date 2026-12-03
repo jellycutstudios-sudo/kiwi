@@ -2544,13 +2544,15 @@ export default function MenuEditor() {
               </div>
             </div>
 
-            <div className="menu-editor-split-grid">
+            <div className="menu-editor-split-grid menu-editor-clean">
               {/* Left Pane: General Info (Always visible on desktop split-view) */}
               <div
                 className={`modal-body menu-editor-left-pane ${activeTab !== 'general' ? 'is-hidden-mobile' : ''}`}
                 ref={modalBodyRef}
-                style={{ display: 'flex', flexDirection: 'column', gap: '12px', minHeight: 0, padding: '18px 22px' }}
+                style={{ display: 'flex', flexDirection: 'column', gap: '16px', minHeight: 0, padding: '18px 22px' }}
               >
+                {/* Section 1: Core Info */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                 {/* 1. Item Name & Availability */}
                 <div className="form-group" style={{ margin: 0 }}>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '5px' }}>
@@ -2718,8 +2720,8 @@ export default function MenuEditor() {
                                 fontWeight: 600,
                                 cursor: 'pointer',
                                 touchAction: 'manipulation',
-                                background: isSelected ? 'var(--color-label)' : 'var(--color-bg)',
-                                border: isSelected ? '1px solid var(--color-label)' : '1px solid var(--color-separator)',
+                                background: isSelected ? 'var(--color-label)' : 'var(--color-fill)',
+                                border: 'none',
                                 color: isSelected ? 'var(--color-bg)' : 'var(--color-label-secondary)',
                                 transition: 'all 0.12s ease'
                               }}
@@ -2732,8 +2734,10 @@ export default function MenuEditor() {
                     )}
                   </div>
                 </div>
+                </div>
 
-                {/* 4. Dietary & Highlights */}
+                {/* Section 2: Classification & Media */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', paddingTop: '14px', borderTop: '1px solid var(--color-separator)' }}>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
                     <label className="form-label" style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.4px', margin: 0 }}>
@@ -2745,8 +2749,9 @@ export default function MenuEditor() {
                         id="item-veg-toggle"
                         onClick={() => setItemForm(f => ({ ...f, isVeg: true, dietary: 'veg' }))}
                         style={{
-                          height: 40,
-                          borderRadius: '10px',
+                          height: 38,
+                          borderRadius: '9px',
+                          border: 'none',
                           display: 'inline-flex',
                           alignItems: 'center',
                           justifyContent: 'center',
@@ -2755,8 +2760,7 @@ export default function MenuEditor() {
                           fontWeight: 700,
                           cursor: 'pointer',
                           touchAction: 'manipulation',
-                          background: itemForm.isVeg ? 'rgba(16, 185, 129, 0.14)' : 'var(--color-bg)',
-                          border: itemForm.isVeg ? '1.5px solid #10b981' : '1px solid var(--color-separator)',
+                          background: itemForm.isVeg ? 'rgba(16, 185, 129, 0.18)' : 'var(--color-fill)',
                           color: itemForm.isVeg ? '#10b981' : 'var(--color-label-secondary)'
                         }}
                       >
@@ -2768,8 +2772,9 @@ export default function MenuEditor() {
                         id="item-nonveg-toggle"
                         onClick={() => setItemForm(f => ({ ...f, isVeg: false, dietary: 'non-veg' }))}
                         style={{
-                          height: 40,
-                          borderRadius: '10px',
+                          height: 38,
+                          borderRadius: '9px',
+                          border: 'none',
                           display: 'inline-flex',
                           alignItems: 'center',
                           justifyContent: 'center',
@@ -2778,8 +2783,7 @@ export default function MenuEditor() {
                           fontWeight: 700,
                           cursor: 'pointer',
                           touchAction: 'manipulation',
-                          background: !itemForm.isVeg ? 'rgba(239, 68, 68, 0.14)' : 'var(--color-bg)',
-                          border: !itemForm.isVeg ? '1.5px solid #ef4444' : '1px solid var(--color-separator)',
+                          background: !itemForm.isVeg ? 'rgba(239, 68, 68, 0.18)' : 'var(--color-fill)',
                           color: !itemForm.isVeg ? '#ef4444' : 'var(--color-label-secondary)'
                         }}
                       >
@@ -2818,7 +2822,7 @@ export default function MenuEditor() {
                   </div>
                 </div>
 
-                {/* 5. Photo Card */}
+                {/* Photo Row (Borderless) */}
                 <div
                   className="item-editor-media-deck"
                   style={{
@@ -2826,31 +2830,28 @@ export default function MenuEditor() {
                     alignItems: 'center',
                     justifyContent: 'space-between',
                     gap: '12px',
-                    background: 'var(--color-bg)',
-                    padding: '10px 12px',
-                    borderRadius: '10px',
-                    border: '1px solid var(--color-separator)'
+                    padding: '4px 0',
                   }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
                     {itemForm.imageUrl ? (
-                      <div style={{ width: 42, height: 42, borderRadius: '8px', overflow: 'hidden', border: '1px solid var(--color-separator)', flexShrink: 0 }}>
+                      <div style={{ width: 40, height: 40, borderRadius: '9px', overflow: 'hidden', flexShrink: 0 }}>
                         <img src={itemForm.imageUrl} alt="preview" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                       </div>
                     ) : (
-                      <div style={{ width: 42, height: 42, borderRadius: '8px', border: '1px dashed var(--color-separator)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--color-label-tertiary)', background: 'var(--color-bg-secondary)', flexShrink: 0 }}>
+                      <div style={{ width: 40, height: 40, borderRadius: '9px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--color-label-tertiary)', background: 'var(--color-fill)', flexShrink: 0 }}>
                         <Camera size={16} />
                       </div>
                     )}
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', minWidth: 0 }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '1px', minWidth: 0 }}>
                       <span style={{ fontSize: '12.5px', fontWeight: 700, color: 'var(--color-label)' }}>Item Photo</span>
                       <span style={{ fontSize: '11px', color: 'var(--color-label-tertiary)' }}>
-                        {uploadingImage ? 'Optimizing image...' : (itemForm.imageUrl ? 'Displayed on POS & online menu' : 'Optional · Auto-compressed')}
+                        {uploadingImage ? 'Optimizing image...' : (itemForm.imageUrl ? 'POS & online menu' : 'Optional · Auto-compressed')}
                       </span>
                     </div>
                   </div>
 
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
                     <input
                       type="file"
                       accept="image/*"
@@ -2863,7 +2864,7 @@ export default function MenuEditor() {
                       className="btn btn-secondary btn-sm"
                       onClick={() => document.getElementById('item-image-file').click()}
                       disabled={uploadingImage}
-                      style={{ height: 34, padding: '0 12px', fontSize: '12px', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 6, borderRadius: '8px', touchAction: 'manipulation' }}
+                      style={{ height: 32, padding: '0 11px', fontSize: '12px', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 5, borderRadius: '8px', border: 'none', touchAction: 'manipulation' }}
                     >
                       <Camera size={13} />
                       <span>{uploadingImage ? 'Uploading...' : (itemForm.imageUrl ? 'Change' : 'Upload')}</span>
@@ -2873,7 +2874,7 @@ export default function MenuEditor() {
                         type="button"
                         onClick={() => setItemForm(f => ({ ...f, imageUrl: '' }))}
                         className="modifier-group-action-btn btn-delete-group"
-                        style={{ width: 34, height: 34 }}
+                        style={{ width: 32, height: 32 }}
                         title="Remove photo"
                         aria-label="Remove photo"
                       >
@@ -2882,19 +2883,12 @@ export default function MenuEditor() {
                     )}
                   </div>
                 </div>
+                </div>
 
-                {/* 6. Collapsible Secondary Settings (Pronunciation & Optional Details) */}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                {/* Section 3: Advanced Settings (Borderless Rows with Hairline Divider) */}
+                <div style={{ display: 'flex', flexDirection: 'column', borderTop: '1px solid var(--color-separator)', paddingTop: '6px' }}>
                   {/* Waiter Pronunciation Script */}
-                  <div
-                    className="pronunciation-script-card"
-                    style={{
-                      background: 'var(--color-bg)',
-                      border: '1px solid var(--color-separator)',
-                      borderRadius: '10px',
-                      overflow: 'hidden',
-                    }}
-                  >
+                  <div className="pronunciation-script-card">
                     <div
                       id="toggle-waiter-pronunciation-btn"
                       onClick={() => setShowPronunciation(p => !p)}
@@ -3008,10 +3002,12 @@ export default function MenuEditor() {
                   <div
                     className="optional-details-wrapper"
                     style={{
-                      background: 'var(--color-bg)',
-                      border: '1px solid var(--color-separator)',
-                      borderRadius: '10px',
-                      overflow: 'hidden',
+                      borderTop: '1px solid var(--color-separator)',
+                      borderRadius: 0,
+                      borderLeft: 'none',
+                      borderRight: 'none',
+                      borderBottom: 'none',
+                      background: 'transparent',
                     }}
                   >
                     <button
@@ -3024,8 +3020,8 @@ export default function MenuEditor() {
                         alignItems: 'center',
                         justifyContent: 'space-between',
                         gap: '8px',
-                        padding: '8px 12px',
-                        minHeight: 44,
+                        padding: '8px 2px',
+                        minHeight: 42,
                         background: 'transparent',
                         border: 'none',
                         cursor: 'pointer',
@@ -3452,7 +3448,7 @@ export default function MenuEditor() {
                             )}
 
                             {/* Options Table */}
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, paddingTop: 10, borderTop: '1px solid var(--color-separator)' }}>
                               <div style={{ display: 'grid', gridTemplateColumns: optionGridCols, gap: 8, alignItems: 'center', padding: '0 2px' }}>
                                 <span style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: 'var(--color-label-tertiary)', letterSpacing: '0.4px' }}>
                                   {isPortionType ? 'Option / Size' : 'Option'}
@@ -3529,7 +3525,7 @@ export default function MenuEditor() {
                                 type="button"
                                 className="btn btn-ghost btn-xs"
                                 onClick={() => addOption(gIdx)}
-                                style={{ alignSelf: 'flex-start', fontSize: 11.5, height: 32, padding: '0 12px', marginTop: 2, border: '1px dashed var(--color-separator)', borderRadius: 'var(--radius-md)' }}
+                                style={{ alignSelf: 'flex-start', fontSize: 12, fontWeight: 600, height: 32, padding: '0 10px', marginTop: 2, border: 'none', borderRadius: 'var(--radius-md)', color: 'var(--color-label-secondary)' }}
                               >
                                 + Add Option
                               </button>
