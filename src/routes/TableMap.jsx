@@ -17,7 +17,7 @@ import {
   ArrowRightLeft, GitMerge, DoorOpen, CheckCircle2, Utensils, Clock, TrendingUp,
   Users, Banknote, CreditCard, QrCode, Trash2, Sliders, Download,
   Copy, Wand2, Sparkles, Calendar, Zap, User, FileText, Star, Building2, AlertCircle,
-  ArrowLeft, Bell, ChevronDown, MoreHorizontal, Check, ArrowUpDown, ChevronLeft, ChevronRight, Moon, Sun
+  ArrowLeft, Bell, ChevronDown, MoreHorizontal, Check, ArrowUpDown, ChevronLeft, ChevronRight, Moon, Sun, GripVertical
 } from 'lucide-react';
 import ActiveOrdersModal from '../components/pos/ActiveOrdersModal';
 import { useWakeLock } from '../hooks/useWakeLock';
@@ -1055,41 +1055,50 @@ export default function TableMap() {
             </span>
           )}
 
-          {/* Quick Edit / Reorder Buttons if canEditLayout */}
+          {/* Quick Edit / Reorder Controls if canEditLayout */}
           {canEditLayout && reorderMode ? (
-            <div
-              style={{
-                position: 'absolute',
-                top: 6,
-                right: 6,
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 4,
-                zIndex: 4
-              }}
-              onClick={e => e.stopPropagation()}
-            >
-              <button
-                type="button"
-                className="btn btn-secondary btn-icon btn-xs"
-                title={`Move ${t.name} earlier`}
-                aria-label={`Move ${t.name} earlier`}
-                onClick={() => handleMoveTable(t, 'prev')}
-                style={{ width: 26, height: 26, padding: 0, borderRadius: 7 }}
+            <>
+              <span
+                aria-hidden="true"
+                style={{
+                  position: 'absolute',
+                  top: 7,
+                  left: 8,
+                  color: 'var(--color-label-tertiary)',
+                  opacity: 0.55,
+                  pointerEvents: 'none',
+                  display: 'inline-flex',
+                  alignItems: 'center'
+                }}
               >
-                <ChevronLeft size={13} />
-              </button>
-              <button
-                type="button"
-                className="btn btn-secondary btn-icon btn-xs"
-                title={`Move ${t.name} later`}
-                aria-label={`Move ${t.name} later`}
-                onClick={() => handleMoveTable(t, 'next')}
-                style={{ width: 26, height: 26, padding: 0, borderRadius: 7 }}
+                <GripVertical size={13} />
+              </span>
+              <div
+                className="tm-reorder-arrows"
+                onClick={e => e.stopPropagation()}
               >
-                <ChevronRight size={13} />
-              </button>
-            </div>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-icon btn-xs"
+                  title={`Move ${t.name} earlier`}
+                  aria-label={`Move ${t.name} earlier`}
+                  onClick={() => handleMoveTable(t, 'prev')}
+                  style={{ width: 22, height: 22, padding: 0, borderRadius: 6 }}
+                >
+                  <ChevronLeft size={12} />
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-icon btn-xs"
+                  title={`Move ${t.name} later`}
+                  aria-label={`Move ${t.name} later`}
+                  onClick={() => handleMoveTable(t, 'next')}
+                  style={{ width: 22, height: 22, padding: 0, borderRadius: 6 }}
+                >
+                  <ChevronRight size={12} />
+                </button>
+              </div>
+            </>
           ) : canEditLayout && (
             <button
               type="button"

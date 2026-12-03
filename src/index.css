@@ -20876,9 +20876,53 @@ html.dark .settings-nav-item.active .settings-nav-icon {
    ============================================================ */
 .table-3d-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
-  gap: 34px 28px;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 18px 14px;
   padding: 10px 6px 24px;
+}
+
+@media (min-width: 601px) {
+  .table-3d-grid {
+    grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+    gap: 22px 18px;
+  }
+}
+
+@media (min-width: 1025px) {
+  .table-3d-grid {
+    grid-template-columns: repeat(auto-fill, minmax(164px, 1fr));
+    gap: 24px 20px;
+  }
+}
+
+@media (min-width: 1441px) {
+  .table-3d-grid {
+    grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
+    gap: 26px 22px;
+  }
+}
+
+.tm-reorder-arrows {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  z-index: 4;
+  opacity: 0;
+  transition: opacity 0.14s ease;
+}
+
+.table-3d-item-wrapper:hover .tm-reorder-arrows,
+.table-3d-item-wrapper:focus-within .tm-reorder-arrows {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .tm-reorder-arrows {
+    opacity: 0.9;
+  }
 }
 
 .table-3d-item-wrapper {
@@ -20923,6 +20967,16 @@ html.dark .settings-nav-item.active .settings-nav-icon {
   margin: 0 auto;
   border-radius: 50%;
   flex-shrink: 0;
+}
+
+@media (min-width: 601px) {
+  .table-3d-frame.round {
+    width: 126px;
+    height: 126px;
+    min-height: 126px;
+    max-width: 126px;
+    max-height: 126px;
+  }
 }
 
 /* Base 3D Table Keycap / Furniture */
