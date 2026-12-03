@@ -37,11 +37,12 @@ export default function HeldOrdersModal({
     <div
       role="dialog"
       aria-modal="true"
+      aria-label="Held Orders"
       style={{
         position: 'fixed',
         inset: 0,
         zIndex: 999999,
-        backgroundColor: 'var(--modal-backdrop)',
+        backgroundColor: 'var(--scrim)',
         backdropFilter: 'blur(6px)',
         WebkitBackdropFilter: 'blur(6px)',
         display: 'flex',
@@ -56,109 +57,124 @@ export default function HeldOrdersModal({
     >
       <div
         style={{
-          backgroundColor: 'var(--surface-card)',
-          border: '1px solid var(--border-default)',
-          borderRadius: '16px',
+          backgroundColor: 'var(--surface)',
+          border: '1px solid var(--border)',
+          borderRadius: '20px',
           width: '100%',
-          maxWidth: '560px',
+          maxWidth: '600px',
           maxHeight: 'min(90vh, 760px)',
           display: 'flex',
           flexDirection: 'column',
-          boxShadow: 'var(--shadow-xl)',
+          boxShadow: 'var(--shadow)',
           overflow: 'hidden'
         }}
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Header */}
+        {/* Minimal Header */}
         <div style={{
-          padding: '16px 20px',
-          borderBottom: '1px solid var(--color-separator, #334155)',
+          padding: '18px 20px',
+          borderBottom: '1px solid var(--border)',
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
           flexShrink: 0,
-          background: 'var(--color-bg-card, #1e293b)'
+          background: 'var(--surface)'
         }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
             <div style={{
-              width: 38,
-              height: 38,
-              borderRadius: 10,
-              background: 'rgba(245, 158, 11, 0.15)',
-              color: '#f59e0b',
+              width: 44,
+              height: 44,
+              borderRadius: 12,
+              background: 'color-mix(in srgb, var(--accent) 14%, transparent)',
+              color: 'var(--accent-text)',
               display: 'flex',
               alignItems: 'center',
-              justifyContent: 'center'
+              justifyContent: 'center',
+              flexShrink: 0
             }}>
-              <PauseCircle size={20} />
+              <PauseCircle size={22} />
             </div>
-            <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <h3 style={{ fontSize: '16px', fontWeight: 800, margin: 0, color: 'var(--color-label-primary)' }}>
-                  Held Orders (Parked Carts)
-                </h3>
-                <span style={{
-                  fontSize: '11px',
-                  fontWeight: 800,
-                  padding: '2px 7px',
-                  borderRadius: 12,
-                  background: 'rgba(245, 158, 11, 0.2)',
-                  color: '#f59e0b',
-                  border: '1px solid rgba(245, 158, 11, 0.4)'
-                }}>
-                  {heldOrders.length}
-                </span>
-              </div>
-              <p style={{ fontSize: '11.5px', color: 'var(--color-label-secondary)', margin: '2px 0 0 0' }}>
-                Quick counter park queue · 1-tap recall when guest returns
-              </p>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <h3 style={{ fontSize: '19px', fontWeight: 800, margin: 0, color: 'var(--text)', letterSpacing: '-0.01em' }}>
+                Held Orders
+              </h3>
+              <span style={{
+                fontSize: '13px',
+                fontWeight: 800,
+                padding: '3px 10px',
+                borderRadius: 9999,
+                background: 'color-mix(in srgb, var(--accent) 14%, transparent)',
+                color: 'var(--accent-text)'
+              }}>
+                {heldOrders.length}
+              </span>
             </div>
           </div>
+
           <button
             type="button"
-            className="btn btn-ghost btn-sm btn-icon"
             onClick={onClose}
             title="Close (Esc)"
-            style={{ width: 34, height: 34, borderRadius: 8 }}
+            aria-label="Close Held Orders"
+            style={{
+              width: 44,
+              height: 44,
+              minWidth: 44,
+              minHeight: 44,
+              borderRadius: 12,
+              background: 'var(--surface-2)',
+              border: '1px solid var(--border)',
+              color: 'var(--text)',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              cursor: 'pointer',
+              padding: 0,
+              flexShrink: 0
+            }}
           >
-            <X size={18} />
+            <X size={22} strokeWidth={2.2} />
           </button>
         </div>
 
         {/* Scrollable Held Orders List */}
         <div style={{
-          padding: '16px 20px',
+          padding: '18px 20px',
           overflowY: 'auto',
           overscrollBehavior: 'contain',
           WebkitOverflowScrolling: 'touch',
           flex: 1,
           display: 'flex',
           flexDirection: 'column',
-          gap: '12px'
+          gap: '14px'
         }}>
           {heldOrders.length === 0 ? (
             <div style={{
               textAlign: 'center',
               padding: '48px 24px',
-              color: 'var(--color-label-secondary)',
+              color: 'var(--text-2)',
               display: 'flex',
               flexDirection: 'column',
               alignItems: 'center',
-              gap: 8
+              gap: 10
             }}>
               <div style={{
-                width: 54, height: 54, borderRadius: '50%',
-                background: 'var(--surface-subtle)',
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                color: 'var(--text-muted)'
+                width: 60,
+                height: 60,
+                borderRadius: '50%',
+                background: 'var(--surface-2)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                color: 'var(--text-3)'
               }}>
-                <PauseCircle size={28} />
+                <PauseCircle size={30} />
               </div>
-              <h4 style={{ margin: '4px 0 0 0', fontSize: '15px', color: 'var(--color-label-primary)' }}>
-                No held orders right now
+              <h4 style={{ margin: '4px 0 0 0', fontSize: '17px', fontWeight: 700, color: 'var(--text)' }}>
+                No held orders
               </h4>
-              <p style={{ margin: 0, fontSize: '12px', maxWidth: '320px', lineHeight: 1.4 }}>
-                When a customer needs time to decide at the counter, tap <strong>Hold</strong> in the cart to park their order and serve the next guest immediately.
+              <p style={{ margin: 0, fontSize: '14px', maxWidth: '320px', lineHeight: 1.5, color: 'var(--text-3)' }}>
+                Tap Hold in the cart to park an order and resume it here anytime.
               </p>
             </div>
           ) : (
@@ -167,167 +183,168 @@ export default function HeldOrdersModal({
               const orderTypeLabel = held.orderType === 'dine-in'
                 ? (held.tableName ? `Table ${held.tableName}` : 'Dine In')
                 : (held.orderType === 'delivery' ? 'Delivery' : 'Takeaway');
+              const itemsText = (held.items || [])
+                .map(i => `${i.qty || 1}× ${i.name}`)
+                .join(', ');
 
               return (
                 <div
                   key={held.id}
                   style={{
-                    background: 'var(--surface-canvas)',
-                    border: '1px solid var(--border-default)',
-                    borderRadius: '12px',
-                    padding: '14px 16px',
+                    background: 'var(--bg)',
+                    border: '1px solid var(--border)',
+                    borderRadius: '16px',
+                    padding: '18px',
                     display: 'flex',
                     flexDirection: 'column',
-                    gap: '10px',
-                    transition: 'border-color 0.15s ease'
+                    gap: '14px'
                   }}
                 >
-                  {/* Top Bar: Hold Tag, Time, Type */}
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  {/* Top Bar: Hold #, Order Type, Time */}
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                       <span style={{
-                        fontSize: '11px',
+                        fontSize: '15px',
                         fontWeight: 800,
-                        padding: '2px 8px',
-                        borderRadius: 6,
-                        background: 'rgba(245, 158, 11, 0.18)',
-                        color: '#f59e0b',
-                        border: '1px solid rgba(245, 158, 11, 0.35)'
+                        color: 'var(--text)'
                       }}>
                         Held #{held.holdNumber || (idx + 1)}
                       </span>
 
                       <span style={{
-                        fontSize: '11px',
-                        fontWeight: 600,
-                        padding: '2px 8px',
-                        borderRadius: 6,
-                        background: 'rgba(59, 130, 246, 0.15)',
-                        color: '#60a5fa',
+                        fontSize: '13px',
+                        fontWeight: 700,
+                        padding: '4px 10px',
+                        borderRadius: 8,
+                        background: 'var(--surface-2)',
+                        color: 'var(--text-2)',
                         display: 'inline-flex',
                         alignItems: 'center',
-                        gap: 4
+                        gap: 5
                       }}>
-                        {held.orderType === 'dine-in' ? <Armchair size={11} /> : <ShoppingBag size={11} />}
+                        {held.orderType === 'dine-in' ? <Armchair size={14} /> : <ShoppingBag size={14} />}
                         {orderTypeLabel}
                       </span>
 
                       {held.isComplimentary && (
-                        <span style={{
-                          fontSize: '10.5px',
+                        <span className="badge-warning" style={{
+                          fontSize: '12px',
                           fontWeight: 700,
-                          padding: '2px 6px',
-                          borderRadius: 4,
-                          background: 'rgba(236, 72, 153, 0.15)',
-                          color: '#ec4899',
-                          border: '1px solid rgba(236, 72, 153, 0.3)'
+                          padding: '4px 9px',
+                          borderRadius: 8
                         }}>
-                          🎁 NC / Comp
+                          NC / Comp
                         </span>
                       )}
                     </div>
 
-                    <span style={{ fontSize: '11px', color: 'var(--color-label-tertiary)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                      <Clock size={11} />
+                    <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-3)', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                      <Clock size={14} />
                       {formatTimeAgo(held.heldAt)}
                     </span>
                   </div>
 
-                  {/* Customer Information (if present) */}
+                  {/* Customer (if present) */}
                   {(held.customerName || held.customerPhone) && (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '11.5px', color: 'var(--color-label-secondary)' }}>
-                      <User size={12} color="#10b981" />
-                      <strong style={{ color: 'var(--color-label-primary)' }}>{held.customerName || 'Customer'}</strong>
-                      {held.customerPhone && (
-                        <span style={{ opacity: 0.8 }}>({held.customerPhone})</span>
-                      )}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '14px', color: 'var(--text-2)' }}>
+                      <User size={15} />
+                      <strong style={{ color: 'var(--text)' }}>{held.customerName || 'Customer'}</strong>
+                      {held.customerPhone && <span>({held.customerPhone})</span>}
                     </div>
                   )}
 
-                  {/* Items summary */}
+                  {/* Clean Readable Items Line */}
                   <div style={{
-                    fontSize: '12px',
-                    color: 'var(--text-primary)',
-                    background: 'var(--surface-subtle)',
-                    padding: '8px 10px',
-                    borderRadius: 8,
-                    display: 'flex',
-                    flexWrap: 'wrap',
-                    gap: 6
+                    fontSize: '14px',
+                    lineHeight: 1.5,
+                    color: 'var(--text)',
+                    background: 'var(--surface-2)',
+                    padding: '12px 14px',
+                    borderRadius: 12,
+                    fontWeight: 500
                   }}>
-                    {(held.items || []).map((item, iIdx) => (
-                      <span
-                        key={iIdx}
-                        style={{
-                          background: 'var(--surface-card)',
-                          border: '1px solid var(--border-default)',
-                          padding: '2px 6px',
-                          borderRadius: 4,
-                          fontSize: '11px'
-                        }}
-                      >
-                        {item.qty}x {item.name}
-                      </span>
-                    ))}
+                    {itemsText}
                   </div>
 
                   {/* Note (if present) */}
                   {held.note && (
-                    <div style={{ fontSize: '11px', fontStyle: 'italic', color: 'var(--text-muted)' }}>
-                      Note: "{held.note}"
+                    <div style={{ fontSize: '13px', fontStyle: 'italic', color: 'var(--text-3)' }}>
+                      Note: &ldquo;{held.note}&rdquo;
                     </div>
                   )}
 
-                  {/* Bottom: Total & Action Buttons */}
+                  {/* Bottom Row: Total & Big Touch Actions */}
                   <div style={{
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
-                    borderTop: '1px solid var(--border-default)',
-                    paddingTop: '8px',
-                    marginTop: '2px'
+                    flexWrap: 'wrap',
+                    gap: 12,
+                    borderTop: '1px solid var(--border)',
+                    paddingTop: '14px'
                   }}>
-                    <div>
-                      <span style={{ fontSize: '11px', color: 'var(--color-label-secondary)' }}>
-                        {itemCount} {itemCount === 1 ? 'item' : 'items'} · Total:{' '}
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                      <span style={{ fontSize: '12.5px', fontWeight: 600, color: 'var(--text-3)' }}>
+                        {itemCount} {itemCount === 1 ? 'item' : 'items'}
                       </span>
-                      <strong style={{ fontSize: '14px', color: 'var(--color-label-primary)', fontVariantNumeric: 'tabular-nums' }}>
+                      <strong style={{ fontSize: '20px', fontWeight: 800, color: 'var(--text)', fontVariantNumeric: 'tabular-nums', lineHeight: 1.1 }}>
                         {formatCurrency(held.total || held.subtotal || 0, currency)}
                       </strong>
                     </div>
 
-                    <div style={{ display: 'flex', gap: 8 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                       <button
                         type="button"
-                        className="btn btn-ghost btn-xs"
                         onClick={() => {
                           if (window.confirm(`Discard held order #${held.holdNumber || idx + 1}?`)) {
                             onDiscard(held.id);
                           }
                         }}
-                        style={{ color: 'var(--color-red, #ef4444)', height: 32, padding: '0 8px' }}
+                        style={{
+                          height: 48,
+                          minHeight: 48,
+                          padding: '0 16px',
+                          borderRadius: 12,
+                          fontSize: '14px',
+                          fontWeight: 700,
+                          color: 'var(--danger)',
+                          background: 'color-mix(in srgb, var(--danger) 12%, transparent)',
+                          border: '1px solid color-mix(in srgb, var(--danger) 28%, transparent)',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: 6,
+                          cursor: 'pointer'
+                        }}
                         title="Discard held order"
                       >
-                        <Trash2 size={13} style={{ marginRight: 3 }} /> Discard
+                        <Trash2 size={16} />
+                        <span>Discard</span>
                       </button>
 
                       <button
                         type="button"
-                        className="btn btn-primary btn-xs"
                         onClick={() => onResume(held)}
                         style={{
-                          height: 32,
-                          padding: '0 14px',
-                          fontSize: '12px',
-                          fontWeight: 700,
-                          background: '#10b981',
-                          borderColor: '#10b981',
+                          height: 48,
+                          minHeight: 48,
+                          minWidth: 130,
+                          padding: '0 22px',
+                          borderRadius: 12,
+                          fontSize: '15px',
+                          fontWeight: 800,
+                          background: 'var(--accent)',
+                          color: 'var(--on-accent)',
+                          border: 'none',
                           display: 'inline-flex',
                           alignItems: 'center',
-                          gap: 4
+                          justifyContent: 'center',
+                          gap: 8,
+                          cursor: 'pointer'
                         }}
                       >
-                        <Play size={12} fill="currentColor" /> Resume
+                        <Play size={16} fill="currentColor" />
+                        <span>Resume</span>
                       </button>
                     </div>
                   </div>
@@ -337,40 +354,41 @@ export default function HeldOrdersModal({
           )}
         </div>
 
-        {/* Footer */}
-        <div style={{
-          padding: '12px 20px',
-          borderTop: '1px solid var(--color-separator, #334155)',
-          background: 'var(--color-bg-elevated, #182030)',
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          flexShrink: 0
-        }}>
-          {heldOrders.length > 1 ? (
+        {/* Footer only when multiple held orders exist */}
+        {heldOrders.length > 1 && (
+          <div style={{
+            padding: '14px 20px',
+            borderTop: '1px solid var(--border)',
+            background: 'var(--surface)',
+            display: 'flex',
+            justifyContent: 'flex-end',
+            alignItems: 'center',
+            flexShrink: 0
+          }}>
             <button
               type="button"
-              className="btn btn-ghost btn-xs"
               onClick={() => {
                 if (window.confirm('Discard all held orders?')) {
                   onClearAll();
                 }
               }}
-              style={{ color: 'var(--color-red, #ef4444)', fontSize: '11px' }}
+              style={{
+                height: 44,
+                minHeight: 44,
+                padding: '0 16px',
+                borderRadius: 10,
+                fontSize: '14px',
+                fontWeight: 700,
+                color: 'var(--danger)',
+                background: 'color-mix(in srgb, var(--danger) 12%, transparent)',
+                border: '1px solid color-mix(in srgb, var(--danger) 28%, transparent)',
+                cursor: 'pointer'
+              }}
             >
               Clear All Held
             </button>
-          ) : <div />}
-
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={onClose}
-            style={{ height: '34px', padding: '0 16px', fontSize: '12px', fontWeight: 600 }}
-          >
-            Close
-          </button>
-        </div>
+          </div>
+        )}
       </div>
     </div>,
     document.body
