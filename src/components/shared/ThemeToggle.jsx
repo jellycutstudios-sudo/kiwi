@@ -118,7 +118,30 @@ export default function ThemeToggle({ showLabel = false, className = '' }) {
             }}
           >
             <Sun size={13} />
-            <span>Classic Light</span>
+            <span>Light</span>
+          </button>
+          <button
+            type="button"
+            className="theme-option-item"
+            onClick={() => { setTheme('sunlight'); setShowMenu(false); }}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px',
+              padding: '6px 10px',
+              fontSize: '12px',
+              fontWeight: 600,
+              background: theme === 'sunlight' ? 'var(--color-fill-secondary)' : 'transparent',
+              color: 'var(--color-label)',
+              border: 'none',
+              borderRadius: 'var(--radius-sm)',
+              cursor: 'pointer',
+              textAlign: 'left',
+              width: '100%',
+            }}
+          >
+            <Sun size={13} />
+            <span>Sunlight (High Contrast)</span>
           </button>
           <button
             type="button"

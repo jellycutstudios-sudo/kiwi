@@ -162,7 +162,7 @@ export default function TableMap() {
   const [showDesktopMoreMenu, setShowDesktopMoreMenu] = useState(false);
   const desktopMoreMenuRef = useRef(null);
   const effectiveTheme = useThemeStore(s => s.effectiveTheme);
-  const toggleTheme = useThemeStore(s => s.toggleTheme);
+  const setTheme = useThemeStore(s => s.setTheme);
   const isDarkTheme = effectiveTheme === 'dark';
 
   useEffect(() => {
@@ -1348,22 +1348,39 @@ export default function TableMap() {
                   </>
                 )}
 
-                <button
-                  type="button"
-                  id="tablemap-more-theme-btn"
-                  className="pos-more-item"
-                  role="menuitem"
-                  onClick={() => {
-                    toggleTheme();
-                    toast(`${isDarkTheme ? 'Light' : 'Dark'} mode enabled`, { icon: isDarkTheme ? '☀️' : '🌙', id: 'theme-toast', duration: 2000 });
-                  }}
-                >
-                  <span className="pos-more-item-left">
-                    {isDarkTheme ? <Sun size={15} /> : <Moon size={15} />}
-                    <span>{isDarkTheme ? 'Switch to Light' : 'Switch to Dark'}</span>
-                  </span>
-                  <span className="pos-more-pill">{isDarkTheme ? 'Dark' : 'Light'}</span>
-                </button>
+                <div className="pos-more-section-label">Theme</div>
+                <div className="pos-more-layout-switch" id="tablemap-more-theme-btn" style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTheme('light');
+                      toast('Light mode enabled', { icon: '☀️', id: 'theme-toast', duration: 2000 });
+                    }}
+                    className={`pos-more-layout-opt ${effectiveTheme === 'light' ? 'is-active' : ''}`}
+                  >
+                    Light
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTheme('sunlight');
+                      toast('Sunlight mode enabled', { icon: '🔆', id: 'theme-toast', duration: 2000 });
+                    }}
+                    className={`pos-more-layout-opt ${effectiveTheme === 'sunlight' ? 'is-active' : ''}`}
+                  >
+                    Sunlight
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTheme('dark');
+                      toast('Dark mode enabled', { icon: '🌙', id: 'theme-toast', duration: 2000 });
+                    }}
+                    className={`pos-more-layout-opt ${isDarkTheme ? 'is-active' : ''}`}
+                  >
+                    Dark
+                  </button>
+                </div>
               </div>
             )}
           </div>

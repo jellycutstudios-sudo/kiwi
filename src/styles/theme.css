@@ -255,3 +255,20 @@ html.dark {
   color: var(--accent-text);
   background: color-mix(in srgb, var(--accent) 14%, transparent);
 }
+
+/* ============================================================
+   SUNLIGHT MODE — High-Contrast Light Override for Outdoor / Glare
+   ============================================================ */
+:root[data-contrast="sunlight"],
+[data-contrast="sunlight"],
+html.sunlight {
+  --bg: #FFFFFF;
+  --surface: #FFFFFF;
+  --surface-2: #E5E7EB;
+  --border: #9CA3AF;
+  --border-strong: #4B5563;
+  --text: #090D16;
+  --text-2: #111827;
+  --text-3: #111827;
+  --shadow: none;
+}

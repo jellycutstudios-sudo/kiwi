@@ -1,38 +1,48 @@
 import { create } from 'zustand';
 
 function getInitialTheme() {
-  if (typeof window === 'undefined') return 'dark';
+  if (typeof window === 'undefined') return 'light';
   try {
     const saved = localStorage.getItem('dineos_theme');
-    if (saved === 'dark' || saved === 'light' || saved === 'system') {
+    if (saved === 'dark' || saved === 'light' || saved === 'sunlight' || saved === 'system') {
       return saved;
     }
   } catch {
     // LocalStorage access may fail in restricted iframes
   }
-  return 'dark'; // Default to DineOS obsidian dark
+  return 'light'; // Default to Light for bright/daytime counter readability
 }
 
 function resolveEffectiveTheme(theme) {
   if (theme === 'system' && typeof window !== 'undefined' && window.matchMedia) {
     return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
   }
-  return theme === 'light' ? 'light' : 'dark';
+  if (theme === 'sunlight') return 'sunlight';
+  return theme === 'dark' ? 'dark' : 'light';
 }
 
 function applyToDOM(theme) {
   if (typeof document === 'undefined') return;
   const effective = resolveEffectiveTheme(theme);
+  const baseTheme = effective === 'dark' ? 'dark' : 'light';
   const root = document.documentElement;
 
   // Set HTML attributes & classes for CSS selectors
-  root.setAttribute('data-theme', effective);
-  if (effective === 'dark') {
-    root.classList.add('dark');
-    root.classList.remove('light');
-  } else {
-    root.classList.add('light');
+  root.setAttribute('data-theme', baseTheme);
+  if (effective === 'sunlight') {
+    root.setAttribute('data-contrast', 'sunlight');
+    root.classList.add('light', 'sunlight');
     root.classList.remove('dark');
+  } else {
+    root.removeAttribute('data-contrast');
+    root.classList.remove('sunlight');
+    if (effective === 'dark') {
+      root.classList.add('dark');
+      root.classList.remove('light');
+    } else {
+      root.classList.add('light');
+      root.classList.remove('dark');
+    }
   }
 
   // Update PWA / Mobile theme-color meta tag
