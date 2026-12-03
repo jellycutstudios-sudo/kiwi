@@ -4188,7 +4188,7 @@ export default function POS() {
               style={{
                 display: 'grid',
                 gridTemplateColumns: orderType === 'takeaway' && !isComplimentary
-                  ? 'auto auto auto minmax(0, 1fr)'
+                  ? 'auto minmax(88px, 0.85fr) minmax(0, 1.4fr)'
                   : 'auto minmax(84px, 0.9fr) minmax(0, 1.45fr)',
                 gap: 8,
                 padding: '10px 12px 14px',
