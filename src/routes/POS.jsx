@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef, Fragment, memo, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuthStore } from '../stores/authStore';
 import { useOrderStore } from '../stores/orderStore';
@@ -642,6 +642,13 @@ export default function POS() {
   const [activeAddon, setActiveAddon] = useState(null); // null | 'discount' | 'note'
 
   const [showPayment, setShowPayment] = useState(false);
+  const location = useLocation();
+  useEffect(() => {
+    if (location.state?.openPayment) {
+      setShowPayment(true);
+      navigate(location.pathname, { replace: true, state: {} });
+    }
+  }, [location.state?.openPayment, location.pathname, navigate]);
   const [showSplitBillModal, setShowSplitBillModal] = useState(false);
   const [showTableSel, setShowTableSel] = useState(false);
   const [activeModifierItem, setActiveModifierItem] = useState(null);

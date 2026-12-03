@@ -809,6 +809,12 @@ export default function TableMap() {
     navigate('/pos');
   };
 
+  const handlePayBill = () => {
+    if (!selectedOrder) return;
+    loadOrderToCart(selectedOrder);
+    navigate('/pos', { state: { openPayment: true } });
+  };
+
   /* ─── Derived: order status for popover ─────────────────────── */
   const selOrder = selected ? tableOrders[selected] : null;
   const selElapsedMins = selOrder
@@ -2138,45 +2144,30 @@ export default function TableMap() {
                     </button>
                   )}
 
-                    {/* Settle Bill / Payment Section - Clean 1-line buttons */}
+                    {/* Settle Bill / Unified Pay Action */}
                     {!isFloorStaff ? (
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                         {isTableOrderUnpaid(selOrder) ? (
-                          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
-                            <button
-                              type="button"
-                              className="btn btn-secondary"
-                              style={{ height: 44, borderRadius: 11, fontSize: 13, fontWeight: 750, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, border: '1px solid var(--color-separator)' }}
-                              disabled={isSettling}
-                              onClick={() => handleSettle('cash')}
-                              title="Settle full bill with Cash"
-                            >
-                              <Banknote size={16} color="#10b981" />
-                              <span>Cash</span>
-                            </button>
-                            <button
-                              type="button"
-                              className="btn btn-secondary"
-                              style={{ height: 44, borderRadius: 11, fontSize: 13, fontWeight: 750, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, border: '1px solid var(--color-separator)' }}
-                              disabled={isSettling}
-                              onClick={() => handleSettle('card')}
-                              title="Settle full bill with Card"
-                            >
-                              <CreditCard size={16} color="#3b82f6" />
-                              <span>Card</span>
-                            </button>
-                            <button
-                              type="button"
-                              className="btn btn-secondary"
-                              style={{ height: 44, borderRadius: 11, fontSize: 13, fontWeight: 750, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, border: '1px solid var(--color-separator)' }}
-                              disabled={isSettling}
-                              onClick={() => setUpiOrderToSettle({ order: selOrder, tableId: selectedTable?.id, tableName: selectedTable?.name })}
-                              title="Show UPI QR Code"
-                            >
-                              <QrCode size={16} color="#a855f7" />
-                              <span>UPI QR</span>
-                            </button>
-                          </div>
+                          <button
+                            type="button"
+                            className="btn btn-primary"
+                            style={{
+                              width: '100%',
+                              height: 44,
+                              borderRadius: 11,
+                              fontSize: 13.5,
+                              fontWeight: 750,
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              gap: 8,
+                            }}
+                            onClick={handlePayBill}
+                            title="Open payment checkout (Cash, Card, UPI, Split, Discount)"
+                          >
+                            <CreditCard size={16} />
+                            <span>Pay · {formatCurrency(selOrder.total, restaurant?.currency ?? 'INR')}</span>
+                          </button>
                         ) : (
                           <div style={{
                             display: 'flex',
