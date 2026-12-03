@@ -3369,41 +3369,58 @@ export default function MenuEditor() {
                                 <span style={{ color: '#10b981', fontWeight: 600 }}>
                                   ✓ Required: Cashier must select exactly 1 portion before ordering.
                                 </span>
-                              ) : (
-                                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                                  <span>Optional selections allowed.</span>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      const isCurrentlyUnlimited = group.maxSelect === 0 || group.maxSelect === null;
-                                      const nextVal = isCurrentlyUnlimited ? Math.max(group.options?.length || 1, 3) : 0;
-                                      const updated = itemForm.modifierGroups.map((g, idx) => idx === gIdx ? { ...g, maxSelect: nextVal } : g);
-                                      setItemForm(f => ({ ...f, modifierGroups: updated }));
-                                    }}
-                                    className={`modifier-rule-btn ${(group.maxSelect === 0 || group.maxSelect === null) ? 'active extra' : ''}`}
-                                    style={{ fontSize: 11, padding: '2px 8px' }}
-                                  >
-                                    {(group.maxSelect === 0 || group.maxSelect === null) ? '✓ Unlimited' : 'Unlimited'}
-                                  </button>
-                                  {!(group.maxSelect === 0 || group.maxSelect === null) && (
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                      <span>Max:</span>
-                                      <input
-                                        type="number"
-                                        min={1}
-                                        value={group.maxSelect ?? 1}
-                                        onChange={e => {
-                                          const val = Math.max(1, parseInt(e.target.value, 10) || 1);
-                                          const updated = itemForm.modifierGroups.map((g, idx) => idx === gIdx ? { ...g, maxSelect: val } : g);
-                                          setItemForm(f => ({ ...f, modifierGroups: updated }));
-                                        }}
-                                        style={{ width: 48, height: 22, textAlign: 'center', fontSize: 11, padding: '0 2px' }}
-                                        className="form-input"
-                                      />
+                              ) : (() => {
+                                const isUnlimited = group.maxSelect === 0 || group.maxSelect === null || group.maxSelect === undefined;
+                                return (
+                                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', width: '100%' }}>
+                                    <span style={{ fontSize: 11.5, color: 'var(--color-label-secondary)', fontWeight: 600 }}>
+                                      Selection Limit
+                                    </span>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                      <div className="modifier-rule-segmented">
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            const updated = itemForm.modifierGroups.map((g, idx) => idx === gIdx ? { ...g, maxSelect: 0 } : g);
+                                            setItemForm(f => ({ ...f, modifierGroups: updated }));
+                                          }}
+                                          className={`modifier-rule-btn ${isUnlimited ? 'active extra' : ''}`}
+                                        >
+                                          Unlimited
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            if (isUnlimited) {
+                                              const nextVal = Math.max(group.options?.length || 1, 3);
+                                              const updated = itemForm.modifierGroups.map((g, idx) => idx === gIdx ? { ...g, maxSelect: nextVal } : g);
+                                              setItemForm(f => ({ ...f, modifierGroups: updated }));
+                                            }
+                                          }}
+                                          className={`modifier-rule-btn ${!isUnlimited ? 'active extra' : ''}`}
+                                        >
+                                          Max Limit
+                                        </button>
+                                      </div>
+                                      {!isUnlimited && (
+                                        <input
+                                          type="number"
+                                          min={1}
+                                          value={group.maxSelect ?? 1}
+                                          onChange={e => {
+                                            const val = Math.max(1, parseInt(e.target.value, 10) || 1);
+                                            const updated = itemForm.modifierGroups.map((g, idx) => idx === gIdx ? { ...g, maxSelect: val } : g);
+                                            setItemForm(f => ({ ...f, modifierGroups: updated }));
+                                          }}
+                                          aria-label="Maximum selections allowed"
+                                          style={{ width: 56, height: 34, textAlign: 'center', fontSize: 13, fontWeight: 700, padding: '0 6px', borderRadius: 8 }}
+                                          className="form-input"
+                                        />
+                                      )}
                                     </div>
-                                  )}
-                                </div>
-                              )}
+                                  </div>
+                                );
+                              })()}
                             </div>
 
                             {/* Options Table Header */}
