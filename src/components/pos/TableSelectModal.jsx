@@ -1,12 +1,10 @@
 import { useEffect, useState, useMemo, useCallback, useRef } from 'react';
-import { useTranslation } from 'react-i18next';
 import { useTableStore } from '../../stores/tableStore';
 import { formatCurrency } from '../../utils/formatCurrency';
 import { compareTables, getTableFloor } from '../../utils/tableSort';
 import { X, Search, Armchair } from 'lucide-react';
 
 export default function TableSelectModal({ restaurantId, currency = 'INR', tableOrders = {}, onSelect, onClose }) {
-  const { t } = useTranslation();
   const { tables, subscribe } = useTableStore();
   const [filterStatus, setFilterStatus] = useState('all');
   const [search, setSearch] = useState('');
@@ -71,7 +69,10 @@ export default function TableSelectModal({ restaurantId, currency = 'INR', table
 
         return true;
       })
-      .sort(compareTables);
+      .sort((a, b) => {
+        const cmp = String(a.name || '').localeCompare(String(b.name || ''), undefined, { numeric: true, sensitivity: 'base' });
+        return cmp !== 0 ? cmp : compareTables(a, b);
+      });
   }, [tables, filterStatus, selectedZone, search, getEffectiveStatus]);
 
   // Floor-grouped continuous scroll matching Floor Plan sections
@@ -155,35 +156,9 @@ export default function TableSelectModal({ restaurantId, currency = 'INR', table
   return (
     <div className="modal-overlay" onClick={e => e.target === e.currentTarget && onClose()}>
       <div className="modal table-select-modal">
-        {/* Modal Header */}
-        <div className="table-select-header">
-          <div className="table-select-header-title-wrap">
-            <Armchair size={20} color="var(--color-primary)" className="table-select-header-icon" />
-            <div className="table-select-title-group">
-              <h2 className="table-select-title">
-                {t('selectTable')}
-              </h2>
-            </div>
-          </div>
-
-          <div className="table-select-header-actions" style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-            <button
-              type="button"
-              className="modal-close-touch table-select-close-btn"
-              onClick={onClose}
-              id="table-modal-close"
-              title="Close table selection"
-              aria-label="Close table selection"
-            >
-              <X size={20} strokeWidth={2.4} />
-            </button>
-          </div>
-        </div>
-
-        {/* Minimal Search & Status Filter Controls */}
-        <div className="table-select-controls">
-          {/* Search Input */}
-          <div className="table-select-search-wrap">
+        {/* Single Minimal Top Bar: Search + Free-Only Toggle + Close */}
+        <div className="table-select-controls" style={{ paddingTop: 14 }}>
+          <div className="table-select-search-wrap" style={{ flex: 1 }}>
             <Search size={15} className="table-select-search-icon" />
             <input
               type="text"
@@ -207,42 +182,27 @@ export default function TableSelectModal({ restaurantId, currency = 'INR', table
             )}
           </div>
 
-          {/* Status Filter Pills */}
-          <div className="table-select-status-pills">
-            <button
-              type="button"
-              className={`table-filter-pill ${filterStatus === 'all' ? 'active' : ''}`}
-              onClick={() => setFilterStatus('all')}
-            >
-              All ({counts.all})
-            </button>
-            <button
-              type="button"
-              className={`table-filter-pill free ${filterStatus === 'free' ? 'active' : ''}`}
-              onClick={() => setFilterStatus('free')}
-            >
-              <span className="table-filter-dot free" />
-              Free ({counts.free})
-            </button>
-            <button
-              type="button"
-              className={`table-filter-pill occupied ${filterStatus === 'occupied' ? 'active' : ''}`}
-              onClick={() => setFilterStatus('occupied')}
-            >
-              <span className="table-filter-dot occupied" />
-              Occupied ({counts.occupied})
-            </button>
-            {counts.reserved > 0 && (
-              <button
-                type="button"
-                className={`table-filter-pill reserved ${filterStatus === 'reserved' ? 'active' : ''}`}
-                onClick={() => setFilterStatus('reserved')}
-              >
-                <span className="table-filter-dot reserved" />
-                Reserved ({counts.reserved})
-              </button>
-            )}
-          </div>
+          <button
+            type="button"
+            className={`table-filter-pill free ${filterStatus === 'free' ? 'active' : ''}`}
+            onClick={() => setFilterStatus(prev => prev === 'free' ? 'all' : 'free')}
+            title="Show only free tables"
+            style={{ height: 40, padding: '0 14px' }}
+          >
+            <span className="table-filter-dot free" />
+            Free Only ({counts.free})
+          </button>
+
+          <button
+            type="button"
+            className="modal-close-touch table-select-close-btn"
+            onClick={onClose}
+            id="table-modal-close"
+            title="Close table selection"
+            aria-label="Close table selection"
+          >
+            <X size={20} strokeWidth={2.4} />
+          </button>
         </div>
 
         {/* Zone Chips Strip (Quick Jump Bar in Continuous Scroll) */}
