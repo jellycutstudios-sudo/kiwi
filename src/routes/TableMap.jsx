@@ -1766,11 +1766,12 @@ export default function TableMap() {
           <div
             className={isDesktopViewport ? 'tm-docked-drawer-wrap' : 'modal-overlay'}
             style={isDesktopViewport ? {
-              width: 390,
+              width: 420,
               flexShrink: 0,
               order: 1,
               display: 'flex',
               flexDirection: 'column',
+              height: '100%',
               minHeight: 0,
               maxHeight: '100%',
               zIndex: 20,
@@ -1793,23 +1794,24 @@ export default function TableMap() {
               style={{
                 position: 'relative',
                 width: '100%',
+                height: isDesktopViewport ? '100%' : 'auto',
                 maxWidth: isDesktopViewport ? '100%' : '430px',
                 maxHeight: isDesktopViewport ? '100%' : '90vh',
                 zIndex: 1001,
-                overflowY: 'auto',
+                overflowY: isDesktopViewport ? 'hidden' : 'auto',
                 boxShadow: isDesktopViewport
-                  ? '0 12px 32px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.1)'
+                  ? '0 12px 32px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.08)'
                   : '0 24px 70px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.12)',
-                borderRadius: isDesktopViewport ? '18px' : '24px',
+                borderRadius: isDesktopViewport ? '16px' : '24px',
                 pointerEvents: 'all',
                 background: 'var(--color-bg-elevated)',
-                border: '1px solid var(--color-separator-opaque, rgba(255, 255, 255, 0.12))',
+                border: '1px solid var(--color-separator-opaque, rgba(255, 255, 255, 0.1))',
                 display: 'flex',
                 flexDirection: 'column',
               }}
               onClick={e => e.stopPropagation()}
             >
-              <div key={selectedTable.id} className="tm-drawer-content-swap">
+              <div key={selectedTable.id} className="tm-drawer-content-swap" style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
               {/* ─ Clean Header ─ */}
               <div style={{
                 padding: '18px 20px 14px',
@@ -1904,7 +1906,7 @@ export default function TableMap() {
               </div>
 
               {selOrder ? (
-                <div style={{ padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: 14 }}>
+                <div style={{ padding: '16px 18px', display: 'flex', flexDirection: 'column', gap: 14, flex: 1, minHeight: 0 }}>
                   {/* Stale / Overdue Order Warning Banner */}
                   {selElapsedMins >= 720 && (
                     <div style={{
@@ -1954,36 +1956,38 @@ export default function TableMap() {
                   )}
 
                   {/* High-Frequency 1-Tap Actions: Add Items (POS) & Print Bill */}
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, flexShrink: 0 }}>
                     <button
                       className="btn btn-primary"
                       style={{
-                        height: 44,
-                        borderRadius: 'var(--radius-md)',
+                        height: 50,
+                        borderRadius: '12px',
                         fontWeight: 700,
-                        fontSize: 13,
+                        fontSize: 14,
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
                         gap: 8,
+                        touchAction: 'manipulation',
                         boxShadow: '0 4px 14px rgba(0,0,0,0.15)'
                       }}
                       onClick={handleAddItems}
                       title="Open order in POS to add more items"
                     >
-                      <Plus size={17} /> Add Items
+                      <Plus size={18} /> Add Items
                     </button>
                     <button
                       className="btn btn-secondary"
                       style={{
-                        height: 44,
-                        borderRadius: 'var(--radius-md)',
-                        fontWeight: 600,
-                        fontSize: 13,
+                        height: 50,
+                        borderRadius: '12px',
+                        fontWeight: 650,
+                        fontSize: 14,
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
                         gap: 8,
+                        touchAction: 'manipulation',
                         border: selOrder?.billPrinted ? '1px solid rgba(16, 185, 129, 0.45)' : '1px solid var(--color-separator-opaque)',
                         color: selOrder?.billPrinted ? '#34d399' : undefined,
                         background: selOrder?.billPrinted ? 'rgba(16, 185, 129, 0.12)' : undefined
@@ -1991,7 +1995,7 @@ export default function TableMap() {
                       onClick={handlePrintBill}
                       title={selOrder?.billPrinted ? 'Bill already printed. Tap to reprint.' : (isFloorStaff ? 'Print pre-bill estimate for table' : 'Print customer receipt bill')}
                     >
-                      <Printer size={16} /> {selOrder?.billPrinted ? '✓ Bill Printed' : (isFloorStaff ? 'Print Pre-Bill' : 'Print Bill')}
+                      <Printer size={17} /> {selOrder?.billPrinted ? '✓ Bill Printed' : (isFloorStaff ? 'Print Pre-Bill' : 'Print Bill')}
                     </button>
                   </div>
 
@@ -2026,9 +2030,11 @@ export default function TableMap() {
                     display: 'flex',
                     flexDirection: 'column',
                     gap: 8,
+                    flex: isDesktopViewport ? 1 : undefined,
+                    minHeight: 0,
                     border: '1px solid var(--color-separator)'
                   }}>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: '190px', overflowY: 'auto' }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 9, flex: isDesktopViewport ? 1 : undefined, maxHeight: isDesktopViewport ? 'none' : '190px', overflowY: 'auto' }}>
                       {(selOrder.items ?? []).map((item, i) => {
                         const { qtyNum, baseLineAmount, addons } = splitItemModifiersForBill(item);
                         const pricedAddons = addons.filter(a => a.lineAmount > 0);
@@ -2153,19 +2159,20 @@ export default function TableMap() {
                             className="btn btn-primary"
                             style={{
                               width: '100%',
-                              height: 44,
-                              borderRadius: 11,
-                              fontSize: 13.5,
-                              fontWeight: 750,
+                              height: 52,
+                              borderRadius: 12,
+                              fontSize: 15,
+                              fontWeight: 800,
                               display: 'inline-flex',
                               alignItems: 'center',
                               justifyContent: 'center',
                               gap: 8,
+                              touchAction: 'manipulation',
                             }}
                             onClick={handlePayBill}
                             title="Open payment checkout (Cash, Card, UPI, Split, Discount)"
                           >
-                            <CreditCard size={16} />
+                            <CreditCard size={18} />
                             <span>Pay · {formatCurrency(selOrder.total, restaurant?.currency ?? 'INR')}</span>
                           </button>
                         ) : (
@@ -2290,28 +2297,28 @@ export default function TableMap() {
                     )}
 
                     {/* Secondary Table Actions: Move, Merge, Free */}
-                    <div style={{ display: 'flex', gap: 8, paddingTop: 6, borderTop: '1px solid var(--color-separator)' }}>
+                    <div style={{ display: 'flex', gap: 8, paddingTop: 10, borderTop: '1px solid var(--color-separator)', flexShrink: 0 }}>
                       <button
                         type="button"
                         className="btn btn-ghost btn-sm"
-                        style={{ flex: 1, height: 38, fontSize: 12.5, fontWeight: 650, border: '1px solid var(--color-separator)', color: 'var(--color-label-secondary)', borderRadius: 10 }}
+                        style={{ flex: 1, height: 46, fontSize: 13.5, fontWeight: 700, border: '1px solid var(--color-separator)', color: 'var(--color-label-secondary)', borderRadius: 11, touchAction: 'manipulation', gap: 6 }}
                         onClick={() => setShowTransfer(true)}
                       >
-                        <ArrowRightLeft size={13} /> Move
+                        <ArrowRightLeft size={15} /> Move
                       </button>
                       <button
                         type="button"
                         className="btn btn-ghost btn-sm"
-                        style={{ flex: 1, height: 38, fontSize: 12.5, fontWeight: 650, border: '1px solid var(--color-separator)', color: 'var(--color-label-secondary)', borderRadius: 10 }}
+                        style={{ flex: 1, height: 46, fontSize: 13.5, fontWeight: 700, border: '1px solid var(--color-separator)', color: 'var(--color-label-secondary)', borderRadius: 11, touchAction: 'manipulation', gap: 6 }}
                         onClick={() => setShowMerge(true)}
                       >
-                        <GitMerge size={13} /> Merge
+                        <GitMerge size={15} /> Merge
                       </button>
                       {!isFloorStaff && (
                         <button
                           type="button"
                           className="btn btn-ghost btn-sm"
-                          style={{ flex: 1, height: 38, fontSize: 12.5, fontWeight: 650, border: '1px solid var(--color-separator)', color: '#ef4444', borderRadius: 10 }}
+                          style={{ flex: 1, height: 46, fontSize: 13.5, fontWeight: 700, border: '1px solid var(--color-separator)', color: '#ef4444', borderRadius: 11, touchAction: 'manipulation', gap: 6 }}
                           onClick={async () => {
                             if (window.confirm(`Release and free ${selectedTable.name}? The active order will be closed.`)) {
                               await updateOrderStatus(restaurant.id, selOrder.id, 'cancelled');
@@ -2322,7 +2329,7 @@ export default function TableMap() {
                           }}
                           title="Clear order and immediately free table"
                         >
-                          <DoorOpen size={13} /> Free
+                          <DoorOpen size={15} /> Free
                         </button>
                       )}
                     </div>
