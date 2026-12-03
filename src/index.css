@@ -9148,8 +9148,8 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator:hover {
   }
 }
 
-.orders-modal-root,
-.tm-root {
+.orders-modal-root > :not(.orders-topbar-row1),
+.tm-root > :not(.tm-controls-bar) {
   animation: posWorkspaceEnter 0.14s cubic-bezier(0.22, 1, 0.36, 1);
   will-change: transform, opacity;
 }
@@ -16960,8 +16960,8 @@ button:active:not(:disabled),
   }
 }
 
-.orders-modal-root,
-.tm-root {
+.orders-modal-root > :not(.orders-topbar-row1),
+.tm-root > :not(.tm-controls-bar) {
   animation: posWorkspaceEnter 0.14s cubic-bezier(0.22, 1, 0.36, 1);
   will-change: transform, opacity;
 }
@@ -36590,8 +36590,8 @@ html.dark .form-input.customer-modal-input:focus {
   }
 }
 
-.orders-modal-root,
-.tm-root {
+.orders-modal-root > :not(.orders-topbar-row1),
+.tm-root > :not(.tm-controls-bar) {
   animation: posWorkspaceEnter 0.14s cubic-bezier(0.22, 1, 0.36, 1);
   will-change: transform, opacity;
 }
