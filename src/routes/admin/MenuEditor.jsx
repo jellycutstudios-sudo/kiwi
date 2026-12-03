@@ -3206,6 +3206,25 @@ export default function MenuEditor() {
                   </div>
                 </div>
 
+                {(Number(itemForm.price) || 0) <= 0 &&
+                  (itemForm.modifierGroups ?? []).length > 0 &&
+                  !(itemForm.modifierGroups ?? []).some(g => g.required) &&
+                  (itemForm.modifierGroups ?? []).some(g => (g.options ?? []).some(o => (Number(o?.priceAdd) || 0) > 0)) && (
+                    <div
+                      style={{
+                        padding: '10px 12px',
+                        borderRadius: '10px',
+                        fontSize: '12px',
+                        lineHeight: 1.4,
+                        background: 'color-mix(in srgb, var(--warning) 12%, transparent)',
+                        border: '1px solid color-mix(in srgb, var(--warning) 30%, transparent)',
+                        color: 'var(--warning)',
+                      }}
+                    >
+                      Base price is 0 and all groups are set to <strong>Optional Extras</strong>. Switch a portion group to <strong>Portion (Pick 1)</strong> if cashiers should always select one option.
+                    </div>
+                  )}
+
                 {/* Collapsible Modifier Groups List */}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                   {(itemForm.modifierGroups ?? []).map((group, gIdx) => {

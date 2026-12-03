@@ -863,7 +863,13 @@ function ClassicModifierPicker({ item, currency, onConfirm, onClose, initialModi
     }
     return (selections[group.id]?.length ?? 0) > 0;
   };
-  const isValid = modifierGroups.every(isGroupSatisfied);
+  const hasAnyPricedOption = modifierGroups.some(g =>
+    (g.options || []).some(o => (Number(o?.priceAdd) || 0) > 0)
+  );
+  const hasAnySelection = hasMultiQtySelections
+    || Object.values(selections).some(arr => Array.isArray(arr) && arr.length > 0);
+  const requiresSelectionForZeroBase = basePrice <= 0 && hasAnyPricedOption && !hasAnySelection;
+  const isValid = modifierGroups.every(isGroupSatisfied) && !requiresSelectionForZeroBase;
 
   const handleSubmit = () => {
     if (!isValid) return;
