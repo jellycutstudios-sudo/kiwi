@@ -24634,21 +24634,66 @@ html.dark .btn-secondary:hover {
 
 /* ── Orders Center & Kitchen Pass Redesign ── */
 .orders-topbar-row1 {
-  padding: 10px 14px;
+  padding: 10px 16px;
   border-bottom: 1px solid var(--color-separator, #e5e7eb);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 12px;
   background: var(--color-bg-elevated, #ffffff);
   flex-shrink: 0;
   flex-wrap: nowrap;
-  overflow-x: auto;
-  scrollbar-width: none;
+  overflow: visible;
+  position: relative;
+  z-index: 20;
 }
 
-.orders-topbar-row1::-webkit-scrollbar {
-  display: none;
+.orders-topbar-dropdown {
+  position: absolute;
+  top: calc(100% + 6px);
+  min-width: 184px;
+  padding: 6px;
+  border-radius: 12px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.16);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  z-index: 50;
+}
+
+[data-theme="dark"] .orders-topbar-dropdown {
+  background: #1e2430;
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+}
+
+.orders-topbar-dropdown-item {
+  width: 100%;
+  min-height: 38px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-size: 13px;
+  font-weight: 650;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.orders-topbar-dropdown-item:hover {
+  background: rgba(148, 163, 184, 0.14);
+}
+
+.orders-topbar-dropdown-item.is-active {
+  background: rgba(59, 130, 246, 0.16);
+  color: #3b82f6;
 }
 
 [data-theme="dark"] .orders-topbar-row1 {

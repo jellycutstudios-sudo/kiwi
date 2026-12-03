@@ -193,6 +193,8 @@ export default function ActiveOrdersModal({
   const [mobileDetailOpen, setMobileDetailOpen] = useState(false);
   const [confirmVoidId, setConfirmVoidId] = useState(null);
   const [filterType, setFilterType] = useState(initialFilter);
+  const [showChannelMenu, setShowChannelMenu] = useState(false);
+  const [showLayoutMenu, setShowLayoutMenu] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [settlingId, setSettlingId] = useState(null);
   const [expandedOrderIds, setExpandedOrderIds] = useState(new Set());
@@ -801,20 +803,79 @@ export default function ActiveOrdersModal({
           <span className="orders-topbar-divider" aria-hidden="true" />
 
           {activeTab === 'open' ? (
-            <div className="orders-filter-pills">
-              <button
-                type="button"
-                onClick={() => setFilterType('all')}
-                aria-label={`All Open (${runningOrders.length})`}
-                className={`orders-filter-chip ${filterType === 'all' ? 'is-active' : ''}`}
-              >
-                <span>All</span>
-              </button>
+            <div className="orders-filter-pills" style={{ position: 'relative' }}>
+              <div style={{ position: 'relative' }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowChannelMenu(prev => !prev);
+                    setShowLayoutMenu(false);
+                  }}
+                  aria-haspopup="menu"
+                  aria-expanded={showChannelMenu}
+                  aria-label="Filter by order type"
+                  className={`orders-filter-chip ${filterType !== 'all' ? 'is-active' : ''}`}
+                  style={{ gap: 6 }}
+                >
+                  <span>
+                    {filterType === 'dine-in'
+                      ? `Dine-In (${dineInCount})`
+                      : filterType === 'takeaway'
+                        ? `Takeaway (${takeawayCount})`
+                        : filterType === 'delivery'
+                          ? `Delivery (${deliveryCount})`
+                          : filterType === 'online'
+                            ? `Online (${onlineCount})`
+                            : filterType === 'ready'
+                              ? `Ready (${readyCount})`
+                              : filterType === 'needs_approval'
+                                ? `Approval (${pendingOnlineCount})`
+                                : `All (${runningOrders.length})`}
+                  </span>
+                  <ChevronDown size={14} />
+                </button>
+
+                {showChannelMenu && (
+                  <div
+                    role="menu"
+                    className="orders-topbar-dropdown"
+                    style={{ left: 0 }}
+                  >
+                    {[
+                      { key: 'all', label: 'All Types', count: runningOrders.length, icon: null },
+                      { key: 'dine-in', label: 'Dine-In', count: dineInCount, icon: <Utensils size={14} /> },
+                      { key: 'takeaway', label: 'Takeaway', count: takeawayCount, icon: <ShoppingBag size={14} /> },
+                      { key: 'delivery', label: 'Delivery', count: deliveryCount, icon: <Bike size={14} /> },
+                      ...(onlineCount > 0 ? [{ key: 'online', label: 'Online', count: onlineCount, icon: <Globe size={14} /> }] : []),
+                    ].map(opt => (
+                      <button
+                        key={opt.key}
+                        type="button"
+                        role="menuitem"
+                        className={`orders-topbar-dropdown-item ${filterType === opt.key ? 'is-active' : ''}`}
+                        onClick={() => {
+                          setFilterType(opt.key);
+                          setShowChannelMenu(false);
+                        }}
+                      >
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                          {opt.icon}
+                          <span>{opt.label}</span>
+                        </span>
+                        <span className="orders-chip-count">{opt.count}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
 
               {pendingOnlineCount > 0 && (
                 <button
                   type="button"
-                  onClick={() => setFilterType('needs_approval')}
+                  onClick={() => {
+                    setFilterType(prev => (prev === 'needs_approval' ? 'all' : 'needs_approval'));
+                    setShowChannelMenu(false);
+                  }}
                   aria-label={`Needs Approval (${pendingOnlineCount})`}
                   title={`Needs Approval (${pendingOnlineCount})`}
                   className={`orders-filter-chip is-alert ${filterType === 'needs_approval' ? 'is-active' : ''}`}
@@ -827,7 +888,10 @@ export default function ActiveOrdersModal({
               {readyCount > 0 && (
                 <button
                   type="button"
-                  onClick={() => setFilterType('ready')}
+                  onClick={() => {
+                    setFilterType(prev => (prev === 'ready' ? 'all' : 'ready'));
+                    setShowChannelMenu(false);
+                  }}
                   aria-label={`Ready (${readyCount})`}
                   title={`Ready for Pickup (${readyCount})`}
                   className={`orders-filter-chip is-ready ${filterType === 'ready' ? 'is-active' : ''}`}
@@ -836,55 +900,6 @@ export default function ActiveOrdersModal({
                   <span className="orders-chip-count">{readyCount}</span>
                 </button>
               )}
-
-              {onlineCount > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setFilterType('online')}
-                  aria-label={`Online (${onlineCount})`}
-                  title={`Online (${onlineCount})`}
-                  className={`orders-filter-chip is-online ${filterType === 'online' ? 'is-active' : ''}`}
-                >
-                  <Globe size={15} />
-                  <span className="orders-chip-count">{onlineCount}</span>
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={() => setFilterType('dine-in')}
-                aria-label={`Dine In (${dineInCount})`}
-                title={`Dine In (${dineInCount})`}
-                className={`orders-filter-chip ${filterType === 'dine-in' ? 'is-active' : ''} ${dineInCount === 0 ? 'is-empty' : ''}`}
-              >
-                <Utensils size={14} />
-                <span>Dine-In</span>
-                {dineInCount > 0 && <span className="orders-chip-count">{dineInCount}</span>}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setFilterType('takeaway')}
-                aria-label={`Takeaway (${takeawayCount})`}
-                title={`Takeaway (${takeawayCount})`}
-                className={`orders-filter-chip ${filterType === 'takeaway' ? 'is-active' : ''} ${takeawayCount === 0 ? 'is-empty' : ''}`}
-              >
-                <ShoppingBag size={14} />
-                <span>Takeaway</span>
-                {takeawayCount > 0 && <span className="orders-chip-count">{takeawayCount}</span>}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setFilterType('delivery')}
-                aria-label={`Delivery (${deliveryCount})`}
-                title={`Delivery (${deliveryCount})`}
-                className={`orders-filter-chip is-delivery ${filterType === 'delivery' ? 'is-active' : ''} ${deliveryCount === 0 ? 'is-empty' : ''}`}
-              >
-                <Bike size={14} />
-                <span>Delivery</span>
-                {deliveryCount > 0 && <span className="orders-chip-count">{deliveryCount}</span>}
-              </button>
             </div>
           ) : (
             <div className="orders-filter-pills" role="group" aria-label="Date range">
@@ -951,34 +966,54 @@ export default function ActiveOrdersModal({
                 <Printer size={15} />
               </button>
 
-              <div className="orders-view-switcher">
+              <div className="orders-view-switcher" style={{ position: 'relative' }}>
                 <button
                   type="button"
-                  onClick={() => setViewMode('split')}
-                  className={`orders-view-btn ${viewMode === 'split' ? 'active' : ''}`}
-                  title="Split View"
-                  aria-label="Split View"
+                  onClick={() => {
+                    setShowLayoutMenu(prev => !prev);
+                    setShowChannelMenu(false);
+                  }}
+                  aria-haspopup="menu"
+                  aria-expanded={showLayoutMenu}
+                  aria-label="Layout"
+                  title="Switch Layout"
+                  className="orders-view-btn active"
+                  style={{ width: 'auto', padding: '0 10px', gap: 5 }}
                 >
-                  <Columns2 size={16} />
+                  {viewMode === 'table' ? <LayoutList size={16} /> : viewMode === 'cards' ? <LayoutGrid size={16} /> : <Columns2 size={16} />}
+                  <ChevronDown size={13} />
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setViewMode('table')}
-                  className={`orders-view-btn ${viewMode === 'table' ? 'active' : ''}`}
-                  title="Table View"
-                  aria-label="Table View"
-                >
-                  <LayoutList size={16} />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setViewMode('cards')}
-                  className={`orders-view-btn ${viewMode === 'cards' ? 'active' : ''}`}
-                  title="Cards View"
-                  aria-label="Cards View"
-                >
-                  <LayoutGrid size={16} />
-                </button>
+
+                {showLayoutMenu && (
+                  <div
+                    role="menu"
+                    className="orders-topbar-dropdown"
+                    style={{ right: 0 }}
+                  >
+                    {[
+                      { key: 'split', label: 'Split View', icon: <Columns2 size={15} /> },
+                      { key: 'table', label: 'Table View', icon: <LayoutList size={15} /> },
+                      { key: 'cards', label: 'Cards View', icon: <LayoutGrid size={15} /> },
+                    ].map(opt => (
+                      <button
+                        key={opt.key}
+                        type="button"
+                        role="menuitem"
+                        aria-label={opt.label}
+                        className={`orders-topbar-dropdown-item ${viewMode === opt.key ? 'is-active' : ''}`}
+                        onClick={() => {
+                          setViewMode(opt.key);
+                          setShowLayoutMenu(false);
+                        }}
+                      >
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                          {opt.icon}
+                          <span>{opt.label}</span>
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             </>
           )}

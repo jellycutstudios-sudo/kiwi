@@ -83,8 +83,9 @@ describe('Orders Center & Kitchen Pass Redesign', () => {
     expect(screen.getAllByText(/Buffalo Wings/i).length).toBeGreaterThan(0);
     expect(document.getElementById('orders-mark-ready-btn')).toBeInTheDocument();
 
-    // Switch to Table View and verify table columns
-    fireEvent.click(screen.getByRole('button', { name: /Table View/i }));
+    // Switch to Table View via Layout dropdown and verify table columns
+    fireEvent.click(screen.getByRole('button', { name: /^Layout$/i }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Table View/i }));
     expect(screen.getByText('Time')).toBeInTheDocument();
     expect(screen.getByText('Order / Table')).toBeInTheDocument();
     expect(screen.getByText('Items Summary')).toBeInTheDocument();
@@ -137,17 +138,18 @@ describe('Orders Center & Kitchen Pass Redesign', () => {
       />
     );
 
-    const cardsToggle = screen.getByRole('button', { name: /Cards View/i });
+    fireEvent.click(screen.getByRole('button', { name: /^Layout$/i }));
+    const cardsToggle = screen.getByRole('menuitem', { name: /Cards View/i });
     fireEvent.click(cardsToggle);
 
-    expect(cardsToggle.className).toContain('active');
     if (typeof localStorage !== 'undefined' && typeof localStorage.getItem === 'function') {
       expect(localStorage.getItem('kiwi_orders_view_mode')).toBe('cards');
     }
 
-    // Cards view rendered
-    const tableToggle = screen.getByRole('button', { name: /Table View/i });
-    expect(tableToggle).toBeInTheDocument();
+    // Re-open Layout dropdown and verify active state & Table View option
+    fireEvent.click(screen.getByRole('button', { name: /^Layout$/i }));
+    expect(screen.getByRole('menuitem', { name: /Cards View/i }).className).toContain('is-active');
+    expect(screen.getByRole('menuitem', { name: /Table View/i })).toBeInTheDocument();
   });
 
   it('switches to Paid Bills tab smoothly', () => {
