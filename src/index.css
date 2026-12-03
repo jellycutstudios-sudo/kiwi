@@ -25010,7 +25010,7 @@ html.dark .btn-secondary:hover {
 
 .orders-search-wrap {
   position: relative;
-  width: clamp(135px, 14vw, 175px);
+  width: clamp(160px, 16vw, 210px);
   max-width: 100%;
   flex-shrink: 0;
 }
@@ -35001,7 +35001,7 @@ html.dark #pos-spotlight-search-input:focus-visible,
   gap: 8px !important;
 }
 
-/* Back button & 40px utility buttons (Light Cloudflare default + Dark Obsidian override) */
+/* Back button & 40px utility buttons (Unified borderless clean style) */
 .tm-controls-bar .tm-pos-back-btn,
 .tm-controls-bar .tm-back-to-pos-btn,
 .tm-controls-bar .tm-pill,
@@ -35011,21 +35011,38 @@ html.dark #pos-spotlight-search-input:focus-visible,
 .kds-compact-header .kds-more-trigger,
 .kds-compact-header .kds-muted-pill,
 .orders-topbar-row1 .orders-back-btn,
-.orders-topbar-row1 .orders-print-toggle {
+.orders-topbar-row1 .orders-print-toggle,
+.orders-topbar-row1 .orders-filter-chip,
+.orders-topbar-row1 .orders-view-btn {
   height: 40px !important;
   min-height: 40px !important;
   border-radius: 10px !important;
-  background: var(--surface-card) !important;
-  border: 1px solid var(--border-default) !important;
+  background: rgba(15, 23, 42, 0.05) !important;
+  border: none !important;
   color: var(--text-primary) !important;
   font-size: 13px !important;
   font-weight: 700 !important;
-  box-shadow: var(--shadow-xs) !important;
+  box-shadow: none !important;
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
   gap: 6px !important;
   cursor: pointer !important;
+}
+
+.orders-topbar-row1 .orders-view-switcher {
+  background: transparent !important;
+  border: none !important;
+  padding: 0 !important;
+  box-shadow: none !important;
+}
+
+.orders-topbar-row1 .orders-search-input {
+  height: 40px !important;
+  border-radius: 10px !important;
+  border: none !important;
+  background: rgba(15, 23, 42, 0.05) !important;
+  box-shadow: none !important;
 }
 
 .tm-controls-bar .tm-pos-back-btn,
@@ -35044,7 +35061,7 @@ html.dark #pos-spotlight-search-input:focus-visible,
   padding: 0 !important;
 }
 
-/* Segmented tab containers (Unified Light & Dark) */
+/* Segmented tab containers (Unified Light & Dark, borderless) */
 .tm-controls-bar .tm-floor-tabs,
 .tm-controls-bar .tm-floor-tabs-group,
 .kds-compact-header .kds-tabs-segmented,
@@ -35058,8 +35075,8 @@ html.dark #pos-spotlight-search-input:focus-visible,
   gap: 4px !important;
   padding: 3px !important;
   border-radius: 10px !important;
-  background: var(--surface-subtle) !important;
-  border: 1px solid var(--border-default) !important;
+  background: rgba(15, 23, 42, 0.05) !important;
+  border: none !important;
 }
 
 .tm-controls-bar .tm-floor-tab,
@@ -35093,6 +35110,7 @@ html.dark #pos-spotlight-search-input:focus-visible,
 .orders-topbar-row1 .orders-seg-tab.active {
   background: var(--surface-card) !important;
   color: var(--accent-primary) !important;
+  border: none !important;
   box-shadow: var(--shadow-xs) !important;
 }
 
@@ -35105,9 +35123,12 @@ html.dark #pos-spotlight-search-input:focus-visible,
 [data-theme="dark"] .kds-compact-header .kds-more-trigger,
 [data-theme="dark"] .kds-compact-header .kds-muted-pill,
 [data-theme="dark"] .orders-topbar-row1 .orders-back-btn,
-[data-theme="dark"] .orders-topbar-row1 .orders-print-toggle {
-  background: var(--surface-subtle) !important;
-  border: 1px solid var(--border-default) !important;
+[data-theme="dark"] .orders-topbar-row1 .orders-print-toggle,
+[data-theme="dark"] .orders-topbar-row1 .orders-filter-chip,
+[data-theme="dark"] .orders-topbar-row1 .orders-view-btn,
+[data-theme="dark"] .orders-topbar-row1 .orders-search-input {
+  background: rgba(255, 255, 255, 0.07) !important;
+  border: none !important;
   color: var(--text-primary) !important;
   box-shadow: none !important;
 }
@@ -35117,8 +35138,8 @@ html.dark #pos-spotlight-search-input:focus-visible,
 [data-theme="dark"] .kds-compact-header .kds-tabs-segmented,
 [data-theme="dark"] .kds-compact-header .kds-header-stations,
 [data-theme="dark"] .orders-topbar-row1 .orders-segmented-tabs {
-  background: rgba(0, 0, 0, 0.35) !important;
-  border: 1px solid var(--border-default) !important;
+  background: rgba(0, 0, 0, 0.28) !important;
+  border: none !important;
 }
 
 [data-theme="dark"] .tm-controls-bar .tm-floor-tab,
@@ -35136,11 +35157,13 @@ html.dark #pos-spotlight-search-input:focus-visible,
 }
 
 [data-theme="dark"] .tm-controls-bar .tm-floor-tab--active,
+:root[data-theme="dark"] .tm-controls-bar .tm-floor-tab--active,
 [data-theme="dark"] .kds-compact-header .kds-tab-btn.active,
 [data-theme="dark"] .kds-compact-header .kds-station-chip.active,
 [data-theme="dark"] .orders-topbar-row1 .orders-seg-tab.active {
   background: #3b82f6 !important;
   color: #ffffff !important;
+  border: none !important;
   box-shadow: 0 2px 8px rgba(59, 130, 246, 0.35) !important;
 }
 
