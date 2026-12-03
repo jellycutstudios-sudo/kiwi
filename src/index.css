@@ -18594,11 +18594,6 @@ html.dark .settings-nav-item.active .settings-nav-icon {
     }
   }
 
-  /* Hide duplicate top operations strip on mobile (Tables & Orders live in bottom thumb dock) */
-  .pos-operations-strip {
-    display: none !important;
-  }
-
   /* Mobile POS Bottom Action Dock (Thumb-Zone Ergonomics) */
   .pos-mobile-bottom-dock {
     display: flex !important;
@@ -18634,7 +18629,7 @@ html.dark .settings-nav-item.active .settings-nav-icon {
     pointer-events: auto !important;
     display: flex !important;
     align-items: center !important;
-    gap: 6px !important;
+    gap: 10px !important;
     min-width: 0 !important;
     flex: 0 0 auto !important;
   }
@@ -18646,16 +18641,16 @@ html.dark .settings-nav-item.active .settings-nav-icon {
     justify-content: flex-end !important;
     flex: 1 1 0% !important;
     min-width: 0 !important;
-    margin-left: 4px !important;
+    margin-left: 8px !important;
   }
 
-  /* Unified Dock Icon Buttons */
+  /* Unified Dock Icon Buttons (48x48 spacious touch targets) */
   .pos-mobile-dock-icon-btn,
   .pos-mobile-dock-view-btn,
   .pos-mobile-dock-btn {
-    height: 44px !important;
-    width: 44px !important;
-    min-width: 44px !important;
+    height: 48px !important;
+    width: 48px !important;
+    min-width: 48px !important;
     padding: 0 !important;
     gap: 6px !important;
     border-radius: 12px !important;
@@ -18845,7 +18840,7 @@ html.dark .settings-nav-item.active .settings-nav-icon {
     top: auto !important;
     margin: 0 !important;
     width: 100% !important;
-    height: 44px !important;
+    height: 48px !important;
     border-radius: 12px !important;
     padding: 0 12px !important;
     font-size: 14px !important;
@@ -18889,8 +18884,8 @@ html.dark .settings-nav-item.active .settings-nav-icon {
   .pos-mobile-dock-cart-btn.empty,
   .pos-mobile-bottom-dock .mobile-cart-toggle-bar.empty {
     width: 100% !important;
-    height: 44px !important;
-    padding: 0 12px !important;
+    height: 48px !important;
+    padding: 0 14px !important;
     border-radius: 12px !important;
   }
 
@@ -18998,9 +18993,9 @@ html.dark .settings-nav-item.active .settings-nav-icon {
     .pos-mobile-dock-icon-btn,
     .pos-mobile-dock-view-btn,
     .pos-mobile-dock-btn {
-      width: 44px !important;
-      height: 44px !important;
-      min-width: 44px !important;
+      width: 48px !important;
+      height: 48px !important;
+      min-width: 48px !important;
       border-radius: 12px !important;
       padding: 0 !important;
       justify-content: center !important;
@@ -19016,15 +19011,15 @@ html.dark .settings-nav-item.active .settings-nav-icon {
     }
 
     .pos-mobile-dock-left {
-      gap: 5px !important;
+      gap: 8px !important;
     }
 
     .pos-mobile-dock-icon-btn,
     .pos-mobile-dock-view-btn,
     .pos-mobile-dock-btn {
-      width: 40px !important;
-      height: 40px !important;
-      min-width: 40px !important;
+      width: 44px !important;
+      height: 44px !important;
+      min-width: 44px !important;
       border-radius: 11px !important;
     }
 

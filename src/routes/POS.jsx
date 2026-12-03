@@ -2976,7 +2976,7 @@ export default function POS() {
                 title="Browse categories"
                 aria-label="Browse categories"
               >
-                <LayoutGrid size={18} className="dock-icon-grid" />
+                <LayoutGrid size={19} className="dock-icon-grid" />
                 <span className="dock-btn-label">
                   {activeCat === 'all'
                     ? 'Categories'
@@ -2984,39 +2984,6 @@ export default function POS() {
                       ? 'Offers'
                       : (categories.find(c => c.id === activeCat)?.name || 'Categories')}
                 </span>
-              </button>
-              {(restaurant?.features?.table || modes.includes('table')) && !isBillOnly && (
-                <button
-                  type="button"
-                  id="pos-mobile-tables-btn"
-                  className={`pos-mobile-dock-icon-btn is-tables ${tableName ? 'has-table' : ''}`}
-                  onClick={() => {
-                    hapticTap('light');
-                    setTableSelAction('assign');
-                    setShowTableSel(true);
-                  }}
-                  title={tableName ? `Table ${tableName}` : 'Tables'}
-                  aria-label="Tables"
-                >
-                  <Armchair size={18} />
-                </button>
-              )}
-              <button
-                type="button"
-                id="pos-mobile-orders-btn"
-                className={`pos-mobile-dock-icon-btn is-orders ${readyOrdersCount > 0 ? 'has-ready' : runningOrders.length > 0 ? 'has-live' : ''}`}
-                onClick={() => {
-                  hapticTap('light');
-                  openActiveOrdersModal(readyOrdersCount > 0 ? 'ready' : 'all');
-                }}
-                title="Active Orders"
-                aria-label="Active Orders"
-                style={{ position: 'relative' }}
-              >
-                <Receipt size={18} />
-                {runningOrders.length > 0 && (
-                  <span style={{ position: 'absolute', top: 7, right: 7, width: 7, height: 7, borderRadius: '50%', background: readyOrdersCount > 0 ? '#10b981' : '#f59e0b' }} />
-                )}
               </button>
               <button
                 type="button"
@@ -3029,7 +2996,7 @@ export default function POS() {
                 title="Search Menu"
                 aria-label="Search Menu"
               >
-                <Search size={18} />
+                <Search size={19} />
               </button>
             </div>
 
