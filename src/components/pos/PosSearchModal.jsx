@@ -139,11 +139,11 @@ export default function PosSearchModal({
     <div
       className="modal-overlay pos-spotlight-overlay"
       onClick={e => e.target === e.currentTarget && onClose()}
-      style={{ zIndex: 9995, alignItems: 'flex-start', paddingTop: 'min(9vh, 64px)' }}
+      style={{ zIndex: 9995, alignItems: 'flex-start', paddingTop: 'min(6vh, 48px)' }}
     >
       <div
         className="modal pos-spotlight-modal animate-slide-up"
-        style={{ maxWidth: 500, width: 'min(500px, 94vw)' }}
+        style={{ maxWidth: 660, width: 'min(660px, 94vw)' }}
         role="dialog"
         aria-modal="true"
         aria-label="Search menu items"
@@ -151,7 +151,7 @@ export default function PosSearchModal({
         {/* Clean Pill Input Header (Zero browser outline box) */}
         <div className="pos-spotlight-header">
           <div className="pos-spotlight-input-shell">
-            <Search size={16} className="pos-spotlight-search-icon" />
+            <Search size={20} className="pos-spotlight-search-icon" />
             <input
               ref={inputRef}
               id="pos-spotlight-search-input"
@@ -161,7 +161,7 @@ export default function PosSearchModal({
               autoCorrect="off"
               spellCheck={false}
               className="pos-spotlight-input"
-              placeholder="Search dish, #code, or 101*2..."
+              placeholder="Search dish or #code..."
               value={query}
               onChange={e => setQuery(e.target.value)}
               onKeyDown={e => {
@@ -182,7 +182,7 @@ export default function PosSearchModal({
                 }}
                 aria-label="Clear search query"
               >
-                <X size={13} />
+                <X size={16} />
               </button>
             )}
           </div>
@@ -193,7 +193,7 @@ export default function PosSearchModal({
             onClick={onClose}
             aria-label="Close search"
           >
-            <X size={15} />
+            <X size={20} />
           </button>
         </div>
 
@@ -292,7 +292,7 @@ export default function PosSearchModal({
                         {formattedPrice}
                       </span>
                       <span className={`pos-spotlight-result-plus ${isTop && addQty > 1 ? 'is-qty' : ''}`}>
-                        {isTop && addQty > 1 ? `+${addQty}` : <Plus size={14} strokeWidth={2.4} />}
+                        {isTop && addQty > 1 ? `+${addQty}` : <Plus size={18} strokeWidth={2.5} />}
                       </span>
                     </div>
                   </button>
@@ -300,14 +300,6 @@ export default function PosSearchModal({
               })}
             </div>
           )}
-        </div>
-
-        {/* Minimal Footer */}
-        <div className="pos-spotlight-footer">
-          <span>
-            Try <code>101*2</code> + <kbd>Enter</kbd> to add qty
-          </span>
-          <span>Tap item to add</span>
         </div>
       </div>
     </div>
