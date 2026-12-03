@@ -63,6 +63,7 @@ export default function WaiterReadySlidePopup() {
   const [servingOrderId, setServingOrderId] = useState(null);
   const [isExpanded, setIsExpanded] = useState(false);
   const [isQueueOpen, setIsQueueOpen] = useState(false);
+  const [isCollapsedToNotif, setIsCollapsedToNotif] = useState(false);
   const currentOrderIdRef = useRef(null);
   const notifiedOrderIdsRef = useRef(new Set());
   const hasSeededReadyRef = useRef(false);
@@ -123,6 +124,7 @@ export default function WaiterReadySlidePopup() {
       const newlyReady = readyOrdersList.filter(o => !notifiedOrderIdsRef.current.has(o.id));
       if (newlyReady.length > 0) {
         newlyReady.forEach(o => notifiedOrderIdsRef.current.add(o.id));
+        setIsCollapsedToNotif(false);
 
         const isCashier = userRole === 'cashier';
         const isWaiter = isFloorStaff || isManagerOrAdmin;
@@ -168,6 +170,15 @@ export default function WaiterReadySlidePopup() {
       setCurrentOrder(null);
     }
   }, [readyOrdersList, chimeTone, isVibrateEnabled, notificationConfig, userRole, isFloorStaff, isManagerOrAdmin]);
+
+  // Auto-collapse banner into a compact top notification pill after 15s if untouched
+  useEffect(() => {
+    if (!currentOrder || isCollapsedToNotif || isExpanded || isQueueOpen || isServing) return;
+    const timer = setTimeout(() => {
+      setIsCollapsedToNotif(true);
+    }, 15000);
+    return () => clearTimeout(timer);
+  }, [currentOrder, isCollapsedToNotif, isExpanded, isQueueOpen, isServing]);
 
   // Tab Title Flashing
   useEffect(() => {
@@ -336,19 +347,66 @@ export default function WaiterReadySlidePopup() {
 
   const isOnPosRoute = location.pathname === '/pos';
 
+  if (isCollapsedToNotif) {
+    return (
+      <button
+        type="button"
+        id="waiter-ready-ambient-banner"
+        className={isOnPosRoute ? 'on-pos' : undefined}
+        onClick={() => setIsCollapsedToNotif(false)}
+        title="Tap to view ready orders"
+        style={{
+          position: 'fixed',
+          top: 'calc(12px + env(safe-area-inset-top, 0px))',
+          left: '50%',
+          transform: 'translateX(-50%)',
+          zIndex: 99999,
+          height: 40,
+          padding: '0 16px',
+          borderRadius: 9999,
+          background: 'rgba(16, 19, 26, 0.94)',
+          backdropFilter: 'blur(16px)',
+          WebkitBackdropFilter: 'blur(16px)',
+          border: isTakeaway
+            ? '1px solid rgba(245, 158, 11, 0.45)'
+            : '1px solid rgba(16, 185, 129, 0.45)',
+          boxShadow: '0 8px 20px rgba(0, 0, 0, 0.4)',
+          color: '#ffffff',
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: 8,
+          fontSize: 13.5,
+          fontWeight: 800,
+          cursor: 'pointer',
+          userSelect: 'none',
+        }}
+      >
+        <span
+          style={{
+            width: 8,
+            height: 8,
+            borderRadius: '50%',
+            background: isTakeaway ? '#fbbf24' : '#34d399',
+          }}
+        />
+        <span>{readyOrdersList.length} Ready · {displayTitle}</span>
+      </button>
+    );
+  }
+
   return (
     <div
       id="waiter-ready-ambient-banner"
       className={isOnPosRoute ? 'on-pos' : undefined}
       style={{
         position: 'fixed',
-        bottom: 16,
+        top: 'calc(12px + env(safe-area-inset-top, 0px))',
         left: '50%',
         transform: 'translateX(-50%)',
         zIndex: 99999,
         maxWidth: 500,
         width: 'calc(100vw - 24px)',
-        background: 'rgba(11, 18, 33, 0.94)',
+        background: 'rgba(16, 19, 26, 0.94)',
         backdropFilter: 'blur(20px)',
         WebkitBackdropFilter: 'blur(20px)',
         borderRadius: 16,
@@ -359,7 +417,7 @@ export default function WaiterReadySlidePopup() {
         padding: '8px 12px',
         color: '#ffffff',
         fontFamily: 'var(--font-family)',
-        animation: 'foodReadySlideUp 0.24s cubic-bezier(0.16, 1, 0.3, 1)',
+        animation: 'foodReadySlideDown 0.24s cubic-bezier(0.16, 1, 0.3, 1)',
         userSelect: 'none',
       }}
     >
