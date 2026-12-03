@@ -4,7 +4,7 @@ import { useMenuStore } from '../../stores/menuStore';
 import { useBusinessConfig } from '../../hooks/useBusinessConfig';
 import { collection, addDoc, updateDoc, deleteDoc, doc, getDocs } from 'firebase/firestore';
 import { db, auth } from '../../firebase';
-import { Plus, Edit2, Trash2, X, LayoutGrid, List, Search, ChevronDown, ChevronUp, ChevronsUpDown, Camera, ChevronRight, FileSpreadsheet, Languages, Sparkles, GripVertical, ArrowRight, ArrowUpDown, Check, ChevronLeft, Layers, Maximize2, Flame } from 'lucide-react';
+import { Plus, Edit2, Trash2, X, LayoutGrid, List, Search, ChevronDown, ChevronUp, ChevronsUpDown, Camera, ChevronRight, FileSpreadsheet, Languages, Sparkles, GripVertical, ArrowRight, ArrowUpDown, Check, ChevronLeft, Layers, Maximize2, Flame, Copy } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { formatCurrency } from '../../utils/formatCurrency';
 import { getKitchenStations } from '../../utils/stations';
@@ -3301,6 +3301,25 @@ export default function MenuEditor() {
                       modifierGroups: f.modifierGroups.filter((_, idx) => idx !== gIdx),
                     }));
                   };
+                  const duplicateGroup = (gIdx) => {
+                    const stamp = Date.now();
+                    setItemForm(f => {
+                      const source = f.modifierGroups[gIdx];
+                      if (!source) return f;
+                      const cloned = {
+                        ...source,
+                        id: `${stamp}-grp-${Math.random().toString(36).slice(2, 7)}`,
+                        name: source.name?.trim() ? `${source.name.trim()} (Copy)` : '',
+                        options: (source.options ?? []).map((opt, oIdx) => ({
+                          ...opt,
+                          id: `${stamp}-opt-${oIdx}-${Math.random().toString(36).slice(2, 7)}`,
+                        })),
+                      };
+                      const next = [...f.modifierGroups];
+                      next.splice(gIdx + 1, 0, cloned);
+                      return { ...f, modifierGroups: next };
+                    });
+                  };
 
                   return (itemForm.modifierGroups ?? []).map((group, gIdx) => {
                     const isPortionType = group.required && group.maxSelect === 1;
@@ -3341,7 +3360,17 @@ export default function MenuEditor() {
                             </div>
                           </div>
 
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }} onClick={(e) => e.stopPropagation()}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }} onClick={(e) => e.stopPropagation()}>
+                            <button
+                              type="button"
+                              onClick={() => duplicateGroup(gIdx)}
+                              className="modifier-group-action-btn"
+                              title="Duplicate group"
+                              aria-label="Duplicate group"
+                            >
+                              <Copy size={14} />
+                            </button>
+
                             <button
                               type="button"
                               onClick={() => toggleGroupCollapse(group.id)}
