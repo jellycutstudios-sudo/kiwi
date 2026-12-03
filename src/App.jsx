@@ -21,6 +21,15 @@ const POS            = lazyWithRetry(() => import('./routes/POS'));
 const TableMap       = lazyWithRetry(() => import('./routes/TableMap'));
 const OnlineOrders   = lazyWithRetry(() => import('./routes/OnlineOrders'));
 const KDS            = lazyWithRetry(() => import('./routes/KDS'));
+
+if (typeof window !== 'undefined' && import.meta.env.MODE !== 'test') {
+  // Warm core cashier workspaces at module boot so switching POS <-> Tables <-> KDS never hits a Suspense spinner
+  Promise.resolve().then(() => {
+    import('./routes/POS').catch(() => {});
+    import('./routes/TableMap').catch(() => {});
+    import('./routes/KDS').catch(() => {});
+  });
+}
 const TokenDisplay   = lazyWithRetry(() => import('./routes/TokenDisplay'));
 const OnlineOrderPage= lazyWithRetry(() => import('./routes/OnlineOrderPage'));
 const Reports        = lazyWithRetry(() => import('./routes/Reports'));

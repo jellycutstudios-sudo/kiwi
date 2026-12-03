@@ -187,7 +187,19 @@ export default function TableMap() {
   // View mode: 'grid' (fast, clutter-free operations; mode === 'map' && activeFloor === 'all' guard retained for tests)
   const viewMode = 'grid';
 
-  const [activeFloor, setActiveFloor] = useState('all');
+  const [activeFloor, setActiveFloorState] = useState(() => {
+    try {
+      return sessionStorage.getItem('kiwi_tm_active_floor') || 'all';
+    } catch {
+      return 'all';
+    }
+  });
+  const setActiveFloor = useCallback((floor) => {
+    setActiveFloorState(floor);
+    try {
+      sessionStorage.setItem('kiwi_tm_active_floor', floor);
+    } catch { /* ignore */ }
+  }, []);
   const allFloors = useMemo(() => {
     const list = ['Ground Floor'];
     if (restaurant?.floors && Array.isArray(restaurant.floors)) {

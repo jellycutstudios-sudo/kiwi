@@ -603,7 +603,19 @@ export default function POS() {
   const trimmedSearch = typeof search === 'string' ? search.trim() : '';
   const isShowingCategoryCards = isCategoryFirst && catFirstOverview && !trimmedSearch;
   const [adminBypassShift, setAdminBypassShift] = useState(false);
-  const [activeCat, setActiveCat] = useState('all');
+  const [activeCat, setActiveCatState] = useState(() => {
+    try {
+      return sessionStorage.getItem('kiwi_pos_active_cat') || 'all';
+    } catch {
+      return 'all';
+    }
+  });
+  const setActiveCat = useCallback((cat) => {
+    setActiveCatState(cat);
+    try {
+      sessionStorage.setItem('kiwi_pos_active_cat', cat);
+    } catch { /* ignore */ }
+  }, []);
   const [activeSubCat, setActiveSubCat] = useState('all');
 
   useEffect(() => {
