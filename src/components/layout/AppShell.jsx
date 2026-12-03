@@ -138,6 +138,18 @@ export default function AppShell() {
   const isSyncingQueue = useOfflineQueueStore(s => s.isSyncing);
   const [showOfflineModal, setShowOfflineModal] = useState(false);
 
+  useEffect(() => {
+    let rafId = null;
+    if (showActiveOrdersModal) {
+      rafId = requestAnimationFrame(() => {
+        setShowActiveOrdersModal(false);
+      });
+    }
+    return () => {
+      if (rafId !== null) cancelAnimationFrame(rafId);
+    };
+  }, [location.pathname]);
+
   // Initialize network monitoring listeners
   useEffect(() => {
     const cleanup = useOfflineQueueStore.getState().initNetworkListeners();
@@ -1372,12 +1384,18 @@ export default function AppShell() {
           isOpen={showActiveOrdersModal}
           onClose={() => setShowActiveOrdersModal(false)}
           onOpenPOS={() => {
-            setShowActiveOrdersModal(false);
-            if (!isPOS) navigate('/pos');
+            if (!isPOS) {
+              navigate('/pos');
+            } else {
+              setShowActiveOrdersModal(false);
+            }
           }}
           onOpenTables={() => {
-            setShowActiveOrdersModal(false);
-            navigate('/tables');
+            if (!isTableMap) {
+              navigate('/tables');
+            } else {
+              setShowActiveOrdersModal(false);
+            }
           }}
           restaurant={restaurant}
           currency={currency}

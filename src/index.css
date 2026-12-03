@@ -9137,6 +9137,23 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator:hover {
   }
 }
 
+@keyframes posWorkspaceEnter {
+  from {
+    opacity: 0.9;
+    transform: translate3d(0, 4px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.orders-modal-root,
+.tm-root {
+  animation: posWorkspaceEnter 0.14s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform, opacity;
+}
+
 .active-order-tile-btn {
   transition: transform 0.1s cubic-bezier(0.22, 1, 0.36, 1), filter 0.14s ease;
 }
@@ -16932,6 +16949,23 @@ button:active:not(:disabled),
 }
 
 /* Accessibility: respect user prefers-reduced-motion setting */
+@keyframes posWorkspaceEnter {
+  from {
+    opacity: 0.9;
+    transform: translate3d(0, 4px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.orders-modal-root,
+.tm-root {
+  animation: posWorkspaceEnter 0.14s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform, opacity;
+}
+
 .active-order-tile-btn {
   transition: transform 0.1s cubic-bezier(0.22, 1, 0.36, 1), filter 0.14s ease;
 }
@@ -36532,6 +36566,23 @@ html.dark .form-input.customer-modal-input:focus {
   border: 1px solid rgba(245, 158, 11, 0.28) !important;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
   color: #fcd34d;
+}
+
+@keyframes posWorkspaceEnter {
+  from {
+    opacity: 0.9;
+    transform: translate3d(0, 4px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.orders-modal-root,
+.tm-root {
+  animation: posWorkspaceEnter 0.14s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform, opacity;
 }
 
 .active-order-tile-btn {

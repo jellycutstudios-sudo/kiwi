@@ -745,7 +745,6 @@ export default function ActiveOrdersModal({
         height: '100dvh',
         background: 'var(--color-bg, #0f172a)',
         overflow: 'hidden',
-        animation: 'fadeIn 0.16s ease',
       }}
     >
       {/* Single Minimal Top Bar: POS · Status Tabs · Filters · Search · Print & View */}
