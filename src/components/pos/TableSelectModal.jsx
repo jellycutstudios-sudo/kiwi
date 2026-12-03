@@ -69,10 +69,7 @@ export default function TableSelectModal({ restaurantId, currency = 'INR', table
 
         return true;
       })
-      .sort((a, b) => {
-        const cmp = String(a.name || '').localeCompare(String(b.name || ''), undefined, { numeric: true, sensitivity: 'base' });
-        return cmp !== 0 ? cmp : compareTables(a, b);
-      });
+      .sort(compareTables);
   }, [tables, filterStatus, selectedZone, search, getEffectiveStatus]);
 
   // Floor-grouped continuous scroll matching Floor Plan sections
