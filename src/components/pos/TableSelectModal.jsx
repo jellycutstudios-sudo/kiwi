@@ -2,9 +2,9 @@ import { useEffect, useState, useMemo, useCallback, useRef } from 'react';
 import { useTableStore } from '../../stores/tableStore';
 import { formatCurrency } from '../../utils/formatCurrency';
 import { compareTables, getTableFloor } from '../../utils/tableSort';
-import { X, Search, Armchair } from 'lucide-react';
+import { X, Search, Armchair, LayoutGrid } from 'lucide-react';
 
-export default function TableSelectModal({ restaurantId, currency = 'INR', tableOrders = {}, onSelect, onClose }) {
+export default function TableSelectModal({ restaurantId, currency = 'INR', tableOrders = {}, onSelect, onClose, onOpenFloorMap }) {
   const { tables, subscribe } = useTableStore();
   const [filterStatus, setFilterStatus] = useState('all');
   const [search, setSearch] = useState('');
@@ -192,6 +192,19 @@ export default function TableSelectModal({ restaurantId, currency = 'INR', table
             <span className="table-filter-dot free" />
             Free Only ({counts.free})
           </button>
+
+          {onOpenFloorMap && (
+            <button
+              type="button"
+              className="table-filter-pill"
+              onClick={onOpenFloorMap}
+              title="Open full visual Floor Map"
+              style={{ height: 40, padding: '0 14px', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+            >
+              <LayoutGrid size={14} />
+              Floor Map
+            </button>
+          )}
 
           <button
             type="button"

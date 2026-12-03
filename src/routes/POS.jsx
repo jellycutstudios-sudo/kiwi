@@ -2447,18 +2447,22 @@ export default function POS() {
               {/* Pinned Quick Operations (Hidden in Modern Grid & Category First since TopBar already has Floor Map, Orders & All Categories) */}
               {!isModernGrid && !isCategoryFirst && (
                 <div className="pos-category-bar-pinned">
-                {/* Floor Map / Tables Pill */}
+                {/* Tables Pill (opens Table Picker in-place; Floor Map is 1 tap inside) */}
                 {(restaurant?.features?.table || modes.includes('table')) && !isBillOnly && (
                   <button
                     type="button"
                     className="pos-op-card pos-op-card--tables"
                     id="pos-pinned-tables-btn"
-                    onClick={() => navigate('/tables')}
-                    title="Go to Table Map & Floor Plan"
+                    onClick={() => {
+                      hapticTap('light');
+                      setTableSelAction('assign');
+                      setShowTableSel(true);
+                    }}
+                    title="Select or Switch Table"
                   >
                     <Armchair size={15} className="pos-op-pill-icon" />
                     <span className="pos-op-pill-title">
-                      {tableName ? `Table ${tableName}` : 'Floor Map'}
+                      {tableName ? `Table ${tableName}` : 'Tables'}
                     </span>
                   </button>
                 )}
@@ -2629,18 +2633,22 @@ export default function POS() {
               <div className="pos-category-cards-container">
                 {/* Quick Operations & Utility Pill Bar (Option A: Slim, Touch-Friendly, Never Truncates) */}
                 <div className="pos-operations-strip">
-                  {/* 1. Floor Map / Tables Pill */}
+                  {/* 1. Tables Pill (opens Table Picker in-place) */}
                   {((restaurant?.features?.table || modes.includes('table')) && !isBillOnly) && (
                     <button
                       type="button"
                       className="pos-op-card pos-op-card--tables"
                       id="cat-card-tables"
-                      onClick={() => navigate('/tables')}
-                      title="Go to Table Map & Floor Plan"
+                      onClick={() => {
+                        hapticTap('light');
+                        setTableSelAction('assign');
+                        setShowTableSel(true);
+                      }}
+                      title="Select or Switch Table"
                     >
                       <Armchair size={15} className="pos-op-pill-icon" />
                       <span className="pos-op-pill-title">
-                        {tableName ? `Table ${tableName}` : 'Floor Map'}
+                        {tableName ? `Table ${tableName}` : 'Tables'}
                       </span>
                     </button>
                   )}
@@ -2984,7 +2992,8 @@ export default function POS() {
                   id="pos-mobile-tables-btn"
                   onClick={() => {
                     hapticTap('light');
-                    navigate('/tables');
+                    setTableSelAction('assign');
+                    setShowTableSel(true);
                   }}
                   title={tableName ? `Table ${tableName}` : 'Tables'}
                   aria-label="Tables"
@@ -4455,6 +4464,10 @@ export default function POS() {
           restaurantId={restaurant?.id}
           currency={currency}
           tableOrders={tableOrders}
+          onOpenFloorMap={() => {
+            setShowTableSel(false);
+            navigate('/tables');
+          }}
           onSelect={async (id, name, activeOrder) => {
             setShowTableSel(false);
 
