@@ -1273,7 +1273,7 @@ export default function ActiveOrdersModal({
                                         }}
                                       >
                                         {selectedOrder.billPrinted ? <Check size={15} strokeWidth={2.5} /> : <Printer size={15} />}
-                                        <span>{selectedOrder.billPrinted ? 'Printed ✓' : 'Print Bill'}</span>
+                                        <span>{selectedOrder.billPrinted ? 'Printed' : 'Print Bill'}</span>
                                       </button>
                                       {onLoadOrderToCart && (
                                         <button
@@ -2304,7 +2304,7 @@ export default function ActiveOrdersModal({
                                 }}
                               >
                                 {order.billPrinted ? <Check size={19} strokeWidth={2.5} /> : <Printer size={19} />}
-                                <span style={{ fontSize: 10.5, fontWeight: 700, lineHeight: 1.1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%' }}>{order.billPrinted ? 'Printed ✓' : 'Print Bill'}</span>
+                                <span style={{ fontSize: 10.5, fontWeight: 700, lineHeight: 1.1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%' }}>{order.billPrinted ? 'Printed' : 'Print Bill'}</span>
                               </button>
 
                               {isUnpaid ? (
