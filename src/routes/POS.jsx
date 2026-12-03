@@ -4237,9 +4237,9 @@ export default function POS() {
                     display: 'inline-flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    color: '#f59e0b',
-                    background: 'rgba(245, 158, 11, 0.12)',
-                    border: '1px solid rgba(245, 158, 11, 0.35)'
+                    color: 'var(--color-label-secondary)',
+                    background: 'var(--color-fill)',
+                    border: 'none'
                   }}
                   title="Hold / Park Order (Resume anytime)"
                   aria-label="Hold Order"
@@ -4286,7 +4286,7 @@ export default function POS() {
                     minWidth: 0,
                     height: 50,
                     borderRadius: 12,
-                    border: '1px solid rgba(16, 185, 129, 0.4)',
+                    border: 'none',
                     background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
                     color: '#ffffff',
                     opacity: items.length ? 1 : 0.4,
