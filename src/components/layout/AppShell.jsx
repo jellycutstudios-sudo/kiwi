@@ -884,6 +884,8 @@ export default function AppShell() {
                         </span>
                       </button>
 
+                      <div className="pos-more-divider" />
+
                       {/* Theme */}
                       <div className="pos-more-section-label">Theme</div>
                       <div className="pos-more-layout-switch" id="pos-more-theme-btn" style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}>
@@ -893,9 +895,9 @@ export default function AppShell() {
                             setTheme('light');
                             toast('Light mode enabled', { icon: '☀️', id: 'theme-toast', duration: 2000 });
                           }}
-                          className={`pos-more-layout-opt ${effectiveTheme === 'light' ? 'is-active' : ''}`}
+                          className={`pos-more-layout-btn ${effectiveTheme === 'light' ? 'active' : ''}`}
                         >
-                          Light
+                          <span>Light</span>
                         </button>
                         <button
                           type="button"
@@ -903,9 +905,9 @@ export default function AppShell() {
                             setTheme('sunlight');
                             toast('Sunlight mode enabled', { icon: '🔆', id: 'theme-toast', duration: 2000 });
                           }}
-                          className={`pos-more-layout-opt ${effectiveTheme === 'sunlight' ? 'is-active' : ''}`}
+                          className={`pos-more-layout-btn ${effectiveTheme === 'sunlight' ? 'active' : ''}`}
                         >
-                          Sunlight
+                          <span>Sunlight</span>
                         </button>
                         <button
                           type="button"
@@ -913,11 +915,13 @@ export default function AppShell() {
                             setTheme('dark');
                             toast('Dark mode enabled', { icon: '🌙', id: 'theme-toast', duration: 2000 });
                           }}
-                          className={`pos-more-layout-opt ${isDarkTheme ? 'is-active' : ''}`}
+                          className={`pos-more-layout-btn ${isDarkTheme ? 'active' : ''}`}
                         >
-                          Dark
+                          <span>Dark</span>
                         </button>
                       </div>
+
+                      <div className="pos-more-divider" />
 
                       {/* Dietary Filter */}
                       <div className="pos-more-section-label">Dietary Filter</div>
@@ -1243,6 +1247,8 @@ export default function AppShell() {
                       </span>
                     </button>
 
+                    <div className="pos-more-divider" />
+
                     <div className="pos-more-section-label">Theme</div>
                     <div className="pos-more-layout-switch" style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}>
                       <button
@@ -1251,9 +1257,9 @@ export default function AppShell() {
                           setTheme('light');
                           toast('Light mode enabled', { icon: '☀️', id: 'theme-toast', duration: 2000 });
                         }}
-                        className={`pos-more-layout-opt ${effectiveTheme === 'light' ? 'is-active' : ''}`}
+                        className={`pos-more-layout-btn ${effectiveTheme === 'light' ? 'active' : ''}`}
                       >
-                        Light
+                        <span>Light</span>
                       </button>
                       <button
                         type="button"
@@ -1261,9 +1267,9 @@ export default function AppShell() {
                           setTheme('sunlight');
                           toast('Sunlight mode enabled', { icon: '🔆', id: 'theme-toast', duration: 2000 });
                         }}
-                        className={`pos-more-layout-opt ${effectiveTheme === 'sunlight' ? 'is-active' : ''}`}
+                        className={`pos-more-layout-btn ${effectiveTheme === 'sunlight' ? 'active' : ''}`}
                       >
-                        Sunlight
+                        <span>Sunlight</span>
                       </button>
                       <button
                         type="button"
@@ -1271,9 +1277,9 @@ export default function AppShell() {
                           setTheme('dark');
                           toast('Dark mode enabled', { icon: '🌙', id: 'theme-toast', duration: 2000 });
                         }}
-                        className={`pos-more-layout-opt ${isDarkTheme ? 'is-active' : ''}`}
+                        className={`pos-more-layout-btn ${isDarkTheme ? 'active' : ''}`}
                       >
-                        Dark
+                        <span>Dark</span>
                       </button>
                     </div>
                   </div>
