@@ -20992,7 +20992,7 @@ html.dark .settings-nav-item.active .settings-nav-icon {
 
 @media (min-width: 601px) {
   .table-3d-item-wrapper.tm-card--large:not(.is-round-table) {
-    grid-column: span 2;
+    grid-column: span 1;
   }
 }
 
