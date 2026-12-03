@@ -34853,6 +34853,12 @@ html.dark #pos-spotlight-search-input:focus-visible,
 .sidebar.mobile-open,
 .app-shell:has(.pos-layout) .sidebar:not(.collapsed) {
   width: min(296px, 84vw) !important;
+  z-index: 210 !important;
+}
+
+.mobile-sidebar-overlay,
+.pos-focus-mode .mobile-sidebar-overlay {
+  z-index: 200 !important;
 }
 
 .sidebar:not(.collapsed) .sidebar-header {
@@ -34898,6 +34904,10 @@ html.dark #pos-spotlight-search-input:focus-visible,
 [data-theme="dark"] .sidebar .sidebar-footer {
   background: #141926 !important;
   border-color: transparent !important;
+}
+
+.sidebar .sidebar-footer {
+  padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px));
 }
 
 .sidebar .sidebar-footer button {
