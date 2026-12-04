@@ -114,6 +114,7 @@ export default function MenuEditor() {
   const [isReorderMode, setIsReorderMode] = useState(false);
   const [draggedItemIndex, setDraggedItemIndex] = useState(null);
   const [dragOverItemIndex, setDragOverItemIndex] = useState(null);
+  const [quickPriceEdit, setQuickPriceEdit] = useState(null); // { id, categoryId, value }
 
   const availableStations = useMemo(() => {
     const configured = getKitchenStations(restaurant);
@@ -1001,6 +1002,35 @@ export default function MenuEditor() {
     toast.success(nextBestseller ? `🔥 Marked ${item.name} as Bestseller` : `Removed Bestseller tag from ${item.name}`);
   };
 
+  const handleQuickPriceSave = async () => {
+    if (!quickPriceEdit) return;
+    const parsed = parseFloat(quickPriceEdit.value);
+    if (Number.isNaN(parsed) || parsed < 0) {
+      toast.error('Enter a valid price');
+      return;
+    }
+    const { id, categoryId } = quickPriceEdit;
+    setQuickPriceEdit(null);
+    const cat = categories.find(c => c.id === categoryId);
+    if (!cat) return;
+    const isLocalOnly = Boolean(restaurant?.localStorageOnly);
+    const isOnline = typeof navigator !== 'undefined' && navigator.onLine;
+    const items = cat.items.map(i => i.id === id ? { ...i, price: parsed } : i);
+    const updatedCats = categories.map(c => c.id === categoryId ? { ...c, items } : c);
+    useMenuStore.getState().setCategories(updatedCats);
+    try {
+      localStorage.setItem('dineos_cached_menu', JSON.stringify(updatedCats));
+    } catch { }
+    if (!isLocalOnly && isOnline && restaurant?.id) {
+      try {
+        await updateDoc(doc(db, 'restaurants', restaurant.id, 'menu', categoryId), { items });
+      } catch (e) {
+        console.warn('[MenuEditor] Quick price cloud sync deferred:', e?.message);
+      }
+    }
+    toast.success('Price updated');
+  };
+
   const handleImageChange = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -1591,6 +1621,19 @@ export default function MenuEditor() {
                     title={`Edit ${activeCatData.name}`}
                   >
                     <Edit2 size={12} /> Edit
+                  </button>
+                )}
+                {categories.length > 0 && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={handleBatchAiTranslateCategory}
+                    disabled={isBatchTranslating}
+                    style={{ height: 30, padding: '0 10px', fontSize: '11.5px', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                    title={isAllItems ? "Translate all unpolished dishes across entire menu using AI" : "Translate dishes in this category using AI"}
+                  >
+                    <Sparkles size={12} className={isBatchTranslating ? 'animate-spin' : ''} />
+                    <span>{isBatchTranslating ? 'Translating…' : 'Polish'}</span>
                   </button>
                 )}
                 {categories.length > 0 && (
@@ -2207,7 +2250,54 @@ export default function MenuEditor() {
                       </div>
 
                       <div className="menu-item-meta-actions" onClick={e => e.stopPropagation()}>
-                        <div style={{ fontWeight: 'var(--weight-bold)', color: 'var(--color-accent)', minWidth: 76, textAlign: 'right', fontSize: '13.5px', whiteSpace: 'nowrap' }}>
+                        {quickPriceEdit && quickPriceEdit.id === item.id ? (
+                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                            <input
+                              type="number"
+                              min={0}
+                              step="0.01"
+                              className="form-input"
+                              autoFocus
+                              value={quickPriceEdit.value}
+                              onChange={e => setQuickPriceEdit(prev => ({ ...prev, value: e.target.value }))}
+                              onKeyDown={e => {
+                                if (e.key === 'Enter') handleQuickPriceSave();
+                                if (e.key === 'Escape') setQuickPriceEdit(null);
+                              }}
+                              style={{ width: 78, height: 32, padding: '2px 8px', fontSize: 13, fontWeight: 700, textAlign: 'right' }}
+                            />
+                            <button
+                              type="button"
+                              className="btn btn-primary btn-sm"
+                              onClick={handleQuickPriceSave}
+                              style={{ height: 32, width: 32, padding: 0, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
+                              title="Save price"
+                            >
+                              <Check size={14} />
+                            </button>
+                          </div>
+                        ) : (
+                        <div
+                          onClick={() => {
+                            if (isReorderMode) return;
+                            if (item.modifierGroups?.length > 0 && parseFloat(item.price) === 0) return;
+                            const targetCatId = item.categoryId || activeCatId;
+                            if (!targetCatId || targetCatId === 'all') return;
+                            setQuickPriceEdit({ id: item.id, categoryId: targetCatId, value: String(item.price ?? 0) });
+                          }}
+                          title={item.modifierGroups?.length > 0 && parseFloat(item.price) === 0 ? 'Price set via portions' : 'Tap to quick-edit price'}
+                          style={{
+                            fontWeight: 'var(--weight-bold)',
+                            color: 'var(--color-accent)',
+                            minWidth: 76,
+                            textAlign: 'right',
+                            fontSize: '13.5px',
+                            whiteSpace: 'nowrap',
+                            cursor: (item.modifierGroups?.length > 0 && parseFloat(item.price) === 0) ? 'default' : 'pointer',
+                            padding: '4px 6px',
+                            borderRadius: 6
+                          }}
+                        >
                           {item.modifierGroups?.length > 0 && parseFloat(item.price) === 0 ? (
                             (() => {
                               const allPrices = item.modifierGroups.flatMap(g => g.options?.map(o => o.priceAdd) || []).filter(p => p > 0);
@@ -2219,6 +2309,7 @@ export default function MenuEditor() {
                           )}
                           {item.unit && item.unit !== 'pcs' && <span style={{ fontSize: '10px', color: 'var(--color-label-tertiary)', fontWeight: 'normal' }}> /{item.unit}</span>}
                         </div>
+                        )}
                         <div className="menu-item-actions">
                           {isReorderMode && (
                             <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4, marginRight: 4 }}>
@@ -2484,7 +2575,7 @@ export default function MenuEditor() {
 
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
                 <button
-                  className="btn btn-secondary"
+                  className="btn btn-secondary desktop-only"
                   id="cancel-item-btn"
                   onClick={() => setShowItemForm(false)}
                   style={{ height: 36, padding: '0 14px', fontSize: '12.5px', fontWeight: 600, borderRadius: '9px', touchAction: 'manipulation' }}
@@ -2492,7 +2583,7 @@ export default function MenuEditor() {
                   Cancel
                 </button>
                 <button
-                  className="btn btn-primary"
+                  className="btn btn-primary desktop-only"
                   id="save-item-btn"
                   onClick={saveItem}
                   style={{ height: 36, padding: '0 18px', fontSize: '12.5px', fontWeight: 700, borderRadius: '9px', touchAction: 'manipulation' }}
@@ -3783,6 +3874,26 @@ export default function MenuEditor() {
               </div>
                 )}
               </div>
+            </div>
+
+            {/* Sticky Mobile Thumb-Zone Footer */}
+            <div className="modal-footer mobile-only menu-editor-mobile-footer">
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => setShowItemForm(false)}
+                style={{ flex: 1, height: 46, fontSize: '14px', fontWeight: 600, borderRadius: '10px', touchAction: 'manipulation' }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={saveItem}
+                style={{ flex: 1.5, height: 46, fontSize: '14px', fontWeight: 700, borderRadius: '10px', touchAction: 'manipulation' }}
+              >
+                {editItem ? 'Save Changes' : 'Add Item'}
+              </button>
             </div>
           </div>
         </div>
