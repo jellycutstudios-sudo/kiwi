@@ -1145,13 +1145,13 @@ export default function ActiveOrdersModal({
                               }}
                               className={`orders-split-row ${isSelected ? 'is-selected' : ''}`}
                             >
-                              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, width: '100%' }}>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, overflow: 'hidden' }}>
-                                  <span style={{ fontWeight: 800, fontSize: 14, color: 'var(--color-label)', display: 'inline-flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
+                              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, width: '100%' }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0, overflow: 'hidden' }}>
+                                  <span style={{ fontWeight: 800, fontSize: 16, color: 'var(--color-label)', display: 'inline-flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
                                     {order.tableName ? (
-                                      <><Armchair size={14} color="#10b981" /> Table {order.tableName}</>
+                                      <><Armchair size={16} color="#10b981" /> Table {order.tableName}</>
                                     ) : isDelivery ? (
-                                      <><Bike size={14} color="#f59e0b" /> {order.token ? `Delivery · #${order.token}` : 'Delivery'}</>
+                                      <><Bike size={16} color="#f59e0b" /> {order.token ? `Delivery · #${order.token}` : 'Delivery'}</>
                                     ) : isTakeaway ? (
                                       order.token ? `Token #${order.token} · Takeaway` : 'Takeaway'
                                     ) : isOnline ? (
@@ -1160,70 +1160,70 @@ export default function ActiveOrdersModal({
                                       order.token ? `Token #${order.token}` : 'Counter'
                                     )}
                                   </span>
-                                  <span style={{ fontFamily: 'var(--font-mono, monospace)', fontWeight: 700, fontSize: 11.5, color: 'var(--color-label-tertiary)', flexShrink: 0 }}>
+                                  <span style={{ fontFamily: 'var(--font-mono, monospace)', fontWeight: 700, fontSize: 13, color: 'var(--text-2)', flexShrink: 0 }}>
                                     {ticketNum}
                                   </span>
                                   {order.customerName && (
-                                    <span style={{ fontSize: 12, color: 'var(--text-secondary)', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                    <span style={{ fontSize: 13.5, color: 'var(--text-secondary)', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                                       · {order.customerName}
                                     </span>
                                   )}
                                 </div>
-                                <span style={{ fontSize: 14.5, fontWeight: 900, color: 'var(--color-label)', fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>
+                                <span style={{ fontSize: 16.5, fontWeight: 900, color: 'var(--color-label)', fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>
                                   {formatCurrency(order.total ?? 0, currency)}
                                 </span>
                               </div>
 
                               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, width: '100%' }}>
-                                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
                                   {isUnpaid ? (
                                     <span style={{
-                                      fontSize: 10,
-                                      fontWeight: 750,
-                                      padding: '1.5px 6px',
-                                      borderRadius: 5,
-                                      background: 'rgba(245, 158, 11, 0.14)',
-                                      color: '#fbbf24',
+                                      fontSize: 12,
+                                      fontWeight: 800,
+                                      padding: '3px 8px',
+                                      borderRadius: 6,
+                                      background: 'color-mix(in srgb, var(--warning) 16%, transparent)',
+                                      color: 'var(--warning)',
                                     }}>
                                       Due
                                     </span>
                                   ) : isKhata ? (
                                     <span style={{
-                                      fontSize: 10,
+                                      fontSize: 12,
                                       fontWeight: 800,
-                                      padding: '1.5px 6px',
-                                      borderRadius: 5,
-                                      background: 'rgba(245, 158, 11, 0.2)',
-                                      color: '#fbbf24',
-                                      border: '1px solid rgba(245, 158, 11, 0.4)'
+                                      padding: '3px 8px',
+                                      borderRadius: 6,
+                                      background: 'color-mix(in srgb, var(--warning) 20%, transparent)',
+                                      color: 'var(--warning)',
+                                      border: '1px solid color-mix(in srgb, var(--warning) 40%, transparent)'
                                     }}>
                                       KHATA
                                     </span>
                                   ) : (
                                     <span style={{
-                                      fontSize: 10,
+                                      fontSize: 12,
                                       fontWeight: 800,
-                                      padding: '1.5px 6px',
-                                      borderRadius: 5,
-                                      background: 'rgba(16, 185, 129, 0.16)',
-                                      color: '#34d399',
-                                      border: '1px solid rgba(16, 185, 129, 0.38)'
+                                      padding: '3px 8px',
+                                      borderRadius: 6,
+                                      background: 'color-mix(in srgb, var(--success) 16%, transparent)',
+                                      color: 'var(--success)',
+                                      border: '1px solid color-mix(in srgb, var(--success) 38%, transparent)'
                                     }}>
                                       PAID
                                     </span>
                                   )}
                                   <span style={{
-                                    fontSize: 11,
+                                    fontSize: 13,
                                     fontWeight: 800,
-                                    color: needsApproval ? '#c084fc' : isReady ? '#34d399' : (order.status === 'completed' && isUnpaid ? '#f87171' : (isServed ? '#e2e8f0' : '#fbbf24'))
+                                    color: needsApproval ? '#9333ea' : isReady ? 'var(--success)' : (order.status === 'completed' && isUnpaid ? 'var(--danger)' : (isServed ? 'var(--text)' : 'var(--warning)'))
                                   }}>
                                     {needsApproval ? 'Needs Approval' : isReady ? 'Order Ready' : (order.status === 'completed' && isUnpaid ? 'SERVED DUE' : isServed ? 'Served' : isPreparing ? 'Preparing' : 'In Kitchen')}
                                   </span>
-                                  <span style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 600 }}>
+                                  <span style={{ fontSize: 13, color: 'var(--text-2)', fontWeight: 600 }}>
                                     · {itemsCount} {itemsCount === 1 ? 'item' : 'items'}
                                   </span>
                                 </div>
-                                <span style={{ fontSize: 11.5, fontWeight: 750, color: elapsedMins > 25 ? '#ef4444' : (elapsedMins > 15 ? '#f59e0b' : '#10b981'), flexShrink: 0 }}>
+                                <span style={{ fontSize: 13.5, fontWeight: 800, color: elapsedMins > 25 ? 'var(--danger)' : (elapsedMins > 15 ? 'var(--warning)' : 'var(--success)'), flexShrink: 0 }}>
                                   {elapsedMins}m
                                 </span>
                               </div>
@@ -1430,7 +1430,7 @@ export default function ActiveOrdersModal({
                             </div>
 
                             {/* Inspector Sticky Action Dock (Single-row clean payment & status bar) */}
-                            <div style={{ padding: '12px 16px', borderTop: '1px solid var(--color-separator)', background: 'var(--color-bg-elevated)', display: 'flex', alignItems: 'center', gap: 8 }}>
+                            <div style={{ padding: '12px 16px', paddingBottom: 'calc(12px + env(safe-area-inset-bottom, 0px))', borderTop: '1px solid var(--color-separator)', background: 'var(--color-bg-elevated)', display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                               {needsApproval ? (
                                 <button
                                   type="button"

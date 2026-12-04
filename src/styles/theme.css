@@ -8,11 +8,11 @@
   color-scheme: light;
 
   /* ── Core Tokens ── */
-  --bg: #F5F6F8;
+  --bg: #E9EDF3;
   --surface: #FFFFFF;
-  --surface-2: #ECEEF2;
-  --border: #DDE1E8;
-  --border-strong: #CBD1DB;
+  --surface-2: #E2E7EF;
+  --border: #D5DCE6;
+  --border-strong: #BFC9D8;
   --text: #111827;
   --text-2: #4B5563;
   --text-3: #5B6472;

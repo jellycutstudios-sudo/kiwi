@@ -1354,6 +1354,7 @@ export default function OnlineOrders() {
               </div>
 
               {/* Items Table */}
+              <div style={{ overflowX: 'auto', width: '100%' }}>
               <table style={{ width: '100%', fontSize: '13px', borderCollapse: 'collapse' }}>
                 <thead>
                   <tr style={{ borderBottom: '1px solid var(--color-separator-opaque)', textAlign: 'left', color: 'var(--color-label-secondary)' }}>
@@ -1381,6 +1382,7 @@ export default function OnlineOrders() {
                   ))}
                 </tbody>
               </table>
+              </div>
 
               {/* Financial Breakdown */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: '13px', borderTop: '1px solid var(--color-separator-opaque)', paddingTop: 8 }}>

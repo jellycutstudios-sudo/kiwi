@@ -1603,8 +1603,9 @@ export default function KDS() {
               borderRadius: 'var(--radius-lg)',
               maxWidth: 520,
               width: '100%',
-              boxShadow: '0 20px 40px rgba(0,0,0,0.3)',
-              overflow: 'hidden'
+              maxHeight: '88vh',
+              overflowY: 'auto',
+              boxShadow: '0 20px 40px rgba(0,0,0,0.3)'
             }}
           >
             {/* Modal Header */}

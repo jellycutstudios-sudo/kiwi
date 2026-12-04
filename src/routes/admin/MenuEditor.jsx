@@ -1318,7 +1318,7 @@ export default function MenuEditor() {
         </div>
 
         {/* Items panel */}
-        <div className={`card ${mobileViewTab !== 'items' ? 'desktop-only' : ''}`} style={{ flex: 1 }}>
+        <div className={`menu-editor-main card ${mobileViewTab !== 'items' ? 'desktop-only' : ''}`} style={{ flex: 1, minWidth: 0, width: '100%' }}>
           {/* Desktop Card Header */}
           <div className="card-header desktop-only" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 'var(--space-3)', flexWrap: 'wrap', padding: '12px 16px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
@@ -2578,7 +2578,7 @@ export default function MenuEditor() {
                 </div>
 
                 {/* 2. Price & Category */}
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                <div className="menu-editor-modal-grid-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                   <div className="form-group" style={{ margin: 0 }}>
                     <label className="form-label" style={{ fontWeight: 700, margin: '0 0 5px 0', fontSize: '11px', letterSpacing: '0.4px' }}>
                       Price ({restaurant?.currency ?? 'INR'})
@@ -2620,7 +2620,7 @@ export default function MenuEditor() {
                 </div>
 
                 {/* 3. Kitchen Station & Sub-Category */}
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', alignItems: 'start' }}>
+                <div className="menu-editor-modal-grid-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', alignItems: 'start' }}>
                   <div className="form-group" style={{ margin: 0 }}>
                     <label className="form-label" style={{ fontWeight: 700, margin: '0 0 5px 0', fontSize: '11px', letterSpacing: '0.4px', display: 'block' }}>Kitchen Station</label>
                     {isAddingCustomStation ? (
@@ -2738,7 +2738,7 @@ export default function MenuEditor() {
 
                 {/* Section 2: Classification & Media */}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', paddingTop: '14px', borderTop: '1px solid var(--color-separator)' }}>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                <div className="menu-editor-modal-grid-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
                     <label className="form-label" style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.4px', margin: 0 }}>
                       Dietary
