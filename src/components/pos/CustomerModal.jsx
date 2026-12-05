@@ -313,7 +313,7 @@ export default function CustomerModal({
                   fontWeight: 650,
                   padding: '0 44px 0 16px',
                   borderRadius: 14,
-                  border: 'none',
+                  border: '1.5px solid var(--color-separator-opaque, #cbd5e1)',
                   background: isExisting === false
                     ? 'rgba(59, 130, 246, 0.12)'
                     : isExisting === true
@@ -378,7 +378,7 @@ export default function CustomerModal({
                 fontSize: 16,
                 padding: '0 16px',
                 borderRadius: 14,
-                border: 'none',
+                border: '1.5px solid var(--color-separator-opaque, #cbd5e1)',
                 background: 'var(--color-bg-secondary)'
               }}
             />
@@ -407,7 +407,7 @@ export default function CustomerModal({
                 fontSize: 16,
                 padding: '0 16px',
                 borderRadius: 14,
-                border: 'none',
+                border: '1.5px solid var(--color-separator-opaque, #cbd5e1)',
                 background: 'var(--color-bg-secondary)'
               }}
             />
@@ -422,8 +422,8 @@ export default function CustomerModal({
                 onClick={() => setShowGstin(true)}
                 style={{
                   background: 'var(--color-bg-secondary)',
-                  border: 'none',
-                  color: 'var(--color-label-secondary, #94a3b8)',
+                  border: '1.5px solid var(--color-separator-opaque, #cbd5e1)',
+                  color: 'var(--color-label-secondary, #64748b)',
                   borderRadius: 12,
                   height: 46,
                   padding: '0 16px',
@@ -459,7 +459,7 @@ export default function CustomerModal({
                   placeholder="27AAAAA0000A1Z5"
                   value={gstin}
                   onChange={e => setGstin(e.target.value.toUpperCase())}
-                  style={{ width: '100%', height: 54, fontSize: 16, padding: '0 16px', borderRadius: 14, border: 'none', background: 'var(--color-bg-secondary)', fontFamily: 'var(--font-mono)' }}
+                  style={{ width: '100%', height: 54, fontSize: 16, padding: '0 16px', borderRadius: 14, border: '1.5px solid var(--color-separator-opaque, #cbd5e1)', background: 'var(--color-bg-secondary)', fontFamily: 'var(--font-mono)' }}
                 />
               </div>
             )}
@@ -542,7 +542,7 @@ export default function CustomerModal({
               type="button"
               className="btn btn-secondary"
               onClick={onClose}
-              style={{ flex: 1, height: 54, borderRadius: 14, border: 'none', fontWeight: 700, fontSize: 15, touchAction: 'manipulation' }}
+              style={{ flex: 1, height: 54, borderRadius: 14, border: '1.5px solid var(--color-separator-opaque, #cbd5e1)', fontWeight: 700, fontSize: 15, touchAction: 'manipulation' }}
             >
               {t('cancel') || 'Cancel'}
             </button>

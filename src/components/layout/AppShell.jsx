@@ -901,25 +901,17 @@ export default function AppShell() {
 
                       {/* Theme */}
                       <div className="pos-more-section-label">Theme</div>
-                      <div className="pos-more-layout-switch" id="pos-more-theme-btn" style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setTheme('light');
-                            toast('Light mode enabled', { icon: '☀️', id: 'theme-toast', duration: 2000 });
-                          }}
-                          className={`pos-more-layout-btn ${effectiveTheme === 'light' ? 'active' : ''}`}
-                        >
-                          <span>Light</span>
-                        </button>
+                      <div className="pos-more-layout-switch" id="pos-more-theme-btn" style={{ gridTemplateColumns: 'repeat(2, 1fr)' }}>
                         <button
                           type="button"
                           onClick={() => {
                             setTheme('sunlight');
-                            toast('Sunlight mode enabled', { icon: '🔆', id: 'theme-toast', duration: 2000 });
+                            toast('Sunlight mode enabled', { icon: '☀️', id: 'theme-toast', duration: 2000 });
                           }}
-                          className={`pos-more-layout-btn ${effectiveTheme === 'sunlight' ? 'active' : ''}`}
+                          className={`pos-more-layout-btn ${!isDarkTheme ? 'active' : ''}`}
+                          style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
                         >
+                          <Sun size={14} />
                           <span>Sunlight</span>
                         </button>
                         <button
@@ -929,7 +921,9 @@ export default function AppShell() {
                             toast('Dark mode enabled', { icon: '🌙', id: 'theme-toast', duration: 2000 });
                           }}
                           className={`pos-more-layout-btn ${isDarkTheme ? 'active' : ''}`}
+                          style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
                         >
+                          <Moon size={14} />
                           <span>Dark</span>
                         </button>
                       </div>
@@ -1263,25 +1257,17 @@ export default function AppShell() {
                     <div className="pos-more-divider" />
 
                     <div className="pos-more-section-label">Theme</div>
-                    <div className="pos-more-layout-switch" style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setTheme('light');
-                          toast('Light mode enabled', { icon: '☀️', id: 'theme-toast', duration: 2000 });
-                        }}
-                        className={`pos-more-layout-btn ${effectiveTheme === 'light' ? 'active' : ''}`}
-                      >
-                        <span>Light</span>
-                      </button>
+                    <div className="pos-more-layout-switch" style={{ gridTemplateColumns: 'repeat(2, 1fr)' }}>
                       <button
                         type="button"
                         onClick={() => {
                           setTheme('sunlight');
-                          toast('Sunlight mode enabled', { icon: '🔆', id: 'theme-toast', duration: 2000 });
+                          toast('Sunlight mode enabled', { icon: '☀️', id: 'theme-toast', duration: 2000 });
                         }}
-                        className={`pos-more-layout-btn ${effectiveTheme === 'sunlight' ? 'active' : ''}`}
+                        className={`pos-more-layout-btn ${!isDarkTheme ? 'active' : ''}`}
+                        style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
                       >
+                        <Sun size={14} />
                         <span>Sunlight</span>
                       </button>
                       <button
@@ -1291,7 +1277,9 @@ export default function AppShell() {
                           toast('Dark mode enabled', { icon: '🌙', id: 'theme-toast', duration: 2000 });
                         }}
                         className={`pos-more-layout-btn ${isDarkTheme ? 'active' : ''}`}
+                        style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
                       >
+                        <Moon size={14} />
                         <span>Dark</span>
                       </button>
                     </div>
@@ -1373,7 +1361,7 @@ export default function AppShell() {
       />
 
       {/* Interactive Food Ready Alert Banner - shown on /tables and /pos for fast pass pickup */}
-      {(location.pathname === '/tables' || location.pathname === '/pos') && !location.search.includes('edit=true') && <WaiterReadySlidePopup />}
+      {(location.pathname === '/tables' || location.pathname === '/pos') && !location.search.includes('edit=true') && !showActiveOrdersModal && <WaiterReadySlidePopup />}
 
       {/* Zero-Downtime Offline Buffer & Cloud Sync Modal */}
       <OfflineSyncModal isOpen={showOfflineModal} onClose={() => setShowOfflineModal(false)} />
@@ -1405,14 +1393,19 @@ export default function AppShell() {
             loadOrderToCart(order);
             if (!isPOS) navigate('/pos');
           }}
-          onOpenPayment={() => {
+          onOpenPayment={(opts = {}) => {
+            const detail = {
+              defaultMethod: opts?.defaultMethod || null,
+              returnTo: isPOS ? 'orders' : location.pathname,
+              returnToOrders: true,
+            };
             if (!isPOS) {
               navigate('/pos');
               setTimeout(() => {
-                window.dispatchEvent(new CustomEvent('kiwi:open-payment'));
+                window.dispatchEvent(new CustomEvent('kiwi:open-payment', { detail }));
               }, 80);
             } else {
-              window.dispatchEvent(new CustomEvent('kiwi:open-payment'));
+              window.dispatchEvent(new CustomEvent('kiwi:open-payment', { detail }));
             }
           }}
         />

@@ -43,6 +43,9 @@ vi.mock('../stores/tableStore', () => ({
 describe('PaymentModal & TableSelectModal Production Flows', () => {
   beforeEach(() => {
     cleanup();
+    if (typeof localStorage !== 'undefined' && typeof localStorage.clear === 'function') {
+      localStorage.clear();
+    }
     useOrderStore.setState({
       items: [{ id: 'i1', name: 'Burger', price: 500, qty: 1 }],
       orderType: 'dine-in',
@@ -116,5 +119,74 @@ describe('PaymentModal & TableSelectModal Production Flows', () => {
 
     expect(screen.queryByText('Visual')).toBeNull();
     expect(screen.getByText('Seated')).toBeTruthy();
+  });
+
+  it('defaults non-dine-in Split to Mixed Payments and splits 50% Cash + UPI in two taps', () => {
+    const onConfirm = vi.fn().mockResolvedValue(undefined);
+    useOrderStore.setState({
+      orderType: 'takeaway',
+      paymentMethod: 'split',
+      splitPayments: [],
+    });
+
+    render(
+      <PaymentModal
+        total={1315}
+        currency="INR"
+        onConfirm={onConfirm}
+        onClose={vi.fn()}
+        isExistingOrder={false}
+        kitchenEnabled={true}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '50%' }));
+    fireEvent.click(screen.getByRole('button', { name: '+ Cash' }));
+    fireEvent.click(screen.getByRole('button', { name: '+ UPI' }));
+    fireEvent.click(screen.getByRole('button', { name: /Complete Payment/i }));
+
+    expect(useOrderStore.getState().splitPayments).toEqual([
+      { method: 'cash', amount: 657.5 },
+      { method: 'upi', amount: 657.5 },
+    ]);
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+  });
+
+  it('pre-fills remaining after partial cash chip and completes with + UPI', () => {
+    const onConfirm = vi.fn().mockResolvedValue(undefined);
+    useOrderStore.setState({
+      orderType: 'takeaway',
+      paymentMethod: 'split',
+      splitPayments: [],
+    });
+
+    render(
+      <PaymentModal
+        total={1315}
+        currency="INR"
+        onConfirm={onConfirm}
+        onClose={vi.fn()}
+        isExistingOrder={false}
+        kitchenEnabled={true}
+      />
+    );
+
+    // Tap ₹500 quick chip and + Cash
+    fireEvent.click(screen.getByRole('button', { name: '₹500' }));
+    fireEvent.click(screen.getByRole('button', { name: '+ Cash' }));
+
+    // Amount should pre-fill with remaining 815.00
+    const amountInput = screen.getByPlaceholderText('Amount');
+    expect(amountInput.value).toBe('815.00');
+
+    // Tap + UPI and Complete Payment
+    fireEvent.click(screen.getByRole('button', { name: '+ UPI' }));
+    fireEvent.click(screen.getByRole('button', { name: /Complete Payment/i }));
+
+    expect(useOrderStore.getState().splitPayments).toEqual([
+      { method: 'cash', amount: 500 },
+      { method: 'upi', amount: 815 },
+    ]);
+    expect(onConfirm).toHaveBeenCalledTimes(1);
   });
 });

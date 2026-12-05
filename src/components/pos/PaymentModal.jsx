@@ -16,11 +16,38 @@ import { getTerminalAdapter, TERMINAL_PROVIDERS } from '../../services/terminal'
 
 const METHODS = [
   { key: 'cash',     label: 'Cash',     icon: Banknote,    color: 'var(--color-label)' },
+  { key: 'upi',      label: 'UPI',      icon: Smartphone,  color: 'var(--color-label)' },
   { key: 'card',     label: 'Card',     icon: CreditCard,  color: 'var(--color-label)' },
   { key: 'terminal', label: 'Terminal', icon: CreditCard,  color: 'var(--color-label)' },
-  { key: 'upi',      label: 'UPI',      icon: Smartphone,  color: 'var(--color-label)' },
-  { key: 'split',    label: 'Split',    icon: Split,        color: 'var(--color-label)' },
+  { key: 'split',    label: 'Split',    icon: Split,       color: 'var(--color-label)' },
 ];
+
+const PAYMENT_COUNTS_KEY = 'kiwi_payment_method_counts';
+
+function getSavedPaymentCounts() {
+  try {
+    if (typeof localStorage === 'undefined') return {};
+    const raw = localStorage.getItem(PAYMENT_COUNTS_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
+function recordPaymentMethodUsage(method, splitLegs = []) {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    const counts = getSavedPaymentCounts();
+    if (method === 'split' && Array.isArray(splitLegs) && splitLegs.length > 0) {
+      splitLegs.forEach(leg => {
+        if (leg?.method) counts[leg.method] = (counts[leg.method] || 0) + 1;
+      });
+    } else if (method && method !== 'split' && method !== 'khata') {
+      counts[method] = (counts[method] || 0) + 1;
+    }
+    localStorage.setItem(PAYMENT_COUNTS_KEY, JSON.stringify(counts));
+  } catch { /* ignore storage errors */ }
+}
 
 export default function PaymentModal({ total, currency, onConfirm, onClose, onOpenSplitManager, isExistingOrder = false, kitchenEnabled = true }) {
   const { t } = useTranslation();
@@ -30,7 +57,21 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
     restaurant?.terminalConfig?.provider &&
     restaurant.terminalConfig.provider !== 'manual'
   ) || Boolean(restaurant?.stripePublishableKey);
-  const visibleMethods = hasTerminal ? METHODS : METHODS.filter(m => m.key !== 'terminal');
+  const visibleMethods = useMemo(() => {
+    const base = hasTerminal ? METHODS : METHODS.filter(m => m.key !== 'terminal');
+    const counts = getSavedPaymentCounts();
+    const defaultOrder = (currency === 'INR' || !currency)
+      ? ['cash', 'upi', 'card', 'terminal', 'split']
+      : ['cash', 'card', 'upi', 'terminal', 'split'];
+
+    return [...base].sort((a, b) => {
+      if (a.key === 'split') return 1;
+      if (b.key === 'split') return -1;
+      const diff = (counts[b.key] || 0) - (counts[a.key] || 0);
+      if (diff !== 0) return diff;
+      return defaultOrder.indexOf(a.key) - defaultOrder.indexOf(b.key);
+    });
+  }, [hasTerminal, currency]);
   const modalRef = useRef(null);
   const isMountedRef = useRef(true);
   const terminalTimersRef = useRef([]);
@@ -260,7 +301,19 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
   const [verifyingGc, setVerifyingGc] = useState(false);
 
   // Split billing states
-  const [splitMode, setSplitMode] = useState('equal'); // 'equal' | 'mixed'
+  const [splitMode, setSplitMode] = useState(() => {
+    try {
+      const saved = localStorage.getItem('kiwi_pos_last_split_mode');
+      if (saved === 'equal' || saved === 'mixed') return saved;
+    } catch { /* ignore storage errors */ }
+    return orderType !== 'dine-in' ? 'mixed' : 'equal';
+  }); // 'equal' | 'mixed'
+  const handleSelectSplitMode = (mode) => {
+    setSplitMode(mode);
+    try {
+      localStorage.setItem('kiwi_pos_last_split_mode', mode);
+    } catch { /* ignore storage errors */ }
+  };
   const [numGuests, setNumGuests] = useState(2);
   const [guestSplits, setGuestSplits] = useState([]);
   
@@ -321,16 +374,21 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
     ? parseFloat(cashTendered) - total
     : null;
 
-  const addMixedPayment = () => {
+  const addMixedPayment = (methodOverride) => {
+    const methodToAdd = methodOverride || nextMethod;
     const amt = parseFloat(nextAmount);
     const totalPaid = mixedPayments.reduce((sum, p) => sum + p.amount, 0);
     const remaining = Math.max(0, total - totalPaid);
     
-    if (!amt || amt <= 0) return;
+    if (!amt || amt <= 0 || remaining <= 0) return;
     const addedAmount = Math.round(Math.min(amt, remaining) * 100) / 100;
+    const newRemaining = Math.max(0, Math.round((remaining - addedAmount) * 100) / 100);
     
-    setMixedPayments(prev => [...prev, { method: nextMethod, amount: addedAmount }]);
+    setMixedPayments(prev => [...prev, { method: methodToAdd, amount: addedAmount }]);
     setNextAmount('');
+    if (newRemaining > 0) {
+      setNextMethod(methodToAdd === 'cash' ? 'upi' : 'cash');
+    }
   };
 
   const removeMixedPayment = (idx) => {
@@ -574,6 +632,10 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
     }
 
     try {
+      const splitLegs = paymentMethod === 'split'
+        ? (splitMode === 'equal' ? guestSplits.map(g => ({ method: g.method, amount: g.amount })) : mixedPayments)
+        : [];
+      recordPaymentMethodUsage(paymentMethod, splitLegs);
       await onConfirm({ shouldPrintReceipt, sendToKitchen: isExistingOrder ? true : sendToKitchen });
     } finally {
       setLoading(false);
@@ -771,7 +833,7 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
 
   return (
     <div className="modal-overlay payment-modal-overlay" onClick={e => e.target === e.currentTarget && onClose()} style={{ backdropFilter: 'blur(8px)', background: 'rgba(0, 0, 0, 0.68)' }}>
-      <div className="modal animate-slide-up payment-modal-mobile" style={{ maxWidth: 620, width: 'min(620px, 95vw)', maxHeight: '94dvh', borderRadius: 24, overflow: 'hidden', border: 'none', boxShadow: '0 25px 60px -15px rgba(0, 0, 0, 0.55)', display: 'flex', flexDirection: 'column' }}>
+      <div className="modal animate-slide-up payment-modal-mobile" style={{ maxWidth: 620, width: 'min(620px, 95vw)', height: 'min(700px, 92dvh)', maxHeight: '92dvh', borderRadius: 24, overflow: 'hidden', border: 'none', boxShadow: '0 25px 60px -15px rgba(0, 0, 0, 0.55)', display: 'flex', flexDirection: 'column' }}>
         {/* Unified Calm Header + Hero Amount */}
         <div style={{ padding: '16px 22px 10px', flexShrink: 0, position: 'relative' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
@@ -1078,6 +1140,7 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
             )}
           </div>
 
+          <div key={paymentMethod} className="payment-panel-swap" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           {/* Split Bill section */}
           {paymentMethod === 'split' && (
             <div style={{ borderTop: '1px solid var(--color-separator)', paddingTop: 'var(--space-4)', display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
@@ -1116,7 +1179,7 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
               <div style={{ display: 'flex', borderBottom: '1px solid var(--color-separator)', marginBottom: 'var(--space-2)' }}>
                 <button
                   type="button"
-                  onClick={() => setSplitMode('equal')}
+                  onClick={() => handleSelectSplitMode('equal')}
                   style={{
                     flex: 1,
                     padding: '8px 0',
@@ -1134,7 +1197,7 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
                 </button>
                 <button
                   type="button"
-                  onClick={() => setSplitMode('mixed')}
+                  onClick={() => handleSelectSplitMode('mixed')}
                   style={{
                     flex: 1,
                     padding: '8px 0',
@@ -1241,36 +1304,108 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
               {/* Mode: Mixed */}
               {splitMode === 'mixed' && (
                 <div>
-                  <div style={{ display: 'flex', gap: 'var(--space-2)', alignItems: 'center', marginBottom: 'var(--space-3)' }}>
+                  {/* Amount input + 50% */}
+                  <div style={{ display: 'flex', gap: 'var(--space-2)', alignItems: 'center', marginBottom: 'var(--space-2)' }}>
                     <input
                       type="number"
                       className="form-input"
                       placeholder="Amount"
                       value={nextAmount}
                       onChange={e => setNextAmount(e.target.value)}
-                      style={{ flex: 1, height: 32, padding: '4px var(--space-2)', fontSize: 'var(--text-footnote)' }}
+                      style={{ flex: 1, height: 36, padding: '4px var(--space-3)', fontSize: 'var(--text-footnote)' }}
                     />
-                    <select
-                      className="form-select"
-                      value={nextMethod}
-                      onChange={e => setNextMethod(e.target.value)}
-                      style={{ width: 85, height: 32, padding: '4px var(--space-2)', fontSize: 'var(--text-footnote)' }}
-                    >
-                      <option value="cash">Cash</option>
-                      <option value="card">Card</option>
-                      {hasTerminal && <option value="terminal">Terminal</option>}
-                      <option value="upi">UPI</option>
-                    </select>
-                    <button
-                      type="button"
-                      className="btn btn-primary btn-sm"
-                      onClick={addMixedPayment}
-                      disabled={!nextAmount || parseFloat(nextAmount) <= 0 || remainingMixed <= 0}
-                      style={{ height: 32, padding: '0 var(--space-4)' }}
-                    >
-                      Add
-                    </button>
+                    {remainingMixed > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setNextAmount((Math.round((remainingMixed / 2) * 100) / 100).toString())}
+                        style={{
+                          height: 36,
+                          padding: '0 12px',
+                          borderRadius: 'var(--radius-sm)',
+                          border: '1px solid var(--color-separator-opaque)',
+                          background: 'var(--color-bg-secondary)',
+                          color: 'var(--color-label)',
+                          fontSize: 12,
+                          fontWeight: 'var(--weight-semibold)',
+                          cursor: 'pointer',
+                          fontFamily: 'var(--font-family)',
+                        }}
+                      >
+                        50%
+                      </button>
+                    )}
                   </div>
+
+                  {/* Quick cash chips */}
+                  {remainingMixed > 0 && (
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 'var(--space-2)' }}>
+                      {[100, 200, 500, 1000, 2000]
+                        .filter(amt => amt < remainingMixed)
+                        .map(amt => (
+                          <button
+                            key={amt}
+                            type="button"
+                            onClick={() => setNextAmount(amt.toString())}
+                            style={{
+                              padding: '3px 10px',
+                              borderRadius: 'var(--radius-sm)',
+                              border: '1px solid var(--color-separator-opaque)',
+                              background: 'var(--color-bg-secondary)',
+                              color: 'var(--color-label-secondary)',
+                              fontSize: 11,
+                              fontWeight: 'var(--weight-semibold)',
+                              cursor: 'pointer',
+                              fontFamily: 'var(--font-family)',
+                            }}
+                          >
+                            {formatCurrency(amt, currency).replace(/\.00$/, '')}
+                          </button>
+                        ))}
+                    </div>
+                  )}
+
+                  {/* 1-tap method action buttons */}
+                  {remainingMixed > 0 && (
+                    <div style={{ display: 'flex', gap: 6, marginBottom: 'var(--space-3)', flexWrap: 'wrap' }}>
+                      {[
+                        { key: 'cash', label: '+ Cash', Icon: Banknote },
+                        { key: 'upi', label: '+ UPI', Icon: Smartphone },
+                        { key: 'card', label: '+ Card', Icon: CreditCard },
+                        ...(hasTerminal ? [{ key: 'terminal', label: '+ Terminal', Icon: CreditCard }] : []),
+                      ].map(({ key, label, Icon }) => {
+                        const disabled = !nextAmount || parseFloat(nextAmount) <= 0;
+                        return (
+                          <button
+                            key={key}
+                            type="button"
+                            disabled={disabled}
+                            onClick={() => addMixedPayment(key)}
+                            style={{
+                              flex: 1,
+                              minWidth: 74,
+                              height: 36,
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              gap: 5,
+                              borderRadius: 'var(--radius-sm)',
+                              border: '1.5px solid var(--color-separator-opaque)',
+                              background: 'var(--color-bg-secondary)',
+                              color: 'var(--color-label)',
+                              fontSize: 12,
+                              fontWeight: 'var(--weight-semibold)',
+                              cursor: disabled ? 'not-allowed' : 'pointer',
+                              opacity: disabled ? 0.5 : 1,
+                              fontFamily: 'var(--font-family)',
+                            }}
+                          >
+                            <Icon size={13} />
+                            <span>{label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
 
                   {/* Captured payments */}
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 'var(--space-3)' }}>
@@ -1436,7 +1571,7 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
                             fontSize: 10,
                             fontWeight: 800,
                             lineHeight: 1,
-                            color: isSelected ? '#34d399' : 'var(--color-label-secondary)',
+                            color: isSelected ? 'rgba(255, 255, 255, 0.88)' : 'var(--color-label-secondary)',
                             textTransform: 'uppercase',
                             letterSpacing: '0.04em'
                           }}>
@@ -1455,14 +1590,14 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
               {/* Minimal Return Change Bar (only shown when change > 0) */}
               {change !== null && change > 0 && (
                 <div className="payment-change-bar has-change" style={{ padding: '8px 12px' }}>
-                  <span style={{ fontSize: 12.5, fontWeight: 750, color: '#34d399' }}>
+                  <span style={{ fontSize: 12.5, fontWeight: 750, color: 'var(--color-green, #059669)' }}>
                     Return Change
                   </span>
                   <span style={{
                     fontSize: 17,
                     fontWeight: 900,
                     fontVariantNumeric: 'tabular-nums',
-                    color: '#34d399',
+                    color: 'var(--color-green, #059669)',
                     letterSpacing: '-0.02em'
                   }}>
                     {String(formatCurrency(change, currency) || '').replace(/\.00$/, '')}
@@ -1760,6 +1895,7 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
               </div>
             </div>
           )}
+          </div>
 
           {/* Loyalty Points Redemption Toggle */}
           {customer && customer.points > 0 && (
@@ -1805,7 +1941,7 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
                   onClick={() => setShowTipSection(true)}
                   style={{
                     background: 'var(--color-bg-secondary)',
-                    border: 'none',
+                    border: '1.5px solid var(--color-separator-opaque, #cbd5e1)',
                     minHeight: 42,
                     padding: '0 14px',
                     borderRadius: 10,
@@ -1856,7 +1992,7 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
                   onClick={() => setIsVoucherOpen(true)}
                   style={{
                     background: 'var(--color-bg-secondary)',
-                    border: 'none',
+                    border: '1.5px solid var(--color-separator-opaque, #cbd5e1)',
                     minHeight: 42,
                     padding: '0 14px',
                     borderRadius: 10,
@@ -1921,13 +2057,22 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
                   </button>
                 </div>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 4 }}>
-                  {[
-                    { key: 'none', label: 'No Tip' },
-                    { key: '15',   label: '15%' },
-                    { key: '18',   label: '18%' },
-                    { key: '20',   label: '20%' },
-                    { key: 'custom', label: 'Custom' },
-                  ].map(preset => {
+                  {(currency === 'INR' || !currency
+                    ? [
+                        { key: 'none', label: 'No Tip' },
+                        { key: '5',    label: '5%' },
+                        { key: '10',   label: '10%' },
+                        { key: '15',   label: '15%' },
+                        { key: 'custom', label: 'Custom' },
+                      ]
+                    : [
+                        { key: 'none', label: 'No Tip' },
+                        { key: '15',   label: '15%' },
+                        { key: '18',   label: '18%' },
+                        { key: '20',   label: '20%' },
+                        { key: 'custom', label: 'Custom' },
+                      ]
+                  ).map(preset => {
                     const isSelected = tipPreset === preset.key;
                     return (
                       <button
@@ -1949,9 +2094,31 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
                           }
                         }}
                         className={`payment-preset-btn ${isSelected ? 'selected' : ''}`}
-                        style={{ minHeight: 32, padding: '4px 2px', fontSize: 11 }}
+                        style={{ minHeight: 36, padding: '4px 2px', fontSize: 11.5 }}
                       >
                         <div>{preset.label}</div>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* 1-Tap Flat Cash Tip Chips */}
+                <div style={{ display: 'flex', gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
+                  {[20, 50, 100, 200].map(amt => {
+                    const isSelectedFlat = tipPreset === `flat-${amt}` && Math.abs(tipAmount - amt) < 0.01;
+                    return (
+                      <button
+                        key={amt}
+                        type="button"
+                        onClick={() => {
+                          setTipPreset(`flat-${amt}`);
+                          setTip(amt);
+                          setCustomTip('');
+                        }}
+                        className={`payment-preset-btn ${isSelectedFlat ? 'selected' : ''}`}
+                        style={{ flex: 1, minHeight: 34, padding: '4px 8px', fontSize: 11.5 }}
+                      >
+                        {formatCurrency(amt, currency).replace(/\.00$/, '')}
                       </button>
                     );
                   })}
@@ -2052,7 +2219,7 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
                 padding: '0 14px',
                 borderRadius: 14,
                 background: active ? activeBg : idleBg,
-                border: 'none',
+                border: active ? '1.5px solid transparent' : '1.5px solid var(--color-separator-opaque, #cbd5e1)',
                 color: 'var(--color-label)',
                 display: 'inline-flex',
                 alignItems: 'center',
@@ -2174,7 +2341,7 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
             className="btn btn-secondary" 
             onClick={onClose} 
             id="payment-cancel-btn"
-            style={{ flex: '0 0 auto', padding: '0 22px', height: 54, borderRadius: 14, fontWeight: 700, fontSize: 15, border: 'none', touchAction: 'manipulation' }}
+            style={{ flex: '0 0 auto', padding: '0 22px', height: 54, borderRadius: 14, fontWeight: 700, fontSize: 15, border: '1.5px solid var(--color-separator-opaque, #cbd5e1)', touchAction: 'manipulation' }}
           >
             {t('cancel')}
           </button>

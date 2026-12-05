@@ -812,7 +812,7 @@ export default function TableMap() {
   const handlePayBill = () => {
     if (!selectedOrder) return;
     loadOrderToCart(selectedOrder);
-    navigate('/pos', { state: { openPayment: true } });
+    navigate('/pos', { state: { openPayment: true, returnTo: '/tables' } });
   };
 
   /* ─── Derived: order status for popover ─────────────────────── */
@@ -1382,25 +1382,17 @@ export default function TableMap() {
                 <div className="pos-more-divider" />
 
                 <div className="pos-more-section-label">Theme</div>
-                <div className="pos-more-layout-switch" id="tablemap-more-theme-btn" style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setTheme('light');
-                      toast('Light mode enabled', { icon: '☀️', id: 'theme-toast', duration: 2000 });
-                    }}
-                    className={`pos-more-layout-btn ${effectiveTheme === 'light' ? 'active' : ''}`}
-                  >
-                    <span>Light</span>
-                  </button>
+                <div className="pos-more-layout-switch" id="tablemap-more-theme-btn" style={{ gridTemplateColumns: 'repeat(2, 1fr)' }}>
                   <button
                     type="button"
                     onClick={() => {
                       setTheme('sunlight');
-                      toast('Sunlight mode enabled', { icon: '🔆', id: 'theme-toast', duration: 2000 });
+                      toast('Sunlight mode enabled', { icon: '☀️', id: 'theme-toast', duration: 2000 });
                     }}
-                    className={`pos-more-layout-btn ${effectiveTheme === 'sunlight' ? 'active' : ''}`}
+                    className={`pos-more-layout-btn ${!isDarkTheme ? 'active' : ''}`}
+                    style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
                   >
+                    <Sun size={14} />
                     <span>Sunlight</span>
                   </button>
                   <button
@@ -1410,7 +1402,9 @@ export default function TableMap() {
                       toast('Dark mode enabled', { icon: '🌙', id: 'theme-toast', duration: 2000 });
                     }}
                     className={`pos-more-layout-btn ${isDarkTheme ? 'active' : ''}`}
+                    style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
                   >
+                    <Moon size={14} />
                     <span>Dark</span>
                   </button>
                 </div>
@@ -2581,7 +2575,7 @@ export default function TableMap() {
                       <button
                         key={cap}
                         type="button"
-                        className={`tm-prop-seat-btn fpe-segment-btn ${Number(selectedEditTable.capacity) === cap ? 'active' : ''}`}
+                        className={`tm-prop-seat-btn ${Number(selectedEditTable.capacity) === cap ? 'active' : ''}`}
                         onClick={() => updateTable(restaurant.id, selectedEditTable.id, { capacity: cap })}
                       >
                         {cap}p
@@ -3352,10 +3346,16 @@ export default function TableMap() {
             loadOrderToCart(order);
             navigate('/pos');
           }}
-          onOpenPayment={() => {
+          onOpenPayment={(opts = {}) => {
             navigate('/pos');
             setTimeout(() => {
-              window.dispatchEvent(new CustomEvent('kiwi:open-payment'));
+              window.dispatchEvent(new CustomEvent('kiwi:open-payment', {
+                detail: {
+                  defaultMethod: opts?.defaultMethod || null,
+                  returnTo: '/tables',
+                  returnToOrders: true,
+                }
+              }));
             }, 80);
           }}
         />

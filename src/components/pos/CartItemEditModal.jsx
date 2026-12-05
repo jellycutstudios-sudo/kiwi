@@ -325,7 +325,7 @@ export default function CartItemEditModal({
                       : 'None selected — tap to add'}
                   </span>
                 </span>
-                <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--color-accent)', flexShrink: 0 }}>
+                <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--accent-text, #0051c3)', flexShrink: 0 }}>
                   {item.selectedModifiers?.length ? 'Edit' : '+ Add'}
                 </span>
               </button>

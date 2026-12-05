@@ -5,7 +5,7 @@ import { useOrderStore } from '../stores/orderStore';
 import { useMenuStore } from '../stores/menuStore';
 import { useTableStore } from '../stores/tableStore';
 import { useOfflineQueueStore } from '../stores/offlineQueueStore';
-import { getOrderTimestampMs, getBusinessDayStartMs, formatCutoffHourLabel } from '../utils/timezoneUtils';
+import { getOrderTimestampMs, getBusinessDayStartMs, getBusinessDayRange, formatCutoffHourLabel } from '../utils/timezoneUtils';
 import { formatCurrency } from '../utils/formatCurrency';
 import { printReceipt } from '../utils/print';
 import { collection, query, where, orderBy, onSnapshot, getDoc, getDocs, limit, writeBatch, serverTimestamp, doc } from 'firebase/firestore';
@@ -331,16 +331,16 @@ export default function Dashboard() {
     }
   };
 
-  // Fetch completed orders for the last 7 days for Business Insights & comparisons
+  // Fetch completed orders for the last 14 days for Business Insights & comparisons (Yesterday + Same Day Last Week)
   useEffect(() => {
     if (!restaurant?.id) return;
     const start = new Date();
-    start.setDate(start.getDate() - 7);
+    start.setDate(start.getDate() - 14);
 
     const q = query(
       collection(db, 'restaurants', restaurant.id, 'orders'),
       where('createdAt', '>=', start),
-      limit(300)  // Lookback for 7-day insights and yesterday's delta
+      limit(1500)  // Lookback for 14-day insights, yesterday pace, and same-day-last-week delta
     );
 
     getDocs(q).then(snap => {
@@ -352,25 +352,43 @@ export default function Dashboard() {
     });
   }, [restaurant?.id]);
 
-  // Derive yesterday's sales from analyticsOrders for delta comparison (eliminates redundant query)
+  // Derive yesterday's shift sales (full & pace-adjusted) and same-day-last-week from analyticsOrders
   const yesterdayStats = useMemo(() => {
-    const yesterday = new Date();
-    yesterday.setDate(yesterday.getDate() - 1);
-    yesterday.setHours(0, 0, 0, 0);
-    const yesterdayEnd = new Date(yesterday);
-    yesterdayEnd.setHours(23, 59, 59, 999);
+    const now = new Date();
+    const todayRange = getBusinessDayRange(businessDayCutoffHour, 0, now);
+    const ydayRange = getBusinessDayRange(businessDayCutoffHour, -1, now);
+    const lastWeekRange = getBusinessDayRange(businessDayCutoffHour, -7, now);
+    const elapsedInShiftMs = Math.max(0, now.getTime() - todayRange.startMs);
+    const ydayPaceCutoffMs = ydayRange.startMs + elapsedInShiftMs;
+    const lastWeekPaceCutoffMs = lastWeekRange.startMs + elapsedInShiftMs;
 
-    const billed = analyticsOrders.filter(d => {
-      if (!d.createdAt) return false;
-      const date = typeof d.createdAt.toDate === 'function' ? d.createdAt.toDate() : new Date(d.createdAt);
-      return date >= yesterday && date <= yesterdayEnd;
+    const getOrderTime = (d) => getOrderTimestampMs(d.paidAt) || getOrderTimestampMs(d.updatedAt) || getOrderTimestampMs(d.createdAt);
+
+    const ydayOrders = analyticsOrders.filter(d => {
+      const ts = getOrderTime(d);
+      return ts && ts >= ydayRange.startMs && ts <= ydayRange.endMs;
+    });
+    const ydayPaceOrders = ydayOrders.filter(d => {
+      const ts = getOrderTime(d);
+      return ts && ts <= ydayPaceCutoffMs;
+    });
+    const lastWeekOrders = analyticsOrders.filter(d => {
+      const ts = getOrderTime(d);
+      return ts && ts >= lastWeekRange.startMs && ts <= lastWeekRange.endMs;
+    });
+    const lastWeekPaceOrders = lastWeekOrders.filter(d => {
+      const ts = getOrderTime(d);
+      return ts && ts <= lastWeekPaceCutoffMs;
     });
 
     return {
-      sales: billed.reduce((s, d) => s + (d.total ?? 0), 0),
-      orders: billed.length
+      sales: ydayOrders.reduce((s, d) => s + (d.total ?? 0), 0),
+      paceSales: ydayPaceOrders.reduce((s, d) => s + (d.total ?? 0), 0),
+      orders: ydayOrders.length,
+      lastWeekSales: lastWeekOrders.reduce((s, d) => s + (d.total ?? 0), 0),
+      lastWeekPaceSales: lastWeekPaceOrders.reduce((s, d) => s + (d.total ?? 0), 0),
     };
-  }, [analyticsOrders]);
+  }, [analyticsOrders, businessDayCutoffHour]);
 
   // Fetch today's reservations count
   useEffect(() => {
@@ -591,14 +609,10 @@ export default function Dashboard() {
 
   useEffect(() => {
     if (!restaurant?.id) return;
-    const today = new Date();
-    today.setHours(0,0,0,0);
-    const endOfToday = new Date(today);
-    endOfToday.setHours(23, 59, 59, 999);
+    const { startMs: todayStartMs, endMs: todayEndMs } = getBusinessDayRange(businessDayCutoffHour, 0);
 
-    // Look back to start of yesterday to include any orders created yesterday before midnight but settled today (e.g. late night tables)
-    const queryStart = new Date(today);
-    queryStart.setDate(queryStart.getDate() - 1);
+    // Look back 24h before shift start to include late-night tables created in prior shift but settled in this shift
+    const queryStart = new Date(todayStartMs - 24 * 60 * 60 * 1000);
     
     // Subscribe to recent orders in real-time, ordered by most recent first
     const q = query(
@@ -623,7 +637,7 @@ export default function Dashboard() {
       const offlineOrders = (useOfflineQueueStore.getState().queue || []).filter(o => {
         const orderTime = getOrderTimestampMs(o);
         const matchesRest = o.restaurantId === restaurant.id || !o.restaurantId;
-        return matchesRest && (!orderTime || (orderTime >= today.getTime() && orderTime <= endOfToday.getTime()));
+        return matchesRest && (!orderTime || (orderTime >= todayStartMs && orderTime <= todayEndMs));
       });
       // All active in-memory orders currently open in dining/kitchen are live orders regardless of midnight date boundaries
       const activeMemOrders = (useOrderStore.getState().activeOrders || []).filter(o => {
@@ -638,13 +652,13 @@ export default function Dashboard() {
         ...activeMemOrders.filter(o => !existingIds.has(o.id))
       ];
 
-      // Settle timestamp check: order counts as today's sale if paidAt/updatedAt/createdAt is within today
+      // Settle timestamp check: order counts as current business day's sale if paidAt/updatedAt/createdAt is within shift
       const todayBilled = combined.filter(d => {
         if (d.status === 'cancelled' || d.status === 'void') return false;
         const isBilled = d.status === 'billed' || (d.paymentMethod && d.paymentMethod !== 'unpaid') || d.paid === true;
         if (!isBilled) return false;
         const settleTime = getOrderTimestampMs(d.paidAt) || getOrderTimestampMs(d.updatedAt) || getOrderTimestampMs(d.createdAt);
-        return settleTime && settleTime >= today.getTime() && settleTime <= endOfToday.getTime();
+        return settleTime && settleTime >= todayStartMs && settleTime <= todayEndMs;
       });
 
       // Open dining/kitchen orders: active in restaurant right now (unpaid and not cancelled/void/completed)
@@ -652,8 +666,8 @@ export default function Dashboard() {
         if (d.status === 'cancelled' || d.status === 'void' || d.status === 'billed' || d.status === 'completed') return false;
         if (d.paid === true || (d.paymentMethod && d.paymentMethod !== 'unpaid')) return false;
         const orderTime = getOrderTimestampMs(d);
-        // Count if created today or currently in active in-memory orders
-        return !orderTime || (orderTime >= today.getTime() && orderTime <= endOfToday.getTime()) || activeMemOrders.some(m => m.id === d.id);
+        // Count if created in current shift or currently in active in-memory orders
+        return !orderTime || (orderTime >= todayStartMs && orderTime <= todayEndMs) || activeMemOrders.some(m => m.id === d.id);
       });
 
       const billedSales = Math.round(todayBilled.reduce((s, d) => s + (Number(d.total) || 0), 0) * 100) / 100;
@@ -750,7 +764,7 @@ export default function Dashboard() {
     });
 
     return unsub;
-  }, [restaurant?.id, currentDateStr, tablesCount]);
+  }, [restaurant?.id, currentDateStr, tablesCount, businessDayCutoffHour]);
 
   const effectiveOpenSales = liveOpenSales;
   const effectiveOpenOrders = liveOpenOrders;
@@ -764,9 +778,14 @@ export default function Dashboard() {
     ? effectiveOpenSales
     : (salesViewMode === 'pipeline' ? effectiveTotalSales : todayStats.settledSales);
 
-  // Yesterday comparison delta (positive = growth, negative = decline)
-  const salesDelta = yesterdayStats.sales > 0
-    ? Number(((displayedSales - yesterdayStats.sales) / yesterdayStats.sales * 100).toFixed(1))
+  // Pace-adjusted yesterday comparison delta (falls back to full yesterday if pace is 0)
+  const ydayBaseline = yesterdayStats.paceSales > 0 ? yesterdayStats.paceSales : yesterdayStats.sales;
+  const salesDelta = ydayBaseline > 0
+    ? Number(((displayedSales - ydayBaseline) / ydayBaseline * 100).toFixed(1))
+    : null;
+  const lastWeekBaseline = yesterdayStats.lastWeekPaceSales > 0 ? yesterdayStats.lastWeekPaceSales : yesterdayStats.lastWeekSales;
+  const lastWeekDelta = lastWeekBaseline > 0
+    ? Number(((displayedSales - lastWeekBaseline) / lastWeekBaseline * 100).toFixed(1))
     : null;
 
   // Dynamic Sales Assistant Executive Summary (concise 1-line pulse)
@@ -869,10 +888,10 @@ export default function Dashboard() {
               fontWeight: 700,
               color: 'var(--color-label-secondary)'
             }}
-            title="Dashboard metrics reflect today's service shift (12:00 AM to present)"
+            title={`Dashboard metrics reflect the current business day (${formatCutoffHourLabel(businessDayCutoffHour)} to present)`}
           >
             <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#10b981', display: 'inline-block' }} />
-            <span>Shift: Today (12:00 AM – Present)</span>
+            <span>Shift: {formatCutoffHourLabel(businessDayCutoffHour)} – Present</span>
           </div>
         </div>
 
@@ -959,7 +978,7 @@ export default function Dashboard() {
         </div>
       )}
 
-      {/* 1. Executive Sales Assistant Hero Briefing */}
+      {/* 1. Compact Executive Summary Strip */}
       <div className="sales-assistant-hero animate-fade-in">
         <div className="sales-assistant-main">
           <div className="sales-assistant-header-row">
@@ -968,7 +987,7 @@ export default function Dashboard() {
               <div className="sales-assistant-pulse-dot" />
             </div>
             <span className="sales-assistant-title">
-              Sales Assistant
+              Today&apos;s Pulse
             </span>
             <span className="sales-assistant-status-pill">
               {salesAssistantSummary.headline}
@@ -990,82 +1009,25 @@ export default function Dashboard() {
         </div>
       </div>
 
-      {/* Sales Scope Segmented Controller */}
-      <div style={{
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        flexWrap: 'wrap',
-        gap: '12px'
-      }}>
-        <div
-          role="group"
-          aria-label="Sales Scope"
-          className="sales-scope-rail"
-        >
-          <button
-            type="button"
-            onClick={() => setSalesViewMode('settled')}
-            className={`sales-scope-pill ${salesViewMode === 'settled' ? 'active' : ''}`}
-          >
-            <span className="sales-scope-dot" />
-            <span>Settled Revenue</span>
-            <span className="sales-scope-val">
-              {formatCurrency(todayStats.settledSales, currency)}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setSalesViewMode('open')}
-            className={`sales-scope-pill ${salesViewMode === 'open' ? 'active' : ''}`}
-          >
-            <span className="sales-scope-dot" style={{ background: '#f59e0b' }} />
-            <span>Live Open Tabs</span>
-            <span className="sales-scope-val">
-              {formatCurrency(effectiveOpenSales, currency)}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setSalesViewMode('pipeline')}
-            className={`sales-scope-pill ${salesViewMode === 'pipeline' ? 'active' : ''}`}
-          >
-            <span className="sales-scope-dot" style={{ background: '#3b82f6' }} />
-            <span>Gross Shift Total</span>
-            <span className="sales-scope-val">
-              {formatCurrency(effectiveTotalSales, currency)}
-            </span>
-          </button>
-        </div>
-
-        <span style={{ fontSize: '11px', color: 'var(--color-label-tertiary)' }}>
-          {salesViewMode === 'settled' && 'Viewing finalized, paid revenue collected today.'}
-          {salesViewMode === 'open' && 'Viewing active, unbilled tables currently in service.'}
-          {salesViewMode === 'pipeline' && 'Viewing full shift potential (settled sales + live open tabs).'}
-        </span>
-      </div>
-
-      {/* 2. Core 4 Sales Vitals Grid: Crystal Separation of Settled Revenue, Live Tabs, Shift Total & Floor Occupancy */}
+      {/* 2. Core 4 Sales Vitals Grid (Click any card to focus) */}
       <div className="sales-vitals-grid">
-        {/* Vital 1: Settled Revenue (Finalized) */}
+        {/* Vital 1: Today's Sales (Paid) */}
         <div
           className={`sales-vital-card animate-fade-in ${salesViewMode === 'settled' ? 'sales-vital-active' : ''}`}
           style={{ animationDelay: '0ms', cursor: 'pointer' }}
           onClick={() => setSalesViewMode('settled')}
           role="button"
           tabIndex={0}
-          title="Click to focus on Settled Revenue"
+          title="Click to focus on Paid Sales"
         >
           <div className="sales-vital-head">
             <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
               <span className="sales-vital-label">
-                Settled Revenue
-                <InfoTooltip text="Finalized revenue from customer bills closed and paid for today." size={11} />
+                Today&apos;s Sales
+                <InfoTooltip text="Money collected from paid & closed bills in the current shift." size={11} />
               </span>
               <span className="sales-vital-tagline">
-                Paid &amp; Closed Today
+                Paid &amp; Closed
               </span>
             </div>
             <div className="sales-vital-icon" style={{ background: 'rgba(16, 185, 129, 0.1)', color: '#10b981', borderColor: 'rgba(16, 185, 129, 0.25)' }}>
@@ -1077,9 +1039,14 @@ export default function Dashboard() {
           </div>
           <div className="sales-vital-sub">
             {salesDelta !== null ? (
-              <span style={{ color: salesDelta >= 0 ? '#10b981' : '#f43f5e', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
+              <span style={{ color: salesDelta >= 0 ? '#10b981' : '#f43f5e', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
                 {salesDelta >= 0 ? <ArrowUp size={12} strokeWidth={2.5} /> : <ArrowDown size={12} strokeWidth={2.5} />}
-                {salesDelta >= 0 ? '+' : ''}{salesDelta}% vs yday · {todayStats.settledOrders} paid check{todayStats.settledOrders !== 1 ? 's' : ''}
+                {formatCurrency(Math.abs(displayedSales - ydayBaseline), currency)} {salesDelta >= 0 ? 'more' : 'less'} than yesterday ({salesDelta >= 0 ? '+' : ''}{salesDelta}%) · {todayStats.settledOrders} paid
+                {lastWeekDelta !== null && (
+                  <span style={{ color: lastWeekDelta >= 0 ? '#10b981' : '#f43f5e', marginLeft: 4 }}>
+                    · {lastWeekDelta >= 0 ? '+' : ''}{lastWeekDelta}% vs last week
+                  </span>
+                )}
               </span>
             ) : (
               <span style={{ color: 'var(--color-label-tertiary)' }}>
@@ -1101,11 +1068,11 @@ export default function Dashboard() {
           <div className="sales-vital-head">
             <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
               <span className="sales-vital-label">
-                Live Open Tabs
-                <InfoTooltip text="Total unbilled food & drinks currently ordered across active dining tables." size={11} />
+                Open Tables
+                <InfoTooltip text="Unpaid bills currently open on dining tables or in kitchen." size={11} />
               </span>
               <span className="sales-vital-tagline">
-                Active in Dining Room
+                Unpaid &amp; Active
               </span>
             </div>
             <div className="sales-vital-icon" style={{ background: 'rgba(245, 158, 11, 0.1)', color: '#f59e0b', borderColor: 'rgba(245, 158, 11, 0.25)' }}>
@@ -1134,11 +1101,11 @@ export default function Dashboard() {
           <div className="sales-vital-head">
             <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
               <span className="sales-vital-label">
-                Gross Shift Total
-                <InfoTooltip text="Combined gross potential: today's settled checks plus currently active dining tabs." size={11} />
+                Total Today
+                <InfoTooltip text="Today's paid sales plus currently open unpaid tables." size={11} />
               </span>
               <span className="sales-vital-tagline">
-                Settled + Open Tabs
+                Paid + Open Tables
               </span>
             </div>
             <div className="sales-vital-icon" style={{ background: 'rgba(59, 130, 246, 0.1)', color: '#3b82f6', borderColor: 'rgba(59, 130, 246, 0.25)' }}>
@@ -1160,11 +1127,11 @@ export default function Dashboard() {
           <div className="sales-vital-head">
             <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
               <span className="sales-vital-label">
-                Floor Capacity
+                Tables Busy
                 <InfoTooltip text="Percentage of tables currently seated with active dine-in orders." size={11} />
               </span>
               <span className="sales-vital-tagline">
-                Table Occupancy
+                Seated Right Now
               </span>
             </div>
             <div className="sales-vital-icon" style={{ background: 'rgba(139, 92, 246, 0.1)', color: '#8b5cf6', borderColor: 'rgba(139, 92, 246, 0.25)' }}>
@@ -1204,7 +1171,7 @@ export default function Dashboard() {
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px', flexWrap: 'wrap', gap: 8 }}>
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <span style={{ fontSize: '14px', fontWeight: 700, color: 'var(--color-label)' }}>7-Day Revenue Trajectory</span>
+                <span style={{ fontSize: '14px', fontWeight: 700, color: 'var(--color-label)' }}>Last 7 Days Sales</span>
                 <span className="badge badge-gray" style={{ fontSize: '10px', fontWeight: 700 }}>Past 7 Days</span>
               </div>
               <div style={{ fontSize: '11px', color: 'var(--color-label-secondary)', marginTop: 2 }}>
@@ -1308,7 +1275,7 @@ export default function Dashboard() {
           <div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
               <div style={{ fontSize: '14px', fontWeight: 700, color: 'var(--color-label)' }}>
-                Settled Funds &amp; Channels
+                How Customers Paid
               </div>
               <span className="badge badge-gray" style={{ fontSize: '10px', fontWeight: 700 }}>
                 {todayStats.settledOrders} Settled
@@ -1406,7 +1373,7 @@ export default function Dashboard() {
         <div className="card" style={{ border: '1px solid var(--color-separator)', boxShadow: 'var(--shadow-sm)', borderRadius: '16px', overflow: 'hidden' }}>
           <div className="card-header" style={{ padding: '14px 18px', borderBottom: '1px solid var(--color-separator)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <span className="card-title" style={{ fontSize: '15px', fontWeight: 800 }}>Live Active Dining</span>
+              <span className="card-title" style={{ fontSize: '15px', fontWeight: 800 }}>Open Orders</span>
               <span className="badge badge-blue" style={{ fontSize: '11px', fontWeight: 700 }}>{displayedActiveOrders.length}</span>
               <span style={{ fontSize: '12px', color: 'var(--color-label-secondary)', marginLeft: 4 }}>
                 Unbilled: <strong style={{ color: 'var(--color-label)' }}>{formatCurrency(effectiveOpenSales, currency)}</strong>

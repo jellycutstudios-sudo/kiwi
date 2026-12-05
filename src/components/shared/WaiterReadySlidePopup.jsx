@@ -68,6 +68,21 @@ export default function WaiterReadySlidePopup() {
   const notifiedOrderIdsRef = useRef(new Set());
   const hasSeededReadyRef = useRef(false);
 
+  useEffect(() => {
+    const handleAckReady = (e) => {
+      const orderId = e?.detail?.orderId;
+      if (!orderId) return;
+      setAcknowledgedOrderIds(prev => {
+        if (prev.has(orderId)) return prev;
+        const next = new Set(prev);
+        next.add(orderId);
+        return next;
+      });
+    };
+    window.addEventListener('kiwi:ack-ready-order', handleAckReady);
+    return () => window.removeEventListener('kiwi:ack-ready-order', handleAckReady);
+  }, []);
+
   // Filter ready orders according to role and audience mode
   const readyOrdersList = useMemo(() => {
     if (!isEligibleTab || isEditMode || !isWaiterPopupEnabled || userRole === 'kitchen') return [];

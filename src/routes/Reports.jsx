@@ -7,7 +7,14 @@ import { useExpenseStore } from '../stores/expenseStore';
 import { collection, query, where, getDocs, orderBy, limit, onSnapshot } from 'firebase/firestore';
 import { db } from '../firebase';
 import { useOfflineQueueStore } from '../stores/offlineQueueStore';
-import { getOrderTimestampMs } from '../utils/timezoneUtils';
+import {
+  getOrderTimestampMs,
+  getBusinessDayRange,
+  getBusinessDayRangeForKey,
+  getBusinessDayKey,
+  getShiftOrderedHours,
+  formatCutoffHourLabel
+} from '../utils/timezoneUtils';
 import { formatCurrency } from '../utils/formatCurrency';
 import { downloadTallyXML, downloadGstr1CSV } from '../utils/tallyExport';
 import { BarChart3, TrendingUp, ShoppingCart, CreditCard, Download, Users, Award, Activity, PieChart, X, HeartHandshake, Receipt, FileText, FileSpreadsheet, FileCode, Bot, WalletCards } from 'lucide-react';
@@ -31,7 +38,12 @@ export default function Reports() {
   const [period, setPeriod] = useState('today');
   const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'menu' | 'staff' | 'tips' | 'till_shifts' | 'void_audits'
   const [showAiAdvisor, setShowAiAdvisor] = useState(false);
-  const [data, setData] = useState([]);
+  const [allOrders, setAllOrders] = useState([]);
+  const [compareMode, setCompareMode] = useState('yesterday'); // 'yesterday' | 'last_week_day' | 'week_vs_week' | 'custom'
+  const [showAllBills, setShowAllBills] = useState(false);
+  const businessDayCutoffHour = restaurant?.businessDayCutoffHour ?? restaurant?.settings?.businessDayCutoffHour ?? 4;
+  const [customDayA, setCustomDayA] = useState(() => getBusinessDayRange(businessDayCutoffHour, 0).dateKey);
+  const [customDayB, setCustomDayB] = useState(() => getBusinessDayRange(businessDayCutoffHour, -1).dateKey);
   const { categories } = useMenuStore();
   const { staff } = useStaffStore();
   const [loading, setLoading] = useState(true);
@@ -81,24 +93,19 @@ export default function Reports() {
     return () => clearTimeout(id);
   }, [restaurant?.id, activeTab]);
 
-  // 1. Fetch completed orders for the selected period
+  // 1. Fetch orders with enough lookback for business-day shifts, 2-day & weekly comparisons
   useEffect(() => {
     if (!restaurant?.id) return;
-    const now = new Date();
-    const start = new Date();
-    if (period === 'today') start.setHours(0, 0, 0, 0);
-    if (period === 'week') start.setDate(now.getDate() - 7);
-    if (period === 'month') start.setDate(now.getDate() - 30);
+    const lookbackDays = (period === 'month' || compareMode === 'custom') ? 31 : 15;
+    const { startMs } = getBusinessDayRange(businessDayCutoffHour, -lookbackDays);
+    const start = new Date(startMs);
+    const queryLimit = (period === 'month' || compareMode === 'custom') ? 2500 : 1500;
 
-    // In production, an unbounded date query on a high-volume collection is dangerous.
-    // We limit it to the most recent 1000 orders to prevent OOM/timeouts.
-    // For older or full month data in high volume restaurants, a separate 
-    // aggregation service/cloud function is required.
     const q = query(
       collection(db, 'restaurants', restaurant.id, 'orders'),
       where('createdAt', '>=', start),
       orderBy('createdAt', 'desc'),
-      limit(1000)
+      limit(queryLimit)
     );
     getDocs(q).then(snap => {
       const docs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
@@ -111,9 +118,7 @@ export default function Reports() {
 
       const existingIds = new Set(docs.map(d => d.id));
       const combined = [...docs, ...offlineOrders.filter(o => !existingIds.has(o.id))];
-      const salesDocs = combined.filter(d => (d.status === 'billed' || (d.paymentMethod && d.paymentMethod !== 'unpaid')) && d.status !== 'cancelled');
-
-      setData(salesDocs);
+      setAllOrders(combined);
       setLoading(false);
     }).catch(err => {
       console.warn("Reports cloud query deferred, loading from local buffer:", err);
@@ -121,11 +126,53 @@ export default function Reports() {
         const orderTime = getOrderTimestampMs(o);
         return orderTime && orderTime >= start.getTime() && o.restaurantId === restaurant.id;
       });
-      const salesDocs = offlineOrders.filter(d => (d.status === 'billed' || (d.paymentMethod && d.paymentMethod !== 'unpaid')) && d.status !== 'cancelled');
-      setData(salesDocs);
+      setAllOrders(offlineOrders);
       setLoading(false);
     });
-  }, [restaurant?.id, period]);
+  }, [restaurant?.id, period, compareMode, businessDayCutoffHour]);
+
+  const isPaidSaleOrder = (d) =>
+    (d.status === 'billed' || (d.paymentMethod && d.paymentMethod !== 'unpaid')) &&
+    d.status !== 'cancelled' &&
+    d.status !== 'void';
+
+  const getEffectiveOrderMs = (d) =>
+    getOrderTimestampMs(d.paidAt) || getOrderTimestampMs(d.updatedAt) || getOrderTimestampMs(d.createdAt);
+
+  // Active period's settled sales orders using business-day cutoff
+  const data = useMemo(() => {
+    const todayRange = getBusinessDayRange(businessDayCutoffHour, 0);
+    const rangeStartMs = period === 'today'
+      ? todayRange.startMs
+      : period === 'week'
+        ? getBusinessDayRange(businessDayCutoffHour, -6).startMs
+        : getBusinessDayRange(businessDayCutoffHour, -29).startMs;
+
+    return allOrders.filter(d => {
+      if (!isPaidSaleOrder(d)) return false;
+      const ts = getEffectiveOrderMs(d);
+      return ts && ts >= rangeStartMs && ts <= todayRange.endMs;
+    });
+  }, [allOrders, period, businessDayCutoffHour]);
+
+  // Voided / cancelled orders & discounts in the active period for Leakage Watch
+  const leakageStats = useMemo(() => {
+    const todayRange = getBusinessDayRange(businessDayCutoffHour, 0);
+    const rangeStartMs = period === 'today'
+      ? todayRange.startMs
+      : period === 'week'
+        ? getBusinessDayRange(businessDayCutoffHour, -6).startMs
+        : getBusinessDayRange(businessDayCutoffHour, -29).startMs;
+
+    const voided = allOrders.filter(d => {
+      if (d.status !== 'cancelled' && d.status !== 'void') return false;
+      const ts = getOrderTimestampMs(d.createdAt);
+      return ts && ts >= rangeStartMs && ts <= todayRange.endMs;
+    });
+    const voidAmount = voided.reduce((s, d) => s + (Number(d.total) || 0), 0);
+    const discountsGiven = data.reduce((s, d) => s + (Number(d.discountAmount) || 0), 0);
+    return { voidCount: voided.length, voidAmount, discountsGiven };
+  }, [allOrders, data, period, businessDayCutoffHour]);
 
   // 4. Fetch shifts
   useEffect(() => {
@@ -200,25 +247,19 @@ export default function Reports() {
 
   const { totalSales, totalOrders, avgOrder, avgPrepTime, byPayment, byType } = kpis;
 
-  // Filter expenses matching the active report period
+  // Filter expenses matching the active report period (aligned to business-day cutoff)
   const periodExpenses = useMemo(() => {
-    const now = new Date();
-    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const startMs = period === 'today'
+      ? getBusinessDayRange(businessDayCutoffHour, 0).startMs
+      : period === 'week'
+        ? getBusinessDayRange(businessDayCutoffHour, -6).startMs
+        : getBusinessDayRange(businessDayCutoffHour, -29).startMs;
 
     return (expenses || []).filter(item => {
-      const itemDate = new Date(item.date || item.createdAt);
-      if (period === 'today') {
-        if (itemDate < startOfToday) return false;
-      } else if (period === 'week') {
-        const weekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-        if (itemDate < weekAgo) return false;
-      } else if (period === 'month') {
-        const monthAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
-        if (itemDate < monthAgo) return false;
-      }
-      return true;
+      const itemMs = new Date(item.date || item.createdAt).getTime();
+      return Number.isFinite(itemMs) && itemMs >= startMs;
     });
-  }, [expenses, period]);
+  }, [expenses, period, businessDayCutoffHour]);
 
   const totalPeriodExpenses = useMemo(() => {
     return periodExpenses.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
@@ -227,35 +268,125 @@ export default function Reports() {
   const netOperatingProfit = totalSales - totalPeriodExpenses;
   const profitMargin = totalSales > 0 ? Math.round((netOperatingProfit / totalSales) * 100) : 0;
 
-  // Chart Aggregation Helper (Sales Trend)
-  const trendDataInfo = useMemo(() => {
-    const getTodayTrend = () => {
-      const hours = Array.from({ length: 24 }).map((_, i) => ({ label: `${i}:00`, sales: 0 }));
-      data.forEach(order => {
-        if (!order.createdAt) return;
-        const date = typeof order.createdAt.toDate === 'function' ? order.createdAt.toDate() : new Date(order.createdAt);
-        const hour = date.getHours();
-        hours[hour].sales += order.total ?? 0;
+  // Multi-period & 2-day comparison summary
+  const comparisonInfo = useMemo(() => {
+    const now = new Date();
+    const todayRange = getBusinessDayRange(businessDayCutoffHour, 0, now);
+    const elapsedMs = Math.max(0, now.getTime() - todayRange.startMs);
+
+    const summarizeRange = (startMs, endMs, paceLimitMs = null) => {
+      const matched = allOrders.filter(d => {
+        if (!isPaidSaleOrder(d)) return false;
+        const ts = getEffectiveOrderMs(d);
+        if (!ts || ts < startMs || ts > endMs) return false;
+        if (paceLimitMs !== null && ts > paceLimitMs) return false;
+        return true;
       });
-      return hours;
+      const revenue = Math.round(matched.reduce((s, d) => s + (Number(d.total) || 0), 0) * 100) / 100;
+      const orders = matched.length;
+      const avgBill = orders > 0 ? Math.round((revenue / orders) * 100) / 100 : 0;
+      return { revenue, orders, avgBill };
+    };
+
+    const pctDelta = (cur, prev) => {
+      if (!prev || prev <= 0) return null;
+      return Number((((cur - prev) / prev) * 100).toFixed(1));
+    };
+
+    let labelA;
+    let labelB;
+    const subNote = `Shift cutoff: ${formatCutoffHourLabel(businessDayCutoffHour)}`;
+    let statsA;
+    let statsB;
+
+    if (compareMode === 'yesterday') {
+      const yRange = getBusinessDayRange(businessDayCutoffHour, -1, now);
+      statsA = summarizeRange(todayRange.startMs, todayRange.endMs);
+      const yPace = summarizeRange(yRange.startMs, yRange.endMs, yRange.startMs + elapsedMs);
+      const yFull = summarizeRange(yRange.startMs, yRange.endMs);
+      statsB = yPace.revenue > 0 ? yPace : yFull;
+      labelA = 'Today (Shift)';
+      labelB = yPace.revenue > 0 ? 'Yesterday (Same Pace)' : 'Yesterday (Full)';
+    } else if (compareMode === 'last_week_day') {
+      const lwRange = getBusinessDayRange(businessDayCutoffHour, -7, now);
+      const weekday = new Date(todayRange.startMs).toLocaleDateString(undefined, { weekday: 'short' });
+      statsA = summarizeRange(todayRange.startMs, todayRange.endMs);
+      const lwPace = summarizeRange(lwRange.startMs, lwRange.endMs, lwRange.startMs + elapsedMs);
+      const lwFull = summarizeRange(lwRange.startMs, lwRange.endMs);
+      statsB = lwPace.revenue > 0 ? lwPace : lwFull;
+      labelA = `This ${weekday}`;
+      labelB = lwPace.revenue > 0 ? `Last ${weekday} (Pace)` : `Last ${weekday}`;
+    } else if (compareMode === 'week_vs_week') {
+      const thisWeekStart = getBusinessDayRange(businessDayCutoffHour, -6, now).startMs;
+      const lastWeekStart = getBusinessDayRange(businessDayCutoffHour, -13, now).startMs;
+      const lastWeekEnd = getBusinessDayRange(businessDayCutoffHour, -7, now).endMs;
+      statsA = summarizeRange(thisWeekStart, todayRange.endMs);
+      statsB = summarizeRange(lastWeekStart, lastWeekEnd);
+      labelA = 'Last 7 Shifts';
+      labelB = 'Prior 7 Shifts';
+    } else {
+      const rangeA = getBusinessDayRangeForKey(customDayA, businessDayCutoffHour) || todayRange;
+      const rangeB = getBusinessDayRangeForKey(customDayB, businessDayCutoffHour) || getBusinessDayRange(businessDayCutoffHour, -1, now);
+      statsA = summarizeRange(rangeA.startMs, rangeA.endMs);
+      statsB = summarizeRange(rangeB.startMs, rangeB.endMs);
+      labelA = customDayA;
+      labelB = customDayB;
+    }
+
+    return {
+      labelA,
+      labelB,
+      subNote,
+      statsA,
+      statsB,
+      revDelta: pctDelta(statsA.revenue, statsB.revenue),
+      ordersDelta: pctDelta(statsA.orders, statsB.orders),
+      avgBillDelta: pctDelta(statsA.avgBill, statsB.avgBill),
+    };
+  }, [allOrders, compareMode, customDayA, customDayB, businessDayCutoffHour]);
+
+  // Chart Aggregation Helper (Sales Trend ordered by shift hours & business days)
+  const trendDataInfo = useMemo(() => {
+    const formatHourLabel = (h) => {
+      if (h === 0) return '12 AM';
+      if (h === 12) return '12 PM';
+      return h > 12 ? `${h - 12} PM` : `${h} AM`;
+    };
+
+    const getTodayTrend = () => {
+      const orderedHours = getShiftOrderedHours(businessDayCutoffHour);
+      const buckets = orderedHours.map(h => ({ hour: h, label: formatHourLabel(h), sales: 0 }));
+      const byHour = new Map(buckets.map(b => [b.hour, b]));
+      data.forEach(order => {
+        const ts = getEffectiveOrderMs(order);
+        if (!ts) return;
+        const h = new Date(ts).getHours();
+        const bucket = byHour.get(h);
+        if (bucket) bucket.sales += order.total ?? 0;
+      });
+      // Trim leading/trailing empty morning hours when restaurant operates evening/late-night, keeping full active span
+      const firstActive = buckets.findIndex(b => b.sales > 0);
+      const lastActive = buckets.length - 1 - [...buckets].reverse().findIndex(b => b.sales > 0);
+      if (firstActive !== -1 && lastActive >= firstActive) {
+        return buckets.slice(Math.max(0, firstActive - 1), Math.min(buckets.length, lastActive + 2));
+      }
+      return buckets;
     };
 
     const getWeekTrend = () => {
       const days = [];
       const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
       for (let i = 6; i >= 0; i--) {
-        const d = new Date();
-        d.setDate(d.getDate() - i);
-        days.push({ dateStr: d.toDateString(), label: dayNames[d.getDay()], sales: 0 });
+        const range = getBusinessDayRange(businessDayCutoffHour, -i);
+        const d = new Date(range.startMs);
+        days.push({ dateKey: range.dateKey, label: dayNames[d.getDay()], sales: 0 });
       }
       data.forEach(order => {
-        if (!order.createdAt) return;
-        const date = typeof order.createdAt.toDate === 'function' ? order.createdAt.toDate() : new Date(order.createdAt);
-        const dateStr = date.toDateString();
-        const found = days.find(day => day.dateStr === dateStr);
-        if (found) {
-          found.sales += order.total ?? 0;
-        }
+        const ts = getEffectiveOrderMs(order);
+        if (!ts) return;
+        const key = getBusinessDayKey(ts, businessDayCutoffHour);
+        const found = days.find(day => day.dateKey === key);
+        if (found) found.sales += order.total ?? 0;
       });
       return days;
     };
@@ -263,19 +394,17 @@ export default function Reports() {
     const getMonthTrend = () => {
       const days = [];
       for (let i = 29; i >= 0; i--) {
-        const d = new Date();
-        d.setDate(d.getDate() - i);
+        const range = getBusinessDayRange(businessDayCutoffHour, -i);
+        const d = new Date(range.startMs);
         const label = d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-        days.push({ dateStr: d.toDateString(), label, sales: 0 });
+        days.push({ dateKey: range.dateKey, label, sales: 0 });
       }
       data.forEach(order => {
-        if (!order.createdAt) return;
-        const date = typeof order.createdAt.toDate === 'function' ? order.createdAt.toDate() : new Date(order.createdAt);
-        const dateStr = date.toDateString();
-        const found = days.find(day => day.dateStr === dateStr);
-        if (found) {
-          found.sales += order.total ?? 0;
-        }
+        const ts = getEffectiveOrderMs(order);
+        if (!ts) return;
+        const key = getBusinessDayKey(ts, businessDayCutoffHour);
+        const found = days.find(day => day.dateKey === key);
+        if (found) found.sales += order.total ?? 0;
       });
       return days;
     };
@@ -301,28 +430,44 @@ export default function Reports() {
       : '';
 
     return { trendData: trend, maxSales, points: pts, pathD: path, areaD: area, chartWidth, chartHeight, paddingLeft, paddingTop };
-  }, [data, period]);
+  }, [data, period, businessDayCutoffHour]);
 
   const { trendData } = trendDataInfo;
 
-  // Hourly Heatmap (Aggregated Order Counts)
+  // Full-Shift Hourly Heatmap (includes late-night 11 PM – 3 AM hours, ordered by shift)
   const heatmapInfo = useMemo(() => {
     const hourlyCounts = Array.from({ length: 24 }).fill(0);
+    const hourlyRevenue = Array.from({ length: 24 }).fill(0);
     data.forEach(order => {
-      if (!order.createdAt) return;
-      const date = typeof order.createdAt.toDate === 'function' ? order.createdAt.toDate() : new Date(order.createdAt);
-      hourlyCounts[date.getHours()]++;
+      const ts = getEffectiveOrderMs(order);
+      if (!ts) return;
+      const h = new Date(ts).getHours();
+      hourlyCounts[h]++;
+      hourlyRevenue[h] += Number(order.total) || 0;
     });
-    const activeHours = [];
-    for (let h = 9; h <= 22; h++) {
-      const label = `${h % 12 === 0 ? 12 : h % 12} ${h >= 12 ? 'PM' : 'AM'}`;
-      activeHours.push({ hour: h, label, count: hourlyCounts[h] });
-    }
-    const maxCount = Math.max(...activeHours.map(h => h.count), 1);
-    return { hourlyData: activeHours, maxHourlyCount: maxCount };
-  }, [data]);
 
-  const { hourlyData, maxHourlyCount } = heatmapInfo;
+    const ordered = getShiftOrderedHours(businessDayCutoffHour);
+    const allShiftHours = ordered.map(h => ({
+      hour: h,
+      label: `${h % 12 === 0 ? 12 : h % 12} ${h >= 12 ? 'PM' : 'AM'}`,
+      count: hourlyCounts[h],
+      revenue: hourlyRevenue[h],
+    }));
+
+    const firstActive = allShiftHours.findIndex(h => h.count > 0);
+    const lastActive = allShiftHours.length - 1 - [...allShiftHours].reverse().findIndex(h => h.count > 0);
+    const activeHours = firstActive !== -1
+      ? allShiftHours.slice(Math.max(0, firstActive), Math.min(allShiftHours.length, lastActive + 1))
+      : allShiftHours.filter(h => h.hour >= 17 || h.hour < businessDayCutoffHour);
+
+    const maxCount = Math.max(...activeHours.map(h => h.count), 1);
+    const peakHour = [...activeHours].sort((a, b) => b.count - a.count)[0] || null;
+    const nonZeroHours = activeHours.filter(h => h.count > 0);
+    const slowHour = nonZeroHours.length > 1 ? [...nonZeroHours].sort((a, b) => a.count - b.count)[0] : null;
+    return { hourlyData: activeHours, maxHourlyCount: maxCount, peakHour, slowHour };
+  }, [data, businessDayCutoffHour]);
+
+  const { hourlyData, maxHourlyCount, peakHour, slowHour } = heatmapInfo;
 
   // Menu Aggregators (Best Sellers)
   const bestSellers = useMemo(() => {
@@ -601,90 +746,19 @@ export default function Reports() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
-      {/* ── Modern Frosted Header Bar ── */}
-      <div className="reports-header-bar">
-        <div className="reports-header-left">
-          <div className="reports-header-icon">
-            <BarChart3 size={15} />
-          </div>
-          <div className="reports-header-title-wrap">
-            <h2 className="reports-header-title">Reports & Analytics</h2>
-            <span className="reports-live-badge">
-              <span className="reports-live-dot" />
-              Live Insights
-            </span>
-          </div>
-        </div>
-
-        {/* Export & AI Advisor Action Group */}
-        <div className="reports-header-actions">
-          <button
-            type="button"
-            className="reports-advisor-btn"
-            onClick={() => setShowAiAdvisor(true)}
-            title="Analyze business with AI Advisor"
-          >
-            <Bot size={13} />
-            <span>Advisor</span>
-          </button>
-          <button
-            type="button"
-            className="reports-action-btn"
-            onClick={handleExportPDF}
-            title="Export reports as PDF"
-          >
-            <Download size={13} />
-            <span>PDF</span>
-          </button>
-          <button
-            type="button"
-            className="reports-action-btn"
-            onClick={handleExportCSV}
-            title="Export reports as CSV spreadsheet"
-          >
-            <FileSpreadsheet size={13} />
-            <span>CSV</span>
-          </button>
-          {hasMode('tax_reconcile') && (
-            <>
-              <button
-                type="button"
-                className="reports-action-btn"
-                onClick={handleExportTally}
-                title="Export Sales Invoices to Tally ERP 9 / TallyPrime XML"
-              >
-                <FileCode size={13} />
-                <span>Tally</span>
-              </button>
-              <button
-                type="button"
-                id="reports-export-gstr1-btn"
-                className="reports-action-btn"
-                onClick={handleExportGstr1}
-                title="Export CA-ready GSTR-1 Slab, B2B/B2CS & SAC Summary"
-              >
-                <FileSpreadsheet size={13} />
-                <span>GSTR-1</span>
-              </button>
-            </>
-          )}
-        </div>
-      </div>
-
-      {/* ── Unified Modern Controls Toolbar ── */}
+      {/* ── Single Clean Controls Toolbar ── */}
       <div className="reports-controls-bar">
-        {/* Left Side: Report Navigation Tabs */}
+        {/* Left Side: Short Report Tabs */}
         <div className="reports-controls-left">
           <div className="reports-nav-tabs" role="tablist" aria-label="Report sections">
             {[
-              { key: 'overview', label: 'Sales Overview', icon: Activity, enabled: true },
-              { key: 'menu', label: 'Menu Performance', icon: PieChart, enabled: true },
-              { key: 'staff', label: 'Staff Leaderboard', icon: Users, enabled: true },
-              { key: 'tips', label: 'Tips & Gratuities', icon: HeartHandshake, enabled: !isRetail && !isBillOnly },
-              { key: 'till_shifts', label: 'Cash Shift History', icon: Receipt, enabled: hasMode('till_shift') },
-              { key: 'void_audits', label: 'Cancelled Items Log', icon: FileText, enabled: hasMode('audit_shield') }
+              { key: 'overview', label: 'Overview', enabled: true },
+              { key: 'menu', label: 'Menu', enabled: true },
+              { key: 'staff', label: 'Staff', enabled: true },
+              { key: 'tips', label: 'Tips', enabled: !isRetail && !isBillOnly },
+              { key: 'till_shifts', label: 'Shifts', enabled: hasMode('till_shift') },
+              { key: 'void_audits', label: 'Voids', enabled: hasMode('audit_shield') }
             ].filter(t => t.enabled).map(t => {
-              const Icon = t.icon;
               const active = activeTab === t.key;
               return (
                 <button
@@ -698,7 +772,6 @@ export default function Reports() {
                   }}
                   className={`reports-nav-tab ${active ? 'reports-nav-tab--active' : ''}`}
                 >
-                  <Icon size={13} />
                   <span>{t.label}</span>
                 </button>
               );
@@ -706,9 +779,8 @@ export default function Reports() {
           </div>
         </div>
 
-        {/* Right Side: Period Segmented Switcher */}
+        {/* Right Side: Period Switcher & Compact Actions */}
         <div className="reports-controls-right">
-          <div className="reports-toolbar-divider" />
           <div className="reports-period-control" role="radiogroup" aria-label="Time period">
             {['today', 'week', 'month'].map(p => {
               const active = period === p;
@@ -727,244 +799,341 @@ export default function Reports() {
               );
             })}
           </div>
+
+          <div className="reports-toolbar-divider" />
+
+          <button
+            type="button"
+            className="reports-advisor-btn"
+            onClick={() => setShowAiAdvisor(true)}
+            title="Analyze business with AI Advisor"
+            aria-label="AI Advisor"
+            style={{ padding: '0 10px', height: 32 }}
+          >
+            <Bot size={14} />
+          </button>
+          <button
+            type="button"
+            className="reports-action-btn"
+            onClick={handleExportPDF}
+            title="Export reports as PDF"
+            style={{ height: 32, padding: '0 9px' }}
+          >
+            <Download size={13} />
+            <span>PDF</span>
+          </button>
+          <button
+            type="button"
+            className="reports-action-btn"
+            onClick={handleExportCSV}
+            title="Export reports as CSV spreadsheet"
+            style={{ height: 32, padding: '0 9px' }}
+          >
+            <FileSpreadsheet size={13} />
+            <span>CSV</span>
+          </button>
+          {hasMode('tax_reconcile') && (
+            <>
+              <button
+                type="button"
+                className="reports-action-btn"
+                onClick={handleExportTally}
+                title="Export Sales Invoices to Tally ERP 9 / TallyPrime XML"
+                style={{ height: 32, padding: '0 9px' }}
+              >
+                <FileCode size={13} />
+                <span>Tally</span>
+              </button>
+              <button
+                type="button"
+                id="reports-export-gstr1-btn"
+                className="reports-action-btn"
+                onClick={handleExportGstr1}
+                title="Export CA-ready GSTR-1 Slab, B2B/B2CS & SAC Summary"
+                style={{ height: 32, padding: '0 9px' }}
+              >
+                <FileSpreadsheet size={13} />
+                <span>GSTR-1</span>
+              </button>
+            </>
+          )}
         </div>
       </div>
 
       {/* TAB CONTENTS WITH SMOOTH CROSSFADE */}
       <div key={activeTab} className="reports-tab-pane">
-        {/* TAB 1: OVERVIEW */}
+        {/* TAB 1: OVERVIEW (Simple 3-Section Layout) */}
         {activeTab === 'overview' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-5)' }}>
-            {/* Key Performance Indicators */}
-            <div className="card card-padded">
-              <h3 className="text-title3" style={{ marginBottom: 'var(--space-4)', display: 'flex', alignItems: 'center' }}>
-                Key Performance Indicators
-                <InfoTooltip text="High-level summary of your restaurant's performance for the selected time period" />
-              </h3>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 'var(--space-4)' }}>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  <span style={{ fontSize: 'var(--text-caption1)', color: 'var(--color-label-secondary)', textTransform: 'uppercase', fontWeight: 'var(--weight-bold)' }}>Total Revenue</span>
-                  <span className="text-title1" style={{ color: 'var(--color-green)' }}>{formatCurrency(totalSales, currency)}</span>
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  <span style={{ fontSize: 'var(--text-caption1)', color: 'var(--color-label-secondary)', textTransform: 'uppercase', fontWeight: 'var(--weight-bold)' }}>Total Orders</span>
-                  <span className="text-title1">{totalOrders}</span>
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  <span style={{ fontSize: 'var(--text-caption1)', color: 'var(--color-label-secondary)', textTransform: 'uppercase', fontWeight: 'var(--weight-bold)', display: 'flex', alignItems: 'center' }}>
-                    Avg. Bill Size
-                    <InfoTooltip text="The typical amount a customer spends per order" size={12} />
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
+            {/* Section 1: Single Plain-English Summary & Comparison Card */}
+            <div className="card card-padded" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+                <div>
+                  <h3 className="text-title3" style={{ margin: 0 }}>
+                    {period === 'today' ? "Today's Summary" : period === 'week' ? "This Week's Summary" : "This Month's Summary"}
+                  </h3>
+                  <span style={{ fontSize: 12, color: 'var(--color-label-secondary)' }}>
+                    Comparing {comparisonInfo.labelA} vs {comparisonInfo.labelB}
                   </span>
-                  <span className="text-title1" style={{ color: 'var(--color-orange)' }}>{formatCurrency(avgOrder, currency)}</span>
                 </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  <span style={{ fontSize: 'var(--text-caption1)', color: 'var(--color-label-secondary)', textTransform: 'uppercase', fontWeight: 'var(--weight-bold)', display: 'flex', alignItems: 'center' }}>
-                    Avg Kitchen Time
-                    <InfoTooltip text="How long it takes the kitchen to prepare an order on average" size={12} />
-                  </span>
-                  <span className="text-title1">{avgPrepTime > 0 ? `${avgPrepTime}m` : 'N/A'}</span>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                  {[
+                    { key: 'yesterday', label: 'vs Yesterday' },
+                    { key: 'last_week_day', label: 'vs Last Week' },
+                    { key: 'week_vs_week', label: 'Week vs Week' },
+                    { key: 'custom', label: 'Compare 2 Days' },
+                  ].map(opt => {
+                    const active = compareMode === opt.key;
+                    return (
+                      <button
+                        key={opt.key}
+                        type="button"
+                        onClick={() => setCompareMode(opt.key)}
+                        style={{
+                          padding: '6px 11px',
+                          borderRadius: 8,
+                          fontSize: 12,
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                          border: active ? '1px solid var(--color-accent)' : '1px solid var(--color-separator)',
+                          background: active ? 'color-mix(in srgb, var(--color-accent) 14%, transparent)' : 'var(--color-bg)',
+                          color: active ? 'var(--color-accent)' : 'var(--color-label-secondary)',
+                        }}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                  <Link
+                    to="/admin/expenses"
+                    className="btn btn-secondary"
+                    style={{ fontSize: 12, padding: '6px 11px', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                  >
+                    <span>Expenses</span>
+                    <span aria-hidden="true">→</span>
+                  </Link>
                 </div>
               </div>
-            </div>
 
-            {/* P&L Financial Summary */}
-            <div className="card card-padded" style={{
-              background: 'var(--color-bg-elevated)',
-              border: '1px solid var(--color-separator)'
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 'var(--space-3)', flexWrap: 'wrap', gap: 8 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <div style={{
-                    width: 32,
-                    height: 32,
-                    borderRadius: 'var(--radius-sm)',
-                    background: 'rgba(16, 185, 129, 0.1)',
-                    color: 'var(--color-green, #10b981)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center'
-                  }}>
-                    <WalletCards size={18} />
-                  </div>
-                  <div>
-                    <h3 className="text-title3" style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 6 }}>
-                      Profit & Loss Overview (Est.)
-                      <InfoTooltip text="Calculated as Total Sales minus recorded Operating Expenses and Petty Cash for this period" />
-                    </h3>
-                    <span style={{ fontSize: '12px', color: 'var(--color-label-secondary)' }}>
-                      Sales vs Operating Costs
-                    </span>
-                  </div>
+              {compareMode === 'custom' && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                  <label style={{ fontSize: 12, fontWeight: 700, color: 'var(--color-label-secondary)', display: 'flex', alignItems: 'center', gap: 6 }}>
+                    Day A:
+                    <input
+                      type="date"
+                      className="form-input"
+                      value={customDayA}
+                      onChange={e => setCustomDayA(e.target.value)}
+                      style={{ height: 34, padding: '2px 8px', fontSize: 12, width: 'auto' }}
+                    />
+                  </label>
+                  <label style={{ fontSize: 12, fontWeight: 700, color: 'var(--color-label-secondary)', display: 'flex', alignItems: 'center', gap: 6 }}>
+                    Day B:
+                    <input
+                      type="date"
+                      className="form-input"
+                      value={customDayB}
+                      onChange={e => setCustomDayB(e.target.value)}
+                      style={{ height: 34, padding: '2px 8px', fontSize: 12, width: 'auto' }}
+                    />
+                  </label>
                 </div>
-                <Link
-                  to="/admin/expenses"
-                  className="btn btn-secondary"
-                  style={{ fontSize: '12px', padding: '6px 12px', display: 'flex', alignItems: 'center', gap: 6 }}
-                >
-                  <span>Manage Expenses</span>
-                  <span aria-hidden="true">→</span>
-                </Link>
-              </div>
+              )}
 
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 'var(--space-3)' }}>
-                <div style={{ padding: 'var(--space-3)', background: 'var(--color-bg)', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-separator)' }}>
-                  <span style={{ fontSize: '11px', color: 'var(--color-label-secondary)', textTransform: 'uppercase', fontWeight: 700 }}>Gross Sales</span>
-                  <div className="text-title2" style={{ color: 'var(--color-label)', fontWeight: 800, marginTop: 4 }}>
-                    {formatCurrency(totalSales, currency)}
-                  </div>
-                  <span style={{ fontSize: '11px', color: 'var(--color-label-tertiary)' }}>{totalOrders} completed orders</span>
-                </div>
+              {(() => {
+                const isCustomOrWeek = compareMode === 'custom' || compareMode === 'week_vs_week';
+                const displaySales = isCustomOrWeek ? comparisonInfo.statsA.revenue : totalSales;
+                const displayOrders = isCustomOrWeek ? comparisonInfo.statsA.orders : totalOrders;
+                const displayAvgBill = isCustomOrWeek ? comparisonInfo.statsA.avgBill : avgOrder;
+                const revDiffAmt = Math.round((comparisonInfo.statsA.revenue - comparisonInfo.statsB.revenue) * 100) / 100;
+                const hasBaseline = comparisonInfo.statsB.revenue > 0;
 
-                <div style={{ padding: 'var(--space-3)', background: 'var(--color-bg)', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-separator)' }}>
-                  <span style={{ fontSize: '11px', color: 'var(--color-label-secondary)', textTransform: 'uppercase', fontWeight: 700 }}>Operating Expenses</span>
-                  <div className="text-title2" style={{ color: 'var(--color-orange, #f59e0b)', fontWeight: 800, marginTop: 4 }}>
-                    -{formatCurrency(totalPeriodExpenses, currency)}
-                  </div>
-                  <span style={{ fontSize: '11px', color: 'var(--color-label-tertiary)' }}>{periodExpenses.length} vouchers logged</span>
-                </div>
+                return (
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: 'var(--space-3)' }}>
+                    <div style={{ padding: 'var(--space-3)', background: 'var(--color-bg)', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-separator)' }}>
+                      <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--color-label-secondary)', textTransform: 'uppercase' }}>Total Sales</span>
+                      <div className="text-title1" style={{ color: 'var(--color-green)', marginTop: 4 }}>{formatCurrency(displaySales, currency)}</div>
+                      <div style={{ fontSize: 11.5, marginTop: 4, fontWeight: 600, color: !hasBaseline ? 'var(--color-label-tertiary)' : (revDiffAmt >= 0 ? 'var(--color-green)' : 'var(--color-red)') }}>
+                        {!hasBaseline
+                          ? `No sales in ${comparisonInfo.labelB}`
+                          : `${revDiffAmt >= 0 ? '▲' : '▼'} ${formatCurrency(Math.abs(revDiffAmt), currency)} ${revDiffAmt >= 0 ? 'more' : 'less'} (${comparisonInfo.revDelta >= 0 ? '+' : ''}${comparisonInfo.revDelta}%)`}
+                      </div>
+                    </div>
 
-                <div style={{
-                  padding: 'var(--space-3)',
-                  background: netOperatingProfit >= 0 ? 'rgba(16, 185, 129, 0.06)' : 'rgba(239, 68, 68, 0.06)',
-                  borderRadius: 'var(--radius-md)',
-                  border: netOperatingProfit >= 0 ? '1px solid rgba(16, 185, 129, 0.2)' : '1px solid rgba(239, 68, 68, 0.2)'
-                }}>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                    <span style={{ fontSize: '11px', color: 'var(--color-label-secondary)', textTransform: 'uppercase', fontWeight: 700 }}>Operating Profit</span>
-                    <span style={{
-                      fontSize: '10px',
-                      fontWeight: 700,
-                      padding: '1px 6px',
-                      borderRadius: 99,
-                      background: netOperatingProfit >= 0 ? 'rgba(16, 185, 129, 0.15)' : 'rgba(239, 68, 68, 0.15)',
-                      color: netOperatingProfit >= 0 ? 'var(--color-green, #10b981)' : 'var(--color-red, #ef4444)'
+                    <div style={{ padding: 'var(--space-3)', background: 'var(--color-bg)', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-separator)' }}>
+                      <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--color-label-secondary)', textTransform: 'uppercase' }}>Orders</span>
+                      <div className="text-title1" style={{ marginTop: 4 }}>{displayOrders}</div>
+                      <div style={{ fontSize: 11.5, color: 'var(--color-label-secondary)', marginTop: 4 }}>
+                        Avg bill: <strong>{formatCurrency(displayAvgBill, currency)}</strong>
+                        {avgPrepTime > 0 ? ` · ${avgPrepTime}m prep` : ''}
+                      </div>
+                    </div>
+
+                    <div style={{
+                      padding: 'var(--space-3)',
+                      background: netOperatingProfit >= 0 ? 'rgba(16, 185, 129, 0.06)' : 'rgba(239, 68, 68, 0.06)',
+                      borderRadius: 'var(--radius-md)',
+                      border: netOperatingProfit >= 0 ? '1px solid rgba(16, 185, 129, 0.2)' : '1px solid rgba(239, 68, 68, 0.2)'
                     }}>
-                      {profitMargin}% margin
-                    </span>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--color-label-secondary)', textTransform: 'uppercase' }}>Money Left</span>
+                        <span style={{ fontSize: 10.5, fontWeight: 700, color: netOperatingProfit >= 0 ? 'var(--color-green)' : 'var(--color-red)' }}>
+                          {profitMargin}%
+                        </span>
+                      </div>
+                      <div className="text-title1" style={{ color: netOperatingProfit >= 0 ? 'var(--color-green)' : 'var(--color-red)', marginTop: 4 }}>
+                        {formatCurrency(netOperatingProfit, currency)}
+                      </div>
+                      <div style={{ fontSize: 11.5, color: 'var(--color-label-secondary)', marginTop: 4 }}>
+                        After {formatCurrency(totalPeriodExpenses, currency)} expenses
+                      </div>
+                    </div>
+
+                    <div style={{ padding: 'var(--space-3)', background: 'var(--color-bg)', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-separator)' }}>
+                      <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--color-label-secondary)', textTransform: 'uppercase' }}>Busiest Hour</span>
+                      <div className="text-title2" style={{ fontWeight: 800, marginTop: 6 }}>
+                        {peakHour && peakHour.count > 0 ? `${peakHour.label}` : 'No orders yet'}
+                      </div>
+                      <div style={{ fontSize: 11.5, color: 'var(--color-label-secondary)', marginTop: 4 }}>
+                        {peakHour && peakHour.count > 0 ? `${peakHour.count} orders · ` : ''}
+                        Cancelled: {leakageStats.voidCount}
+                      </div>
+                    </div>
                   </div>
-                  <div className="text-title2" style={{
-                    color: netOperatingProfit >= 0 ? 'var(--color-green, #10b981)' : 'var(--color-red, #ef4444)',
-                    fontWeight: 800,
-                    marginTop: 4
-                  }}>
-                    {formatCurrency(netOperatingProfit, currency)}
+                );
+              })()}
+            </div>
+
+            {/* Section 2: Sales Chart + How Customers Paid & Ordered */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))', gap: 'var(--space-4)' }}>
+              {/* Sales Trend Chart */}
+              <div className="card card-padded" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
+                <h3 className="text-title3" style={{ margin: 0 }}>
+                  {period === 'today' ? 'Sales by Hour' : 'Daily Sales'}
+                </h3>
+                <div style={{ height: 220, position: 'relative', width: '100%', marginTop: 'var(--space-2)' }}>
+                  {loading ? (
+                    <div className="skeleton" style={{ height: '100%', borderRadius: 'var(--radius-lg)' }} />
+                  ) : trendData.length === 0 ? (
+                    <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--color-label-tertiary)' }}>
+                      No sales yet
+                    </div>
+                  ) : (
+                    <ResponsiveContainer width="100%" height="100%">
+                      <AreaChart data={trendData} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
+                        <defs>
+                          <linearGradient id="reports-chart-gradient" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="5%" stopColor="var(--color-accent)" stopOpacity={0.3} />
+                            <stop offset="95%" stopColor="var(--color-accent)" stopOpacity={0} />
+                          </linearGradient>
+                        </defs>
+                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--color-separator)" />
+                        <XAxis
+                          dataKey="label"
+                          tickLine={false}
+                          axisLine={false}
+                          tick={{ fill: 'var(--color-label-tertiary)', fontSize: 10, fontWeight: 600 }}
+                        />
+                        <YAxis
+                          tickLine={false}
+                          axisLine={false}
+                          tickFormatter={val => Math.round(val)}
+                          tick={{ fill: 'var(--color-label-tertiary)', fontSize: 10, fontWeight: 600 }}
+                        />
+                        <Tooltip content={({ active, payload }) => {
+                          if (active && payload && payload.length) {
+                            return (
+                              <div style={{
+                                background: 'var(--color-bg-elevated)',
+                                border: '1px solid var(--color-separator)',
+                                padding: '8px 12px',
+                                borderRadius: 'var(--radius-md)',
+                                boxShadow: 'var(--shadow-lg)'
+                              }}>
+                                <p style={{ margin: 0, fontWeight: 700, fontSize: '12px' }}>{payload[0].payload.label || 'Details'}</p>
+                                <p style={{ margin: '2px 0 0 0', color: 'var(--color-accent)', fontWeight: 700, fontSize: '13px' }}>
+                                  {formatCurrency(payload[0].value, currency)}
+                                </p>
+                              </div>
+                            );
+                          }
+                          return null;
+                        }} />
+                        <Area
+                          type="monotone"
+                          dataKey="sales"
+                          stroke="var(--color-accent)"
+                          strokeWidth={3}
+                          fillOpacity={1}
+                          fill="url(#reports-chart-gradient)"
+                        />
+                      </AreaChart>
+                    </ResponsiveContainer>
+                  )}
+                </div>
+              </div>
+
+              {/* Combined Payment Method & Order Type */}
+              <div className="card card-padded" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
+                <h3 className="text-title3" style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <CreditCard size={17} /> How Customers Paid
+                </h3>
+                <div>
+                  {Object.entries(byPayment).map(([method, amt]) => (
+                    <div key={method} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 0', borderBottom: '1px solid var(--color-separator)' }}>
+                      <span style={{ textTransform: 'capitalize', fontSize: 'var(--text-subhead)', fontWeight: 'var(--weight-medium)' }}>
+                        {method === 'cash' ? '💵 Cash' : method === 'card' ? '💳 Card' : method === 'terminal' ? '📟 Terminal' : method === 'upi' ? '📱 UPI' : method === 'split' ? '🔄 Split' : method}
+                      </span>
+                      <span style={{ fontWeight: 'var(--weight-bold)', color: 'var(--color-label)' }}>{formatCurrency(amt, currency)}</span>
+                    </div>
+                  ))}
+                  {Object.keys(byPayment).length === 0 && !loading && (
+                    <div style={{ textAlign: 'center', color: 'var(--color-label-tertiary)', fontSize: 'var(--text-footnote)', padding: 'var(--space-3)' }}>No payments yet</div>
+                  )}
+                </div>
+
+                <div style={{ paddingTop: 4 }}>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--color-label-secondary)', textTransform: 'uppercase', marginBottom: 8 }}>
+                    Order Types
                   </div>
-                  <span style={{ fontSize: '11px', color: 'var(--color-label-tertiary)' }}>Estimated EBITDA margin</span>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    {Object.entries(byType).map(([type, count]) => (
+                      <span key={type} style={{
+                        padding: '6px 12px',
+                        borderRadius: 99,
+                        background: 'var(--color-bg)',
+                        border: '1px solid var(--color-separator)',
+                        fontSize: 12.5,
+                        fontWeight: 700,
+                      }}>
+                        {type === 'dine-in' ? '🍽️ Dine-In' : type === 'online' ? '📱 Online' : '🛍️ Takeaway'}: {count}
+                      </span>
+                    ))}
+                    {Object.keys(byType).length === 0 && !loading && (
+                      <span style={{ fontSize: 12, color: 'var(--color-label-tertiary)' }}>No orders yet</span>
+                    )}
+                  </div>
                 </div>
               </div>
             </div>
 
-            {/* SVG Trend Chart */}
-            <div className="card card-padded" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
-              <h3 className="text-title3" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                📈 Revenue Trend
-              </h3>
-              <div style={{ height: 260, position: 'relative', width: '100%', marginTop: 'var(--space-3)' }}>
-                {loading ? (
-                  <div className="skeleton" style={{ height: '100%', borderRadius: 'var(--radius-lg)' }} />
-                ) : trendData.length === 0 ? (
-                  <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--color-label-tertiary)' }}>
-                    No data available for trend
-                  </div>
-                ) : (
-                  <ResponsiveContainer width="100%" height="100%">
-                    <AreaChart data={trendData} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
-                      <defs>
-                        <linearGradient id="reports-chart-gradient" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="5%" stopColor="var(--color-accent)" stopOpacity={0.3} />
-                          <stop offset="95%" stopColor="var(--color-accent)" stopOpacity={0} />
-                        </linearGradient>
-                      </defs>
-                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--color-separator)" />
-                      <XAxis
-                        dataKey="label"
-                        tickLine={false}
-                        axisLine={false}
-                        tick={{ fill: 'var(--color-label-tertiary)', fontSize: 10, fontWeight: 600 }}
-                      />
-                      <YAxis
-                        tickLine={false}
-                        axisLine={false}
-                        tickFormatter={val => Math.round(val)}
-                        tick={{ fill: 'var(--color-label-tertiary)', fontSize: 10, fontWeight: 600 }}
-                      />
-                      <Tooltip content={({ active, payload }) => {
-                        if (active && payload && payload.length) {
-                          return (
-                            <div style={{
-                              background: 'var(--color-bg-elevated)',
-                              border: '1px solid var(--color-separator)',
-                              padding: '10px 14px',
-                              borderRadius: 'var(--radius-md)',
-                              boxShadow: 'var(--shadow-lg)'
-                            }}>
-                              <p style={{ margin: 0, fontWeight: 700, fontSize: '13px' }}>{payload[0].payload.label || 'Details'}</p>
-                              <p style={{ margin: '4px 0 0 0', color: 'var(--color-accent)', fontWeight: 700, fontSize: '13px' }}>
-                                {formatCurrency(payload[0].value, currency)}
-                              </p>
-                            </div>
-                          );
-                        }
-                        return null;
-                      }} />
-                      <Area
-                        type="monotone"
-                        dataKey="sales"
-                        stroke="var(--color-accent)"
-                        strokeWidth={3}
-                        fillOpacity={1}
-                        fill="url(#reports-chart-gradient)"
-                      />
-                    </AreaChart>
-                  </ResponsiveContainer>
-                )}
-              </div>
-            </div>
-
-            {/* Breakdown cards */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 'var(--space-4)' }}>
-              {/* By Payment Method */}
-              <div className="card card-padded">
-                <h3 className="text-title3" style={{ marginBottom: 'var(--space-4)', display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <CreditCard size={18} /> By Payment Method
-                </h3>
-                {Object.entries(byPayment).map(([method, amt]) => (
-                  <div key={method} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: 'var(--space-3) 0', borderBottom: '1px solid var(--color-separator)' }}>
-                    <span style={{ textTransform: 'capitalize', fontSize: 'var(--text-subhead)', fontWeight: 'var(--weight-medium)' }}>
-                      {method === 'cash' ? '💵 Cash' : method === 'card' ? '💳 Card' : method === 'terminal' ? '📟 Terminal / EDC' : method === 'upi' ? '📱 UPI' : method === 'split' ? '🔄 Split' : method}
-                    </span>
-                    <span style={{ fontWeight: 'var(--weight-bold)', color: 'var(--color-label)' }}>{formatCurrency(amt, currency)}</span>
-                  </div>
-                ))}
-                {Object.keys(byPayment).length === 0 && !loading && (
-                  <div style={{ textAlign: 'center', color: 'var(--color-label-tertiary)', fontSize: 'var(--text-footnote)', padding: 'var(--space-4)' }}>No transactions found</div>
-                )}
-              </div>
-
-              {/* By Order Type */}
-              <div className="card card-padded">
-                <h3 className="text-title3" style={{ marginBottom: 'var(--space-4)', display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <PieChart size={18} /> By Order Type
-                </h3>
-                {Object.entries(byType).map(([type, count]) => (
-                  <div key={type} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: 'var(--space-3) 0', borderBottom: '1px solid var(--color-separator)' }}>
-                    <span style={{ textTransform: 'capitalize', fontSize: 'var(--text-subhead)', fontWeight: 'var(--weight-medium)' }}>
-                      {type === 'dine-in' ? '🍽️ Dine In' : type === 'online' ? '📱 Online Order' : '🛍️ Takeaway'}
-                    </span>
-                    <span style={{ fontWeight: 'var(--weight-bold)', color: 'var(--color-label)' }}>{count} orders</span>
-                  </div>
-                ))}
-                {Object.keys(byType).length === 0 && !loading && (
-                  <div style={{ textAlign: 'center', color: 'var(--color-label-tertiary)', fontSize: 'var(--text-footnote)', padding: 'var(--space-4)' }}>No orders found</div>
-                )}
-              </div>
-            </div>
-
-            {/* Orders list */}
+            {/* Section 3: Recent Bills (5 rows by default, expandable) */}
             <div className="card">
-              <div className="card-header">
-                <span className="card-title">Completed Orders</span>
-                <span className="badge badge-gray">{data.length}</span>
+              <div className="card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <span className="card-title">Recent Bills</span>
+                  <span className="badge badge-gray">{data.length}</span>
+                </div>
+                {data.length > 5 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllBills(v => !v)}
+                    style={{ background: 'none', border: 'none', color: 'var(--color-accent)', fontSize: 12.5, fontWeight: 700, cursor: 'pointer' }}
+                  >
+                    {showAllBills ? 'Show less' : `View all (${Math.min(data.length, 50)})`}
+                  </button>
+                )}
               </div>
               <div style={{ overflowX: 'auto' }}>
                 <table style={{ width: '100%', borderCollapse: 'collapse' }}>
@@ -976,7 +1145,7 @@ export default function Reports() {
                     </tr>
                   </thead>
                   <tbody>
-                    {data.slice(0, 50).map(o => (
+                    {data.slice(0, showAllBills ? 50 : 5).map(o => (
                       <tr key={o.id} style={{ borderBottom: '1px solid var(--color-separator)' }}>
                         <td style={{ padding: 'var(--space-3) var(--space-4)', fontSize: 'var(--text-caption1)', color: 'var(--color-label-secondary)', whiteSpace: 'nowrap' }}>
                           {getOrderTimestampMs(o) ? new Date(getOrderTimestampMs(o)).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—'}
@@ -1064,9 +1233,16 @@ export default function Reports() {
 
               {/* Hourly heatmap */}
               <div className="card card-padded">
-                <h3 className="text-title3" style={{ marginBottom: 'var(--space-3)', display: 'flex', alignItems: 'center', gap: 6 }}>
-                  🕒 Hourly Peak Times
-                </h3>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-3)', flexWrap: 'wrap', gap: 6 }}>
+                  <h3 className="text-title3" style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 6 }}>
+                    🕒 Hourly Peak Times
+                  </h3>
+                  {peakHour && peakHour.count > 0 && (
+                    <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--color-accent)' }}>
+                      Peak: {peakHour.label}{slowHour ? ` · Slow: ${slowHour.label}` : ''}
+                    </span>
+                  )}
+                </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
                   {hourlyData.map(h => (
                     <div key={h.hour} style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>

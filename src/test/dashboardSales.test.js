@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { getOrderTimestampMs } from '../utils/timezoneUtils';
+import { getOrderTimestampMs, getBusinessDayRange, getBusinessDayKey, getShiftOrderedHours } from '../utils/timezoneUtils';
 
 // Helper replicating the verified calculation logic in Dashboard.jsx
 function computeSalesStats({ rawDocs = [], offlineOrders = [], activeMemOrders = [], today, endOfToday, restaurantId }) {
@@ -171,5 +171,34 @@ describe('Dashboard Today Sale Number Logic', () => {
     const pipelineOrders = stats.totalOrders;
     expect(pipelineSales).toBe(1300);
     expect(pipelineOrders).toBe(2);
+  });
+});
+
+describe('Late-Night Business-Day Cutoff & Shift Analytics', () => {
+  it('keeps 5:00 PM and 2:30 AM orders in the same business day with 4:00 AM cutoff', () => {
+    const now230am = new Date(2026, 11, 6, 2, 30, 0); // Dec 6 2:30 AM
+    const todayRange = getBusinessDayRange(4, 0, now230am);
+    const evening5pm = new Date(2026, 11, 5, 17, 0, 0).getTime(); // Dec 5 5:00 PM
+    const late215am = new Date(2026, 11, 6, 2, 15, 0).getTime();  // Dec 6 2:15 AM
+    const nextDay430am = new Date(2026, 11, 6, 4, 30, 0).getTime(); // Dec 6 4:30 AM (next shift)
+
+    expect(evening5pm).toBeGreaterThanOrEqual(todayRange.startMs);
+    expect(evening5pm).toBeLessThanOrEqual(todayRange.endMs);
+    expect(late215am).toBeGreaterThanOrEqual(todayRange.startMs);
+    expect(late215am).toBeLessThanOrEqual(todayRange.endMs);
+    expect(nextDay430am).toBeGreaterThan(todayRange.endMs);
+
+    expect(getBusinessDayKey(evening5pm, 4)).toBe('2026-12-05');
+    expect(getBusinessDayKey(late215am, 4)).toBe('2026-12-05');
+    expect(getBusinessDayKey(nextDay430am, 4)).toBe('2026-12-06');
+  });
+
+  it('orders shift hours continuously from cutoff hour (5 PM -> 11 PM -> 2 AM)', () => {
+    const hours = getShiftOrderedHours(4);
+    expect(hours).toHaveLength(24);
+    expect(hours[0]).toBe(4);
+    expect(hours[23]).toBe(3);
+    expect(hours.indexOf(17)).toBeLessThan(hours.indexOf(23));
+    expect(hours.indexOf(23)).toBeLessThan(hours.indexOf(2));
   });
 });

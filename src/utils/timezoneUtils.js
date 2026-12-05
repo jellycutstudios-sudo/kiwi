@@ -188,3 +188,70 @@ export function formatCutoffHourLabel(cutoffHour = 4) {
   if (hour === 12) return '12:00 PM';
   return `${hour}:00 AM`;
 }
+
+function toLocalDateKey(d) {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+/**
+ * Returns { startMs, endMs, dateKey, label } for a business day offset by `offsetDays`
+ * (0 = current shift, -1 = yesterday's shift, -7 = same weekday last week).
+ */
+export function getBusinessDayRange(cutoffHour = 4, offsetDays = 0, now = new Date()) {
+  const todayStartMs = getBusinessDayStartMs(cutoffHour, now);
+  const start = new Date(todayStartMs);
+  if (offsetDays !== 0) {
+    start.setDate(start.getDate() + offsetDays);
+  }
+  const end = new Date(start.getTime());
+  end.setDate(end.getDate() + 1);
+  return {
+    startMs: start.getTime(),
+    endMs: end.getTime() - 1,
+    dateKey: toLocalDateKey(start),
+  };
+}
+
+/**
+ * Returns { startMs, endMs } for a specific YYYY-MM-DD business-day key.
+ */
+export function getBusinessDayRangeForKey(dateKey, cutoffHour = 4) {
+  if (!dateKey || !/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) return null;
+  const hour = Number.isFinite(Number(cutoffHour))
+    ? Math.max(0, Math.min(12, Math.floor(Number(cutoffHour))))
+    : 4;
+  const [y, m, d] = dateKey.split('-').map(Number);
+  const start = new Date(y, m - 1, d, hour, 0, 0, 0);
+  const end = new Date(y, m - 1, d + 1, hour, 0, 0, 0);
+  return { startMs: start.getTime(), endMs: end.getTime() - 1, dateKey };
+}
+
+/**
+ * Maps an epoch ms timestamp to its YYYY-MM-DD business-day key using `cutoffHour`.
+ * Orders between 12:00 AM and `cutoffHour - 1`:59 belong to the previous evening's business day.
+ */
+export function getBusinessDayKey(timestampMs, cutoffHour = 4) {
+  if (!timestampMs) return null;
+  const hour = Number.isFinite(Number(cutoffHour))
+    ? Math.max(0, Math.min(12, Math.floor(Number(cutoffHour))))
+    : 4;
+  const d = new Date(timestampMs);
+  if (d.getHours() < hour) {
+    d.setDate(d.getDate() - 1);
+  }
+  return toLocalDateKey(d);
+}
+
+/**
+ * Returns an array of 24 hour numbers (0-23) ordered by the restaurant's shift
+ * starting at `cutoffHour` (e.g., [4, 5, ..., 23, 0, 1, 2, 3]).
+ */
+export function getShiftOrderedHours(cutoffHour = 4) {
+  const hour = Number.isFinite(Number(cutoffHour))
+    ? Math.max(0, Math.min(12, Math.floor(Number(cutoffHour))))
+    : 4;
+  return Array.from({ length: 24 }, (_, i) => (hour + i) % 24);
+}

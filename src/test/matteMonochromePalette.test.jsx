@@ -191,10 +191,10 @@ describe('Matte Monochrome Palette System', () => {
       expect(css).toContain('.table-3d-item-wrapper');
       expect(css).toContain('.table-3d-chair');
 
-      // Occupied 3D card uses solid Slate-Blue
+      // Occupied 3D card uses solid Primary Blue
       const occupied3d = css.match(/\.table-3d-card\.occupied\s*\{([^}]+)\}/);
       expect(occupied3d).not.toBeNull();
-      expect(occupied3d[1]).toContain('#dbeafe');
+      expect(occupied3d[1]).toContain('#0051c3');
 
       // Billed 3D card uses solid Warm Amber
       const billed3d = css.match(/\.table-3d-card\.billed\s*\{([^}]+)\}/);

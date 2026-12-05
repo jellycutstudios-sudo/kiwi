@@ -89,11 +89,11 @@ export const useExpenseStore = create((set, get) => ({
     const expenseDate = expenseData.date ? new Date(expenseData.date).toISOString() : new Date().toISOString();
 
     const activeShift = useShiftStore.getState().activeShift;
-    let autoLoggedShiftId = null;
+    let autoLoggedShiftId = expenseData.shiftId || null;
 
     // ─── TILL DRAWER AUTO-SYNC ───
-    // If expense is paid from cash drawer, automatically record it as an Expense Paid-Out in active shift
-    if (paymentMethod === 'cash_drawer' && activeShift?.id) {
+    // If expense is paid from cash drawer (and not already logged by POS drawer), record it as Paid-Out
+    if (paymentMethod === 'cash_drawer' && activeShift?.id && !expenseData.skipDrawerSync) {
       autoLoggedShiftId = activeShift.id;
       const drawerNote = `[Expense: ${categoryLabel}] ${expenseData.payee ? `${expenseData.payee} - ` : ''}${expenseData.note || 'Petty cash purchase'}`;
       try {

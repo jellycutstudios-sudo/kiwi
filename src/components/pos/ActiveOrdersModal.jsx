@@ -197,6 +197,7 @@ export default function ActiveOrdersModal({
   const [filterType, setFilterType] = useState(initialFilter);
   const [showChannelMenu, setShowChannelMenu] = useState(false);
   const [showLayoutMenu, setShowLayoutMenu] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [settlingId, setSettlingId] = useState(null);
   const [expandedOrderIds, setExpandedOrderIds] = useState(new Set());
@@ -670,6 +671,9 @@ export default function ActiveOrdersModal({
     }
     try {
       await updateOrderStatus(restaurant.id, order.id, 'completed');
+      if (order.tableId) {
+        useTableStore.getState()?.freeTable?.(restaurant.id, order.tableId);
+      }
       const nowIso = new Date().toISOString();
       setHistoryOrders(prev => [
         { ...order, status: 'completed', updatedAt: nowIso },
@@ -685,6 +689,19 @@ export default function ActiveOrdersModal({
 
   const handleAdvanceStatus = async (order, nextStatus, label) => {
     try {
+      if (nextStatus === 'ready' && order?.id) {
+        try {
+          if (typeof sessionStorage !== 'undefined') {
+            const raw = sessionStorage.getItem('kiwi_ready_dismissed_ids');
+            const ids = raw ? JSON.parse(raw) : [];
+            if (!ids.includes(order.id)) {
+              ids.push(order.id);
+              sessionStorage.setItem('kiwi_ready_dismissed_ids', JSON.stringify(ids));
+            }
+          }
+          window.dispatchEvent(new CustomEvent('kiwi:ack-ready-order', { detail: { orderId: order.id } }));
+        } catch { /* ignore storage errors */ }
+      }
       await updateOrderStatus(restaurant.id, order.id, nextStatus);
       const nowIso = new Date().toISOString();
       setHistoryOrders(prev => {
@@ -792,7 +809,6 @@ export default function ActiveOrdersModal({
               className={`orders-seg-tab ${activeTab === 'open' ? 'active' : ''}`}
               onClick={() => setActiveTab('open')}
             >
-              <Clock size={15} />
               <span>Open</span>
               <span className="orders-tab-badge">{runningOrders.length}</span>
             </button>
@@ -804,7 +820,6 @@ export default function ActiveOrdersModal({
               className={`orders-seg-tab ${activeTab === 'completed' ? 'active' : ''}`}
               onClick={() => setActiveTab('completed')}
             >
-              <CheckCircle2 size={15} />
               <span>Paid</span>
               <span className="orders-tab-badge secondary">{completedOrders.length}</span>
             </button>
@@ -816,13 +831,10 @@ export default function ActiveOrdersModal({
               className={`orders-seg-tab ${activeTab === 'voids' ? 'active' : ''}`}
               onClick={() => setActiveTab('voids')}
             >
-              <XCircle size={15} />
               <span>Voids</span>
               {voidOrders.length > 0 && <span className="orders-tab-badge danger">{voidOrders.length}</span>}
             </button>
           </div>
-
-          <span className="orders-topbar-divider" aria-hidden="true" />
 
           {activeTab === 'open' ? (
             <div className="orders-filter-pills" style={{ position: 'relative' }}>
@@ -941,19 +953,23 @@ export default function ActiveOrdersModal({
         </div>
 
         <div className="orders-topbar-right">
-          <div className="orders-search-wrap">
-            <Search size={14} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: 'var(--color-label-tertiary)', pointerEvents: 'none' }} />
-            <input
-              type="text"
-              placeholder={activeTab === 'open' ? 'Search #, table...' : 'Search order #...'}
-              value={searchQuery}
-              onChange={e => setSearchQuery(e.target.value)}
-              className="form-input orders-search-input"
-            />
-            {searchQuery && (
+          {searchOpen || searchQuery ? (
+            <div className="orders-search-wrap" style={{ width: 200 }}>
+              <Search size={14} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: 'var(--color-label-tertiary)', pointerEvents: 'none' }} />
+              <input
+                type="text"
+                autoFocus
+                placeholder={activeTab === 'open' ? 'Search #, table...' : 'Search order #...'}
+                value={searchQuery}
+                onChange={e => setSearchQuery(e.target.value)}
+                className="form-input orders-search-input"
+              />
               <button
                 type="button"
-                onClick={() => setSearchQuery('')}
+                onClick={() => {
+                  setSearchQuery('');
+                  setSearchOpen(false);
+                }}
                 style={{
                   position: 'absolute',
                   right: 10,
@@ -968,12 +984,27 @@ export default function ActiveOrdersModal({
                   alignItems: 'center',
                   justifyContent: 'center'
                 }}
-                aria-label="Clear search"
+                aria-label="Close search"
               >
                 <X size={14} />
               </button>
-            )}
-          </div>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                setSearchOpen(true);
+                setShowChannelMenu(false);
+                setShowLayoutMenu(false);
+              }}
+              aria-label="Search orders"
+              title="Search orders"
+              className="orders-view-btn"
+              style={{ width: 40, padding: 0 }}
+            >
+              <Search size={16} />
+            </button>
+          )}
 
           {activeTab === 'open' && (
             <>
@@ -1014,10 +1045,9 @@ export default function ActiveOrdersModal({
                   aria-label="Layout"
                   title="Switch Layout"
                   className="orders-view-btn active"
-                  style={{ width: 'auto', padding: '0 10px', gap: 5 }}
+                  style={{ width: 40, padding: 0 }}
                 >
                   {viewMode === 'table' ? <LayoutList size={16} /> : viewMode === 'cards' ? <LayoutGrid size={16} /> : <Columns2 size={16} />}
-                  <ChevronDown size={13} />
                 </button>
 
                 {showLayoutMenu && (
@@ -1147,11 +1177,11 @@ export default function ActiveOrdersModal({
                             >
                               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, width: '100%' }}>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0, overflow: 'hidden' }}>
-                                  <span style={{ fontWeight: 800, fontSize: 16, color: 'var(--color-label)', display: 'inline-flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                                  <span className="orders-split-title" style={{ fontWeight: 800, fontSize: 16, color: 'var(--color-label)', display: 'inline-flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
                                     {order.tableName ? (
-                                      <><Armchair size={16} color="#10b981" /> Table {order.tableName}</>
+                                      <><Armchair size={16} color="#10b981" className="orders-split-icon" /> Table {order.tableName}</>
                                     ) : isDelivery ? (
-                                      <><Bike size={16} color="#f59e0b" /> {order.token ? `Delivery · #${order.token}` : 'Delivery'}</>
+                                      <><Bike size={16} color="#f59e0b" className="orders-split-icon" /> {order.token ? `Delivery · #${order.token}` : 'Delivery'}</>
                                     ) : isTakeaway ? (
                                       order.token ? `Token #${order.token} · Takeaway` : 'Takeaway'
                                     ) : isOnline ? (
@@ -1160,16 +1190,16 @@ export default function ActiveOrdersModal({
                                       order.token ? `Token #${order.token}` : 'Counter'
                                     )}
                                   </span>
-                                  <span style={{ fontFamily: 'var(--font-mono, monospace)', fontWeight: 700, fontSize: 13, color: 'var(--text-2)', flexShrink: 0 }}>
+                                  <span className="orders-split-ticket" style={{ fontFamily: 'var(--font-mono, monospace)', fontWeight: 700, fontSize: 13, color: 'var(--text-2)', flexShrink: 0 }}>
                                     {ticketNum}
                                   </span>
                                   {order.customerName && (
-                                    <span style={{ fontSize: 13.5, color: 'var(--text-secondary)', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                    <span className="orders-split-meta" style={{ fontSize: 13.5, color: 'var(--text-secondary)', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                                       · {order.customerName}
                                     </span>
                                   )}
                                 </div>
-                                <span style={{ fontSize: 16.5, fontWeight: 900, color: 'var(--color-label)', fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>
+                                <span className="orders-split-total" style={{ fontSize: 16.5, fontWeight: 900, color: 'var(--color-label)', fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>
                                   {formatCurrency(order.total ?? 0, currency)}
                                 </span>
                               </div>
@@ -1177,7 +1207,7 @@ export default function ActiveOrdersModal({
                               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, width: '100%' }}>
                                 <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
                                   {isUnpaid ? (
-                                    <span style={{
+                                    <span className="orders-split-badge" style={{
                                       fontSize: 12,
                                       fontWeight: 800,
                                       padding: '3px 8px',
@@ -1188,7 +1218,7 @@ export default function ActiveOrdersModal({
                                       Due
                                     </span>
                                   ) : isKhata ? (
-                                    <span style={{
+                                    <span className="orders-split-badge" style={{
                                       fontSize: 12,
                                       fontWeight: 800,
                                       padding: '3px 8px',
@@ -1200,7 +1230,7 @@ export default function ActiveOrdersModal({
                                       KHATA
                                     </span>
                                   ) : (
-                                    <span style={{
+                                    <span className="orders-split-badge" style={{
                                       fontSize: 12,
                                       fontWeight: 800,
                                       padding: '3px 8px',
@@ -1212,18 +1242,18 @@ export default function ActiveOrdersModal({
                                       PAID
                                     </span>
                                   )}
-                                  <span style={{
+                                  <span className="orders-split-status" style={{
                                     fontSize: 13,
                                     fontWeight: 800,
                                     color: needsApproval ? '#9333ea' : isReady ? 'var(--success)' : (order.status === 'completed' && isUnpaid ? 'var(--danger)' : (isServed ? 'var(--text)' : 'var(--warning)'))
                                   }}>
                                     {needsApproval ? 'Needs Approval' : isReady ? 'Order Ready' : (order.status === 'completed' && isUnpaid ? 'SERVED DUE' : isServed ? 'Served' : isPreparing ? 'Preparing' : 'In Kitchen')}
                                   </span>
-                                  <span style={{ fontSize: 13, color: 'var(--text-2)', fontWeight: 600 }}>
+                                  <span className="orders-split-meta" style={{ fontSize: 13, color: 'var(--text-2)', fontWeight: 600 }}>
                                     · {itemsCount} {itemsCount === 1 ? 'item' : 'items'}
                                   </span>
                                 </div>
-                                <span style={{ fontSize: 13.5, fontWeight: 800, color: elapsedMins > 25 ? 'var(--danger)' : (elapsedMins > 15 ? 'var(--warning)' : 'var(--success)'), flexShrink: 0 }}>
+                                <span className="orders-split-time" style={{ fontSize: 13.5, fontWeight: 800, color: elapsedMins > 25 ? 'var(--danger)' : (elapsedMins > 15 ? 'var(--warning)' : 'var(--success)'), flexShrink: 0 }}>
                                   {elapsedMins}m
                                 </span>
                               </div>
@@ -1474,7 +1504,7 @@ export default function ActiveOrdersModal({
                                       onClick={() => {
                                         onLoadOrderToCart?.(selectedOrder);
                                         onClose();
-                                        onOpenPayment();
+                                        onOpenPayment({ defaultMethod: 'upi', returnToOrders: true });
                                       }}
                                       style={{
                                         flex: 1,
@@ -1525,13 +1555,13 @@ export default function ActiveOrdersModal({
                                   </button>
                                 </>
                               )}
-                              {(!isUnpaid && ['ready', 'served'].includes(selectedOrder.status)) && (
+                              {(!isUnpaid && ['pending', 'preparing', 'ready', 'served'].includes(selectedOrder.status)) && (
                                 <button
                                   type="button"
                                   onClick={() => handleMarkComplete(selectedOrder)}
-                                  style={{ width: '100%', height: 44, borderRadius: 10, background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)', border: 'none', color: '#ffffff', fontSize: 14, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, cursor: 'pointer', touchAction: 'manipulation' }}
+                                  style={{ flex: 1.2, height: 46, borderRadius: 11, background: '#0051c3', border: 'none', color: '#ffffff', fontSize: 14, fontWeight: 800, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, cursor: 'pointer', touchAction: 'manipulation' }}
                                 >
-                                  <Check size={16} strokeWidth={2.5} /> Complete &amp; Hand Off
+                                  <Check size={16} strokeWidth={2.5} /> Complete
                                 </button>
                               )}
                             </div>
@@ -1823,7 +1853,7 @@ export default function ActiveOrdersModal({
                                             onClick={() => {
                                               onLoadOrderToCart?.(order);
                                               onClose();
-                                              onOpenPayment();
+                                              onOpenPayment({ defaultMethod: 'upi', returnToOrders: true });
                                             }}
                                             style={{
                                               width: 42,
@@ -2332,7 +2362,7 @@ export default function ActiveOrdersModal({
                                       onClick={() => {
                                         onLoadOrderToCart?.(order);
                                         onClose();
-                                        onOpenPayment();
+                                        onOpenPayment({ defaultMethod: 'upi', returnToOrders: true });
                                       }}
                                       style={{
                                         flex: 1,
