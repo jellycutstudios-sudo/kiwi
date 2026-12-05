@@ -71,13 +71,12 @@ export default function Dashboard() {
 
   const activeOrders = useOrderStore(s => s.activeOrders);
 
-  // Auto-filter out completed orders: an order is done if it is billed OR (paid AND food is ready)
+  // Auto-filter out completed/paid orders so settled checks never show as open
   const displayedActiveOrders = useMemo(() => {
     return activeOrders.filter(o => {
-      if (['billed', 'cancelled', 'completed'].includes(o.status)) return false;
+      if (['billed', 'cancelled', 'void', 'completed'].includes(o.status)) return false;
       const isPaid = o.paid === true || (o.paymentMethod && o.paymentMethod !== 'unpaid');
-      const allItemsReady = (o.items || []).length > 0 && o.items.every(i => i.status === 'ready');
-      if (isPaid && (o.status === 'ready' || allItemsReady)) return false;
+      if (isPaid) return false;
       return true;
     });
   }, [activeOrders]);

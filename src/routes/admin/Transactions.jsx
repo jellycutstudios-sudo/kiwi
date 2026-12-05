@@ -13,6 +13,11 @@ import { useOrderStore } from '../../stores/orderStore';
 import { useOfflineQueueStore } from '../../stores/offlineQueueStore';
 import { getOrderTimestampMs } from '../../utils/timezoneUtils';
 
+const isCompletedTransaction = (d) =>
+  (d.status === 'billed' || (d.paymentMethod && d.paymentMethod !== 'unpaid')) &&
+  d.status !== 'cancelled' &&
+  d.status !== 'void';
+
 export default function Transactions() {
   const { restaurant } = useAuthStore();
   const { staff } = useStaffStore();
@@ -79,11 +84,8 @@ export default function Transactions() {
         const existingIds = new Set(docs.map(d => d.id));
         const combined = [...docs, ...offlineOrders.filter(o => !existingIds.has(o.id))];
         
-        // Filter out unpaid/cancelled orders for completed transaction ledger
-        const completedOrders = combined.filter(d => 
-          (d.status === 'billed' || (d.paymentMethod && d.paymentMethod !== 'unpaid')) && 
-          d.status !== 'cancelled'
-        );
+        // Filter out unpaid/cancelled/voided orders for completed transaction ledger
+        const completedOrders = combined.filter(isCompletedTransaction);
         
         setOrders(completedOrders);
         try {
@@ -95,10 +97,7 @@ export default function Transactions() {
           const orderTime = getOrderTimestampMs(o);
           return (!orderTime || orderTime >= start.getTime()) && (!restaurant?.id || o.restaurantId === restaurant.id);
         });
-        const completedOffline = offlineOrders.filter(d => 
-          (d.status === 'billed' || (d.paymentMethod && d.paymentMethod !== 'unpaid')) && 
-          d.status !== 'cancelled'
-        );
+        const completedOffline = offlineOrders.filter(isCompletedTransaction);
         if (completedOffline.length > 0) {
           setOrders(completedOffline);
           return;
@@ -110,10 +109,7 @@ export default function Transactions() {
             return;
           }
         } catch {}
-        const inMemOrders = useOrderStore.getState().orders.filter(d => 
-          (d.status === 'billed' || (d.paymentMethod && d.paymentMethod !== 'unpaid')) && 
-          d.status !== 'cancelled'
-        );
+        const inMemOrders = useOrderStore.getState().orders.filter(isCompletedTransaction);
         if (inMemOrders.length > 0) {
           setOrders(inMemOrders);
         } else {

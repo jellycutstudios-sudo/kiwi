@@ -6,7 +6,7 @@ import { useStaffStore } from '../../stores/staffStore';
 import { useGiftCardStore } from '../../stores/giftCardStore';
 import { useAuthStore } from '../../stores/authStore';
 import { formatCurrency } from '../../utils/formatCurrency';
-import { X, Banknote, CreditCard, Smartphone, Split, Ticket, HeartHandshake, Check, Loader2, ChevronDown, Coins, Printer, Bike, MapPin, Phone, ChefHat, Delete } from 'lucide-react';
+import { X, Banknote, CreditCard, Smartphone, Split, Ticket, HeartHandshake, Tag, Check, Loader2, ChevronDown, Coins, Printer, Bike, MapPin, Phone, ChefHat, Delete } from 'lucide-react';
 import { doc, getDoc } from 'firebase/firestore';
 import { db, functions } from '../../firebase';
 import { httpsCallable } from 'firebase/functions';
@@ -96,6 +96,7 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
   const { 
     orderType, assignedRiderName, setRider,
     paymentMethod, setPaymentMethod, getSubtotal, getDiscountAmount, 
+    discount, discountType, setDiscount,
     setSplitPayments, customer, redeemingPoints, setRedeemingPoints, 
     getPointsDiscountAmount, tipAmount, setTip,
     tableName, tokenNumber, upiRef, setUpiRef,
@@ -168,6 +169,11 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
   // Collapsible voucher drawer state
   const [isVoucherOpen, setIsVoucherOpen] = useState(() => Boolean(giftCardCode));
 
+  // Simple discount drawer state
+  const [showDiscountSection, setShowDiscountSection] = useState(false);
+  const [discMode, setDiscMode] = useState(() => discountType || 'percent');
+  const [discInput, setDiscInput] = useState(() => (discount > 0 ? String(discount) : ''));
+
   // Compute subtotal for tip base
   const tipBaseAmount = subtotal - getDiscountAmount() - getPointsDiscountAmount();
   const [cashTendered, setCashTendered] = useState(() => (effectiveDue > 0 ? effectiveDue.toString() : ''));
@@ -183,9 +189,18 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
     }
   }, [paymentMethod, setPaymentMethod, visibleMethods]);
 
+  const prevEffectiveDueRef = useRef(effectiveDue);
   useEffect(() => {
+    const prevDue = prevEffectiveDueRef.current;
+    prevEffectiveDueRef.current = effectiveDue;
     if (paymentMethod === 'cash') {
-      setCashTendered(prev => (!prev || parseFloat(prev) <= 0) ? (effectiveDue > 0 ? effectiveDue.toString() : '') : prev);
+      setCashTendered(prev => {
+        const numPrev = parseFloat(prev);
+        if (!prev || numPrev <= 0 || Math.abs(numPrev - prevDue) < 0.01) {
+          return effectiveDue > 0 ? effectiveDue.toString() : '';
+        }
+        return prev;
+      });
     }
   }, [paymentMethod, effectiveDue]);
 
@@ -1935,6 +1950,63 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
             gap: 8
           }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              {!showDiscountSection && discountAmt <= 0 && !isExistingOrder && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDiscMode(discountType || 'percent');
+                    setDiscInput(discount > 0 ? String(discount) : '');
+                    setShowDiscountSection(true);
+                  }}
+                  style={{
+                    background: 'var(--color-bg-secondary)',
+                    border: '1.5px solid var(--color-separator-opaque, #cbd5e1)',
+                    minHeight: 42,
+                    padding: '0 14px',
+                    borderRadius: 10,
+                    fontSize: 13,
+                    fontWeight: 700,
+                    color: 'var(--color-label-secondary)',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    cursor: 'pointer',
+                    touchAction: 'manipulation'
+                  }}
+                >
+                  <Tag size={15} color="var(--color-accent, #10b981)" />
+                  <span>+ Discount</span>
+                </button>
+              )}
+
+              {discountAmt > 0 && (
+                <div style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  padding: '3px 8px',
+                  borderRadius: 8,
+                  background: 'rgba(16, 185, 129, 0.12)',
+                  border: '1px solid rgba(16, 185, 129, 0.3)',
+                  fontSize: 11,
+                  fontWeight: 700,
+                  color: '#10b981'
+                }}>
+                  <Tag size={13} />
+                  <span>Disc: -{formatCurrency(discountAmt, currency)}</span>
+                  {!isExistingOrder && (
+                    <button
+                      type="button"
+                      onClick={() => { setDiscount(0, 'fixed'); setDiscInput(''); setShowDiscountSection(false); }}
+                      style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: '#ef4444', fontSize: 13, lineHeight: 1, marginLeft: 2 }}
+                      title="Remove Discount"
+                    >
+                      ×
+                    </button>
+                  )}
+                </div>
+              )}
+
               {!showTipSection && tipAmount === 0 && (
                 <button
                   type="button"
@@ -2037,6 +2109,135 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
                 </div>
               )}
             </div>
+
+            {/* Expanded Discount Drawer */}
+            {showDiscountSection && !isExistingOrder && (
+              <div style={{
+                padding: '12px 14px',
+                background: 'var(--color-bg-secondary)',
+                borderRadius: 12,
+                border: '1px solid var(--color-separator)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 10
+              }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-label)' }}>Discount</span>
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+                    <div style={{ display: 'inline-flex', background: 'var(--color-bg-elevated)', borderRadius: 9, border: '1px solid var(--color-separator)', padding: 3 }}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDiscMode('percent');
+                          const n = parseFloat(discInput) || 0;
+                          if (n > 0) setDiscount(Math.min(100, n), 'percent');
+                        }}
+                        style={{
+                          border: 'none',
+                          borderRadius: 6,
+                          minHeight: 34,
+                          padding: '0 14px',
+                          fontSize: 13,
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                          touchAction: 'manipulation',
+                          background: discMode === 'percent' ? 'var(--accent)' : 'transparent',
+                          color: discMode === 'percent' ? '#fff' : 'var(--color-label-secondary)'
+                        }}
+                      >
+                        %
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDiscMode('fixed');
+                          const n = parseFloat(discInput) || 0;
+                          if (n > 0) setDiscount(Math.min(subtotal, n), 'fixed');
+                        }}
+                        style={{
+                          border: 'none',
+                          borderRadius: 6,
+                          minHeight: 34,
+                          padding: '0 14px',
+                          fontSize: 13,
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                          touchAction: 'manipulation',
+                          background: discMode === 'fixed' ? 'var(--accent)' : 'transparent',
+                          color: discMode === 'fixed' ? '#fff' : 'var(--color-label-secondary)'
+                        }}
+                      >
+                        {currency === 'INR' || !currency ? '₹' : currency}
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowDiscountSection(false)}
+                      style={{ background: 'none', border: 'none', minHeight: 34, padding: '0 6px', fontSize: 13, fontWeight: 600, color: 'var(--color-label-tertiary)', cursor: 'pointer', touchAction: 'manipulation' }}
+                    >
+                      Done
+                    </button>
+                  </div>
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 }}>
+                  {(discMode === 'percent' ? [5, 10, 15, 20] : [50, 100, 200, 500]).map(val => {
+                    const isSelected = discountType === discMode && Math.abs((discount || 0) - val) < 0.01;
+                    return (
+                      <button
+                        key={val}
+                        type="button"
+                        onClick={() => {
+                          setDiscInput(String(val));
+                          setDiscount(val, discMode);
+                        }}
+                        className={`payment-preset-btn ${isSelected ? 'selected' : ''}`}
+                        style={{ minHeight: 46, fontSize: 14, fontWeight: 700, borderRadius: 10, touchAction: 'manipulation' }}
+                      >
+                        {discMode === 'percent' ? `${val}%` : `${currency === 'INR' || !currency ? '₹' : currency}${val}`}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                  <input
+                    type="number"
+                    min="0"
+                    max={discMode === 'percent' ? 100 : subtotal}
+                    placeholder={discMode === 'percent' ? 'Custom % (e.g. 12)' : 'Custom amount'}
+                    value={discInput}
+                    onChange={e => {
+                      const raw = e.target.value;
+                      setDiscInput(raw);
+                      const n = parseFloat(raw);
+                      if (!raw || Number.isNaN(n) || n <= 0) {
+                        setDiscount(0, discMode);
+                      } else {
+                        const capped = discMode === 'percent' ? Math.min(100, n) : Math.min(subtotal, n);
+                        setDiscount(capped, discMode);
+                      }
+                    }}
+                    className="form-input"
+                    style={{ flex: 1, height: 46, minHeight: 46, padding: '0 12px', fontSize: 15, fontWeight: 600, borderRadius: 10 }}
+                  />
+                  {discountAmt > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDiscount(0, 'fixed');
+                        setDiscInput('');
+                        setShowDiscountSection(false);
+                      }}
+                      className="btn btn-secondary"
+                      style={{ height: 46, minHeight: 46, padding: '0 16px', fontSize: 13.5, fontWeight: 700, borderRadius: 10, color: '#ef4444', touchAction: 'manipulation' }}
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
 
             {/* Expanded Tip Drawer */}
             {showTipSection && (

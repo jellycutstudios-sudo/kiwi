@@ -37789,3 +37789,9 @@ html.dark .menu-editor-clean textarea.form-input:focus {
   }
 }
 
+.cime-qty-input::placeholder {
+  color: var(--text-3) !important;
+  opacity: 0.45 !important;
+  font-weight: 600 !important;
+}
+
