@@ -142,32 +142,40 @@ export default function Reports() {
   // Active period's settled sales orders using business-day cutoff
   const data = useMemo(() => {
     const todayRange = getBusinessDayRange(businessDayCutoffHour, 0);
+    const yesterdayRange = getBusinessDayRange(businessDayCutoffHour, -1);
     const rangeStartMs = period === 'today'
       ? todayRange.startMs
-      : period === 'week'
-        ? getBusinessDayRange(businessDayCutoffHour, -6).startMs
-        : getBusinessDayRange(businessDayCutoffHour, -29).startMs;
+      : period === 'yesterday'
+        ? yesterdayRange.startMs
+        : period === 'week'
+          ? getBusinessDayRange(businessDayCutoffHour, -6).startMs
+          : getBusinessDayRange(businessDayCutoffHour, -29).startMs;
+    const rangeEndMs = period === 'yesterday' ? yesterdayRange.endMs : todayRange.endMs;
 
     return allOrders.filter(d => {
       if (!isPaidSaleOrder(d)) return false;
       const ts = getEffectiveOrderMs(d);
-      return ts && ts >= rangeStartMs && ts <= todayRange.endMs;
+      return ts && ts >= rangeStartMs && ts <= rangeEndMs;
     });
   }, [allOrders, period, businessDayCutoffHour]);
 
   // Voided / cancelled orders & discounts in the active period for Leakage Watch
   const leakageStats = useMemo(() => {
     const todayRange = getBusinessDayRange(businessDayCutoffHour, 0);
+    const yesterdayRange = getBusinessDayRange(businessDayCutoffHour, -1);
     const rangeStartMs = period === 'today'
       ? todayRange.startMs
-      : period === 'week'
-        ? getBusinessDayRange(businessDayCutoffHour, -6).startMs
-        : getBusinessDayRange(businessDayCutoffHour, -29).startMs;
+      : period === 'yesterday'
+        ? yesterdayRange.startMs
+        : period === 'week'
+          ? getBusinessDayRange(businessDayCutoffHour, -6).startMs
+          : getBusinessDayRange(businessDayCutoffHour, -29).startMs;
+    const rangeEndMs = period === 'yesterday' ? yesterdayRange.endMs : todayRange.endMs;
 
     const voided = allOrders.filter(d => {
       if (d.status !== 'cancelled' && d.status !== 'void') return false;
       const ts = getOrderTimestampMs(d.createdAt);
-      return ts && ts >= rangeStartMs && ts <= todayRange.endMs;
+      return ts && ts >= rangeStartMs && ts <= rangeEndMs;
     });
     const voidAmount = voided.reduce((s, d) => s + (Number(d.total) || 0), 0);
     const discountsGiven = data.reduce((s, d) => s + (Number(d.discountAmount) || 0), 0);
@@ -249,15 +257,20 @@ export default function Reports() {
 
   // Filter expenses matching the active report period (aligned to business-day cutoff)
   const periodExpenses = useMemo(() => {
+    const todayRange = getBusinessDayRange(businessDayCutoffHour, 0);
+    const yesterdayRange = getBusinessDayRange(businessDayCutoffHour, -1);
     const startMs = period === 'today'
-      ? getBusinessDayRange(businessDayCutoffHour, 0).startMs
-      : period === 'week'
-        ? getBusinessDayRange(businessDayCutoffHour, -6).startMs
-        : getBusinessDayRange(businessDayCutoffHour, -29).startMs;
+      ? todayRange.startMs
+      : period === 'yesterday'
+        ? yesterdayRange.startMs
+        : period === 'week'
+          ? getBusinessDayRange(businessDayCutoffHour, -6).startMs
+          : getBusinessDayRange(businessDayCutoffHour, -29).startMs;
+    const endMs = period === 'yesterday' ? yesterdayRange.endMs : todayRange.endMs;
 
     return (expenses || []).filter(item => {
       const itemMs = new Date(item.date || item.createdAt).getTime();
-      return Number.isFinite(itemMs) && itemMs >= startMs;
+      return Number.isFinite(itemMs) && itemMs >= startMs && itemMs <= endMs;
     });
   }, [expenses, period, businessDayCutoffHour]);
 
@@ -409,7 +422,7 @@ export default function Reports() {
       return days;
     };
 
-    const trend = period === 'today' ? getTodayTrend() : period === 'week' ? getWeekTrend() : getMonthTrend();
+    const trend = (period === 'today' || period === 'yesterday') ? getTodayTrend() : period === 'week' ? getWeekTrend() : getMonthTrend();
     const maxSales = Math.max(...trend.map(d => d.sales), 100);
 
     // SVG Chart Plotting Points
@@ -782,7 +795,7 @@ export default function Reports() {
         {/* Right Side: Period Switcher & Compact Actions */}
         <div className="reports-controls-right">
           <div className="reports-period-control" role="radiogroup" aria-label="Time period">
-            {['today', 'week', 'month'].map(p => {
+            {['today', 'yesterday', 'week', 'month'].map(p => {
               const active = period === p;
               return (
                 <button
@@ -870,7 +883,7 @@ export default function Reports() {
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
                 <div>
                   <h3 className="text-title3" style={{ margin: 0 }}>
-                    {period === 'today' ? "Today's Summary" : period === 'week' ? "This Week's Summary" : "This Month's Summary"}
+                    {period === 'today' ? "Today's Summary" : period === 'yesterday' ? "Yesterday's Summary" : period === 'week' ? "This Week's Summary" : "This Month's Summary"}
                   </h3>
                   <span style={{ fontSize: 12, color: 'var(--color-label-secondary)' }}>
                     Comparing {comparisonInfo.labelA} vs {comparisonInfo.labelB}
@@ -1010,7 +1023,7 @@ export default function Reports() {
               {/* Sales Trend Chart */}
               <div className="card card-padded" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
                 <h3 className="text-title3" style={{ margin: 0 }}>
-                  {period === 'today' ? 'Sales by Hour' : 'Daily Sales'}
+                  {(period === 'today' || period === 'yesterday') ? 'Sales by Hour' : 'Daily Sales'}
                 </h3>
                 <div style={{ height: 220, position: 'relative', width: '100%', marginTop: 'var(--space-2)' }}>
                   {loading ? (
