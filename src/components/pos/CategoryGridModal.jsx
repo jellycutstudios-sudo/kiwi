@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect } from 'react';
-import { X, Search, LayoutGrid, Check, Plus } from 'lucide-react';
+import { X, Search, Check, Plus } from 'lucide-react';
 import { hapticTap } from '../../utils/soundNotifications';
 
 const POS_MODAL_CATEGORY_THEMES = [
@@ -111,48 +111,30 @@ export default function CategoryGridModal({
             background: 'var(--surface-chrome)',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <div
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <h3
               style={{
-                width: '34px',
-                height: '34px',
-                borderRadius: '10px',
-                background: 'var(--status-success-tint)',
-                border: '1px solid rgba(16, 185, 129, 0.35)',
-                color: 'var(--status-success-dark)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0,
+                margin: 0,
+                fontSize: '16px',
+                fontWeight: 800,
+                color: 'var(--text-primary)',
+                letterSpacing: '-0.02em',
               }}
             >
-              <LayoutGrid size={18} strokeWidth={2.4} />
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <h3
-                style={{
-                  margin: 0,
-                  fontSize: '17px',
-                  fontWeight: 800,
-                  color: 'var(--text-primary)',
-                  letterSpacing: '-0.02em',
-                }}
-              >
-                Categories
-              </h3>
-              <span
-                style={{
-                  fontSize: '11.5px',
-                  fontWeight: 750,
-                  padding: '2px 8px',
-                  borderRadius: '999px',
-                  background: 'var(--surface-subtle)',
-                  color: 'var(--text-muted)',
-                }}
-              >
-                {categories.length}
-              </span>
-            </div>
+              Categories
+            </h3>
+            <span
+              style={{
+                fontSize: '11.5px',
+                fontWeight: 700,
+                padding: '2px 8px',
+                borderRadius: '999px',
+                background: 'var(--surface-subtle)',
+                color: 'var(--text-muted)',
+              }}
+            >
+              {categories.length}
+            </span>
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>

@@ -2,7 +2,7 @@ import { useEffect, useState, useMemo, useCallback, useRef } from 'react';
 import { useTableStore } from '../../stores/tableStore';
 import { formatCurrency } from '../../utils/formatCurrency';
 import { compareTables, getTableFloor } from '../../utils/tableSort';
-import { X, Search, Armchair, LayoutGrid } from 'lucide-react';
+import { X, Search } from 'lucide-react';
 
 export default function TableSelectModal({ restaurantId, currency = 'INR', tableOrders = {}, onSelect, onClose, onOpenFloorMap }) {
   const { tables, subscribe } = useTableStore();
@@ -153,14 +153,14 @@ export default function TableSelectModal({ restaurantId, currency = 'INR', table
   return (
     <div className="modal-overlay" onClick={e => e.target === e.currentTarget && onClose()}>
       <div className="modal table-select-modal">
-        {/* Single Minimal Top Bar (2 clean rows on mobile, 1 row on desktop) */}
-        <div className="table-select-controls" style={{ paddingTop: 14 }}>
-          <div className="table-select-search-wrap" style={{ flex: 1 }}>
-            <Search size={15} className="table-select-search-icon" />
+        {/* Minimal Top Bar */}
+        <div className="table-select-controls">
+          <div className="table-select-search-wrap">
+            <Search size={14} className="table-select-search-icon" />
             <input
               type="text"
               className="form-input table-select-search-input"
-              placeholder="Search table (e.g. T1, G8)..."
+              placeholder="Search table..."
               value={search}
               inputMode="search"
               enterKeyHint="search"
@@ -174,21 +174,19 @@ export default function TableSelectModal({ restaurantId, currency = 'INR', table
                 title="Clear search"
                 aria-label="Clear search"
               >
-                <X size={14} />
+                <X size={13} />
               </button>
             )}
           </div>
 
-          <div className="table-select-actions-row" style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+          <div className="table-select-actions-row">
             <button
               type="button"
               className={`table-filter-pill free ${filterStatus === 'free' ? 'active' : ''}`}
               onClick={() => setFilterStatus(prev => prev === 'free' ? 'all' : 'free')}
               title="Show only free tables"
-              style={{ height: 44, padding: '0 14px', flex: 1 }}
             >
-              <span className="table-filter-dot free" />
-              Free Only ({counts.free})
+              Free ({counts.free})
             </button>
 
             {onOpenFloorMap && (
@@ -197,9 +195,7 @@ export default function TableSelectModal({ restaurantId, currency = 'INR', table
                 className="table-filter-pill"
                 onClick={onOpenFloorMap}
                 title="Open full visual Floor Map"
-                style={{ height: 44, padding: '0 14px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, flex: 1 }}
               >
-                <LayoutGrid size={14} />
                 Floor Map
               </button>
             )}
@@ -213,11 +209,11 @@ export default function TableSelectModal({ restaurantId, currency = 'INR', table
             title="Close table selection"
             aria-label="Close table selection"
           >
-            <X size={20} strokeWidth={2.4} />
+            <X size={18} strokeWidth={2.2} />
           </button>
         </div>
 
-        {/* Zone Chips Strip (Quick Jump Bar in Continuous Scroll) */}
+        {/* Minimal Zone Strip */}
         {zones.length > 0 && (
           <div className="table-select-zones-strip">
             <button
@@ -225,7 +221,7 @@ export default function TableSelectModal({ restaurantId, currency = 'INR', table
               className={`table-zone-chip ${selectedZone === 'all' ? 'active' : ''}`}
               onClick={() => handleZoneClick('all')}
             >
-              All Sections ({tables.length})
+              All ({tables.length})
             </button>
             {zones.map(z => (
               <button
@@ -248,11 +244,8 @@ export default function TableSelectModal({ restaurantId, currency = 'INR', table
                 {groupedSections.map(sec => (
                     <div key={sec.id} className="table-select-section-group" id={`table-zone-section-${sec.id}`}>
                       <div className="table-select-section-header">
-                        <div className="table-select-section-title-wrap">
-                          <span className="table-select-section-dot" />
-                          <span className="table-select-section-name">{sec.label}</span>
-                          <span className="table-select-sec-count">{sec.tables.length}</span>
-                        </div>
+                        <span className="table-select-section-name">{sec.label}</span>
+                        <span className="table-select-sec-count">{sec.tables.length}</span>
                       </div>
 
                       <div className="table-compact-grid">
