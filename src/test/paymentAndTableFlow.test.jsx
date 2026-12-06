@@ -189,4 +189,27 @@ describe('PaymentModal & TableSelectModal Production Flows', () => {
     ]);
     expect(onConfirm).toHaveBeenCalledTimes(1);
   });
+
+  it('defaults Print to unchecked when billPrinted is already true', () => {
+    const onConfirm = vi.fn().mockResolvedValue(undefined);
+    useOrderStore.setState({
+      billPrinted: true,
+      paymentMethod: 'upi',
+    });
+
+    render(
+      <PaymentModal
+        total={2955}
+        currency="INR"
+        onConfirm={onConfirm}
+        onClose={vi.fn()}
+        isExistingOrder={true}
+        kitchenEnabled={true}
+      />
+    );
+
+    expect(screen.getByText('Print (Already Printed)')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Complete Payment/i }));
+    expect(onConfirm).toHaveBeenCalledWith({ shouldPrintReceipt: false, sendToKitchen: true });
+  });
 });

@@ -45,11 +45,11 @@ describe('CartItemEditModal — accessible cart item customization popup', () =>
 
     // Tap numpad digit '2' to set qty to 2
     fireEvent.click(screen.getByRole('button', { name: '2' }));
-    expect(screen.getByTestId('cime-qty-value').textContent).toBe('2');
+    expect(screen.getByTestId('cime-qty-value').value).toBe('2');
 
     // Tap quick preset '5'
     fireEvent.click(screen.getByRole('button', { name: 'Set quantity to 5' }));
-    expect(screen.getByTestId('cime-qty-value').textContent).toBe('5');
+    expect(screen.getByTestId('cime-qty-value').value).toBe('5');
 
     // Toggle kitchen note presets
     fireEvent.click(screen.getByRole('button', { name: 'Less Spicy' }));
@@ -98,7 +98,7 @@ describe('CartItemEditModal — accessible cart item customization popup', () =>
     fireEvent.click(screen.getByRole('button', { name: '2' }));
     fireEvent.click(screen.getByRole('button', { name: '5' }));
 
-    expect(screen.getByTestId('cime-qty-value').textContent).toBe('25');
+    expect(screen.getByTestId('cime-qty-value').value).toBe('25');
     fireEvent.click(screen.getByRole('button', { name: /Save · ₹4,500/i }));
 
     expect(onSave).toHaveBeenCalledWith({

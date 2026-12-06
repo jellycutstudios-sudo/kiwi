@@ -1,5 +1,6 @@
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { useOrderStore } from '../../stores/orderStore';
+import { useAuthStore } from '../../stores/authStore';
 import { useOfflineQueueStore } from '../../stores/offlineQueueStore';
 import { useTableStore } from '../../stores/tableStore';
 import { formatCurrency } from '../../utils/formatCurrency';
@@ -163,6 +164,8 @@ export default function ActiveOrdersModal({
   initialFilter = 'all'
 }) {
   const activeOrders = useOrderStore(s => s.activeOrders);
+  const staffDoc = useAuthStore(s => s.staffDoc);
+  const isFloorStaff = ['waiter', 'server', 'runner', 'captain'].includes(staffDoc?.role);
   const settledOrderOverrides = useOrderStore(s => s.settledOrderOverrides);
   const updateOrderStatus = useOrderStore(s => s.updateOrderStatus);
   const settleOrder = useOrderStore(s => s.settleOrder);
@@ -725,6 +728,10 @@ export default function ActiveOrdersModal({
   };
 
   const handleCancelOrder = async (order) => {
+    if (isFloorStaff) {
+      toast.error('Waiters cannot cancel orders — ask a Manager or Cashier');
+      return;
+    }
     try {
       const nowIso = new Date().toISOString();
       await updateOrderStatus(restaurant.id, order.id, 'cancelled', {
@@ -813,6 +820,8 @@ export default function ActiveOrdersModal({
               <span className="orders-tab-badge">{runningOrders.length}</span>
             </button>
 
+            {!isFloorStaff && (
+            <>
             <button
               type="button"
               aria-pressed={activeTab === 'completed'}
@@ -834,6 +843,8 @@ export default function ActiveOrdersModal({
               <span>Voids</span>
               {voidOrders.length > 0 && <span className="orders-tab-badge danger">{voidOrders.length}</span>}
             </button>
+            </>
+            )}
           </div>
 
           {activeTab === 'open' ? (
@@ -999,7 +1010,7 @@ export default function ActiveOrdersModal({
               }}
               aria-label="Search orders"
               title="Search orders"
-              className="orders-view-btn"
+              className="orders-view-btn orders-search-trigger-btn"
               style={{ width: 40, padding: 0 }}
             >
               <Search size={16} />
@@ -1008,6 +1019,7 @@ export default function ActiveOrdersModal({
 
           {activeTab === 'open' && (
             <>
+              {!isFloorStaff && (
               <button
                 type="button"
                 id="orders-autoprint-toggle"
@@ -1032,6 +1044,7 @@ export default function ActiveOrdersModal({
                   />
                 )}
               </button>
+              )}
 
               <div className="orders-view-switcher" style={{ position: 'relative' }}>
                 <button
@@ -1115,11 +1128,48 @@ export default function ActiveOrdersModal({
               gap: 10
             }}>
               {activeTab === 'open' ? (
-                <>
-                  <FileText size={36} color="var(--color-label-tertiary)" />
-                  <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--color-label)' }}>No active orders found</div>
-                  <div style={{ fontSize: 12 }}>All kitchen orders have been served, settled, or completed!</div>
-                </>
+                <div className="orders-empty-card">
+                  <div className="orders-empty-icon" aria-hidden="true">
+                    {(searchQuery.trim() || filterType !== 'all')
+                      ? <Search size={20} strokeWidth={1.8} />
+                      : <FileText size={20} strokeWidth={1.8} />}
+                  </div>
+
+                  <div className="orders-empty-title">
+                    {(searchQuery.trim() || filterType !== 'all')
+                      ? 'No matching orders'
+                      : 'No active orders'}
+                  </div>
+
+                  <div className="orders-empty-desc">
+                    {(searchQuery.trim() || filterType !== 'all')
+                      ? 'Try clearing your search or filter.'
+                      : 'New kitchen and table tickets appear here.'}
+                  </div>
+
+                  {(searchQuery.trim() || filterType !== 'all') ? (
+                    <button
+                      type="button"
+                      className="orders-empty-btn"
+                      onClick={() => {
+                        setSearchQuery('');
+                        setSearchOpen(false);
+                        setFilterType('all');
+                      }}
+                    >
+                      Clear filters
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="orders-empty-btn"
+                      onClick={() => (onOpenPOS ? onOpenPOS() : onClose())}
+                    >
+                      <Plus size={14} strokeWidth={2.2} />
+                      <span>New order</span>
+                    </button>
+                  )}
+                </div>
               ) : activeTab === 'completed' ? (
                 <>
                   <CheckCircle2 size={36} color="#10b981" />
@@ -1274,17 +1324,25 @@ export default function ActiveOrdersModal({
 
                         return (
                           <div className="orders-split-detail">
+                            {/* Dedicated Mobile Top Navigation Strip (separated from order actions) */}
+                            <div className="orders-mobile-nav-bar">
+                              <button
+                                type="button"
+                                className="orders-mobile-back-btn"
+                                onClick={() => setMobileDetailOpen(false)}
+                              >
+                                <ArrowLeft size={15} />
+                                <span>Orders</span>
+                              </button>
+                              <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--color-label-secondary)' }}>
+                                {ticketNum}
+                              </span>
+                            </div>
+
                             {/* Inspector Header */}
-                            <div style={{ padding: '14px 16px', borderBottom: '1px solid var(--border-default)', display: 'flex', flexDirection: 'column', gap: 6 }}>
+                            <div style={{ padding: '14px 16px', borderBottom: '1px solid var(--border-default)', display: 'flex', flexDirection: 'column', gap: 10 }}>
                               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-                                  <button
-                                    type="button"
-                                    className="orders-mobile-back-btn"
-                                    onClick={() => setMobileDetailOpen(false)}
-                                  >
-                                    ← Orders
-                                  </button>
                                   <h3 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: 'var(--color-label)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                                     {selectedOrder.customerName || (selectedOrder.tableName ? `Table ${selectedOrder.tableName}` : isDelivery ? 'Delivery Order' : isTakeaway ? 'Takeaway Order' : 'Order')}
                                   </h3>
@@ -1325,7 +1383,7 @@ export default function ActiveOrdersModal({
                                         }}
                                       >
                                         {selectedOrder.billPrinted ? <Check size={15} strokeWidth={2.5} /> : <Printer size={15} />}
-                                        <span>{selectedOrder.billPrinted ? 'Printed' : 'Print Bill'}</span>
+                                        <span>{selectedOrder.billPrinted ? 'Printed' : (isFloorStaff ? 'Print Pre-Bill' : 'Print Bill')}</span>
                                       </button>
                                       {onLoadOrderToCart && (
                                         <button
@@ -1355,7 +1413,7 @@ export default function ActiveOrdersModal({
                                       )}
                                     </>
                                   )}
-                                  {isConfirmingVoid ? (
+                                  {!isFloorStaff && (isConfirmingVoid ? (
                                     <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
                                       <button
                                         type="button"
@@ -1381,7 +1439,7 @@ export default function ActiveOrdersModal({
                                     >
                                       <Trash2 size={15} /> Cancel
                                     </button>
-                                  )}
+                                  ))}
                                 </div>
                               </div>
 
@@ -1494,7 +1552,7 @@ export default function ActiveOrdersModal({
                                 </button>
                               ) : null}
 
-                              {isUnpaid && (
+                              {!isFloorStaff && isUnpaid && (
                                 <>
                                   {onOpenPayment && (
                                     <button
@@ -1555,7 +1613,7 @@ export default function ActiveOrdersModal({
                                   </button>
                                 </>
                               )}
-                              {(!isUnpaid && ['pending', 'preparing', 'ready', 'served'].includes(selectedOrder.status)) && (
+                              {(!isFloorStaff && !isUnpaid && ['pending', 'preparing', 'ready', 'served'].includes(selectedOrder.status)) && (
                                 <button
                                   type="button"
                                   onClick={() => handleMarkComplete(selectedOrder)}
@@ -1843,7 +1901,7 @@ export default function ActiveOrdersModal({
                                     </button>
 
                                     {/* Settle (Card / Quick Cash) */}
-                                    {isUnpaid ? (
+                                    {!isFloorStaff && (isUnpaid ? (
                                       <>
                                         {onOpenPayment && (
                                           <button
@@ -1926,7 +1984,7 @@ export default function ActiveOrdersModal({
                                       >
                                         <Check size={14} strokeWidth={2.5} /> Done
                                       </button>
-                                    )}
+                                    ))}
                                   </div>
                                 </td>
                               </tr>
@@ -2350,10 +2408,10 @@ export default function ActiveOrdersModal({
                                 }}
                               >
                                 {order.billPrinted ? <Check size={18} strokeWidth={2.2} /> : <Printer size={18} strokeWidth={1.75} />}
-                                <span style={{ fontSize: 11, fontWeight: 600, lineHeight: 1.1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%' }}>{order.billPrinted ? 'Printed' : 'Print Bill'}</span>
+                                <span style={{ fontSize: 11, fontWeight: 600, lineHeight: 1.1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%' }}>{order.billPrinted ? 'Printed' : (isFloorStaff ? 'Pre-Bill' : 'Print Bill')}</span>
                               </button>
 
-                              {isUnpaid ? (
+                              {!isFloorStaff && (isUnpaid ? (
                                 <>
                                   {onOpenPayment && (
                                     <button
@@ -2440,7 +2498,7 @@ export default function ActiveOrdersModal({
                                   <Check size={19} strokeWidth={2.5} />
                                   <span style={{ fontSize: 10.5, fontWeight: 800, lineHeight: 1.1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%' }}>Complete</span>
                                 </button>
-                              )}
+                              ))}
                             </div>
                           </div>
                         );

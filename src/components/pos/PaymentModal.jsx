@@ -86,13 +86,6 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
       clearTerminalTimers();
     };
   }, []);
-  const [shouldPrintReceipt, setShouldPrintReceipt] = useState(true);
-  const [sendToKitchen, setSendToKitchen] = useState(false);
-  const [isCashPadOpen, setIsCashPadOpen] = useState(false);
-  const [cashPadDraft, setCashPadDraft] = useState('');
-  const [cashPadFresh, setCashPadFresh] = useState(true);
-
-  useFocusTrap(modalRef, !isCashPadOpen);
   const { 
     orderType, assignedRiderName, setRider,
     paymentMethod, setPaymentMethod, getSubtotal, getDiscountAmount, 
@@ -103,6 +96,13 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
     setTerminalTx, getSettledTotal, getRemainingTotal,
     billPrinted, customerPhone, setCustomer, customerName, setCustomerProfile
   } = useOrderStore();
+  const [shouldPrintReceipt, setShouldPrintReceipt] = useState(!billPrinted);
+  const [sendToKitchen, setSendToKitchen] = useState(false);
+  const [isCashPadOpen, setIsCashPadOpen] = useState(false);
+  const [cashPadDraft, setCashPadDraft] = useState('');
+  const [cashPadFresh, setCashPadFresh] = useState(true);
+
+  useFocusTrap(modalRef, !isCashPadOpen);
   const rawStaff = useStaffStore(s => s.staff);
   const riderStaff = useMemo(() => {
     const list = rawStaff || [];
@@ -848,9 +848,9 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
 
   return (
     <div className="modal-overlay payment-modal-overlay" onClick={e => e.target === e.currentTarget && onClose()} style={{ backdropFilter: 'blur(8px)', background: 'rgba(0, 0, 0, 0.68)' }}>
-      <div className="modal animate-slide-up payment-modal-mobile" style={{ maxWidth: 620, width: 'min(620px, 95vw)', height: 'min(700px, 92dvh)', maxHeight: '92dvh', borderRadius: 24, overflow: 'hidden', border: 'none', boxShadow: '0 25px 60px -15px rgba(0, 0, 0, 0.55)', display: 'flex', flexDirection: 'column' }}>
+      <div className="modal animate-slide-up payment-modal-mobile" style={{ maxWidth: 560, width: 'min(560px, 95vw)', height: 'auto', maxHeight: '94dvh', borderRadius: 22, overflow: 'hidden', border: 'none', boxShadow: '0 25px 60px -15px rgba(0, 0, 0, 0.55)', display: 'flex', flexDirection: 'column' }}>
         {/* Unified Calm Header + Hero Amount */}
-        <div style={{ padding: '16px 22px 10px', flexShrink: 0, position: 'relative' }}>
+        <div style={{ padding: '12px 18px 4px', flexShrink: 0, position: 'relative' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
             <span style={{
               fontSize: 12,
@@ -890,24 +890,24 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
                   <span style={{ color: '#10b981', fontWeight: 700 }}>Paid: {formatCleanAmount(settledTotal)}</span>
                 </div>
                 <div style={{
-                  fontSize: 'clamp(34px, 8vw, 44px)',
+                  fontSize: 'clamp(28px, 6.5vw, 36px)',
                   fontWeight: 900,
                   letterSpacing: '-0.03em',
                   color: 'var(--color-label)',
                   fontVariantNumeric: 'tabular-nums',
-                  lineHeight: 1.1
+                  lineHeight: 1.08
                 }}>
                   {formatCleanAmount(effectiveDue)}
                 </div>
               </div>
             ) : (
               <div style={{
-                fontSize: 'clamp(34px, 8vw, 44px)',
+                fontSize: 'clamp(28px, 6.5vw, 36px)',
                 fontWeight: 900,
                 letterSpacing: '-0.03em',
                 color: 'var(--color-label)',
                 fontVariantNumeric: 'tabular-nums',
-                lineHeight: 1.1
+                lineHeight: 1.08
               }}>
                 {formatCleanAmount(total)}
               </div>
@@ -933,7 +933,7 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
           </div>
         </div>
 
-        <div className="modal-body" style={{ flex: 1, overflowY: 'auto', padding: '16px 22px', display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div className="modal-body" style={{ flex: 1, overflowY: 'auto', padding: '8px 18px 10px', display: 'flex', flexDirection: 'column', gap: 10 }}>
 
           {/* Delivery Dispatch Card (Clean header + 2 equal 40px touch controls; inputs expand on tap) */}
           {orderType === 'delivery' && (
@@ -1111,16 +1111,16 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
                     onClick={() => setPaymentMethod(m.key)}
                     className={`payment-method-btn ${isSelected ? 'selected' : ''}`}
                     style={{
-                      minHeight: 68,
-                      padding: '10px 6px',
-                      borderRadius: 14,
+                      minHeight: 52,
+                      padding: '8px 6px',
+                      borderRadius: 12,
                       touchAction: 'manipulation'
                     }}
                   >
-                    <div style={{ marginBottom: 4 }}>
-                      <m.icon size={22} color={isSelected ? '#10b981' : 'var(--color-label-secondary)'} />
+                    <div style={{ marginBottom: 2 }}>
+                      <m.icon size={19} color={isSelected ? '#10b981' : 'var(--color-label-secondary)'} />
                     </div>
-                    <div style={{ fontSize: 13.5, fontWeight: 800 }}>
+                    <div style={{ fontSize: 13, fontWeight: 800 }}>
                       {m.label}
                     </div>
                   </button>
@@ -1155,7 +1155,7 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
             )}
           </div>
 
-          <div key={paymentMethod} className="payment-panel-swap" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div key={paymentMethod} className="payment-panel-swap" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           {/* Split Bill section */}
           {paymentMethod === 'split' && (
             <div style={{ borderTop: '1px solid var(--color-separator)', paddingTop: 'var(--space-4)', display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
@@ -1485,9 +1485,9 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
           {paymentMethod === 'cash' && (
             <div style={{
               marginTop: 0,
-              padding: '14px 16px',
+              padding: '10px 12px',
               background: 'rgba(255, 255, 255, 0.035)',
-              borderRadius: 16,
+              borderRadius: 14,
               border: 'none'
             }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
@@ -1524,7 +1524,7 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
                   value={cashTendered}
                   onFocus={e => e.target.blur()}
                   onClick={openCashPad}
-                  style={{ cursor: 'pointer', height: 54, fontSize: 20, fontWeight: 800, borderRadius: 12 }}
+                  style={{ cursor: 'pointer', height: 44, fontSize: 18, fontWeight: 800, borderRadius: 10 }}
                 />
                 {cashTendered && (
                   <button
@@ -1567,16 +1567,24 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
                       <button
                         key={idx}
                         type="button"
-                        onClick={() => setCashTendered(opt.amount.toString())}
+                        onClick={() => {
+                          if (isSelected && canConfirm && !loading) {
+                            handleConfirm();
+                          } else {
+                            setCashTendered(opt.amount.toString());
+                          }
+                        }}
+                        disabled={loading}
+                        title={isSelected ? 'Tap again to complete payment' : `Select ${amountLabel}`}
                         className={`payment-denom-btn ${isSelected ? 'selected' : ''}`}
                         style={{
-                          minHeight: 54,
-                          padding: '8px 6px',
-                          borderRadius: 12,
+                          minHeight: 42,
+                          padding: '6px 6px',
+                          borderRadius: 10,
                           flexDirection: 'column',
                           alignItems: 'center',
                           justifyContent: 'center',
-                          gap: 2,
+                          gap: 1,
                           overflow: 'hidden',
                           touchAction: 'manipulation'
                         }}
@@ -1957,14 +1965,16 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
                     setDiscMode(discountType || 'percent');
                     setDiscInput(discount > 0 ? String(discount) : '');
                     setShowDiscountSection(true);
+                    setShowTipSection(false);
+                    setIsVoucherOpen(false);
                   }}
                   style={{
                     background: 'var(--color-bg-secondary)',
-                    border: '1.5px solid var(--color-separator-opaque, #cbd5e1)',
-                    minHeight: 42,
-                    padding: '0 14px',
-                    borderRadius: 10,
-                    fontSize: 13,
+                    border: 'none',
+                    minHeight: 34,
+                    padding: '0 12px',
+                    borderRadius: 9,
+                    fontSize: 12.5,
                     fontWeight: 700,
                     color: 'var(--color-label-secondary)',
                     display: 'inline-flex',
@@ -1984,21 +1994,33 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: 6,
-                  padding: '3px 8px',
-                  borderRadius: 8,
-                  background: 'rgba(16, 185, 129, 0.12)',
-                  border: '1px solid rgba(16, 185, 129, 0.3)',
-                  fontSize: 11,
+                  minHeight: 34,
+                  padding: '0 12px',
+                  borderRadius: 9,
+                  background: 'rgba(16, 185, 129, 0.14)',
+                  border: 'none',
+                  fontSize: 12.5,
                   fontWeight: 700,
                   color: '#10b981'
                 }}>
-                  <Tag size={13} />
-                  <span>Disc: -{formatCurrency(discountAmt, currency)}</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowDiscountSection(prev => !prev);
+                      setShowTipSection(false);
+                      setIsVoucherOpen(false);
+                    }}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: 'inherit', font: 'inherit' }}
+                    title="Edit discount"
+                  >
+                    <Tag size={14} />
+                    <span>Disc: -{String(formatCurrency(discountAmt, currency) || '').replace(/\.00$/, '')}</span>
+                  </button>
                   {!isExistingOrder && (
                     <button
                       type="button"
                       onClick={() => { setDiscount(0, 'fixed'); setDiscInput(''); setShowDiscountSection(false); }}
-                      style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: '#ef4444', fontSize: 13, lineHeight: 1, marginLeft: 2 }}
+                      style={{ background: 'rgba(239, 68, 68, 0.14)', border: 'none', width: 24, height: 24, borderRadius: '50%', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: '#ef4444', fontSize: 14, lineHeight: 1 }}
                       title="Remove Discount"
                     >
                       ×
@@ -2010,14 +2032,18 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
               {!showTipSection && tipAmount === 0 && (
                 <button
                   type="button"
-                  onClick={() => setShowTipSection(true)}
+                  onClick={() => {
+                    setShowTipSection(true);
+                    setShowDiscountSection(false);
+                    setIsVoucherOpen(false);
+                  }}
                   style={{
                     background: 'var(--color-bg-secondary)',
-                    border: '1.5px solid var(--color-separator-opaque, #cbd5e1)',
-                    minHeight: 42,
-                    padding: '0 14px',
-                    borderRadius: 10,
-                    fontSize: 13,
+                    border: 'none',
+                    minHeight: 34,
+                    padding: '0 12px',
+                    borderRadius: 9,
+                    fontSize: 12.5,
                     fontWeight: 700,
                     color: 'var(--color-label-secondary)',
                     display: 'inline-flex',
@@ -2037,20 +2063,32 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: 6,
-                  padding: '3px 8px',
-                  borderRadius: 8,
-                  background: 'rgba(16, 185, 129, 0.12)',
-                  border: '1px solid rgba(16, 185, 129, 0.3)',
-                  fontSize: 11,
+                  minHeight: 34,
+                  padding: '0 12px',
+                  borderRadius: 9,
+                  background: 'rgba(16, 185, 129, 0.14)',
+                  border: 'none',
+                  fontSize: 12.5,
                   fontWeight: 700,
                   color: '#10b981'
                 }}>
-                  <HeartHandshake size={13} />
-                  <span>Tip: +{formatCurrency(tipAmount, currency)}</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowTipSection(prev => !prev);
+                      setShowDiscountSection(false);
+                      setIsVoucherOpen(false);
+                    }}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: 'inherit', font: 'inherit' }}
+                    title="Edit tip"
+                  >
+                    <HeartHandshake size={14} />
+                    <span>Tip: +{String(formatCurrency(tipAmount, currency) || '').replace(/\.00$/, '')}</span>
+                  </button>
                   <button
                     type="button"
                     onClick={() => { setTip(0); setTipPreset('none'); setShowTipSection(false); }}
-                    style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: '#ef4444', fontSize: 13, lineHeight: 1, marginLeft: 2 }}
+                    style={{ background: 'rgba(239, 68, 68, 0.14)', border: 'none', width: 24, height: 24, borderRadius: '50%', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: '#ef4444', fontSize: 14, lineHeight: 1 }}
                     title="Remove Tip"
                   >
                     ×
@@ -2061,14 +2099,18 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
               {!isVoucherOpen && !giftCardCode && (
                 <button
                   type="button"
-                  onClick={() => setIsVoucherOpen(true)}
+                  onClick={() => {
+                    setIsVoucherOpen(true);
+                    setShowDiscountSection(false);
+                    setShowTipSection(false);
+                  }}
                   style={{
                     background: 'var(--color-bg-secondary)',
-                    border: '1.5px solid var(--color-separator-opaque, #cbd5e1)',
-                    minHeight: 42,
-                    padding: '0 14px',
-                    borderRadius: 10,
-                    fontSize: 13,
+                    border: 'none',
+                    minHeight: 34,
+                    padding: '0 12px',
+                    borderRadius: 9,
+                    fontSize: 12.5,
                     fontWeight: 700,
                     color: 'var(--color-label-secondary)',
                     display: 'inline-flex',
@@ -2113,18 +2155,18 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
             {/* Expanded Discount Drawer */}
             {showDiscountSection && !isExistingOrder && (
               <div style={{
-                padding: '12px 14px',
+                padding: '10px 12px',
                 background: 'var(--color-bg-secondary)',
                 borderRadius: 12,
-                border: '1px solid var(--color-separator)',
+                border: 'none',
                 display: 'flex',
                 flexDirection: 'column',
-                gap: 10
+                gap: 8
               }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-label)' }}>Discount</span>
+                  <span style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--color-label)' }}>Discount</span>
                   <div style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
-                    <div style={{ display: 'inline-flex', background: 'var(--color-bg-elevated)', borderRadius: 9, border: '1px solid var(--color-separator)', padding: 3 }}>
+                    <div style={{ display: 'inline-flex', background: 'var(--color-bg-elevated)', borderRadius: 8, border: 'none', padding: 2 }}>
                       <button
                         type="button"
                         onClick={() => {
@@ -2173,7 +2215,7 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
                     <button
                       type="button"
                       onClick={() => setShowDiscountSection(false)}
-                      style={{ background: 'none', border: 'none', minHeight: 34, padding: '0 6px', fontSize: 13, fontWeight: 600, color: 'var(--color-label-tertiary)', cursor: 'pointer', touchAction: 'manipulation' }}
+                      style={{ background: 'var(--color-bg-elevated)', border: 'none', height: 34, padding: '0 14px', borderRadius: 8, fontSize: 12.5, fontWeight: 700, color: 'var(--color-label-secondary)', cursor: 'pointer', touchAction: 'manipulation' }}
                     >
                       Done
                     </button>
@@ -2192,7 +2234,7 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
                           setDiscount(val, discMode);
                         }}
                         className={`payment-preset-btn ${isSelected ? 'selected' : ''}`}
-                        style={{ minHeight: 46, fontSize: 14, fontWeight: 700, borderRadius: 10, touchAction: 'manipulation' }}
+                        style={{ minHeight: 38, fontSize: 13, fontWeight: 700, borderRadius: 9, touchAction: 'manipulation' }}
                       >
                         {discMode === 'percent' ? `${val}%` : `${currency === 'INR' || !currency ? '₹' : currency}${val}`}
                       </button>
@@ -2219,7 +2261,7 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
                       }
                     }}
                     className="form-input"
-                    style={{ flex: 1, height: 46, minHeight: 46, padding: '0 12px', fontSize: 15, fontWeight: 600, borderRadius: 10 }}
+                    style={{ flex: 1, height: 38, minHeight: 38, padding: '0 12px', fontSize: 14, fontWeight: 600, borderRadius: 9, border: 'none' }}
                   />
                   {discountAmt > 0 && (
                     <button
@@ -2230,7 +2272,7 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
                         setShowDiscountSection(false);
                       }}
                       className="btn btn-secondary"
-                      style={{ height: 46, minHeight: 46, padding: '0 16px', fontSize: 13.5, fontWeight: 700, borderRadius: 10, color: '#ef4444', touchAction: 'manipulation' }}
+                      style={{ height: 38, minHeight: 38, padding: '0 14px', fontSize: 13, fontWeight: 700, borderRadius: 9, border: 'none', color: '#ef4444', touchAction: 'manipulation' }}
                     >
                       Clear
                     </button>
@@ -2242,22 +2284,22 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
             {/* Expanded Tip Drawer */}
             {showTipSection && (
               <div style={{
-                padding: '8px 10px',
+                padding: '10px 12px',
                 background: 'var(--color-bg-secondary)',
-                borderRadius: 10,
-                border: '1px solid var(--color-separator)'
+                borderRadius: 12,
+                border: 'none'
               }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-                  <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--color-label-secondary)' }}>Tip / Gratuity:</span>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+                  <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-label)' }}>Tip / Gratuity</span>
                   <button
                     type="button"
                     onClick={() => { setShowTipSection(false); if (tipAmount === 0) setTipPreset('none'); }}
-                    style={{ background: 'none', border: 'none', fontSize: 11, color: 'var(--color-label-tertiary)', cursor: 'pointer' }}
+                    style={{ background: 'var(--color-bg-elevated)', border: 'none', height: 34, padding: '0 14px', borderRadius: 8, fontSize: 12.5, fontWeight: 700, color: 'var(--color-label-secondary)', cursor: 'pointer', touchAction: 'manipulation' }}
                   >
-                    Close
+                    Done
                   </button>
                 </div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 4 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 6 }}>
                   {(currency === 'INR' || !currency
                     ? [
                         { key: 'none', label: 'No Tip' },
@@ -2295,7 +2337,7 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
                           }
                         }}
                         className={`payment-preset-btn ${isSelected ? 'selected' : ''}`}
-                        style={{ minHeight: 36, padding: '4px 2px', fontSize: 11.5 }}
+                        style={{ minHeight: 42, padding: '6px 4px', fontSize: 12.5, borderRadius: 9 }}
                       >
                         <div>{preset.label}</div>
                       </button>
@@ -2304,7 +2346,7 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
                 </div>
 
                 {/* 1-Tap Flat Cash Tip Chips */}
-                <div style={{ display: 'flex', gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6, marginTop: 6 }}>
                   {[20, 50, 100, 200].map(amt => {
                     const isSelectedFlat = tipPreset === `flat-${amt}` && Math.abs(tipAmount - amt) < 0.01;
                     return (
@@ -2317,7 +2359,7 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
                           setCustomTip('');
                         }}
                         className={`payment-preset-btn ${isSelectedFlat ? 'selected' : ''}`}
-                        style={{ flex: 1, minHeight: 34, padding: '4px 8px', fontSize: 11.5 }}
+                        style={{ minHeight: 42, padding: '6px 8px', fontSize: 13, borderRadius: 9 }}
                       >
                         {formatCurrency(amt, currency).replace(/\.00$/, '')}
                       </button>
@@ -2341,7 +2383,7 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
                         if (!isNaN(val) && val >= 0) setTip(val);
                         else { setCustomTip(''); setTip(0); }
                       }}
-                      style={{ flex: 1, height: 32, fontSize: 12, borderRadius: 6 }}
+                      style={{ flex: 1, height: 36, fontSize: 13, borderRadius: 9, border: 'none' }}
                     />
                     <button
                       type="button"
@@ -2363,28 +2405,28 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
             {/* Expanded Voucher Drawer */}
             {isVoucherOpen && !giftCardCode && (
               <div style={{
-                padding: '8px 10px',
+                padding: '10px 12px',
                 background: 'var(--color-bg-secondary)',
-                borderRadius: 10,
-                border: '1px solid var(--color-separator)'
+                borderRadius: 12,
+                border: 'none'
               }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-                  <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--color-label-secondary)' }}>Voucher / Gift Card:</span>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+                  <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-label)' }}>Voucher / Gift Card</span>
                   <button
                     type="button"
                     onClick={() => setIsVoucherOpen(false)}
-                    style={{ background: 'none', border: 'none', fontSize: 11, color: 'var(--color-label-tertiary)', cursor: 'pointer' }}
+                    style={{ background: 'var(--color-bg-elevated)', border: 'none', height: 34, padding: '0 14px', borderRadius: 8, fontSize: 12.5, fontWeight: 700, color: 'var(--color-label-secondary)', cursor: 'pointer', touchAction: 'manipulation' }}
                   >
-                    Close
+                    Done
                   </button>
                 </div>
-                <div style={{ display: 'flex', gap: 6 }}>
+                <div style={{ display: 'flex', gap: 8 }}>
                   <input
                     className="form-input"
                     placeholder="Enter gift card code (e.g. GC-XXXX)"
                     value={gcInput}
                     onChange={e => setGcInput(e.target.value)}
-                    style={{ height: 32, fontSize: 11, flex: 1, textTransform: 'uppercase', borderRadius: 6 }}
+                    style={{ height: 42, fontSize: 13.5, flex: 1, textTransform: 'uppercase', borderRadius: 9, border: 'none', padding: '0 12px' }}
                     id="gift-card-redeem-input"
                   />
                   <button
@@ -2392,7 +2434,7 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
                     className="btn btn-primary btn-sm"
                     onClick={handleVerifyGiftCard}
                     disabled={verifyingGc || !gcInput.trim()}
-                    style={{ height: 32, padding: '0 12px', borderRadius: 6, fontWeight: 700, fontSize: 11 }}
+                    style={{ height: 42, padding: '0 18px', borderRadius: 9, fontWeight: 700, fontSize: 13.5, border: 'none', touchAction: 'manipulation' }}
                     id="gift-card-redeem-btn"
                   >
                     {verifyingGc ? '...' : 'Apply'}
@@ -2416,11 +2458,12 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
                   ? 'rgba(56, 189, 248, 0.10)'
                   : 'var(--color-bg-secondary)';
               return {
-                height: 54,
-                padding: '0 14px',
-                borderRadius: 14,
+                flex: '1 1 140px',
+                height: 44,
+                padding: '0 12px',
+                borderRadius: 12,
                 background: active ? activeBg : idleBg,
-                border: active ? '1.5px solid transparent' : '1.5px solid var(--color-separator-opaque, #cbd5e1)',
+                border: 'none',
                 color: 'var(--color-label)',
                 display: 'inline-flex',
                 alignItems: 'center',
@@ -2455,7 +2498,7 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
 
             return (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 2 }}>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))', gap: 10 }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
                   <button
                     type="button"
                     onClick={() => setShouldPrintReceipt(prev => !prev)}
@@ -2464,7 +2507,9 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
                   >
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
                       <Printer size={18} color={shouldPrintReceipt ? '#38bdf8' : 'var(--color-label)'} style={{ flexShrink: 0 }} />
-                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>Print</span>
+                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        {billPrinted ? 'Print (Already Printed)' : 'Print'}
+                      </span>
                     </span>
                     {renderCheckBadge(shouldPrintReceipt, '#0284c7')}
                   </button>
@@ -2532,7 +2577,7 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
         </div>
 
         <div className="modal-footer" style={{
-          padding: '12px 22px 18px',
+          padding: '8px 18px 14px',
           display: 'flex',
           gap: 10,
           background: 'transparent',
@@ -2542,7 +2587,7 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
             className="btn btn-secondary" 
             onClick={onClose} 
             id="payment-cancel-btn"
-            style={{ flex: '0 0 auto', padding: '0 22px', height: 54, borderRadius: 14, fontWeight: 700, fontSize: 15, border: '1.5px solid var(--color-separator-opaque, #cbd5e1)', touchAction: 'manipulation' }}
+            style={{ flex: '0 0 auto', padding: '0 20px', height: 48, borderRadius: 12, fontWeight: 700, fontSize: 14.5, border: 'none', touchAction: 'manipulation' }}
           >
             {t('cancel')}
           </button>
@@ -2553,8 +2598,8 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
             id="payment-confirm-btn"
             style={{
               flex: 1,
-              height: 54,
-              borderRadius: 14,
+              height: 48,
+              borderRadius: 12,
               fontWeight: 800,
               fontSize: 16,
               letterSpacing: '-0.01em',

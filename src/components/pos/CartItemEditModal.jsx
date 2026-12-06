@@ -29,7 +29,7 @@ export default function CartItemEditModal({
 }) {
   const isPreAdd = mode === 'pre-add';
   const [prevItem, setPrevItem] = useState(item);
-  const [qty, setQty] = useState(isPreAdd ? '' : String(item?.qty ?? 1));
+  const [qty, setQty] = useState((isPreAdd || (item?.qty ?? 1) === 1) ? '' : String(item?.qty));
   const [itemNote, setItemNote] = useState(item?.itemNote || item?.notes || '');
   const [prepState, setPrepState] = useState(item?.prepState || 'fired');
   const [course, setCourse] = useState(item?.course || 'Mains');
@@ -43,7 +43,7 @@ export default function CartItemEditModal({
   if (item !== prevItem) {
     setPrevItem(item);
     if (item) {
-      setQty(isPreAdd ? '' : String(item.qty ?? 1));
+      setQty((isPreAdd || (item.qty ?? 1) === 1) ? '' : String(item.qty));
       setItemNote(item.itemNote || item?.notes || '');
       setPrepState(item.prepState || 'fired');
       setCourse(item.course || 'Mains');

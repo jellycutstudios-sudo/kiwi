@@ -29,7 +29,11 @@ export default function ProtectedRoute({ isAuth, isApproved, requiredRole, userR
       // Authenticated but insufficient role — redirect to role's home view
       const fallback = userRole === 'super_admin'
         ? '/admin/restaurants'
-        : (['waiter', 'server', 'runner'].includes(userRole) ? '/tables' : '/dashboard');
+        : userRole === 'kitchen'
+          ? '/kds'
+          : (['waiter', 'server', 'runner', 'captain'].includes(userRole)
+            ? '/tables'
+            : (userRole === 'cashier' ? '/pos' : '/dashboard'));
       return <Navigate to={fallback} replace />;
     }
   }

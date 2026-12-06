@@ -980,11 +980,6 @@ export default function WaiterReadySlidePopup() {
             max-width: min(460px, calc(100vw - 420px)) !important;
           }
         }
-        @media (max-width: 768px) {
-          #waiter-ready-ambient-banner {
-            bottom: 76px !important;
-          }
-        }
 
         .waiter-ready-inner {
           display: flex;

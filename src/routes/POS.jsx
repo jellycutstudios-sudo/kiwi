@@ -1915,6 +1915,10 @@ export default function POS() {
 
   const handleCheckout = async () => {
     if (!items.length) return;
+    if (isFloorStaff) {
+      toast.error('Waiters cannot settle bills — send order to kitchen or ask Cashier');
+      return;
+    }
     if (isComplimentary) {
       setPaymentMethod('complimentary');
       const res = await submitOrder(restaurant, staffDoc?.id);
@@ -2319,14 +2323,16 @@ export default function POS() {
         return;
       }
       if (e.key === 'F2') {
+        if (isFloorStaff) return;
         setPaymentMethod('cash');
         handleCheckout();
       } else if (e.key === 'F3') {
+        if (isFloorStaff) return;
         setPaymentMethod('upi');
         useOrderStore.setState({ paymentMethod: 'upi' });
         setShowPayment(true);
       } else if (e.key === 'F4') {
-        if (isKitchenActive) handleSendToKitchen();
+        if (isKitchenActive || isFloorStaff) handleSendToKitchen();
         else handleCheckout();
       } else if (e.key === 'F8') {
         handlePrintPreBill();
@@ -2364,8 +2370,8 @@ export default function POS() {
 
   const isAdmin = ['admin', 'super_admin'].includes(staffDoc?.role);
 
-  // If no active shift, overlay a starting float modal
-  if (!activeShift && !adminBypassShift) {
+  // If no active shift, overlay a starting float modal (waiters/floor staff take KOTs without opening a cash drawer)
+  if (!activeShift && !adminBypassShift && !isFloorStaff) {
     return (
       <div style={{
         position: 'fixed',
@@ -4295,9 +4301,11 @@ export default function POS() {
               className={`cart-action-buttons ${orderType === 'takeaway' && !isComplimentary ? 'is-takeaway-dock' : ''}`}
               style={{
                 display: 'grid',
-                gridTemplateColumns: orderType === 'takeaway' && !isComplimentary
-                  ? 'auto minmax(88px, 0.85fr) minmax(0, 1.4fr)'
-                  : 'auto minmax(84px, 0.9fr) minmax(0, 1.45fr)',
+                gridTemplateColumns: isFloorStaff
+                  ? 'auto minmax(0, 1fr)'
+                  : (orderType === 'takeaway' && !isComplimentary
+                    ? 'auto minmax(88px, 0.85fr) minmax(0, 1.4fr)'
+                    : 'auto minmax(84px, 0.9fr) minmax(0, 1.45fr)'),
                 gap: 8,
                 padding: '10px 12px 14px',
                 boxSizing: 'border-box',
@@ -4401,7 +4409,7 @@ export default function POS() {
                   </span>
                 )}
               </button>
-              {orderType === 'takeaway' && !isComplimentary && (
+              {!isFloorStaff && orderType === 'takeaway' && !isComplimentary && (
                 <button
                   type="button"
                   id="quick-takeaway-cash-btn"
@@ -4431,6 +4439,7 @@ export default function POS() {
                   </span>
                 </button>
               )}
+              {!isFloorStaff && (
               <button
                 className="cart-action-btn-checkout"
                 id="checkout-btn"
@@ -4454,6 +4463,7 @@ export default function POS() {
                   {isComplimentary ? 'Settle (Comp)' : `Pay ${String(formatCurrency(remainingTotal, currency) || '').replace(/\.00$/, '')}`}
                 </span>
               </button>
+              )}
             </div>
           ) : (
             <div

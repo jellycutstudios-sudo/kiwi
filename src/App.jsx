@@ -104,7 +104,7 @@ export default function App() {
   const defaultRouteForRole = (role) => {
     if (role === 'super_admin') return '/admin/restaurants';
     if (role === 'kitchen') return '/kds';
-    if (role === 'waiter' || role === 'server') return '/tables';
+    if (['waiter', 'server', 'runner', 'captain'].includes(role)) return '/tables';
     if (role === 'cashier') return '/pos';
     return '/dashboard';
   };
@@ -130,10 +130,21 @@ export default function App() {
           {/* Protected POS routes — all authenticated + approved users */}
           <Route element={<ProtectedRoute isAuth={isAuth} isApproved={isApproved} userRole={userRole} />}>
             <Route element={<AppShell />}>
-              <Route path="/dashboard"       element={<Dashboard />} />
-              <Route path="/pos"             element={<POS />} />
-              <Route path="/tables"          element={<TableMap />} />
-              <Route path="/kds"             element={<KDS />} />
+              {/* Dashboard — cashiers, managers, and admins */}
+              <Route element={<ProtectedRoute isAuth={isAuth} isApproved={isApproved} requiredRole={['admin', 'super_admin', 'manager', 'cashier']} userRole={userRole} />}>
+                <Route path="/dashboard"       element={<Dashboard />} />
+              </Route>
+
+              {/* Floor & POS — front-of-house staff, cashiers, managers, and admins */}
+              <Route element={<ProtectedRoute isAuth={isAuth} isApproved={isApproved} requiredRole={['admin', 'super_admin', 'manager', 'cashier', 'waiter', 'server', 'runner', 'captain']} userRole={userRole} />}>
+                <Route path="/pos"             element={<POS />} />
+                <Route path="/tables"          element={<TableMap />} />
+              </Route>
+
+              {/* Kitchen Display — kitchen, managers, and admins */}
+              <Route element={<ProtectedRoute isAuth={isAuth} isApproved={isApproved} requiredRole={['admin', 'super_admin', 'manager', 'kitchen']} userRole={userRole} />}>
+                <Route path="/kds"             element={<KDS />} />
+              </Route>
 
               {/* Online orders & counter active orders — cashiers, managers, and admins only */}
               <Route element={<ProtectedRoute isAuth={isAuth} isApproved={isApproved} requiredRole={['admin', 'super_admin', 'cashier', 'manager']} userRole={userRole} />}>
@@ -166,7 +177,7 @@ export default function App() {
           </Route>
 
           {/* Fallback */}
-          <Route path="*" element={<Navigate to={isAuth ? (isApproved ? (isSuperAdmin ? '/admin/restaurants' : '/dashboard') : '/pending-approval') : '/'} replace />} />
+          <Route path="*" element={<Navigate to={isAuth ? (isApproved ? defaultRouteForRole(userRole) : '/pending-approval') : '/'} replace />} />
         </Routes>
       </Suspense>
     </BrowserRouter>
