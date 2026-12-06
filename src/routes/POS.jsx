@@ -727,6 +727,7 @@ export default function POS() {
 
   const [custSearch, setCustSearch] = useState('');
   const [mobileCartOpen, setMobileCartOpen] = useState(false);
+  const [showSentItems, setShowSentItems] = useState(false);
   const userRole = staffDoc?.role ?? null;
   const isFloorStaff = ['waiter', 'server', 'runner', 'captain'].includes(userRole);
 
@@ -2171,6 +2172,9 @@ export default function POS() {
 
       // Snapshot all cart and payment parameters BEFORE submitOrder clears state
       const snapItems = [...items];
+      const isEdit = Boolean(editingOrderId);
+      const previousOrder = editingOrderId ? (activeOrders || []).find(o => o.id === editingOrderId) : null;
+      const kotItems = isEdit ? computeDeltaKotItems(snapItems, previousOrder?.items) : computeDeltaKotItems(snapItems, null);
       const snapOrderType = orderType;
       const snapTableName = tableName;
       const snapCustomerName = customerName || (customer?.name ?? '');
@@ -2287,12 +2291,13 @@ export default function POS() {
           ? (kitchenConfig?.autoPrintOnDineIn !== false)
           : (kitchenConfig?.autoPrintOnTakeaway !== false || Boolean(kitchenConfig?.autoPrintOnQuickPay));
 
-        if (shouldSendToKitchen && kitchenMode !== 'display_only' && kitchenMode !== 'disabled' && shouldPrintKot) {
+        if (shouldSendToKitchen && kitchenMode !== 'display_only' && kitchenMode !== 'disabled' && shouldPrintKot && kotItems.length > 0) {
           printKitchenTickets({
             restaurant,
             order: printOrder,
-            items: snapItems,
+            items: kotItems,
             staffName: snapStaffName,
+            ticketTitle: isEdit ? 'ADD-ON KOT' : undefined,
           });
         }
 
@@ -3190,7 +3195,7 @@ export default function POS() {
                 >
                   <Split size={11} /> Split
                 </button>
-                {tableId && (
+                {!isFloorStaff && tableId && (
                   <button
                     type="button"
                     className="btn btn-ghost btn-xs cart-editing-btn cart-editing-btn--free"
@@ -3673,43 +3678,50 @@ export default function POS() {
                   Desserts: '#8b5cf6',
                   Beverages: '#f59e0b',
                 };
-                const activeCoursesWithItems = COURSES.filter(c => items.some(i => (i.course ?? 'Mains') === c));
-                const showCourseHeaders = activeCoursesWithItems.length > 1;
 
-                return COURSES.map(courseName => {
-                  const courseItems = items.filter(i => (i.course ?? 'Mains') === courseName);
-                  if (courseItems.length === 0) return null;
-                  return (
-                    <div key={courseName} className="cart-course-section">
-                      {/* Course Header — only displayed when multiple courses are in cart */}
-                      {showCourseHeaders && (
-                        <div className="cart-course-header">
-                          <span className="cart-course-pill">
-                            <span className="cart-course-dot" style={{ background: courseColors[courseName] || 'var(--color-accent)' }} />
-                            {courseName}
-                          </span>
-                          <span className="cart-course-count">({courseItems.length})</span>
-                          <div className="cart-course-header-line" />
-                          {editingOrderId && courseItems.some(i => i.prepState === 'hold') && (
-                            <button
-                              type="button"
-                              className="btn btn-primary btn-xs"
-                              onClick={async () => {
-                                const res = await useOrderStore.getState().fireCourse(restaurant.id, editingOrderId, courseName);
-                                if (res.ok) toast.success(`Fired ${courseName}!`);
-                                else toast.error(`Fire failed: ${res.error}`);
-                              }}
-                              style={{ padding: '2px 8px', fontSize: 9, flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: 3 }}
-                            >
-                              <Flame size={10} /> Fire
-                            </button>
-                          )}
-                        </div>
-                      )}
+                const sentItems = editingOrderId ? items.filter(i => Boolean(i.sentToKitchen)) : [];
+                const newItems = editingOrderId ? items.filter(i => !i.sentToKitchen) : items;
+                const sentQty = sentItems.reduce((sum, i) => sum + (Number(i.qty) || 1), 0);
+                const sentSubtotal = sentItems.reduce((sum, i) => sum + ((Number(i.price) || 0) * (Number(i.qty) || 1)), 0);
+                const newQty = newItems.reduce((sum, i) => sum + (Number(i.qty) || 1), 0);
 
-                      {/* Course Items */}
-                      <div className="cart-course-cards">
-                        {courseItems.map(i => {
+                const renderGroupedItems = (list, isSentGroup = false) => {
+                  const activeCourses = COURSES.filter(c => list.some(i => (i.course ?? 'Mains') === c));
+                  const showCourseHeaders = activeCourses.length > 1;
+                  return COURSES.map(courseName => {
+                    const courseItems = list.filter(i => (i.course ?? 'Mains') === courseName);
+                    if (courseItems.length === 0) return null;
+                    return (
+                      <div key={`${isSentGroup ? 'sent' : 'new'}-${courseName}`} className="cart-course-section">
+                        {/* Course Header — only displayed when multiple courses are in cart */}
+                        {showCourseHeaders && (
+                          <div className="cart-course-header">
+                            <span className="cart-course-pill">
+                              <span className="cart-course-dot" style={{ background: courseColors[courseName] || 'var(--color-accent)' }} />
+                              {courseName}
+                            </span>
+                            <span className="cart-course-count">({courseItems.length})</span>
+                            <div className="cart-course-header-line" />
+                            {editingOrderId && courseItems.some(i => i.prepState === 'hold') && (
+                              <button
+                                type="button"
+                                className="btn btn-primary btn-xs"
+                                onClick={async () => {
+                                  const res = await useOrderStore.getState().fireCourse(restaurant.id, editingOrderId, courseName);
+                                  if (res.ok) toast.success(`Fired ${courseName}!`);
+                                  else toast.error(`Fire failed: ${res.error}`);
+                                }}
+                                style={{ padding: '2px 8px', fontSize: 9, flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: 3 }}
+                              >
+                                <Flame size={10} /> Fire
+                              </button>
+                            )}
+                          </div>
+                        )}
+
+                        {/* Course Items */}
+                        <div className="cart-course-cards">
+                          {courseItems.map(i => {
                           const modMenuItem = resolveModifierMenuItem(i);
                           const hasMeta = (
                             Boolean(modMenuItem) ||
@@ -3924,11 +3936,87 @@ export default function POS() {
                             </div>
                             </SwipeToDeleteRow>
                           );
-                        })}
+                          })}
+                        </div>
                       </div>
-                    </div>
+                    );
+                  });
+                };
+
+                if (editingOrderId && sentItems.length > 0) {
+                  return (
+                    <>
+                      {/* 1. New Items for This Round */}
+                      {newItems.length > 0 ? (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                          <div style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            padding: '2px 4px',
+                            fontSize: 11,
+                            fontWeight: 800,
+                            letterSpacing: '0.04em',
+                            textTransform: 'uppercase',
+                            color: '#0284c7'
+                          }}>
+                            <span>New Items to Send</span>
+                            <span>{newQty} {newQty === 1 ? 'item' : 'items'}</span>
+                          </div>
+                          {renderGroupedItems(newItems, false)}
+                        </div>
+                      ) : (
+                        <div style={{
+                          padding: '12px 14px',
+                          borderRadius: 10,
+                          background: 'var(--surface-2, rgba(148, 163, 184, 0.08))',
+                          fontSize: 12.5,
+                          fontWeight: 600,
+                          color: 'var(--color-label-secondary)',
+                          textAlign: 'center'
+                        }}>
+                          Tap menu items to add a new round
+                        </div>
+                      )}
+
+                      {/* 2. Collapsible Previously Sent / Served Items */}
+                      <div style={{ marginTop: 8 }}>
+                        <button
+                          type="button"
+                          onClick={() => setShowSentItems(prev => !prev)}
+                          style={{
+                            width: '100%',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            padding: '9px 12px',
+                            borderRadius: 10,
+                            border: 'none',
+                            background: 'var(--surface-2, rgba(148, 163, 184, 0.08))',
+                            color: 'var(--color-label-secondary)',
+                            fontSize: 12,
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                            touchAction: 'manipulation'
+                          }}
+                        >
+                          <span>✓ Previously Sent · {sentQty} {sentQty === 1 ? 'item' : 'items'}</span>
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                            <span style={{ fontVariantNumeric: 'tabular-nums' }}>{formatCurrency(sentSubtotal, currency)}</span>
+                            <ChevronDown size={14} style={{ transform: showSentItems ? 'rotate(180deg)' : 'none', transition: 'transform 0.15s ease' }} />
+                          </span>
+                        </button>
+                        {showSentItems && (
+                          <div style={{ opacity: 0.78, marginTop: 6 }}>
+                            {renderGroupedItems(sentItems, true)}
+                          </div>
+                        )}
+                      </div>
+                    </>
                   );
-                });
+                }
+
+                return renderGroupedItems(items, false);
               })()
             )}
           </div>
@@ -4302,7 +4390,7 @@ export default function POS() {
               style={{
                 display: 'grid',
                 gridTemplateColumns: isFloorStaff
-                  ? 'auto minmax(0, 1fr)'
+                  ? ((editingOrderId || !(orderType === 'takeaway' && !isComplimentary)) ? 'auto minmax(0, 1fr)' : 'minmax(0, 1fr)')
                   : (orderType === 'takeaway' && !isComplimentary
                     ? 'auto minmax(88px, 0.85fr) minmax(0, 1.4fr)'
                     : 'auto minmax(84px, 0.9fr) minmax(0, 1.45fr)'),
@@ -4390,22 +4478,28 @@ export default function POS() {
                 aria-label={orderType === 'takeaway' ? 'Send Takeaway Order to Kitchen' : (kitchenMode === 'printer_only' ? 'Print KOT' : 'Send to Kitchen')}
                 style={{
                   minWidth: 0,
-                  width: orderType === 'takeaway' && !isComplimentary ? 50 : undefined,
+                  width: !isFloorStaff && orderType === 'takeaway' && !isComplimentary ? 50 : undefined,
                   height: 50,
                   borderRadius: 12,
                   opacity: items.length ? 1 : 0.4,
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  gap: 5,
-                  padding: orderType === 'takeaway' && !isComplimentary ? 0 : '0 8px'
+                  gap: 6,
+                  padding: !isFloorStaff && orderType === 'takeaway' && !isComplimentary ? 0 : '0 12px'
                 }}
                 title={orderType === 'takeaway' ? 'Send to kitchen & collect payment at pickup' : (kitchenMode === 'printer_only' ? 'Print 3-inch Kitchen Ticket (KOT)' : 'Send order to Kitchen (KOT)')}
               >
                 <ChefHat size={17} style={{ flexShrink: 0 }} />
-                {!(orderType === 'takeaway' && !isComplimentary) && (
+                {(isFloorStaff || !(orderType === 'takeaway' && !isComplimentary)) && (
                   <span style={{ fontSize: 12.5, fontWeight: 750, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                    {kitchenMode === 'printer_only' ? 'KOT' : 'Send'}
+                    {(() => {
+                      const newRoundQty = editingOrderId
+                        ? items.filter(i => !i.sentToKitchen).reduce((sum, i) => sum + (Number(i.qty) || 1), 0)
+                        : 0;
+                      const baseLabel = kitchenMode === 'printer_only' ? 'KOT' : 'Send';
+                      return newRoundQty > 0 ? `${baseLabel} (${newRoundQty} New)` : baseLabel;
+                    })()}
                   </span>
                 )}
               </button>

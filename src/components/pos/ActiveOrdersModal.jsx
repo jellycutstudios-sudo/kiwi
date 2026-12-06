@@ -758,7 +758,7 @@ export default function ActiveOrdersModal({
 
   return (
     <div
-      className={`orders-modal-root ${activeTab === 'open' && viewMode === 'split' && mobileDetailOpen ? 'is-mobile-detail-open' : ''}`}
+      className={`orders-modal-root ${(activeTab === 'open' && viewMode === 'split' || activeTab === 'completed') && mobileDetailOpen ? 'is-mobile-detail-open' : ''}`}
       style={{
         position: 'fixed',
         inset: 0,
@@ -814,7 +814,7 @@ export default function ActiveOrdersModal({
               aria-pressed={activeTab === 'open'}
               aria-label={`Open Orders (${runningOrders.length})`}
               className={`orders-seg-tab ${activeTab === 'open' ? 'active' : ''}`}
-              onClick={() => setActiveTab('open')}
+              onClick={() => { setActiveTab('open'); setMobileDetailOpen(false); }}
             >
               <span>Open</span>
               <span className="orders-tab-badge">{runningOrders.length}</span>
@@ -827,7 +827,7 @@ export default function ActiveOrdersModal({
               aria-pressed={activeTab === 'completed'}
               aria-label={`Paid Bills (${completedOrders.length})`}
               className={`orders-seg-tab ${activeTab === 'completed' ? 'active' : ''}`}
-              onClick={() => setActiveTab('completed')}
+              onClick={() => { setActiveTab('completed'); setMobileDetailOpen(false); }}
             >
               <span>Paid</span>
               <span className="orders-tab-badge secondary">{completedOrders.length}</span>
@@ -838,7 +838,7 @@ export default function ActiveOrdersModal({
               aria-pressed={activeTab === 'voids'}
               aria-label={`Voids / Cancelled (${voidOrders.length})`}
               className={`orders-seg-tab ${activeTab === 'voids' ? 'active' : ''}`}
-              onClick={() => setActiveTab('voids')}
+              onClick={() => { setActiveTab('voids'); setMobileDetailOpen(false); }}
             >
               <span>Voids</span>
               {voidOrders.length > 0 && <span className="orders-tab-badge danger">{voidOrders.length}</span>}
@@ -2508,240 +2508,233 @@ export default function ActiveOrdersModal({
                 </>
               )}
 
-              {/* TAB 2: COMPLETED ORDERS */}
+              {/* TAB 2: COMPLETED ORDERS — Responsive Master–Detail Split View */}
               {activeTab === 'completed' && (
-                <div className="orders-table-wrapper">
-                  <table className="orders-table">
-                    <thead>
-                      <tr>
-                        <th style={{ width: 60 }}>#</th>
-                        <th style={{ width: 110 }}>Settled Time</th>
-                        <th style={{ minWidth: 150 }}>Table / Guest</th>
-                        <th style={{ minWidth: 220 }}>Items Breakdown</th>
-                        <th style={{ width: 120 }}>Payment</th>
-                        <th style={{ width: 110, textAlign: 'right' }}>Total Paid</th>
-                        <th style={{ minWidth: 220, textAlign: 'right' }}>Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {displayedOrders.map(order => {
-                        const ticketNum = order.token ? `#${order.token}` : `#${order.id.slice(-4).toUpperCase()}`;
-                        const isExpanded = expandedOrderIds.has(order.id);
-                        const rawMethod = String(order.paymentMethod || '').trim();
-                        const method = (!rawMethod || rawMethod.toLowerCase().includes('unpaid'))
-                          ? (order.isPrivateSale ? 'SETTLED' : 'CASH')
-                          : rawMethod.toUpperCase();
-                        const itemsCount = (order.items || []).reduce((sum, i) => sum + (i.qty || 1), 0);
-                        const settledTimeDisplay = formatOrderTimestamp(
-                          order,
-                          ['paidAt', 'updatedAt', 'createdAt'],
-                          { includeDate: historyRange !== 'today' }
-                        );
+                <div className={`orders-split-layout ${mobileDetailOpen ? 'is-mobile-detail' : ''}`}>
+                  {/* Left Pane: Settled Bills Queue */}
+                  <div className="orders-split-list">
+                    {displayedOrders.map(order => {
+                      const ticketNum = order.token ? `#${order.token}` : `#${order.id.slice(-4).toUpperCase()}`;
+                      const rawMethod = String(order.paymentMethod || '').trim();
+                      const method = (!rawMethod || rawMethod.toLowerCase().includes('unpaid'))
+                        ? (order.isPrivateSale ? 'SETTLED' : 'CASH')
+                        : rawMethod.toUpperCase();
+                      const isDelivery =
+                        order.type === 'delivery' ||
+                        (order.type === 'online' && order.orderType !== 'takeaway' && order.orderType !== 'pickup') ||
+                        Boolean(order.platform);
+                      const channelLabel = order.tableName
+                        ? `Table ${order.tableName}`
+                        : isDelivery
+                          ? `${order.platform ? `Delivery · ${order.platform}` : 'Delivery'}${order.token ? ` · #${order.token}` : ''}`
+                          : (order.token ? `Token #${order.token}` : 'Walk-in / Takeaway');
+                      const itemsCount = (order.items || []).reduce((sum, i) => sum + (i.qty || 1), 0);
+                      const settledTimeDisplay = formatOrderTimestamp(
+                        order,
+                        ['paidAt', 'updatedAt', 'createdAt'],
+                        { includeDate: historyRange !== 'today' }
+                      );
+                      const isSelected = selectedOrder?.id === order.id;
+                      const unpaid = isOrderUnpaid(order);
 
-                        return (
-                          <tr key={order.id}>
-                            {/* 1. Ticket # */}
-                            <td>
-                              <span style={{ fontFamily: 'var(--font-mono, monospace)', fontWeight: 800, color: 'var(--color-label)', fontSize: 13 }}>
+                      return (
+                        <button
+                          key={order.id}
+                          type="button"
+                          onClick={() => {
+                            setSelectedOrderId(order.id);
+                            setMobileDetailOpen(true);
+                          }}
+                          className={`orders-split-row ${isSelected ? 'is-selected' : ''}`}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, width: '100%' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0, overflow: 'hidden' }}>
+                              <span className="orders-split-title" style={{ fontWeight: 800, fontSize: 15.5, color: 'var(--color-label)', display: 'inline-flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                                {order.tableName ? (
+                                  <><Armchair size={15} color="#10b981" className="orders-split-icon" /> {channelLabel}</>
+                                ) : isDelivery ? (
+                                  <><Bike size={15} color="#f59e0b" className="orders-split-icon" /> {channelLabel}</>
+                                ) : (
+                                  channelLabel
+                                )}
+                              </span>
+                              <span className="orders-split-ticket" style={{ fontFamily: 'var(--font-mono, monospace)', fontWeight: 700, fontSize: 12.5, color: 'var(--text-2)', flexShrink: 0 }}>
                                 {ticketNum}
                               </span>
-                            </td>
-
-                            {/* 2. Settled Time */}
-                            <td>
-                              <span style={{ fontSize: 12, color: 'var(--color-label-secondary)' }}>
-                                {settledTimeDisplay}
-                              </span>
-                            </td>
-
-                            {/* 3. Table / Guest */}
-                            <td>
-                              {(() => {
-                                const isDelivery =
-                                  order.type === 'delivery' ||
-                                  (order.type === 'online' && order.orderType !== 'takeaway' && order.orderType !== 'pickup') ||
-                                  Boolean(order.platform);
-                                const channelLabel = order.tableName
-                                  ? `Table ${order.tableName}`
-                                  : isDelivery
-                                    ? `${order.platform ? `Delivery · ${order.platform}` : 'Delivery'}${order.token ? ` · #${order.token}` : ''}`
-                                    : (order.token ? `Token #${order.token}` : 'Walk-in / Takeaway');
-                                return (
-                                  <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                                    <span style={{ fontWeight: 800, fontSize: 13, color: isDelivery ? '#f59e0b' : 'var(--color-label)' }}>
-                                      {channelLabel}
-                                    </span>
-                                    {order.customerName && (
-                                      <span style={{ fontSize: 11.5, color: 'var(--color-label-secondary)' }}>
-                                        {order.customerName} {order.customerPhone ? `(${order.customerPhone})` : ''}
-                                      </span>
-                                    )}
-                                  </div>
-                                );
-                              })()}
-                            </td>
-
-                            {/* 4. Items */}
-                            <td>
-                              <div 
-                                onClick={() => toggleOrderExpand(order.id)} 
-                                style={{ cursor: 'pointer' }}
-                                title="Click to view full breakdown"
-                              >
-                                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                  <span style={{ fontSize: 12, color: 'var(--color-label)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 220 }}>
-                                    {(order.items || []).map(i => `${i.qty > 1 ? `${i.qty}× ` : ''}${i.name}`).join(', ')}
-                                  </span>
-                                  <span style={{ color: 'var(--color-label-tertiary)' }}>
-                                    {isExpanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
-                                  </span>
-                                </div>
-                                <span style={{ fontSize: 10.5, color: 'var(--color-label-tertiary)' }}>
-                                  {itemsCount} {itemsCount === 1 ? 'item' : 'items'}
-                                </span>
-
-                                {isExpanded && (
-                                  <div style={{
-                                    marginTop: 6,
-                                    padding: '6px 8px',
-                                    background: 'rgba(0, 0, 0, 0.35)',
-                                    borderRadius: 6,
-                                    border: '1px solid rgba(255, 255, 255, 0.08)',
-                                    display: 'flex',
-                                    flexDirection: 'column',
-                                    gap: 3
-                                  }}>
-                                    {renderOrderItemRows(order.items, currency, { compact: true })}
-                                  </div>
-                                )}
-                              </div>
-                            </td>
-
-                            {/* 5. Payment Method */}
-                            <td>
-                              {isOrderUnpaid(order) ? (
-                                <span style={{
-                                  display: 'inline-flex',
-                                  alignItems: 'center',
-                                  gap: 4,
-                                  padding: '2px 8px',
-                                  borderRadius: 6,
-                                  fontSize: 11,
-                                  fontWeight: 800,
-                                  background: 'rgba(239, 68, 68, 0.15)',
-                                  color: '#ef4444',
-                                  border: '1px solid rgba(239, 68, 68, 0.4)'
-                                }}>
-                                  <AlertCircle size={11} /> UNPAID · DUE
-                                </span>
-                              ) : (
-                                <span style={{
-                                  display: 'inline-flex',
-                                  alignItems: 'center',
-                                  gap: 4,
-                                  padding: '2px 8px',
-                                  borderRadius: 6,
-                                  fontSize: 11,
-                                  fontWeight: 800,
-                                  background: method === 'CASH' ? 'rgba(16, 185, 129, 0.15)' : (method === 'UPI' ? 'rgba(139, 92, 246, 0.15)' : 'rgba(56, 189, 248, 0.15)'),
-                                  color: method === 'CASH' ? '#10b981' : (method === 'UPI' ? '#c084fc' : '#38bdf8'),
-                                  border: `1px solid ${method === 'CASH' ? 'rgba(16, 185, 129, 0.35)' : (method === 'UPI' ? 'rgba(139, 92, 246, 0.35)' : 'rgba(56, 189, 248, 0.35)')}`
-                                }}>
-                                  <Check size={11} strokeWidth={2.5} /> {method}
+                              {order.customerName && (
+                                <span className="orders-split-meta" style={{ fontSize: 13, color: 'var(--text-secondary)', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                  · {order.customerName}
                                 </span>
                               )}
-                            </td>
+                            </div>
+                            <span className="orders-split-total" style={{ fontSize: 16, fontWeight: 900, color: '#10b981', fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>
+                              {formatCurrency(order.total ?? 0, currency)}
+                            </span>
+                          </div>
 
-                            {/* 6. Total Amount */}
-                            <td style={{ textAlign: 'right' }}>
-                              <span style={{ fontSize: 15, fontWeight: 900, color: '#10b981' }}>
-                                {formatCurrency(order.total ?? 0, currency)}
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, width: '100%' }}>
+                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                              <span className="orders-split-badge" style={{
+                                fontSize: 11.5,
+                                fontWeight: 800,
+                                padding: '2px 8px',
+                                borderRadius: 6,
+                                background: unpaid
+                                  ? 'rgba(239, 68, 68, 0.16)'
+                                  : (method === 'CASH' ? 'rgba(16, 185, 129, 0.16)' : (method === 'UPI' ? 'rgba(139, 92, 246, 0.16)' : 'rgba(56, 189, 248, 0.16)')),
+                                color: unpaid ? '#ef4444' : (method === 'CASH' ? '#10b981' : (method === 'UPI' ? '#c084fc' : '#38bdf8')),
+                              }}>
+                                {unpaid ? 'UNPAID · DUE' : `✓ ${method}`}
                               </span>
-                            </td>
+                              <span className="orders-split-meta" style={{ fontSize: 12.5, color: 'var(--text-2)', fontWeight: 600 }}>
+                                {itemsCount} {itemsCount === 1 ? 'item' : 'items'}
+                              </span>
+                            </div>
+                            <span className="orders-split-meta" style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text-2)', flexShrink: 0 }}>
+                              {settledTimeDisplay}
+                            </span>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
 
-                            {/* 7. Action Buttons */}
-                            <td style={{ textAlign: 'right' }}>
-                              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, justifyContent: 'flex-end' }}>
-                                {/* 1-Tap Cash Settle Rescue if check was somehow unsettled */}
-                                {isOrderUnpaid(order) && (
-                                  <button
-                                    type="button"
-                                    onClick={() => handleQuickCashSettle(order, false)}
-                                    disabled={settlingId === order.id}
-                                    style={{
-                                      height: 32,
-                                      fontSize: 11.5,
-                                      fontWeight: 800,
-                                      padding: '0 10px',
-                                      borderRadius: 6,
-                                      background: '#10b981',
-                                      border: 'none',
-                                      color: '#ffffff',
-                                      display: 'inline-flex',
-                                      alignItems: 'center',
-                                      gap: 4,
-                                      cursor: 'pointer'
-                                    }}
-                                    title="Mark this unpaid check as cash paid"
-                                  >
-                                    <Zap size={11} fill="#fff" /> Mark Cash Paid
-                                  </button>
-                                )}
+                  {/* Right Pane: Clean Receipt Inspector */}
+                  {selectedOrder && (() => {
+                    const ticketNum = selectedOrder.token ? `#${selectedOrder.token}` : `#${selectedOrder.id.slice(-4).toUpperCase()}`;
+                    const rawMethod = String(selectedOrder.paymentMethod || '').trim();
+                    const method = (!rawMethod || rawMethod.toLowerCase().includes('unpaid'))
+                      ? (selectedOrder.isPrivateSale ? 'SETTLED' : 'CASH')
+                      : rawMethod.toUpperCase();
+                    const unpaid = isOrderUnpaid(selectedOrder);
+                    const isDelivery =
+                      selectedOrder.type === 'delivery' ||
+                      (selectedOrder.type === 'online' && selectedOrder.orderType !== 'takeaway' && selectedOrder.orderType !== 'pickup') ||
+                      Boolean(selectedOrder.platform);
+                    const channelLabel = selectedOrder.tableName
+                      ? `Table ${selectedOrder.tableName}`
+                      : isDelivery
+                        ? `${selectedOrder.platform ? `Delivery · ${selectedOrder.platform}` : 'Delivery'}`
+                        : (selectedOrder.token ? `Token #${selectedOrder.token}` : 'Walk-in / Takeaway');
+                    const settledTimeDisplay = formatOrderTimestamp(
+                      selectedOrder,
+                      ['paidAt', 'updatedAt', 'createdAt'],
+                      { includeDate: true }
+                    );
 
-                                {/* Re-Print Customer Receipt */}
+                    return (
+                      <div className="orders-split-detail">
+                        <div className="orders-mobile-nav-bar">
+                          <button
+                            type="button"
+                            className="orders-mobile-back-btn"
+                            onClick={() => setMobileDetailOpen(false)}
+                          >
+                            <ArrowLeft size={15} />
+                            <span>Paid Bills</span>
+                          </button>
+                          <span style={{ fontFamily: 'var(--font-mono, monospace)', fontSize: 12, fontWeight: 700, color: 'var(--color-label-secondary)' }}>
+                            {ticketNum}
+                          </span>
+                        </div>
+
+                        <div style={{ padding: '16px 20px 14px', borderBottom: '1px solid var(--color-separator)', display: 'flex', flexDirection: 'column', gap: 10, flexShrink: 0 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                              <h3 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: 'var(--color-label)' }}>
+                                {selectedOrder.customerName || channelLabel}
+                              </h3>
+                              <span style={{
+                                fontSize: 11,
+                                fontWeight: 800,
+                                padding: '2px 8px',
+                                borderRadius: 6,
+                                background: unpaid
+                                  ? 'rgba(239, 68, 68, 0.16)'
+                                  : (method === 'CASH' ? 'rgba(16, 185, 129, 0.16)' : (method === 'UPI' ? 'rgba(139, 92, 246, 0.16)' : 'rgba(56, 189, 248, 0.16)')),
+                                color: unpaid ? '#ef4444' : (method === 'CASH' ? '#10b981' : (method === 'UPI' ? '#c084fc' : '#38bdf8')),
+                              }}>
+                                {unpaid ? 'UNPAID · DUE' : `✓ ${method}`}
+                              </span>
+                            </div>
+
+                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                              {unpaid && (
                                 <button
                                   type="button"
-                                  onClick={() => handlePrint(order)}
-                                  style={{
-                                    height: 32,
-                                    fontSize: 11.5,
-                                    fontWeight: 700,
-                                    padding: '0 9px',
-                                    borderRadius: 6,
-                                    background: 'var(--surface-subtle)',
-                                    border: '1px solid var(--border-default)',
-                                    color: 'var(--text-primary)',
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    gap: 4,
-                                    cursor: 'pointer'
-                                  }}
-                                  title="Print Customer Receipt"
+                                  onClick={() => handleQuickCashSettle(selectedOrder, false)}
+                                  disabled={settlingId === selectedOrder.id}
+                                  style={{ height: 40, padding: '0 14px', borderRadius: 10, background: '#10b981', border: 'none', color: '#fff', fontSize: 13, fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer', touchAction: 'manipulation' }}
                                 >
-                                  <Printer size={12} /> Print Receipt
+                                  <Zap size={14} fill="#fff" /> Mark Cash Paid
                                 </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => handlePrint(selectedOrder)}
+                                style={{ height: 40, padding: '0 14px', borderRadius: 10, background: 'var(--color-fill)', border: '1px solid var(--border-default)', color: 'var(--color-label)', fontSize: 13, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer', touchAction: 'manipulation' }}
+                              >
+                                <Printer size={15} /> Print Receipt
+                              </button>
+                              {(selectedOrder.customerPhone || selectedOrder.customer?.phone) && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleWhatsAppResend(selectedOrder)}
+                                  style={{ height: 40, padding: '0 14px', borderRadius: 10, background: 'rgba(37, 211, 102, 0.15)', border: '1px solid rgba(37, 211, 102, 0.35)', color: '#25d366', fontSize: 13, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer', touchAction: 'manipulation' }}
+                                >
+                                  <MessageCircle size={15} /> WhatsApp
+                                </button>
+                              )}
+                            </div>
+                          </div>
 
-                                {/* WhatsApp Resend */}
-                                {(order.customerPhone || order.customer?.phone) && (
-                                  <button
-                                    type="button"
-                                    onClick={() => handleWhatsAppResend(order)}
-                                    style={{
-                                      height: 32,
-                                      fontSize: 11.5,
-                                      fontWeight: 700,
-                                      padding: '0 9px',
-                                      borderRadius: 6,
-                                      background: 'rgba(37, 211, 102, 0.15)',
-                                      border: '1px solid rgba(37, 211, 102, 0.4)',
-                                      color: '#25d366',
-                                      display: 'inline-flex',
-                                      alignItems: 'center',
-                                      gap: 4,
-                                      cursor: 'pointer'
-                                    }}
-                                    title="Send WhatsApp Digital Receipt"
-                                  >
-                                    <MessageCircle size={12} /> WhatsApp
-                                  </button>
-                                )}
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 12, color: 'var(--color-label-secondary)', flexWrap: 'wrap' }}>
+                            <span>Ticket {ticketNum}</span>
+                            {selectedOrder.tableName && <span>· {channelLabel}</span>}
+                            {(selectedOrder.assignedWaiterName || selectedOrder.waiterName || selectedOrder.staffName) && (
+                              <span>· Server: {selectedOrder.assignedWaiterName || selectedOrder.waiterName || selectedOrder.staffName}</span>
+                            )}
+                            <span>· Settled {settledTimeDisplay}</span>
+                          </div>
+                        </div>
+
+                        {/* Itemized Receipt Body */}
+                        <div style={{ flex: 1, overflowY: 'auto', padding: '14px 20px', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                          {renderOrderItemRows(selectedOrder.items, currency)}
+                        </div>
+
+                        {/* Totals Footer */}
+                        <div style={{ padding: '14px 20px 18px', borderTop: '1px solid var(--color-separator)', display: 'flex', flexDirection: 'column', gap: 6, flexShrink: 0 }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: 'var(--color-label-secondary)' }}>
+                            <span>Subtotal</span>
+                            <span style={{ fontVariantNumeric: 'tabular-nums' }}>{formatCurrency(selectedOrder.subtotal ?? selectedOrder.total ?? 0, currency)}</span>
+                          </div>
+                          {Number(selectedOrder.discountAmount || selectedOrder.discount || 0) > 0 && (
+                            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: '#10b981' }}>
+                              <span>Discount</span>
+                              <span style={{ fontVariantNumeric: 'tabular-nums' }}>-{formatCurrency(selectedOrder.discountAmount ?? selectedOrder.discount, currency)}</span>
+                            </div>
+                          )}
+                          {Number(selectedOrder.tax || selectedOrder.taxTotal || 0) > 0 && (
+                            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: 'var(--color-label-secondary)' }}>
+                              <span>Tax</span>
+                              <span style={{ fontVariantNumeric: 'tabular-nums' }}>{formatCurrency(selectedOrder.tax ?? selectedOrder.taxTotal, currency)}</span>
+                            </div>
+                          )}
+                          {Number(selectedOrder.tipAmount || 0) > 0 && (
+                            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: '#38bdf8' }}>
+                              <span>Tip</span>
+                              <span style={{ fontVariantNumeric: 'tabular-nums' }}>+{formatCurrency(selectedOrder.tipAmount, currency)}</span>
+                            </div>
+                          )}
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', fontSize: 18, fontWeight: 900, color: 'var(--color-label)', paddingTop: 4 }}>
+                            <span>Total Paid</span>
+                            <span style={{ fontVariantNumeric: 'tabular-nums', color: '#10b981' }}>{formatCurrency(selectedOrder.total ?? 0, currency)}</span>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </div>
               )}
 

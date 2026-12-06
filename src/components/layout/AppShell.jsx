@@ -87,6 +87,7 @@ export default function AppShell() {
   const cartItems = useOrderStore(s => s.items);
   const cartTableName = useOrderStore(s => s.tableName);
   const setTable = useOrderStore(s => s.setTable);
+  const clearCart = useOrderStore(s => s.clearCart);
   const editingOrderId = useOrderStore(s => s.editingOrderId);
   const loadOrderToCart = useOrderStore(s => s.loadOrderToCart);
   const subscribeActiveOrders = useOrderStore(s => s.subscribeActiveOrders);
@@ -1115,9 +1116,15 @@ export default function AppShell() {
                   type="button"
                   id="pos-bottom-table-clear-btn"
                   className="pos-global-nav-table-clear"
-                  onClick={() => setTable(null, null)}
-                  title={`Remove Table ${cartTableName}`}
-                  aria-label={`Remove Table ${cartTableName}`}
+                  onClick={() => {
+                    if (editingOrderId) {
+                      clearCart();
+                    } else {
+                      setTable(null, null);
+                    }
+                  }}
+                  title={editingOrderId ? `Exit Table ${cartTableName} order` : `Remove Table ${cartTableName}`}
+                  aria-label={editingOrderId ? `Exit Table ${cartTableName} order` : `Remove Table ${cartTableName}`}
                 >
                   <X size={14} strokeWidth={2.5} />
                 </button>

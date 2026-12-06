@@ -410,10 +410,15 @@ export default function SelfServiceKiosk({ initialRestaurant = null, initialCate
 
     const generateQr = async () => {
       try {
-        const vpa = restaurant?.upiConfig?.vpa || 'kiwipos@upi';
-        const merchantName = restaurant?.upiConfig?.name || restaurant?.name || 'Self-Service Kiosk';
+        const vpa = restaurant?.upiConfig?.vpa?.trim();
+        if (restaurant?.upiConfig?.enabled === false || !vpa) {
+          setQrCodeUrl('');
+          return;
+        }
+        const merchantName = (restaurant?.upiConfig?.name || restaurant?.name || 'Self-Service Kiosk').trim();
         const note = `Kiosk Order ${Date.now().toString().slice(-4)}`;
-        const upiUri = `upi://pay?pa=${vpa}&pn=${encodeURIComponent(merchantName)}&am=${cartGrandTotal.toFixed(2)}&cu=${currencySymbol}&tn=${encodeURIComponent(note)}`;
+        const upiCurrency = (!currencySymbol || currencySymbol === '₹' || currencySymbol === 'INR') ? 'INR' : currencySymbol;
+        const upiUri = `upi://pay?pa=${encodeURIComponent(vpa)}&pn=${encodeURIComponent(merchantName)}&am=${cartGrandTotal.toFixed(2)}&cu=${encodeURIComponent(upiCurrency)}&tn=${encodeURIComponent(note)}`;
 
         const dataUrl = await QRCode.toDataURL(upiUri, {
           width: 320,

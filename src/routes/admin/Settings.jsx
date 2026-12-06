@@ -4132,11 +4132,37 @@ export default function Settings() {
 
               {/* UPI Payment Gateway */}
               <div className="card card-padded">
-                <h3 className="text-title3" style={{marginBottom:'var(--space-2)'}}>UPI Payment Gateway</h3>
-                <p className="text-secondary text-footnote" style={{marginBottom:'var(--space-4)'}}>
-                  Configure Merchant details to collect instant zero-fee payments via dynamic UPI QR codes.
-                </p>
-                <div style={{ display:'flex', flexDirection:'column', gap:'var(--space-4)' }}>
+                <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 'var(--space-3)', marginBottom: 'var(--space-4)' }}>
+                  <div>
+                    <h3 className="text-title3" style={{ marginBottom: 'var(--space-1)' }}>UPI Payment Gateway</h3>
+                    <p className="text-secondary text-footnote" style={{ margin: 0 }}>
+                      Configure Merchant details to collect instant zero-fee payments via dynamic UPI QR codes.
+                    </p>
+                  </div>
+                  <ToggleSwitch
+                    id="toggle-upi-enabled"
+                    checked={settings.upiConfig?.enabled !== false}
+                    onChange={async (e) => {
+                      const enable = e.target.checked;
+                      updateField('upiConfig.enabled', enable);
+                      const nextUpiConfig = { ...(restaurant?.upiConfig || {}), enabled: enable };
+                      const updatedRest = { ...(restaurant || {}), upiConfig: nextUpiConfig };
+                      useAuthStore.setState({ restaurant: updatedRest });
+                      try {
+                        if (typeof localStorage !== 'undefined' && restaurant?.id) {
+                          localStorage.setItem(`dineos_cached_settings_${restaurant.id}`, JSON.stringify(updatedRest));
+                        }
+                        if (!settings.localStorageOnly && typeof navigator !== 'undefined' && navigator.onLine) {
+                          await updateDoc(doc(db, 'restaurants', restaurant.id), { 'upiConfig.enabled': enable });
+                        }
+                      } catch (err) {
+                        console.warn('[Settings] Failed to save upiConfig.enabled:', err);
+                      }
+                      toast.success(enable ? 'Dynamic UPI QR enabled' : 'Dynamic UPI QR disabled (using counter QR)');
+                    }}
+                  />
+                </div>
+                <div style={{ display:'flex', flexDirection:'column', gap:'var(--space-4)', opacity: settings.upiConfig?.enabled === false ? 0.55 : 1 }}>
                   <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:'var(--space-3)' }}>
                     <div className="form-group">
                       <label className="form-label">Merchant UPI VPA ID</label>
@@ -4146,6 +4172,7 @@ export default function Settings() {
                         placeholder="e.g. merchant@upi"
                         value={settings.upiConfig?.vpa ?? ''}
                         onChange={e => updateField('upiConfig.vpa', e.target.value)}
+                        onBlur={e => updateField('upiConfig.vpa', e.target.value.trim())}
                       />
                     </div>
                     
@@ -4157,30 +4184,58 @@ export default function Settings() {
                         placeholder="e.g. DineOS India"
                         value={settings.upiConfig?.name ?? ''}
                         onChange={e => updateField('upiConfig.name', e.target.value)}
+                        onBlur={e => updateField('upiConfig.name', e.target.value.trim())}
                       />
                     </div>
                   </div>
 
-                  <div style={{ display: 'flex', gap: 'var(--space-2)', marginTop: 'var(--space-2)' }}>
+                  <div style={{ display: 'flex', gap: 'var(--space-2)', marginTop: 'var(--space-2)', flexWrap: 'wrap' }}>
                     <button
                       type="button"
                       className="btn btn-secondary btn-sm"
                       onClick={() => {
-                        const vpa = settings.upiConfig?.vpa;
+                        const vpa = (settings.upiConfig?.vpa || '').trim();
                         if (!vpa) {
                           toast.error('Please configure a Merchant UPI VPA ID first!');
                           return;
                         }
-                        const upiRegex = /^[a-zA-Z0-9.\-_]{2,256}@[a-zA-Z]{2,64}$/;
+                        const upiRegex = /^[a-zA-Z0-9.\-_]{2,256}@[a-zA-Z0-9.-]{2,64}$/;
                         if (!upiRegex.test(vpa)) {
                           toast.error('Invalid UPI VPA ID format (must contain @ and valid handles like merchant@upi)');
                           return;
                         }
+                        updateField('upiConfig.vpa', vpa);
                         toast.success('UPI configuration format is valid!');
                       }}
                     >
                       Validate UPI VPA ID Format
                     </button>
+                    {Boolean(settings.upiConfig?.vpa?.trim()) && (
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        style={{ color: '#ef4444' }}
+                        onClick={async () => {
+                          updateField('upiConfig.vpa', '');
+                          const nextUpiConfig = { ...(restaurant?.upiConfig || {}), vpa: '' };
+                          const updatedRest = { ...(restaurant || {}), upiConfig: nextUpiConfig };
+                          useAuthStore.setState({ restaurant: updatedRest });
+                          try {
+                            if (typeof localStorage !== 'undefined' && restaurant?.id) {
+                              localStorage.setItem(`dineos_cached_settings_${restaurant.id}`, JSON.stringify(updatedRest));
+                            }
+                            if (!settings.localStorageOnly && typeof navigator !== 'undefined' && navigator.onLine) {
+                              await updateDoc(doc(db, 'restaurants', restaurant.id), { 'upiConfig.vpa': '' });
+                            }
+                          } catch (err) {
+                            console.warn('[Settings] Failed to clear upiConfig.vpa:', err);
+                          }
+                          toast.success('UPI VPA ID cleared');
+                        }}
+                      >
+                        Clear VPA
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>

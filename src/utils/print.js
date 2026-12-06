@@ -941,6 +941,7 @@ export function printKitchenTickets({ restaurant, order, items, staffName, ticke
   // Fallback to default 3-inch (80mm) thermal browser print if no specific kitchen printer is registered
   if (kitchenPrinters.length === 0) {
     printKitchenBrowser({
+      restaurant,
       order,
       items,
       printerName: 'Kitchen (3" Thermal)',

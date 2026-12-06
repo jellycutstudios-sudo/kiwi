@@ -697,13 +697,14 @@ export default function TableMap() {
   useEffect(() => {
     if (!upiOrderToSettle) return;
     const vpa = restaurant?.upiConfig?.vpa?.trim();
-    if (!vpa) {
+    if (restaurant?.upiConfig?.enabled === false || !vpa) {
       setQrDataUrl('');
       return;
     }
-    const name = restaurant?.upiConfig?.name || restaurant?.name || 'Merchant';
+    const name = (restaurant?.upiConfig?.name || restaurant?.name || 'Merchant').trim();
     const note = upiOrderToSettle.tableName ? `Table_${upiOrderToSettle.tableName}` : 'TableOrder';
-    const url = `upi://pay?pa=${vpa}&pn=${encodeURIComponent(name)}&am=${(upiOrderToSettle.order?.total ?? 0).toFixed(2)}&cu=${currency}&tn=${note}`;
+    const upiCurrency = (!currency || currency === '₹' || currency === 'INR') ? 'INR' : currency;
+    const url = `upi://pay?pa=${encodeURIComponent(vpa)}&pn=${encodeURIComponent(name)}&am=${(upiOrderToSettle.order?.total ?? 0).toFixed(2)}&cu=${encodeURIComponent(upiCurrency)}&tn=${encodeURIComponent(note)}`;
     QRCode.toDataURL(url, { width: 220, margin: 1, color: { dark: '#0a0a0a', light: '#ffffff' } })
       .then(u => setQrDataUrl(u))
       .catch(() => setQrDataUrl(`https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(url)}`));

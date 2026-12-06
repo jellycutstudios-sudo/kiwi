@@ -287,20 +287,27 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
 
   const [qrDataUrl, setQrDataUrl] = useState('');
 
+  const buildUpiPaymentUrl = () => {
+    if (restaurant?.upiConfig?.enabled === false) return '';
+    const vpa = restaurant?.upiConfig?.vpa?.trim();
+    if (!vpa) return '';
+    const name = (restaurant?.upiConfig?.name || restaurant?.name || 'Merchant').trim();
+    const noteBase = tableName ? `Table ${tableName}` : (tokenNumber ? `Token ${tokenNumber}` : 'POS Order');
+    const sanitizedNote = noteBase.replace(/[^a-zA-Z0-9]/g, '_');
+    const upiCurrency = (!currency || currency === '₹' || currency === 'INR') ? 'INR' : currency;
+    const amount = Math.max(0, Number(effectiveDue) || 0).toFixed(2);
+    return `upi://pay?pa=${encodeURIComponent(vpa)}&pn=${encodeURIComponent(name)}&am=${amount}&cu=${encodeURIComponent(upiCurrency)}&tn=${sanitizedNote}`;
+  };
+
   // Generate UPI QR Code URL dynamically (only when merchant VPA is configured)
   useEffect(() => {
     if (paymentMethod === 'upi') {
-      const vpa = restaurant?.upiConfig?.vpa?.trim();
-      if (!vpa) {
+      const upiUrl = buildUpiPaymentUrl();
+      if (!upiUrl) {
         setQrDataUrl('');
         return;
       }
-      const name = restaurant?.upiConfig?.name || restaurant?.name || 'Merchant';
-      // Sanitize order ref note
-      const noteBase = tableName ? `Table ${tableName}` : (tokenNumber ? `Token ${tokenNumber}` : 'POS Order');
-      const sanitizedNote = noteBase.replace(/[^a-zA-Z0-9]/g, '_');
-      const upiUrl = `upi://pay?pa=${vpa}&pn=${encodeURIComponent(name)}&am=${total.toFixed(2)}&cu=${currency || 'INR'}&tn=${sanitizedNote}`;
-      
+
       QRCode.toDataURL(upiUrl, { width: 220, margin: 1, color: { dark: '#1f2937', light: '#ffffff' } })
         .then(url => setQrDataUrl(url))
         .catch(err => {
@@ -309,7 +316,7 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
           setQrDataUrl(`https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(upiUrl)}`);
         });
     }
-  }, [paymentMethod, restaurant, total, currency, tableName, tokenNumber]);
+  }, [paymentMethod, restaurant, effectiveDue, currency, tableName, tokenNumber]);
 
   // Gift Card states
   const [gcInput, setGcInput] = useState('');
@@ -1807,7 +1814,7 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
               gap: 'var(--space-4)',
               textAlign: 'center'
             }}>
-              {restaurant?.upiConfig?.vpa?.trim() ? (
+              {restaurant?.upiConfig?.enabled !== false && restaurant?.upiConfig?.vpa?.trim() ? (
                 <>
                   {/* QR Container */}
                   <div style={{
@@ -1874,11 +1881,11 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
                       type="button"
                       className="btn btn-secondary btn-xs"
                       onClick={() => {
-                        const vpa = restaurant.upiConfig.vpa.trim();
-                        const name = restaurant?.upiConfig?.name || restaurant?.name || 'Merchant';
-                        const noteBase = tableName ? `Table ${tableName}` : (tokenNumber ? `Token ${tokenNumber}` : 'POS Order');
-                        const sanitizedNote = noteBase.replace(/[^a-zA-Z0-9]/g, '_');
-                        const upiUrl = `upi://pay?pa=${vpa}&pn=${encodeURIComponent(name)}&am=${total.toFixed(2)}&cu=${currency || 'INR'}&tn=${sanitizedNote}`;
+                        const upiUrl = buildUpiPaymentUrl();
+                        if (!upiUrl) {
+                          toast.error('UPI VPA ID not configured');
+                          return;
+                        }
                         if (navigator.clipboard && navigator.clipboard.writeText) {
                           navigator.clipboard.writeText(upiUrl)
                             .then(() => toast.success('UPI link copied!'))
@@ -1887,7 +1894,7 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
                           toast.error('Clipboard access not supported');
                         }
                       }}
-                      style={{ flex: 1, fontSize: 10, padding: '6px 0', height: 28 }}
+                      style={{ flex: 1, fontSize: 12, fontWeight: 700, padding: '0 12px', height: 34, border: 'none', borderRadius: 8 }}
                     >
                       Copy UPI Link
                     </button>
@@ -1899,7 +1906,9 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
                     COLLECT VIA COUNTER UPI QR
                   </div>
                   <div style={{ fontSize: 11, color: 'var(--color-label-secondary)', lineHeight: 1.45 }}>
-                    No UPI ID configured in Settings — ask the customer to scan your restaurant&apos;s counter QR.
+                    {restaurant?.upiConfig?.enabled === false
+                      ? "Dynamic UPI QR is disabled in Settings — ask the customer to scan your restaurant's counter QR."
+                      : "No UPI ID configured in Settings — ask the customer to scan your restaurant's counter QR."}
                   </div>
                 </div>
               )}
@@ -1913,7 +1922,7 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
                   placeholder="e.g. Last 4 or 6 digits of UPI Ref No."
                   value={upiRef || ''}
                   onChange={e => setUpiRef(e.target.value)}
-                  style={{ height: 32, fontSize: 11 }}
+                  style={{ height: 38, fontSize: 12.5, border: 'none', borderRadius: 9, padding: '0 12px' }}
                 />
               </div>
             </div>
