@@ -37360,10 +37360,21 @@ html.dark .form-input.customer-modal-input:focus {
     transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease !important;
   }
 
-  .pos-menu-panel.categories-left .pos-category-scroll .category-chip:hover,
-  [data-theme="dark"] .pos-menu-panel.categories-left .pos-category-scroll .category-chip:hover {
+  [data-theme="dark"] .pos-menu-panel.categories-left .pos-category-scroll .category-chip {
+    background: color-mix(in srgb, var(--cat-stripe, #94a3b8) 12%, rgba(255, 255, 255, 0.055)) !important;
+    border: 1px solid color-mix(in srgb, var(--cat-stripe, #94a3b8) 20%, rgba(255, 255, 255, 0.06)) !important;
+    color: #e2e8f0 !important;
+  }
+
+  .pos-menu-panel.categories-left .pos-category-scroll .category-chip:hover {
     background: color-mix(in srgb, var(--cat-stripe, #64748b) 13%, transparent) !important;
     border-color: color-mix(in srgb, var(--cat-stripe, #64748b) 26%, transparent) !important;
+  }
+
+  [data-theme="dark"] .pos-menu-panel.categories-left .pos-category-scroll .category-chip:hover {
+    background: color-mix(in srgb, var(--cat-stripe, #94a3b8) 19%, rgba(255, 255, 255, 0.09)) !important;
+    border-color: color-mix(in srgb, var(--cat-stripe, #94a3b8) 32%, rgba(255, 255, 255, 0.1)) !important;
+    color: #ffffff !important;
   }
 
   .pos-menu-panel.categories-left .category-chip-accent-stripe {
@@ -37397,10 +37408,11 @@ html.dark .form-input.customer-modal-input:focus {
 
   [data-theme="dark"] .pos-menu-panel.categories-left .pos-category-scroll .category-chip.active,
   [data-theme="dark"] .pos-menu-panel.categories-left .pos-category-scroll .category-chip.active:hover {
-    background: color-mix(in srgb, var(--cat-stripe, #3b82f6) 34%, transparent) !important;
-    border-color: color-mix(in srgb, var(--cat-stripe, #3b82f6) 72%, transparent) !important;
+    background: color-mix(in srgb, var(--cat-stripe, #3b82f6) 48%, rgba(255, 255, 255, 0.06)) !important;
+    border: 1.5px solid color-mix(in srgb, var(--cat-stripe, #3b82f6) 90%, #ffffff) !important;
     color: #ffffff !important;
-    box-shadow: 0 0 0 1px color-mix(in srgb, var(--cat-stripe, #3b82f6) 28%, transparent), 0 4px 14px color-mix(in srgb, var(--cat-stripe, #3b82f6) 24%, transparent) !important;
+    font-weight: 800 !important;
+    box-shadow: 0 4px 16px color-mix(in srgb, var(--cat-stripe, #3b82f6) 32%, transparent) !important;
   }
 
   .pos-menu-panel.categories-left .pos-category-scroll .category-chip.category-chip--custom {
@@ -37415,8 +37427,8 @@ html.dark .form-input.customer-modal-input:focus {
   }
 
   [data-theme="dark"] .pos-menu-panel.categories-left .pos-category-scroll .category-chip.category-chip--custom {
-    background: rgba(255, 255, 255, 0.04) !important;
-    color: #94a3b8 !important;
+    background: rgba(255, 255, 255, 0.07) !important;
+    color: #cbd5e1 !important;
   }
 
   [data-theme="dark"] .pos-menu-panel.categories-left .pos-category-scroll .category-chip.category-chip--custom:hover {
