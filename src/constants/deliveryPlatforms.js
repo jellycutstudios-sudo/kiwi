@@ -8,9 +8,9 @@ export const PLATFORM_META = {
     currencies: ['QAR', 'AED', 'SAR', 'KWD', 'BHD', 'OMR', 'EGP', 'JOD'],
     countries: ['Qatar', 'United Arab Emirates', 'Saudi Arabia', 'Kuwait', 'Bahrain', 'Oman', 'Egypt', 'Jordan', 'QA', 'AE', 'SA', 'KW', 'BH', 'OM', 'EG', 'JO'],
     fields: [
-      { key: 'apiKey', label: 'Talabat Partner API Key', placeholder: 'talabat_api_key_...' },
-      { key: 'restaurantId', label: 'Talabat Restaurant / Chain ID', placeholder: 'talabat_branch_id_...' },
-      { key: 'storeId', label: 'Store Code (Optional)', placeholder: 'e.g. DOH-001' }
+      { key: 'restaurantId', label: 'Talabat Restaurant / Chain ID', placeholder: 'e.g. 123456' },
+      { key: 'storeId', label: 'Branch / Store Code (Optional)', placeholder: 'e.g. DOH-001' },
+      { key: 'contactEmail', label: 'Registered Partner Email', placeholder: 'owner@restaurant.com' }
     ]
   },
   snoonu: {
@@ -22,9 +22,9 @@ export const PLATFORM_META = {
     currencies: ['QAR'],
     countries: ['Qatar', 'QA'],
     fields: [
-      { key: 'apiKey', label: 'Snoonu Merchant API Token', placeholder: 'snoonu_token_...' },
-      { key: 'merchantId', label: 'Merchant ID', placeholder: 'snoonu_merchant_id_...' },
-      { key: 'branchId', label: 'Branch ID', placeholder: 'snoonu_branch_id_...' }
+      { key: 'merchantId', label: 'Snoonu Merchant ID', placeholder: 'e.g. SN-4821' },
+      { key: 'branchId', label: 'Branch ID', placeholder: 'e.g. BR-01' },
+      { key: 'contactEmail', label: 'Registered Partner Email', placeholder: 'owner@restaurant.com' }
     ]
   },
   rafeeq: {
@@ -36,8 +36,8 @@ export const PLATFORM_META = {
     currencies: ['QAR'],
     countries: ['Qatar', 'QA'],
     fields: [
-      { key: 'apiKey', label: 'Rafeeq Partner API Token', placeholder: 'rafeeq_api_key_...' },
-      { key: 'vendorId', label: 'Vendor / Branch ID', placeholder: 'rafeeq_vendor_id_...' }
+      { key: 'vendorId', label: 'Vendor / Branch ID', placeholder: 'e.g. RF-902' },
+      { key: 'contactEmail', label: 'Registered Partner Email', placeholder: 'owner@restaurant.com' }
     ]
   },
   jahez: {
@@ -49,8 +49,8 @@ export const PLATFORM_META = {
     currencies: ['SAR', 'BHD', 'KWD', 'QAR', 'AED'],
     countries: ['Saudi Arabia', 'Bahrain', 'Kuwait', 'Qatar', 'United Arab Emirates', 'SA', 'BH', 'KW', 'QA', 'AE'],
     fields: [
-      { key: 'apiKey', label: 'Jahez API Key', placeholder: 'jahez_key_...' },
-      { key: 'branchId', label: 'Branch Code', placeholder: 'jahez_branch_code_...' }
+      { key: 'branchId', label: 'Jahez Branch Code', placeholder: 'e.g. JHZ-104' },
+      { key: 'contactEmail', label: 'Registered Partner Email', placeholder: 'owner@restaurant.com' }
     ]
   },
   deliveroo: {
@@ -62,8 +62,8 @@ export const PLATFORM_META = {
     currencies: ['AED', 'QAR', 'KWD', 'GBP', 'EUR', 'SGD', 'HKD', 'AUD'],
     countries: ['United Kingdom', 'United Arab Emirates', 'Qatar', 'Kuwait', 'France', 'Ireland', 'Singapore', 'Hong Kong', 'Australia', 'GB', 'UK', 'AE', 'QA', 'KW', 'FR', 'IE', 'SG', 'HK', 'AU'],
     fields: [
-      { key: 'apiKey', label: 'API Key', placeholder: 'deliveroo_api_key_...' },
-      { key: 'restaurantId', label: 'Restaurant ID', placeholder: 'deliveroo_restaurant_id_...' }
+      { key: 'restaurantId', label: 'Deliveroo Restaurant ID', placeholder: 'e.g. 492810' },
+      { key: 'contactEmail', label: 'Registered Partner Email', placeholder: 'owner@restaurant.com' }
     ]
   },
   ubereats: {
@@ -73,12 +73,11 @@ export const PLATFORM_META = {
     bg: '#eefaf3',
     region: 'Global',
     isGlobal: true,
+    authType: 'oauth',
     currencies: ['USD', 'CAD', 'GBP', 'EUR', 'INR', 'AED', 'AUD', 'NZD', 'JPY', 'ZAR'],
     countries: ['United States', 'Canada', 'United Kingdom', 'India', 'United Arab Emirates', 'Australia', 'New Zealand', 'France', 'Spain', 'Germany', 'US', 'CA', 'GB', 'UK', 'IN', 'AE', 'AU', 'NZ', 'FR', 'ES', 'DE'],
     fields: [
-      { key: 'clientId', label: 'Client ID', placeholder: 'client_id_...' },
-      { key: 'clientSecret', label: 'Client Secret', placeholder: 'client_secret_...', type: 'password' },
-      { key: 'storeId', label: 'Store ID', placeholder: 'store_id_...' }
+      { key: 'storeId', label: 'Uber Eats Store ID (Auto-filled via OAuth)', placeholder: 'e.g. uber_store_uuid_...' }
     ]
   },
   zomato: {
@@ -90,8 +89,8 @@ export const PLATFORM_META = {
     currencies: ['INR', 'AED'],
     countries: ['India', 'United Arab Emirates', 'IN', 'AE'],
     fields: [
-      { key: 'apiKey', label: 'API Key', placeholder: 'zomato_api_key_...' },
-      { key: 'restaurantId', label: 'Restaurant ID', placeholder: 'zomato_restaurant_id_...' }
+      { key: 'restaurantId', label: 'Zomato Restaurant ID', placeholder: 'e.g. 19847261 (from Zomato Partner app)' },
+      { key: 'contactPhone', label: 'Registered Outlet Email or Phone', placeholder: 'e.g. owner@restaurant.com or +91...' }
     ]
   },
   swiggy: {
@@ -103,8 +102,8 @@ export const PLATFORM_META = {
     currencies: ['INR'],
     countries: ['India', 'IN'],
     fields: [
-      { key: 'apiKey', label: 'API Key', placeholder: 'swiggy_api_key_...' },
-      { key: 'restaurantId', label: 'Restaurant ID', placeholder: 'swiggy_restaurant_id_...' }
+      { key: 'restaurantId', label: 'Swiggy Restaurant ID', placeholder: 'e.g. 549201 (from Swiggy Partner app)' },
+      { key: 'contactPhone', label: 'Registered Outlet Email or Phone', placeholder: 'e.g. owner@restaurant.com or +91...' }
     ]
   }
 };
@@ -114,7 +113,17 @@ export const ALL_PLATFORMS = Object.keys(PLATFORM_META);
 export function isPlatformRelevantToRestaurant(platformId, restaurant, integrations = {}) {
   // If active or configured, always treat as relevant
   const config = integrations?.[platformId] || {};
-  if (config.enabled === true || config.apiKey || config.clientId || config.vendorId || config.merchantId) {
+  if (
+    config.enabled === true ||
+    config.connectionStatus === 'connected' ||
+    config.connectionStatus === 'pending_approval' ||
+    config.restaurantId ||
+    config.storeId ||
+    config.apiKey ||
+    config.clientId ||
+    config.vendorId ||
+    config.merchantId
+  ) {
     return true;
   }
 

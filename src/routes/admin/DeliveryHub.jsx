@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useAuthStore } from '../../stores/authStore';
 import { useMenuStore } from '../../stores/menuStore';
-import { collection, onSnapshot, doc, getDoc, setDoc, query, where, limit } from 'firebase/firestore';
+import { collection, onSnapshot, doc, getDoc, setDoc, addDoc, serverTimestamp, query, where, limit } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { formatCurrency } from '../../utils/formatCurrency';
 import { 
@@ -226,11 +226,15 @@ export default function DeliveryHub() {
     isOpen: false,
     platformId: null,
     enabled: false,
+    connectionMode: 'dineos_managed', // 'dineos_managed' | 'urbanpiper_byo'
+    connectionStatus: 'disconnected', // 'disconnected' | 'pending_approval' | 'connected'
     fields: {},
+    urbanpiperFields: { username: '', apiKey: '', locationRefId: '' },
     commission: 20,
     markupPercent: 0,
     showSecret: false,
-    saving: false
+    saving: false,
+    simulating: false
   });
 
   // Local settings edit state (Admin only)
@@ -805,35 +809,66 @@ export default function DeliveryHub() {
       isOpen: true,
       platformId,
       enabled: currentConfig.enabled ?? false,
+      connectionMode: currentConfig.connectionMode || 'dineos_managed',
+      connectionStatus: currentConfig.connectionStatus || (currentConfig.enabled ? 'connected' : 'disconnected'),
       fields: initialFields,
+      urbanpiperFields: {
+        username: currentConfig.urbanpiperFields?.username ?? '',
+        apiKey: currentConfig.urbanpiperFields?.apiKey ?? '',
+        locationRefId: currentConfig.urbanpiperFields?.locationRefId ?? '',
+      },
       commission: commissions[platformId] ?? 20,
       markupPercent: currentConfig.markupPercent ?? 0,
       showSecret: false,
-      saving: false
+      saving: false,
+      simulating: false
     });
   };
 
   // Save partner configuration
   const handleSaveConfigModal = async () => {
-    const { platformId, enabled, fields, commission, markupPercent } = configModal;
+    const { platformId, enabled, connectionMode, connectionStatus, fields, urbanpiperFields, commission, markupPercent } = configModal;
     if (!platformId || !restaurant?.id) return;
     setConfigModal(prev => ({ ...prev, saving: true }));
     try {
       const parsedMarkup = Math.max(0, parseFloat(markupPercent) || 0);
-      // 1. Securely save credentials to protected deliverySettings subcollection (accessible only by admin & Cloud Functions)
+      const hasManagedId = Boolean(
+        fields.restaurantId?.trim() ||
+        fields.merchantId?.trim() ||
+        fields.vendorId?.trim() ||
+        fields.branchId?.trim() ||
+        fields.storeId?.trim()
+      );
+      const hasUrbanpiperCreds = Boolean(
+        urbanpiperFields?.apiKey?.trim() && urbanpiperFields?.locationRefId?.trim()
+      );
+      const isConfigured = connectionMode === 'urbanpiper_byo' ? hasUrbanpiperCreds : hasManagedId;
+      const nextConnectionStatus =
+        connectionStatus === 'connected'
+          ? 'connected'
+          : isConfigured
+            ? (connectionMode === 'urbanpiper_byo' ? 'connected' : 'pending_approval')
+            : 'disconnected';
+
+      // 1. Securely save credentials/identifiers to protected deliverySettings subcollection
       const secureDocRef = doc(db, 'restaurants', restaurant.id, 'deliverySettings', platformId);
       await setDoc(secureDocRef, {
         ...fields,
+        connectionMode,
+        connectionStatus: nextConnectionStatus,
+        ...(connectionMode === 'urbanpiper_byo' ? { urbanpiperFields } : {}),
         platformId,
         enabled: Boolean(enabled),
         markupPercent: parsedMarkup,
         updatedAt: new Date().toISOString()
       }, { merge: true });
 
-      // 2. On root restaurant document, save only non-sensitive configuration (enabled flag & general delivery settings)
+      // 2. On root restaurant document, save non-sensitive configuration & connection status
       const docRef = doc(db, 'restaurants', restaurant.id);
       const publicPlatformConfig = {
         enabled: Boolean(enabled),
+        connectionMode,
+        connectionStatus: nextConnectionStatus,
         markupPercent: parsedMarkup
       };
 
@@ -857,7 +892,8 @@ export default function DeliveryHub() {
       // Local authStore & state sync (in-memory only for current admin session)
       const inMemoryConfig = {
         ...publicPlatformConfig,
-        ...fields
+        ...fields,
+        ...(connectionMode === 'urbanpiper_byo' ? { urbanpiperFields } : {})
       };
       const updatedRest = {
         ...restaurant,
@@ -878,12 +914,79 @@ export default function DeliveryHub() {
       setIntegrations(prev => ({ ...prev, [platformId]: inMemoryConfig }));
       setCommissions(updatedCommissions);
 
-      toast.success(`${PLATFORM_META[platformId]?.name} configuration securely saved!`);
+      const pName = PLATFORM_META[platformId]?.name || platformId;
+      toast.success(
+        nextConnectionStatus === 'pending_approval'
+          ? `${pName} connection requested (Pending Approval)`
+          : `${pName} configuration saved!`
+      );
       setConfigModal(prev => ({ ...prev, isOpen: false, saving: false }));
     } catch (err) {
       console.error('Save configuration error:', err);
       toast.error('Failed to save configuration: ' + err.message);
       setConfigModal(prev => ({ ...prev, saving: false }));
+    }
+  };
+
+  // Simulate an incoming test delivery order for staging/QA
+  const handleSimulateTestOrder = async (platformId) => {
+    if (!platformId || !restaurant?.id) return;
+    setConfigModal(prev => ({ ...prev, simulating: true }));
+    try {
+      const sampleItems = [];
+      (categories || []).forEach(cat => {
+        (cat.items || []).forEach(it => {
+          if (sampleItems.length < 2 && it.available !== false) {
+            sampleItems.push({
+              id: it.id,
+              name: it.name,
+              price: Number(it.price) || 180,
+              qty: sampleItems.length === 0 ? 1 : 2,
+              station: it.station || 'Kitchen',
+              status: 'pending'
+            });
+          }
+        });
+      });
+      if (sampleItems.length === 0) {
+        sampleItems.push({
+          id: 'test_item_1',
+          name: 'Signature Platter (Test)',
+          price: 250,
+          qty: 1,
+          station: 'Kitchen',
+          status: 'pending'
+        });
+      }
+      const subtotal = sampleItems.reduce((s, i) => s + i.price * i.qty, 0);
+      const token = Math.floor(100 + Math.random() * 900);
+      const pName = PLATFORM_META[platformId]?.name || platformId;
+      await addDoc(collection(db, 'restaurants', restaurant.id, 'orders'), {
+        restaurantId: restaurant.id,
+        type: 'online',
+        source: platformId,
+        externalOrderId: `TEST-${platformId.toUpperCase()}-${Date.now().toString().slice(-5)}`,
+        token,
+        customerName: `Test ${pName} Customer`,
+        customerPhone: '+919999900000',
+        deliveryAddress: '123 Demo Street, Test Zone',
+        items: sampleItems,
+        subtotal,
+        tax: 0,
+        total: subtotal,
+        status: autoAccept ? 'preparing' : 'pending',
+        paymentMethod: 'online',
+        paid: true,
+        isTestOrder: true,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      toast.success(`Simulated ${pName} test order #${token} injected!`);
+    } catch (err) {
+      console.error('Simulate test order failed:', err);
+      toast.error('Failed to simulate test order: ' + err.message);
+    } finally {
+      setConfigModal(prev => ({ ...prev, simulating: false }));
     }
   };
 
@@ -3055,22 +3158,88 @@ export default function DeliveryHub() {
               />
             </div>
 
-            {/* Dynamic Credentials Fields */}
+            {/* Connection Status & Integration Mode */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
-              <div style={{ fontSize: 'var(--text-footnote)', fontWeight: 'var(--weight-bold)', color: 'var(--color-label-secondary)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                Credentials & API Settings
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                <div style={{ fontSize: 'var(--text-footnote)', fontWeight: 'var(--weight-bold)', color: 'var(--color-label-secondary)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+                  Outlet Connection
+                </div>
+                <span style={{
+                  fontSize: 11.5,
+                  fontWeight: 700,
+                  padding: '3px 10px',
+                  borderRadius: 999,
+                  background: configModal.connectionStatus === 'connected'
+                    ? 'rgba(16, 185, 129, 0.14)'
+                    : configModal.connectionStatus === 'pending_approval'
+                      ? 'rgba(245, 158, 11, 0.14)'
+                      : 'var(--color-fill)',
+                  color: configModal.connectionStatus === 'connected'
+                    ? '#10b981'
+                    : configModal.connectionStatus === 'pending_approval'
+                      ? '#f59e0b'
+                      : 'var(--color-label-secondary)'
+                }}>
+                  {configModal.connectionStatus === 'connected'
+                    ? 'Connected'
+                    : configModal.connectionStatus === 'pending_approval'
+                      ? 'Pending Approval'
+                      : 'Not Connected'}
+                </span>
               </div>
-              {(PLATFORM_META[configModal.platformId]?.fields || []).map(field => {
-                const isSecret = field.type === 'password' || field.key.toLowerCase().includes('secret');
-                return (
-                  <div className="form-group" key={field.key}>
-                    <label className="form-label" style={{ fontWeight: 'var(--weight-medium)', fontSize: 'var(--text-subhead)' }}>
-                      {field.label}
-                    </label>
-                    <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+
+              {/* Integration Mode Switcher */}
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, padding: 4, background: 'var(--color-bg-secondary)', borderRadius: 10, border: '1px solid var(--color-separator)' }}>
+                {[
+                  { key: 'dineos_managed', label: 'DineOS Managed' },
+                  { key: 'urbanpiper_byo', label: 'BYO UrbanPiper' }
+                ].map(opt => {
+                  const active = configModal.connectionMode === opt.key;
+                  return (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      onClick={() => setConfigModal(prev => ({ ...prev, connectionMode: opt.key }))}
+                      style={{
+                        minHeight: 36,
+                        borderRadius: 7,
+                        border: 'none',
+                        cursor: 'pointer',
+                        fontSize: 12.5,
+                        fontWeight: 700,
+                        background: active ? 'var(--color-bg-elevated)' : 'transparent',
+                        color: active ? 'var(--color-label)' : 'var(--color-label-secondary)',
+                        boxShadow: active ? '0 1px 3px rgba(0,0,0,0.12)' : 'none'
+                      }}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {configModal.connectionMode === 'dineos_managed' ? (
+                <>
+                  {PLATFORM_META[configModal.platformId]?.authType === 'oauth' && (
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={() => toast('Uber Eats OAuth requires Phase 3 Uber Developer Client ID configuration.', { icon: '🔐' })}
+                      style={{ minHeight: 42, fontWeight: 700, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}
+                    >
+                      <Globe size={16} />
+                      <span>Sign in with {PLATFORM_META[configModal.platformId]?.name} (OAuth 2.0)</span>
+                    </button>
+                  )}
+
+                  {(PLATFORM_META[configModal.platformId]?.fields || []).map(field => (
+                    <div className="form-group" key={field.key}>
+                      <label className="form-label" style={{ fontWeight: 'var(--weight-medium)', fontSize: 'var(--text-subhead)' }}>
+                        {field.label}
+                      </label>
                       <input
                         className="form-input"
-                        type={isSecret && !configModal.showSecret ? 'password' : 'text'}
+                        type="text"
                         placeholder={field.placeholder}
                         value={configModal.fields[field.key] ?? ''}
                         onChange={e => {
@@ -3080,23 +3249,59 @@ export default function DeliveryHub() {
                             fields: { ...prev.fields, [field.key]: val }
                           }));
                         }}
-                        style={{ paddingRight: isSecret ? 40 : undefined, fontFamily: isSecret ? 'var(--font-mono)' : 'inherit' }}
                       />
-                      {isSecret && (
-                        <button
-                          type="button"
-                          className="btn btn-ghost btn-sm"
-                          onClick={() => setConfigModal(prev => ({ ...prev, showSecret: !prev.showSecret }))}
-                          style={{ position: 'absolute', right: 4, padding: 6, minHeight: 'auto', color: 'var(--color-label-tertiary)' }}
-                          title={configModal.showSecret ? 'Hide secret' : 'Show secret'}
-                        >
-                          {configModal.showSecret ? <EyeOff size={16} /> : <Eye size={16} />}
-                        </button>
-                      )}
                     </div>
-                  </div>
-                );
-              })}
+                  ))}
+
+                  <p className="text-secondary text-caption2" style={{ margin: 0 }}>
+                    No API key or webhook setup needed — DineOS manages platform credentials and webhooks on the backend.
+                  </p>
+                </>
+              ) : (
+                <>
+                  {[
+                    { key: 'username', label: 'UrbanPiper Username', placeholder: 'e.g. up_merchant_123' },
+                    { key: 'apiKey', label: 'UrbanPiper API Key', placeholder: 'apikey_...', type: 'password' },
+                    { key: 'locationRefId', label: 'Location Reference ID', placeholder: 'e.g. loc_outlet_01' }
+                  ].map(field => {
+                    const isSecret = field.type === 'password';
+                    return (
+                      <div className="form-group" key={field.key}>
+                        <label className="form-label" style={{ fontWeight: 'var(--weight-medium)', fontSize: 'var(--text-subhead)' }}>
+                          {field.label}
+                        </label>
+                        <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+                          <input
+                            className="form-input"
+                            type={isSecret && !configModal.showSecret ? 'password' : 'text'}
+                            placeholder={field.placeholder}
+                            value={configModal.urbanpiperFields?.[field.key] ?? ''}
+                            onChange={e => {
+                              const val = e.target.value;
+                              setConfigModal(prev => ({
+                                ...prev,
+                                urbanpiperFields: { ...prev.urbanpiperFields, [field.key]: val }
+                              }));
+                            }}
+                            style={{ paddingRight: isSecret ? 40 : undefined, fontFamily: isSecret ? 'var(--font-mono)' : 'inherit' }}
+                          />
+                          {isSecret && (
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm"
+                              onClick={() => setConfigModal(prev => ({ ...prev, showSecret: !prev.showSecret }))}
+                              style={{ position: 'absolute', right: 4, padding: 6, minHeight: 'auto', color: 'var(--color-label-tertiary)' }}
+                              title={configModal.showSecret ? 'Hide API key' : 'Show API key'}
+                            >
+                              {configModal.showSecret ? <EyeOff size={16} /> : <Eye size={16} />}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </>
+              )}
 
               {/* Commission Rate & Menu Markup */}
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
@@ -3141,62 +3346,43 @@ export default function DeliveryHub() {
               </div>
             </div>
 
-            {/* Webhook Endpoint Box */}
-            <div style={{
-              background: 'var(--color-bg-secondary)',
-              padding: 'var(--space-3)',
-              borderRadius: 'var(--radius-md)',
-              border: '1px solid var(--color-separator)'
-            }}>
-              <label className="form-label" style={{ fontWeight: 'var(--weight-semibold)', fontSize: 'var(--text-caption1)' }}>
-                Live Webhook URL for {PLATFORM_META[configModal.platformId]?.name}
-              </label>
-              <div style={{ display: 'flex', gap: 'var(--space-2)', marginTop: 4 }}>
-                <input
-                  className="form-input"
-                  readOnly
-                  value={`https://us-central1-${import.meta.env.VITE_FIREBASE_PROJECT_ID || 'your-firebase-project'}.cloudfunctions.net/handleDeliveryWebhook?platform=${configModal.platformId}&restaurantId=${restaurant?.id}`}
-                  style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', background: 'var(--color-bg)' }}
-                />
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={() => {
-                    const url = `https://us-central1-${import.meta.env.VITE_FIREBASE_PROJECT_ID || 'your-firebase-project'}.cloudfunctions.net/handleDeliveryWebhook?platform=${configModal.platformId}&restaurantId=${restaurant?.id}`;
-                    navigator.clipboard.writeText(url);
-                    toast.success('Webhook URL copied!');
-                  }}
-                  title="Copy Webhook URL"
-                  style={{ padding: '0 12px', minHeight: 38 }}
-                >
-                  <Copy size={14} />
-                </button>
-              </div>
-              <p className="text-secondary text-caption2" style={{ marginTop: 6, marginBottom: 0 }}>
-                Paste this into your {PLATFORM_META[configModal.platformId]?.name} developer / merchant webhook configuration.
-              </p>
-            </div>
-
             {/* Modal Actions */}
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 'var(--space-2)', marginTop: 'var(--space-2)', paddingTop: 'var(--space-3)', borderTop: '1px solid var(--color-separator)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 'var(--space-2)', marginTop: 'var(--space-2)', paddingTop: 'var(--space-3)', borderTop: '1px solid var(--color-separator)' }}>
               <button
                 type="button"
                 className="btn btn-secondary"
-                onClick={() => setConfigModal(prev => ({ ...prev, isOpen: false }))}
-                disabled={configModal.saving}
-                style={{ minHeight: 40, padding: '0 16px' }}
+                onClick={() => handleSimulateTestOrder(configModal.platformId)}
+                disabled={configModal.simulating || configModal.saving}
+                style={{ minHeight: 40, padding: '0 14px', fontSize: 12.5, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                title="Inject a sample order from this channel to test KDS and KOT flow"
               >
-                Cancel
+                <Play size={14} /> {configModal.simulating ? 'Sending...' : 'Simulate Test Order'}
               </button>
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={handleSaveConfigModal}
-                disabled={configModal.saving}
-                style={{ minHeight: 40, padding: '0 20px', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 6 }}
-              >
-                <Check size={16} /> {configModal.saving ? 'Saving...' : 'Save Configuration'}
-              </button>
+              <div style={{ display: 'flex', gap: 'var(--space-2)', marginLeft: 'auto' }}>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => setConfigModal(prev => ({ ...prev, isOpen: false }))}
+                  disabled={configModal.saving}
+                  style={{ minHeight: 40, padding: '0 16px' }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={handleSaveConfigModal}
+                  disabled={configModal.saving}
+                  style={{ minHeight: 40, padding: '0 20px', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                >
+                  <Check size={16} />
+                  {configModal.saving
+                    ? 'Saving...'
+                    : configModal.connectionMode === 'dineos_managed' && configModal.connectionStatus !== 'connected'
+                      ? 'Request Connection'
+                      : 'Save Configuration'}
+                </button>
+              </div>
             </div>
           </div>
         </div>
