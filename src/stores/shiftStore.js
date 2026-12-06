@@ -27,6 +27,8 @@ const saveShiftLocally = (shift) => {
   } catch {}
 };
 
+let _openingShiftPromise = null;
+
 export const useShiftStore = create((set, get) => ({
   activeShift: getInitialShift(),
   showTillModal: false,
@@ -97,45 +99,82 @@ export const useShiftStore = create((set, get) => ({
   },
 
   openShift: async (restaurantId, staffId, staffName, startCash) => {
-    const payload = {
-      status: 'open',
-      openedAt: new Date().toISOString(),
-      openedBy: staffName,
-      openedById: staffId,
-      startCash: parseFloat(startCash) || 0,
-      expectedCash: parseFloat(startCash) || 0,
-      cashSalesAmount: 0,
-      cashSalesCount: 0,
-      cardSalesAmount: 0,
-      cardSalesCount: 0,
-      upiSalesAmount: 0,
-      upiSalesCount: 0,
-      totalSalesAmount: 0,
-      cashDrops: [],
-      paidOuts: []
-    };
-    const localId = `shift_${Date.now()}`;
-    const docData = { id: localId, ...payload };
-    set({ activeShift: docData });
-    saveShiftLocally(docData);
+    if (_openingShiftPromise) {
+      return _openingShiftPromise;
+    }
+    _openingShiftPromise = (async () => {
+      const rest = useAuthStore.getState().restaurant;
+      const isOnline = !rest?.localStorageOnly && !rest?.privateSalesMode && typeof navigator !== 'undefined' && navigator.onLine;
+
+      // Prevent duplicate open shifts across tabs/devices or double-taps
+      if (isOnline && restaurantId) {
+        try {
+          await useAuthStore.getState().ensureAnonymousAuth();
+          const constraints = [where('status', '==', 'open')];
+          if (rest?.shiftMode === 'staff' && staffId) {
+            constraints.push(where('openedById', '==', staffId));
+          }
+          const existingSnap = await getDocs(query(
+            collection(db, 'restaurants', restaurantId, 'shifts'),
+            ...constraints,
+            limit(1)
+          ));
+          if (!existingSnap.empty) {
+            const existingShift = { id: existingSnap.docs[0].id, ...existingSnap.docs[0].data() };
+            set({ activeShift: existingShift });
+            saveShiftLocally(existingShift);
+            return { ok: true, shift: existingShift, reused: true };
+          }
+        } catch (checkErr) {
+          console.warn('[useShiftStore] existing open shift check failed:', checkErr?.message);
+        }
+      }
+
+      const payload = {
+        status: 'open',
+        openedAt: new Date().toISOString(),
+        openedBy: staffName,
+        openedById: staffId,
+        startCash: parseFloat(startCash) || 0,
+        expectedCash: parseFloat(startCash) || 0,
+        cashSalesAmount: 0,
+        cashSalesCount: 0,
+        cardSalesAmount: 0,
+        cardSalesCount: 0,
+        upiSalesAmount: 0,
+        upiSalesCount: 0,
+        totalSalesAmount: 0,
+        cashDrops: [],
+        paidOuts: []
+      };
+      const localId = `shift_${Date.now()}`;
+      const docData = { id: localId, ...payload };
+      set({ activeShift: docData });
+      saveShiftLocally(docData);
+
+      try {
+        if (isOnline) {
+          await useAuthStore.getState().ensureAnonymousAuth();
+          const ref = await addDoc(collection(db, 'restaurants', restaurantId, 'shifts'), {
+            ...payload,
+            openedAt: serverTimestamp()
+          });
+          const cloudData = { ...docData, id: ref.id };
+          set({ activeShift: cloudData });
+          saveShiftLocally(cloudData);
+          return { ok: true, shift: cloudData };
+        }
+      } catch (e) {
+        console.warn('[useShiftStore] openShift cloud sync deferred:', e?.message);
+      }
+      return { ok: true, shift: docData };
+    })();
 
     try {
-      const rest = useAuthStore.getState().restaurant;
-      if (!rest?.localStorageOnly && !rest?.privateSalesMode && typeof navigator !== 'undefined' && navigator.onLine) {
-        await useAuthStore.getState().ensureAnonymousAuth();
-        const ref = await addDoc(collection(db, 'restaurants', restaurantId, 'shifts'), {
-          ...payload,
-          openedAt: serverTimestamp()
-        });
-        const cloudData = { ...docData, id: ref.id };
-        set({ activeShift: cloudData });
-        saveShiftLocally(cloudData);
-        return { ok: true, shift: cloudData };
-      }
-    } catch (e) {
-      console.warn('[useShiftStore] openShift cloud sync deferred:', e?.message);
+      return await _openingShiftPromise;
+    } finally {
+      _openingShiftPromise = null;
     }
-    return { ok: true, shift: docData };
   },
 
   recordCashTransaction: async (restaurantId, shiftId, amount, type, reason) => {

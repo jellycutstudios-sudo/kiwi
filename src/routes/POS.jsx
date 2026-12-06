@@ -603,7 +603,21 @@ export default function POS() {
 
   const trimmedSearch = typeof search === 'string' ? search.trim() : '';
   const isShowingCategoryCards = isCategoryFirst && catFirstOverview && !trimmedSearch;
-  const [adminBypassShift, setAdminBypassShift] = useState(false);
+  const adminBypassKey = `dineos_admin_shift_bypass_${restaurant?.id || 'default'}_${staffDoc?.id || 'admin'}`;
+  const [adminBypassShift, setAdminBypassShiftState] = useState(() => {
+    try {
+      return sessionStorage.getItem(adminBypassKey) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const setAdminBypassShift = useCallback((val) => {
+    setAdminBypassShiftState(val);
+    try {
+      if (val) sessionStorage.setItem(adminBypassKey, '1');
+      else sessionStorage.removeItem(adminBypassKey);
+    } catch { /* ignore */ }
+  }, [adminBypassKey]);
   const [activeCat, setActiveCatState] = useState(() => {
     try {
       return sessionStorage.getItem('kiwi_pos_active_cat') || 'all';
@@ -1199,6 +1213,7 @@ export default function POS() {
   }, [restaurant?.id, restaurant?.shiftMode, staffDoc?.id, subscribeActiveShift]);
 
   const handleOpenShiftSubmit = async () => {
+    if (openingShift) return;
     setOpenShiftError(null);
     const floatVal = parseFloat(openFloatCash);
     if (isNaN(floatVal) || floatVal < 0) {
@@ -2373,7 +2388,7 @@ export default function POS() {
     );
   }
 
-  const isAdmin = ['admin', 'super_admin'].includes(staffDoc?.role);
+  const isAdmin = ['admin', 'super_admin', 'owner'].includes(staffDoc?.role);
 
   // If no active shift, overlay a starting float modal (waiters/floor staff take KOTs without opening a cash drawer)
   if (!activeShift && !adminBypassShift && !isFloorStaff) {
@@ -2466,6 +2481,7 @@ export default function POS() {
           <button
             className="btn btn-secondary"
             onClick={async () => {
+              setAdminBypassShift(false);
               const { signOut } = useAuthStore.getState();
               await signOut();
             }}
