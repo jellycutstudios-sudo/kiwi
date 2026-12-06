@@ -23931,22 +23931,23 @@ html.dark .modal-footer {
 
 /* Payment Modal Themed Components */
 .payment-preset-btn {
-  border: none;
-  background: var(--color-bg-elevated);
+  border: 1px solid var(--border-default, #e2e8f0);
+  background: var(--surface-subtle, #f1f5f9);
   color: var(--color-label);
   font-weight: 700;
   font-size: 12px;
   cursor: pointer;
   font-family: var(--font-family);
-  transition: background-color 0.15s ease, color 0.15s ease;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
 }
 
 .payment-preset-btn:hover:not(.selected) {
-  background: var(--color-bg-secondary);
+  background: var(--surface-hover, #e2e8f0);
+  border-color: var(--border-strong, #cbd5e1);
 }
 
 .payment-preset-btn.selected {
-  border: none;
+  border: 1px solid #0f172a;
   background: #0f172a;
   color: #ffffff;
   box-shadow: none;
@@ -23954,18 +23955,19 @@ html.dark .modal-footer {
 
 [data-theme="dark"] .payment-preset-btn {
   background: rgba(255, 255, 255, 0.06);
-  border: none;
+  border: 1px solid rgba(255, 255, 255, 0.08);
   color: #d1d5db;
 }
 
 [data-theme="dark"] .payment-preset-btn:hover:not(.selected) {
   background: rgba(255, 255, 255, 0.11);
+  border-color: rgba(255, 255, 255, 0.16);
   color: #ffffff;
 }
 
 [data-theme="dark"] .payment-preset-btn.selected {
   background: rgba(56, 189, 248, 0.2);
-  border: none;
+  border: 1px solid rgba(56, 189, 248, 0.45);
   color: #38bdf8;
   box-shadow: none;
 }
@@ -23978,12 +23980,12 @@ html.dark .modal-footer {
   padding: 8px 6px;
   min-height: 52px;
   border-radius: 12px;
-  border: none;
-  background: #f1f5f9;
+  border: 1px solid var(--border-default, #e2e8f0);
+  background: #f8fafc;
   color: #0f172a;
   box-shadow: none;
   cursor: pointer;
-  transition: background-color 0.12s ease, transform 0.08s ease;
+  transition: background-color 0.12s ease, border-color 0.12s ease, transform 0.08s ease;
   font-family: var(--font-family);
   touch-action: manipulation;
 }
@@ -24012,8 +24014,8 @@ html.dark .modal-footer {
 }
 
 .payment-method-btn.selected {
-  border: none;
-  background: #dbeafe;
+  border: 1.5px solid #0051c3;
+  background: #eff6ff;
   color: #0051c3;
   box-shadow: none;
 }

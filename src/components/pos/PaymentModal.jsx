@@ -1978,14 +1978,14 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
                     setIsVoucherOpen(false);
                   }}
                   style={{
-                    background: 'var(--color-bg-secondary)',
-                    border: 'none',
+                    background: 'var(--surface-subtle, #f1f5f9)',
+                    border: '1px solid var(--border-default, #e2e8f0)',
                     minHeight: 34,
                     padding: '0 12px',
                     borderRadius: 9,
                     fontSize: 12.5,
                     fontWeight: 700,
-                    color: 'var(--color-label-secondary)',
+                    color: 'var(--color-label)',
                     display: 'inline-flex',
                     alignItems: 'center',
                     gap: 6,
@@ -2047,14 +2047,14 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
                     setIsVoucherOpen(false);
                   }}
                   style={{
-                    background: 'var(--color-bg-secondary)',
-                    border: 'none',
+                    background: 'var(--surface-subtle, #f1f5f9)',
+                    border: '1px solid var(--border-default, #e2e8f0)',
                     minHeight: 34,
                     padding: '0 12px',
                     borderRadius: 9,
                     fontSize: 12.5,
                     fontWeight: 700,
-                    color: 'var(--color-label-secondary)',
+                    color: 'var(--color-label)',
                     display: 'inline-flex',
                     alignItems: 'center',
                     gap: 6,
@@ -2114,14 +2114,14 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
                     setShowTipSection(false);
                   }}
                   style={{
-                    background: 'var(--color-bg-secondary)',
-                    border: 'none',
+                    background: 'var(--surface-subtle, #f1f5f9)',
+                    border: '1px solid var(--border-default, #e2e8f0)',
                     minHeight: 34,
                     padding: '0 12px',
                     borderRadius: 9,
                     fontSize: 12.5,
                     fontWeight: 700,
-                    color: 'var(--color-label-secondary)',
+                    color: 'var(--color-label)',
                     display: 'inline-flex',
                     alignItems: 'center',
                     gap: 6,
@@ -2164,10 +2164,10 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
             {/* Expanded Discount Drawer */}
             {showDiscountSection && !isExistingOrder && (
               <div style={{
-                padding: '10px 12px',
-                background: 'var(--color-bg-secondary)',
+                padding: '12px',
+                background: 'var(--surface-subtle, #f8fafc)',
                 borderRadius: 12,
-                border: 'none',
+                border: '1px solid var(--border-default, #e2e8f0)',
                 display: 'flex',
                 flexDirection: 'column',
                 gap: 8
@@ -2175,7 +2175,7 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                   <span style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--color-label)' }}>Discount</span>
                   <div style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
-                    <div style={{ display: 'inline-flex', background: 'var(--color-bg-elevated)', borderRadius: 8, border: 'none', padding: 2 }}>
+                    <div style={{ display: 'inline-flex', background: 'var(--surface-card, #ffffff)', borderRadius: 8, border: '1px solid var(--border-default, #e2e8f0)', padding: 2 }}>
                       <button
                         type="button"
                         onClick={() => {
@@ -2224,7 +2224,7 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
                     <button
                       type="button"
                       onClick={() => setShowDiscountSection(false)}
-                      style={{ background: 'var(--color-bg-elevated)', border: 'none', height: 34, padding: '0 14px', borderRadius: 8, fontSize: 12.5, fontWeight: 700, color: 'var(--color-label-secondary)', cursor: 'pointer', touchAction: 'manipulation' }}
+                      style={{ background: 'var(--surface-card, #ffffff)', border: '1px solid var(--border-default, #e2e8f0)', height: 34, padding: '0 14px', borderRadius: 8, fontSize: 12.5, fontWeight: 700, color: 'var(--color-label)', cursor: 'pointer', touchAction: 'manipulation' }}
                     >
                       Done
                     </button>
@@ -2270,7 +2270,7 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
                       }
                     }}
                     className="form-input"
-                    style={{ flex: 1, height: 38, minHeight: 38, padding: '0 12px', fontSize: 14, fontWeight: 600, borderRadius: 9, border: 'none' }}
+                    style={{ flex: 1, height: 38, minHeight: 38, padding: '0 12px', fontSize: 14, fontWeight: 600, borderRadius: 9, border: '1px solid var(--border-default, #e2e8f0)', background: 'var(--surface-card, #ffffff)' }}
                   />
                   {discountAmt > 0 && (
                     <button
@@ -2293,17 +2293,17 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
             {/* Expanded Tip Drawer */}
             {showTipSection && (
               <div style={{
-                padding: '10px 12px',
-                background: 'var(--color-bg-secondary)',
+                padding: '12px',
+                background: 'var(--surface-subtle, #f8fafc)',
                 borderRadius: 12,
-                border: 'none'
+                border: '1px solid var(--border-default, #e2e8f0)'
               }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
                   <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-label)' }}>Tip / Gratuity</span>
                   <button
                     type="button"
                     onClick={() => { setShowTipSection(false); if (tipAmount === 0) setTipPreset('none'); }}
-                    style={{ background: 'var(--color-bg-elevated)', border: 'none', height: 34, padding: '0 14px', borderRadius: 8, fontSize: 12.5, fontWeight: 700, color: 'var(--color-label-secondary)', cursor: 'pointer', touchAction: 'manipulation' }}
+                    style={{ background: 'var(--surface-card, #ffffff)', border: '1px solid var(--border-default, #e2e8f0)', height: 34, padding: '0 14px', borderRadius: 8, fontSize: 12.5, fontWeight: 700, color: 'var(--color-label)', cursor: 'pointer', touchAction: 'manipulation' }}
                   >
                     Done
                   </button>
@@ -2414,17 +2414,17 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
             {/* Expanded Voucher Drawer */}
             {isVoucherOpen && !giftCardCode && (
               <div style={{
-                padding: '10px 12px',
-                background: 'var(--color-bg-secondary)',
+                padding: '12px',
+                background: 'var(--surface-subtle, #f8fafc)',
                 borderRadius: 12,
-                border: 'none'
+                border: '1px solid var(--border-default, #e2e8f0)'
               }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
                   <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-label)' }}>Voucher / Gift Card</span>
                   <button
                     type="button"
                     onClick={() => setIsVoucherOpen(false)}
-                    style={{ background: 'var(--color-bg-elevated)', border: 'none', height: 34, padding: '0 14px', borderRadius: 8, fontSize: 12.5, fontWeight: 700, color: 'var(--color-label-secondary)', cursor: 'pointer', touchAction: 'manipulation' }}
+                    style={{ background: 'var(--surface-card, #ffffff)', border: '1px solid var(--border-default, #e2e8f0)', height: 34, padding: '0 14px', borderRadius: 8, fontSize: 12.5, fontWeight: 700, color: 'var(--color-label)', cursor: 'pointer', touchAction: 'manipulation' }}
                   >
                     Done
                   </button>
@@ -2435,7 +2435,7 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
                     placeholder="Enter gift card code (e.g. GC-XXXX)"
                     value={gcInput}
                     onChange={e => setGcInput(e.target.value)}
-                    style={{ height: 42, fontSize: 13.5, flex: 1, textTransform: 'uppercase', borderRadius: 9, border: 'none', padding: '0 12px' }}
+                    style={{ height: 42, fontSize: 13.5, flex: 1, textTransform: 'uppercase', borderRadius: 9, border: '1px solid var(--border-default, #e2e8f0)', background: 'var(--surface-card, #ffffff)', padding: '0 12px' }}
                     id="gift-card-redeem-input"
                   />
                   <button
@@ -2457,22 +2457,28 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
           {(() => {
             const getToggleStyle = (active, variant = 'emerald') => {
               const activeBg = variant === 'amber'
-                ? 'rgba(245, 158, 11, 0.22)'
+                ? 'rgba(245, 158, 11, 0.16)'
                 : variant === 'sky'
-                  ? 'rgba(56, 189, 248, 0.22)'
-                  : 'rgba(16, 185, 129, 0.22)';
+                  ? 'rgba(2, 132, 199, 0.12)'
+                  : 'rgba(16, 185, 129, 0.14)';
+              const activeBorder = variant === 'amber'
+                ? '1px solid rgba(217, 119, 6, 0.35)'
+                : variant === 'sky'
+                  ? '1px solid rgba(2, 132, 199, 0.32)'
+                  : '1px solid rgba(16, 185, 129, 0.35)';
               const idleBg = variant === 'amber'
-                ? 'rgba(245, 158, 11, 0.10)'
+                ? 'rgba(245, 158, 11, 0.08)'
                 : variant === 'sky'
-                  ? 'rgba(56, 189, 248, 0.10)'
-                  : 'var(--color-bg-secondary)';
+                  ? 'rgba(56, 189, 248, 0.08)'
+                  : 'var(--surface-subtle, #f1f5f9)';
+              const idleBorder = '1px solid var(--border-default, #e2e8f0)';
               return {
                 flex: '1 1 140px',
                 height: 44,
                 padding: '0 12px',
                 borderRadius: 12,
                 background: active ? activeBg : idleBg,
-                border: 'none',
+                border: active ? activeBorder : idleBorder,
                 color: 'var(--color-label)',
                 display: 'inline-flex',
                 alignItems: 'center',
@@ -2596,7 +2602,7 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
             className="btn btn-secondary" 
             onClick={onClose} 
             id="payment-cancel-btn"
-            style={{ flex: '0 0 auto', padding: '0 20px', height: 48, borderRadius: 12, fontWeight: 700, fontSize: 14.5, border: 'none', touchAction: 'manipulation' }}
+            style={{ flex: '0 0 auto', padding: '0 20px', height: 48, borderRadius: 12, fontWeight: 700, fontSize: 14.5, border: '1px solid var(--border-default, #e2e8f0)', background: 'var(--surface-subtle, #f8fafc)', touchAction: 'manipulation' }}
           >
             {t('cancel')}
           </button>
