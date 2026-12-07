@@ -2067,7 +2067,8 @@ export function printDaySummaryReport({ restaurant, orders = [], dateLabel = 'To
   if (!printWin) {
     return { ok: false, reason: 'popup-blocked', stats };
   }
-  printWin.document.write(`<!DOCTYPE html><html><head><title>Day Sales Summary</title><style>body{font-family:'SF Mono','Courier New',monospace;white-space:pre;padding:16px;margin:0;color:#111827;font-size:12px;line-height:1.45;}@media print{@page{margin:4mm;size:auto;}}</style></head><body>${report}</body></html>`);
+  const safeReport = report.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  printWin.document.write(`<!DOCTYPE html><html><head><title>Day Sales Summary</title><style>body{font-family:'SF Mono','Courier New',monospace;white-space:pre;padding:16px;margin:0;color:#111827;font-size:12px;line-height:1.45;}@media print{@page{margin:4mm;size:auto;}}</style></head><body>${safeReport}</body></html>`);
   printWin.document.close();
   printWin.focus();
   setTimeout(() => {

@@ -1330,21 +1330,29 @@ export default function POS() {
       const cutoffHour = restaurant?.businessDayCutoffHour ?? restaurant?.settings?.businessDayCutoffHour ?? 4;
       const { startMs, endMs } = getBusinessDayRange(cutoffHour, 0);
       const startDate = new Date(startMs);
-      const snap = await getDocs(
-        query(collection(db, 'restaurants', restaurant.id, 'orders'), where('createdAt', '>=', startDate))
-      );
       const map = new Map();
-      snap.forEach((d) => {
-        const o = { id: d.id, ...d.data() };
-        const ts = getOrderTimestampMs(o);
-        if (ts >= startMs && ts <= endMs) map.set(o.id, o);
-      });
-      (activeOrders || []).forEach((o) => {
+
+      try {
+        const snap = await getDocs(
+          query(collection(db, 'restaurants', restaurant.id, 'orders'), where('createdAt', '>=', startDate))
+        );
+        snap.forEach((d) => {
+          const o = { id: d.id, ...d.data() };
+          const ts = getOrderTimestampMs(o);
+          if (ts >= startMs && ts <= endMs) map.set(o.id, o);
+        });
+      } catch (fetchErr) {
+        console.warn('[POS] Cloud orders fetch failed for Day Sales, using local orders:', fetchErr);
+      }
+
+      const offlineQueue = useOfflineQueueStore.getState()?.queue || [];
+      [...(activeOrders || []), ...offlineQueue].forEach((o) => {
         const ts = getOrderTimestampMs(o);
         if (o?.id && ts >= startMs && ts <= endMs && !map.has(o.id)) {
           map.set(o.id, o);
         }
       });
+
       toast.dismiss(toastId);
       const res = printDaySummaryReport({
         restaurant,
