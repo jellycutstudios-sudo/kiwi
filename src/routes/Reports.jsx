@@ -16,8 +16,9 @@ import {
   formatCutoffHourLabel
 } from '../utils/timezoneUtils';
 import { formatCurrency } from '../utils/formatCurrency';
+import { printDaySummaryReport } from '../utils/print';
 import { downloadTallyXML, downloadGstr1CSV } from '../utils/tallyExport';
-import { BarChart3, TrendingUp, ShoppingCart, CreditCard, Download, Users, Award, Activity, PieChart, X, HeartHandshake, Receipt, FileText, FileSpreadsheet, FileCode, Bot, WalletCards } from 'lucide-react';
+import { BarChart3, TrendingUp, ShoppingCart, CreditCard, Download, Users, Award, Activity, PieChart, X, HeartHandshake, Receipt, FileText, FileSpreadsheet, FileCode, Bot, WalletCards, Printer } from 'lucide-react';
 import InfoTooltip from '../components/shared/InfoTooltip';
 import AiBusinessAdvisorModal from '../components/analytics/AiBusinessAdvisorModal';
 import toast from 'react-hot-toast';
@@ -705,6 +706,20 @@ export default function Reports() {
     setTimeout(() => { win.print(); win.close(); }, 500);
   };
 
+  // Thermal Day Sales Summary Print Handler
+  const handlePrintDaySummary = () => {
+    const periodLabel = period === 'today' ? 'Today' : period === 'yesterday' ? 'Yesterday' : period === 'week' ? 'Last 7 Days' : period === 'month' ? 'Last 30 Days' : 'Custom Range';
+    const res = printDaySummaryReport({
+      restaurant,
+      orders: data,
+      dateLabel: periodLabel,
+      staffName: 'Admin',
+    });
+    if (!res?.ok) {
+      toast.error('Please allow pop-ups to print the day summary.');
+    }
+  };
+
   // CSV Export Handler
   const handleExportCSV = () => {
     if (!data.length) {
@@ -824,6 +839,16 @@ export default function Reports() {
             style={{ padding: '0 10px', height: 32 }}
           >
             <Bot size={14} />
+          </button>
+          <button
+            type="button"
+            className="reports-action-btn"
+            onClick={handlePrintDaySummary}
+            title="Print thermal End-of-Day sales summary"
+            style={{ height: 32, padding: '0 9px' }}
+          >
+            <Printer size={13} />
+            <span>Day Print</span>
           </button>
           <button
             type="button"

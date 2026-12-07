@@ -2,6 +2,7 @@ import toast from 'react-hot-toast';
 import { useMenuStore } from '../stores/menuStore';
 import { getActiveModes } from '../hooks/useBusinessConfig';
 import { splitItemModifiersForBill } from './taxUtils';
+import { formatCurrency } from './formatCurrency';
 
 export { splitItemModifiersForBill };
 
@@ -1928,4 +1929,150 @@ ${customerName ? `<div style="margin-top:4px;font-size:12px;font-weight:bold;">$
   win.document.close();
   win.focus();
   setTimeout(() => { win.print(); win.close(); }, 400);
+}
+
+/**
+ * Aggregate end-of-day sales totals, payment methods, order types, and voids
+ * from an array of order documents.
+ */
+export function computeDaySummaryStats(orders = []) {
+  const stats = {
+    orderCount: 0,
+    grossSales: 0,
+    discountTotal: 0,
+    taxTotal: 0,
+    tipTotal: 0,
+    netSales: 0,
+    voidCount: 0,
+    voidAmount: 0,
+    payments: {
+      cash: { count: 0, amount: 0 },
+      card: { count: 0, amount: 0 },
+      upi: { count: 0, amount: 0 },
+      other: { count: 0, amount: 0 },
+    },
+    types: {
+      dineIn: { count: 0, amount: 0 },
+      takeaway: { count: 0, amount: 0 },
+      delivery: { count: 0, amount: 0 },
+    },
+  };
+
+  for (const order of orders) {
+    if (!order) continue;
+    const status = String(order.status || '').toLowerCase();
+    const total = Number(order.total) || 0;
+
+    if (status === 'cancelled' || status === 'voided' || status === 'void') {
+      stats.voidCount += 1;
+      stats.voidAmount += total;
+      continue;
+    }
+
+    // Skip unpaid open tabs from settled day sales unless already paid
+    const isUnpaid = order.paymentStatus === 'unpaid' || String(order.paymentMethod || '').toLowerCase() === 'unpaid';
+    if (isUnpaid && status !== 'completed' && status !== 'billed') {
+      continue;
+    }
+
+    stats.orderCount += 1;
+    const tax = Number(order.taxAmount ?? order.taxTotal) || 0;
+    const discount = Number(order.discountAmount ?? order.discount) || 0;
+    const tip = Number(order.tipAmount) || 0;
+    const subtotal = Number(order.subtotal) || Math.max(0, total - tax - tip + discount);
+
+    stats.grossSales += subtotal;
+    stats.discountTotal += discount;
+    stats.taxTotal += tax;
+    stats.tipTotal += tip;
+    stats.netSales += total;
+
+    const oType = String(order.type || 'dine-in').toLowerCase();
+    if (oType === 'takeaway' || oType === 'pickup' || oType === 'counter') {
+      stats.types.takeaway.count += 1;
+      stats.types.takeaway.amount += total;
+    } else if (oType === 'delivery') {
+      stats.types.delivery.count += 1;
+      stats.types.delivery.amount += total;
+    } else {
+      stats.types.dineIn.count += 1;
+      stats.types.dineIn.amount += total;
+    }
+
+    if (Array.isArray(order.splitPayments) && order.splitPayments.length > 0) {
+      for (const sp of order.splitPayments) {
+        const amt = Number(sp?.amount) || 0;
+        const m = String(sp?.method || 'other').toLowerCase();
+        const bucket = m === 'cash' ? 'cash' : m === 'card' ? 'card' : m === 'upi' ? 'upi' : 'other';
+        stats.payments[bucket].count += 1;
+        stats.payments[bucket].amount += amt;
+      }
+    } else {
+      const m = String(order.paymentMethod || 'cash').toLowerCase();
+      const bucket = m === 'cash' ? 'cash' : m === 'card' ? 'card' : m === 'upi' ? 'upi' : 'other';
+      stats.payments[bucket].count += 1;
+      stats.payments[bucket].amount += total;
+    }
+  }
+
+  return stats;
+}
+
+/**
+ * Print a thermal-friendly 38-column End-of-Day Sales Summary receipt.
+ */
+export function printDaySummaryReport({ restaurant, orders = [], dateLabel = 'Today', staffName = 'Staff' }) {
+  const currency = restaurant?.currency ?? 'INR';
+  const stats = computeDaySummaryStats(orders);
+  const fmt = (val) => formatCurrency(val || 0, currency);
+  const line = (label, value) => {
+    const padLen = 38 - label.length - value.length;
+    return `${label}${padLen > 0 ? '.'.repeat(padLen) : ' '}${value}\n`;
+  };
+
+  let report = `======================================\n`;
+  report += `  ${(restaurant?.name || 'POS RESTAURANT').toUpperCase().slice(0, 34)}\n`;
+  report += `        END-OF-DAY SALES SUMMARY      \n`;
+  report += `======================================\n`;
+  report += `Period  : ${dateLabel}\n`;
+  report += `Printed : ${new Date().toLocaleString()}\n`;
+  report += `By      : ${staffName}\n`;
+  report += `--------------------------------------\n`;
+  report += line('TOTAL ORDERS', String(stats.orderCount));
+  report += line('GROSS SALES', fmt(stats.grossSales));
+  if (stats.discountTotal > 0) report += line('DISCOUNTS', `-${fmt(stats.discountTotal)}`);
+  if (stats.taxTotal > 0) report += line('TAX COLLECTED', fmt(stats.taxTotal));
+  if (stats.tipTotal > 0) report += line('TIPS', fmt(stats.tipTotal));
+  report += line('NET SALES', fmt(stats.netSales));
+  report += `--------------------------------------\n`;
+  report += `PAYMENT BREAKDOWN\n`;
+  report += line(`CASH (${stats.payments.cash.count})`, fmt(stats.payments.cash.amount));
+  report += line(`CARD (${stats.payments.card.count})`, fmt(stats.payments.card.amount));
+  report += line(`UPI (${stats.payments.upi.count})`, fmt(stats.payments.upi.amount));
+  if (stats.payments.other.count > 0) {
+    report += line(`OTHER (${stats.payments.other.count})`, fmt(stats.payments.other.amount));
+  }
+  report += `--------------------------------------\n`;
+  report += `ORDER CHANNELS\n`;
+  report += line(`DINE-IN (${stats.types.dineIn.count})`, fmt(stats.types.dineIn.amount));
+  report += line(`TAKEAWAY (${stats.types.takeaway.count})`, fmt(stats.types.takeaway.amount));
+  report += line(`DELIVERY (${stats.types.delivery.count})`, fmt(stats.types.delivery.amount));
+  if (stats.voidCount > 0) {
+    report += `--------------------------------------\n`;
+    report += line(`VOIDED (${stats.voidCount})`, fmt(stats.voidAmount));
+  }
+  report += `======================================\n`;
+
+  const printWin = window.open('', '_blank', 'width=420,height=640');
+  if (!printWin) {
+    return { ok: false, reason: 'popup-blocked', stats };
+  }
+  printWin.document.write(`<!DOCTYPE html><html><head><title>Day Sales Summary</title><style>body{font-family:'SF Mono','Courier New',monospace;white-space:pre;padding:16px;margin:0;color:#111827;font-size:12px;line-height:1.45;}@media print{@page{margin:4mm;size:auto;}}</style></head><body>${report}</body></html>`);
+  printWin.document.close();
+  printWin.focus();
+  setTimeout(() => {
+    printWin.print();
+    printWin.close();
+  }, 300);
+  return { ok: true, stats };
 }

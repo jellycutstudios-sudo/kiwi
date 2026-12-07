@@ -16,7 +16,8 @@ import { collection, doc, getDoc, query, where, getDocs, addDoc, limit } from 'f
 import { db, functions } from '../firebase';
 import { httpsCallable } from 'firebase/functions';
 import { formatCurrency } from '../utils/formatCurrency';
-import { printReceipt, printReceiptSingle, printTokenTicket, printKitchenTickets, printKitchenVoidTicket, printInvoiceA4, computeDeltaKotItems } from '../utils/print';
+import { printReceipt, printReceiptSingle, printTokenTicket, printKitchenTickets, printKitchenVoidTicket, printInvoiceA4, computeDeltaKotItems, printDaySummaryReport } from '../utils/print';
+import { getBusinessDayRange, getOrderTimestampMs } from '../utils/timezoneUtils';
 import toast from 'react-hot-toast';
 import {
   ShoppingCart, ShoppingBag, UtensilsCrossed, Bike, Trash2, Plus, X, Search,
@@ -1321,6 +1322,50 @@ export default function POS() {
       toast.error(`Failed to close shift: ${res.error}`);
     }
   };
+
+  const handlePrintDaySummary = useCallback(async () => {
+    if (!restaurant?.id) return;
+    const toastId = toast.loading('Preparing Day Sales summary...');
+    try {
+      const cutoffHour = restaurant?.businessDayCutoffHour ?? restaurant?.settings?.businessDayCutoffHour ?? 4;
+      const { startMs, endMs } = getBusinessDayRange(cutoffHour, 0);
+      const startDate = new Date(startMs);
+      const snap = await getDocs(
+        query(collection(db, 'restaurants', restaurant.id, 'orders'), where('createdAt', '>=', startDate))
+      );
+      const map = new Map();
+      snap.forEach((d) => {
+        const o = { id: d.id, ...d.data() };
+        const ts = getOrderTimestampMs(o);
+        if (ts >= startMs && ts <= endMs) map.set(o.id, o);
+      });
+      (activeOrders || []).forEach((o) => {
+        const ts = getOrderTimestampMs(o);
+        if (o?.id && ts >= startMs && ts <= endMs && !map.has(o.id)) {
+          map.set(o.id, o);
+        }
+      });
+      toast.dismiss(toastId);
+      const res = printDaySummaryReport({
+        restaurant,
+        orders: Array.from(map.values()),
+        dateLabel: 'Today',
+        staffName: staffDoc?.name || 'Cashier',
+      });
+      if (!res?.ok) {
+        toast.error('Please allow pop-ups to print the day summary.');
+      }
+    } catch (err) {
+      toast.dismiss(toastId);
+      toast.error(`Failed to load day sales: ${err.message}`);
+    }
+  }, [restaurant, activeOrders, staffDoc?.name]);
+
+  useEffect(() => {
+    const onPrintDay = () => { handlePrintDaySummary(); };
+    window.addEventListener('kiwi:print-day-summary', onPrintDay);
+    return () => window.removeEventListener('kiwi:print-day-summary', onPrintDay);
+  }, [handlePrintDaySummary]);
 
   // Load Day End Overview order breakdown when Till Modal opens
   useEffect(() => {
@@ -5107,16 +5152,28 @@ export default function POS() {
                     </span>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setShowTillModal(false)}
-                  className="btn btn-secondary btn-icon"
-                  style={{ width: 40, height: 40, borderRadius: 10, padding: 0 }}
-                  title="Close"
-                  aria-label="Close Cash Drawer"
-                >
-                  <X size={18} />
-                </button>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <button
+                    type="button"
+                    onClick={handlePrintDaySummary}
+                    className="btn btn-secondary btn-sm"
+                    style={{ height: 38, padding: '0 12px', borderRadius: 10, fontSize: 12.5, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                    title="Print whole day sales thermal summary"
+                  >
+                    <Printer size={15} />
+                    <span>Day Sales</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowTillModal(false)}
+                    className="btn btn-secondary btn-icon"
+                    style={{ width: 40, height: 40, borderRadius: 10, padding: 0 }}
+                    title="Close"
+                    aria-label="Close Cash Drawer"
+                  >
+                    <X size={18} />
+                  </button>
+                </div>
               </div>
 
               {/* Segmented Tab Navigation */}

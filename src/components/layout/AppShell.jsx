@@ -12,7 +12,7 @@ import { useTableStore } from '../../stores/tableStore';
 import {
   Bell, Menu, Search, X, Download, Minimize2, Maximize2,
   RefreshCw, LayoutGrid, ArrowLeft, Flame, Zap, Banknote, Languages, MoreHorizontal, Moon, Sun,
-  Receipt, ArrowUpRight, Armchair, ClipboardList
+  Receipt, ArrowUpRight, Armchair, ClipboardList, Printer
 } from 'lucide-react';
 import { SUPPORTED_WAITER_LANGUAGES } from '../../utils/foodTransliteration';
 import { useThemeStore } from '../../stores/themeStore';
@@ -895,6 +895,23 @@ export default function AppShell() {
                         </span>
                         <span className="pos-more-pill">
                           {SUPPORTED_WAITER_LANGUAGES.find(l => l.code === waiterLang)?.label || 'English'}
+                        </span>
+                      </button>
+
+                      {/* End-of-Day Sales Thermal Print */}
+                      <button
+                        type="button"
+                        id="pos-print-day-summary-btn"
+                        className="pos-more-item"
+                        role="menuitem"
+                        onClick={() => {
+                          setShowPosMoreMenu(false);
+                          window.dispatchEvent(new CustomEvent('kiwi:print-day-summary'));
+                        }}
+                      >
+                        <span className="pos-more-item-left">
+                          <Printer size={15} />
+                          <span>Print Day Sales</span>
                         </span>
                       </button>
 
