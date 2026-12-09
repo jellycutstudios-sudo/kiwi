@@ -18,7 +18,7 @@ import {
 import { formatCurrency } from '../utils/formatCurrency';
 import { printDaySummaryReport } from '../utils/print';
 import { downloadTallyXML, downloadGstr1CSV } from '../utils/tallyExport';
-import { BarChart3, TrendingUp, ShoppingCart, CreditCard, Download, Users, Award, Activity, PieChart, X, HeartHandshake, Receipt, FileText, FileSpreadsheet, FileCode, Bot, WalletCards, Printer } from 'lucide-react';
+import { BarChart3, TrendingUp, ShoppingCart, CreditCard, Download, Users, Award, Activity, PieChart, X, HeartHandshake, Receipt, FileText, FileSpreadsheet, FileCode, Bot, WalletCards, Printer, Lightbulb } from 'lucide-react';
 import InfoTooltip from '../components/shared/InfoTooltip';
 import AiBusinessAdvisorModal from '../components/analytics/AiBusinessAdvisorModal';
 import toast from 'react-hot-toast';
@@ -43,6 +43,8 @@ export default function Reports() {
   const [compareMode, setCompareMode] = useState('yesterday'); // 'yesterday' | 'last_week_day' | 'week_vs_week' | 'custom'
   const [showAllBills, setShowAllBills] = useState(false);
   const businessDayCutoffHour = restaurant?.businessDayCutoffHour ?? restaurant?.settings?.businessDayCutoffHour ?? 4;
+  const [customFrom, setCustomFrom] = useState(() => getBusinessDayRange(businessDayCutoffHour, 0).dateKey);
+  const [customTo, setCustomTo] = useState(() => getBusinessDayRange(businessDayCutoffHour, 0).dateKey);
   const [customDayA, setCustomDayA] = useState(() => getBusinessDayRange(businessDayCutoffHour, 0).dateKey);
   const [customDayB, setCustomDayB] = useState(() => getBusinessDayRange(businessDayCutoffHour, -1).dateKey);
   const { categories } = useMenuStore();
@@ -80,11 +82,54 @@ export default function Reports() {
     };
   }, [restaurant?.id, subscribeExpenses]);
 
+  // Active report date range (aligned to business-day cutoff)
+  const activeDateRange = useMemo(() => {
+    const todayRange = getBusinessDayRange(businessDayCutoffHour, 0);
+    const yesterdayRange = getBusinessDayRange(businessDayCutoffHour, -1);
+
+    if (period === 'custom') {
+      const fromKey = customFrom <= customTo ? customFrom : customTo;
+      const toKey = customFrom <= customTo ? customTo : customFrom;
+      const fromRange = getBusinessDayRangeForKey(fromKey, businessDayCutoffHour) || todayRange;
+      const toRange = getBusinessDayRangeForKey(toKey, businessDayCutoffHour) || todayRange;
+      const isSingleDay = fromKey === toKey;
+      return {
+        startMs: fromRange.startMs,
+        endMs: toRange.endMs,
+        fromKey,
+        toKey,
+        isSingleDay,
+        label: isSingleDay ? fromKey : `${fromKey} to ${toKey}`,
+      };
+    }
+
+    if (period === 'today') {
+      return { startMs: todayRange.startMs, endMs: todayRange.endMs, isSingleDay: true, label: 'Today' };
+    }
+    if (period === 'yesterday') {
+      return { startMs: yesterdayRange.startMs, endMs: yesterdayRange.endMs, isSingleDay: true, label: 'Yesterday' };
+    }
+    if (period === 'week') {
+      return {
+        startMs: getBusinessDayRange(businessDayCutoffHour, -6).startMs,
+        endMs: todayRange.endMs,
+        isSingleDay: false,
+        label: 'Last 7 Days',
+      };
+    }
+    return {
+      startMs: getBusinessDayRange(businessDayCutoffHour, -29).startMs,
+      endMs: todayRange.endMs,
+      isSingleDay: false,
+      label: 'Last 30 Days',
+    };
+  }, [period, customFrom, customTo, businessDayCutoffHour]);
+
   // Helper to trigger loading states when dependencies change
   useEffect(() => {
     const id = setTimeout(() => setLoading(true), 0);
     return () => clearTimeout(id);
-  }, [restaurant?.id, period]);
+  }, [restaurant?.id, period, customFrom, customTo]);
 
   useEffect(() => {
     const id = setTimeout(() => {
@@ -94,19 +139,26 @@ export default function Reports() {
     return () => clearTimeout(id);
   }, [restaurant?.id, activeTab]);
 
-  // 1. Fetch orders with enough lookback for business-day shifts, 2-day & weekly comparisons
+  // 1. Fetch orders with enough lookback for business-day shifts, custom ranges, 2-day & weekly comparisons
   useEffect(() => {
     if (!restaurant?.id) return;
+    const isCustom = period === 'custom';
     const lookbackDays = (period === 'month' || compareMode === 'custom') ? 31 : 15;
-    const { startMs } = getBusinessDayRange(businessDayCutoffHour, -lookbackDays);
-    const start = new Date(startMs);
-    const queryLimit = (period === 'month' || compareMode === 'custom') ? 2500 : 1500;
+    const { startMs: defaultStartMs } = getBusinessDayRange(businessDayCutoffHour, -lookbackDays);
+    const start = new Date(isCustom ? activeDateRange.startMs : defaultStartMs);
+    const end = isCustom ? new Date(activeDateRange.endMs) : null;
+    const queryLimit = isCustom ? 5000 : (period === 'month' || compareMode === 'custom') ? 2500 : 1500;
+
+    const constraints = [
+      where('createdAt', '>=', start),
+      ...(end ? [where('createdAt', '<=', end)] : []),
+      orderBy('createdAt', 'desc'),
+      limit(queryLimit)
+    ];
 
     const q = query(
       collection(db, 'restaurants', restaurant.id, 'orders'),
-      where('createdAt', '>=', start),
-      orderBy('createdAt', 'desc'),
-      limit(queryLimit)
+      ...constraints
     );
     getDocs(q).then(snap => {
       const docs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
@@ -114,7 +166,10 @@ export default function Reports() {
       // Merge local buffered sales (essential in Local-Only mode and offline scenarios)
       const offlineOrders = (useOfflineQueueStore.getState().queue || []).filter(o => {
         const orderTime = getOrderTimestampMs(o);
-        return orderTime && orderTime >= start.getTime() && o.restaurantId === restaurant.id;
+        return orderTime &&
+          orderTime >= start.getTime() &&
+          (!end || orderTime <= end.getTime()) &&
+          o.restaurantId === restaurant.id;
       });
 
       const existingIds = new Set(docs.map(d => d.id));
@@ -125,12 +180,15 @@ export default function Reports() {
       console.warn("Reports cloud query deferred, loading from local buffer:", err);
       const offlineOrders = (useOfflineQueueStore.getState().queue || []).filter(o => {
         const orderTime = getOrderTimestampMs(o);
-        return orderTime && orderTime >= start.getTime() && o.restaurantId === restaurant.id;
+        return orderTime &&
+          orderTime >= start.getTime() &&
+          (!end || orderTime <= end.getTime()) &&
+          o.restaurantId === restaurant.id;
       });
       setAllOrders(offlineOrders);
       setLoading(false);
     });
-  }, [restaurant?.id, period, compareMode, businessDayCutoffHour]);
+  }, [restaurant?.id, period, compareMode, businessDayCutoffHour, activeDateRange.startMs, activeDateRange.endMs]);
 
   const isPaidSaleOrder = (d) =>
     (d.status === 'billed' || (d.paymentMethod && d.paymentMethod !== 'unpaid')) &&
@@ -142,36 +200,18 @@ export default function Reports() {
 
   // Active period's settled sales orders using business-day cutoff
   const data = useMemo(() => {
-    const todayRange = getBusinessDayRange(businessDayCutoffHour, 0);
-    const yesterdayRange = getBusinessDayRange(businessDayCutoffHour, -1);
-    const rangeStartMs = period === 'today'
-      ? todayRange.startMs
-      : period === 'yesterday'
-        ? yesterdayRange.startMs
-        : period === 'week'
-          ? getBusinessDayRange(businessDayCutoffHour, -6).startMs
-          : getBusinessDayRange(businessDayCutoffHour, -29).startMs;
-    const rangeEndMs = period === 'yesterday' ? yesterdayRange.endMs : todayRange.endMs;
+    const { startMs: rangeStartMs, endMs: rangeEndMs } = activeDateRange;
 
     return allOrders.filter(d => {
       if (!isPaidSaleOrder(d)) return false;
       const ts = getEffectiveOrderMs(d);
       return ts && ts >= rangeStartMs && ts <= rangeEndMs;
     });
-  }, [allOrders, period, businessDayCutoffHour]);
+  }, [allOrders, activeDateRange]);
 
   // Voided / cancelled orders & discounts in the active period for Leakage Watch
   const leakageStats = useMemo(() => {
-    const todayRange = getBusinessDayRange(businessDayCutoffHour, 0);
-    const yesterdayRange = getBusinessDayRange(businessDayCutoffHour, -1);
-    const rangeStartMs = period === 'today'
-      ? todayRange.startMs
-      : period === 'yesterday'
-        ? yesterdayRange.startMs
-        : period === 'week'
-          ? getBusinessDayRange(businessDayCutoffHour, -6).startMs
-          : getBusinessDayRange(businessDayCutoffHour, -29).startMs;
-    const rangeEndMs = period === 'yesterday' ? yesterdayRange.endMs : todayRange.endMs;
+    const { startMs: rangeStartMs, endMs: rangeEndMs } = activeDateRange;
 
     const voided = allOrders.filter(d => {
       if (d.status !== 'cancelled' && d.status !== 'void') return false;
@@ -181,7 +221,7 @@ export default function Reports() {
     const voidAmount = voided.reduce((s, d) => s + (Number(d.total) || 0), 0);
     const discountsGiven = data.reduce((s, d) => s + (Number(d.discountAmount) || 0), 0);
     return { voidCount: voided.length, voidAmount, discountsGiven };
-  }, [allOrders, data, period, businessDayCutoffHour]);
+  }, [allOrders, data, activeDateRange]);
 
   // 4. Fetch shifts
   useEffect(() => {
@@ -258,22 +298,13 @@ export default function Reports() {
 
   // Filter expenses matching the active report period (aligned to business-day cutoff)
   const periodExpenses = useMemo(() => {
-    const todayRange = getBusinessDayRange(businessDayCutoffHour, 0);
-    const yesterdayRange = getBusinessDayRange(businessDayCutoffHour, -1);
-    const startMs = period === 'today'
-      ? todayRange.startMs
-      : period === 'yesterday'
-        ? yesterdayRange.startMs
-        : period === 'week'
-          ? getBusinessDayRange(businessDayCutoffHour, -6).startMs
-          : getBusinessDayRange(businessDayCutoffHour, -29).startMs;
-    const endMs = period === 'yesterday' ? yesterdayRange.endMs : todayRange.endMs;
+    const { startMs, endMs } = activeDateRange;
 
     return (expenses || []).filter(item => {
       const itemMs = new Date(item.date || item.createdAt).getTime();
       return Number.isFinite(itemMs) && itemMs >= startMs && itemMs <= endMs;
     });
-  }, [expenses, period, businessDayCutoffHour]);
+  }, [expenses, activeDateRange]);
 
   const totalPeriodExpenses = useMemo(() => {
     return periodExpenses.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
@@ -423,7 +454,41 @@ export default function Reports() {
       return days;
     };
 
-    const trend = (period === 'today' || period === 'yesterday') ? getTodayTrend() : period === 'week' ? getWeekTrend() : getMonthTrend();
+    const getCustomTrend = () => {
+      if (activeDateRange.isSingleDay) return getTodayTrend();
+      const days = [];
+      const [fy, fm, fd] = activeDateRange.fromKey.split('-').map(Number);
+      const [ty, tm, td] = activeDateRange.toKey.split('-').map(Number);
+      const cursor = new Date(fy, fm - 1, fd);
+      const end = new Date(ty, tm - 1, td);
+      let guard = 0;
+      while (cursor <= end && guard < 366) {
+        const y = cursor.getFullYear();
+        const m = String(cursor.getMonth() + 1).padStart(2, '0');
+        const d = String(cursor.getDate()).padStart(2, '0');
+        const dateKey = `${y}-${m}-${d}`;
+        const label = cursor.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+        days.push({ dateKey, label, sales: 0 });
+        cursor.setDate(cursor.getDate() + 1);
+        guard++;
+      }
+      data.forEach(order => {
+        const ts = getEffectiveOrderMs(order);
+        if (!ts) return;
+        const key = getBusinessDayKey(ts, businessDayCutoffHour);
+        const found = days.find(day => day.dateKey === key);
+        if (found) found.sales += order.total ?? 0;
+      });
+      return days;
+    };
+
+    const trend = period === 'custom'
+      ? getCustomTrend()
+      : (period === 'today' || period === 'yesterday')
+        ? getTodayTrend()
+        : period === 'week'
+          ? getWeekTrend()
+          : getMonthTrend();
     const maxSales = Math.max(...trend.map(d => d.sales), 100);
 
     // SVG Chart Plotting Points
@@ -444,7 +509,7 @@ export default function Reports() {
       : '';
 
     return { trendData: trend, maxSales, points: pts, pathD: path, areaD: area, chartWidth, chartHeight, paddingLeft, paddingTop };
-  }, [data, period, businessDayCutoffHour]);
+  }, [data, period, businessDayCutoffHour, activeDateRange]);
 
   const { trendData } = trendDataInfo;
 
@@ -500,6 +565,30 @@ export default function Reports() {
     return Object.values(counts).sort((a, b) => b.qty - a.qty);
   }, [data]);
 
+  // Restaurant Growth Insights derived from the active period
+  const growthInsights = useMemo(() => {
+    const singleItemOrders = data.filter(o => {
+      const totalQty = (o.items || []).reduce((sum, it) => sum + (Number(it.qty) || 1), 0);
+      return totalQty <= 1;
+    }).length;
+    const singleItemPct = totalOrders > 0 ? Math.round((singleItemOrders / totalOrders) * 100) : 0;
+
+    const totalLeakage = leakageStats.voidAmount + leakageStats.discountsGiven;
+    const grossPotential = totalSales + totalLeakage;
+    const leakagePct = grossPotential > 0 ? Number(((totalLeakage / grossPotential) * 100).toFixed(1)) : 0;
+
+    const topSeller = bestSellers[0] || null;
+    const topChannelEntry = Object.entries(byType).sort((a, b) => b[1] - a[1])[0] || null;
+    const topChannelPct = topChannelEntry && totalSales > 0 ? Math.round((topChannelEntry[1] / totalSales) * 100) : 0;
+
+    return {
+      singleItemPct,
+      totalLeakage,
+      leakagePct,
+      topSeller,
+      topChannel: topChannelEntry ? { name: topChannelEntry[0], pct: topChannelPct } : null,
+    };
+  }, [data, totalOrders, totalSales, leakageStats, bestSellers, byType]);
   // Menu Aggregators (Slow Movers)
   const slowMovers = useMemo(() => {
     const soldNames = new Set(bestSellers.map(b => b.name));
@@ -614,7 +703,7 @@ export default function Reports() {
 <body>
   <div class="header">
     <div class="title">${restaurant.name.toUpperCase()} SALES REPORT</div>
-    <div class="subtitle">Period: ${period.toUpperCase()} | Generated: ${new Date().toLocaleString()}</div>
+    <div class="subtitle">Period: ${activeDateRange.label.toUpperCase()} | Generated: ${new Date().toLocaleString()}</div>
   </div>
   
   <div class="divider"></div>
@@ -708,11 +797,10 @@ export default function Reports() {
 
   // Thermal Day Sales Summary Print Handler
   const handlePrintDaySummary = () => {
-    const periodLabel = period === 'today' ? 'Today' : period === 'yesterday' ? 'Yesterday' : period === 'week' ? 'Last 7 Days' : period === 'month' ? 'Last 30 Days' : 'Custom Range';
     const res = printDaySummaryReport({
       restaurant,
       orders: data,
-      dateLabel: periodLabel,
+      dateLabel: activeDateRange.label,
       staffName: 'Admin',
     });
     if (!res?.ok) {
@@ -810,7 +898,7 @@ export default function Reports() {
         {/* Right Side: Period Switcher & Compact Actions */}
         <div className="reports-controls-right">
           <div className="reports-period-control" role="radiogroup" aria-label="Time period">
-            {['today', 'yesterday', 'week', 'month'].map(p => {
+            {['today', 'yesterday', 'week', 'month', 'custom'].map(p => {
               const active = period === p;
               return (
                 <button
@@ -822,7 +910,7 @@ export default function Reports() {
                   className={`reports-period-btn ${active ? 'reports-period-btn--active' : ''}`}
                   onClick={() => setPeriod(p)}
                 >
-                  {p.charAt(0).toUpperCase() + p.slice(1)}
+                  {p === 'custom' ? 'Custom' : p.charAt(0).toUpperCase() + p.slice(1)}
                 </button>
               );
             })}
@@ -830,73 +918,121 @@ export default function Reports() {
 
           <div className="reports-toolbar-divider" />
 
-          <button
-            type="button"
-            className="reports-advisor-btn"
-            onClick={() => setShowAiAdvisor(true)}
-            title="Analyze business with AI Advisor"
-            aria-label="AI Advisor"
-            style={{ padding: '0 10px', height: 32 }}
-          >
-            <Bot size={14} />
-          </button>
-          <button
-            type="button"
-            className="reports-action-btn"
-            onClick={handlePrintDaySummary}
-            title="Print thermal End-of-Day sales summary"
-            style={{ height: 32, padding: '0 9px' }}
-          >
-            <Printer size={13} />
-            <span>Day Print</span>
-          </button>
-          <button
-            type="button"
-            className="reports-action-btn"
-            onClick={handleExportPDF}
-            title="Export reports as PDF"
-            style={{ height: 32, padding: '0 9px' }}
-          >
-            <Download size={13} />
-            <span>PDF</span>
-          </button>
-          <button
-            type="button"
-            className="reports-action-btn"
-            onClick={handleExportCSV}
-            title="Export reports as CSV spreadsheet"
-            style={{ height: 32, padding: '0 9px' }}
-          >
-            <FileSpreadsheet size={13} />
-            <span>CSV</span>
-          </button>
-          {hasMode('tax_reconcile') && (
-            <>
-              <button
-                type="button"
-                className="reports-action-btn"
-                onClick={handleExportTally}
-                title="Export Sales Invoices to Tally ERP 9 / TallyPrime XML"
-                style={{ height: 32, padding: '0 9px' }}
-              >
-                <FileCode size={13} />
-                <span>Tally</span>
-              </button>
-              <button
-                type="button"
-                id="reports-export-gstr1-btn"
-                className="reports-action-btn"
-                onClick={handleExportGstr1}
-                title="Export CA-ready GSTR-1 Slab, B2B/B2CS & SAC Summary"
-                style={{ height: 32, padding: '0 9px' }}
-              >
-                <FileSpreadsheet size={13} />
-                <span>GSTR-1</span>
-              </button>
-            </>
-          )}
+          <div className="reports-actions-group">
+            <button
+              type="button"
+              className="reports-advisor-btn"
+              onClick={() => setShowAiAdvisor(true)}
+              title="Analyze business with AI Advisor"
+              aria-label="AI Advisor"
+              style={{ padding: '0 10px', height: 32 }}
+            >
+              <Bot size={14} />
+            </button>
+            <button
+              type="button"
+              className="reports-action-btn"
+              onClick={handlePrintDaySummary}
+              title="Print thermal End-of-Day sales summary"
+              style={{ height: 32, padding: '0 9px' }}
+            >
+              <Printer size={13} />
+              <span>Day Print</span>
+            </button>
+            <button
+              type="button"
+              className="reports-action-btn"
+              onClick={handleExportPDF}
+              title="Export reports as PDF"
+              style={{ height: 32, padding: '0 9px' }}
+            >
+              <Download size={13} />
+              <span>PDF</span>
+            </button>
+            <button
+              type="button"
+              className="reports-action-btn"
+              onClick={handleExportCSV}
+              title="Export reports as CSV spreadsheet"
+              style={{ height: 32, padding: '0 9px' }}
+            >
+              <FileSpreadsheet size={13} />
+              <span>CSV</span>
+            </button>
+            {hasMode('tax_reconcile') && (
+              <>
+                <button
+                  type="button"
+                  className="reports-action-btn"
+                  onClick={handleExportTally}
+                  title="Export Sales Invoices to Tally ERP 9 / TallyPrime XML"
+                  style={{ height: 32, padding: '0 9px' }}
+                >
+                  <FileCode size={13} />
+                  <span>Tally</span>
+                </button>
+                <button
+                  type="button"
+                  id="reports-export-gstr1-btn"
+                  className="reports-action-btn"
+                  onClick={handleExportGstr1}
+                  title="Export CA-ready GSTR-1 Slab, B2B/B2CS & SAC Summary"
+                  style={{ height: 32, padding: '0 9px' }}
+                >
+                  <FileSpreadsheet size={13} />
+                  <span>GSTR-1</span>
+                </button>
+              </>
+            )}
+          </div>
         </div>
       </div>
+
+      {period === 'custom' && (
+        <div className="card reports-custom-range-bar">
+          <div className="reports-custom-range-inputs">
+            <label className="reports-custom-date-field">
+              <span>From</span>
+              <input
+                type="date"
+                className="form-input"
+                value={customFrom}
+                onChange={e => {
+                  const val = e.target.value;
+                  if (!val) return;
+                  setCustomFrom(val);
+                  if (val > customTo) setCustomTo(val);
+                }}
+              />
+            </label>
+            <label className="reports-custom-date-field">
+              <span>To</span>
+              <input
+                type="date"
+                className="form-input"
+                value={customTo}
+                min={customFrom}
+                onChange={e => {
+                  const val = e.target.value;
+                  if (!val) return;
+                  setCustomTo(val);
+                }}
+              />
+            </label>
+          </div>
+          {customFrom !== customTo && (
+            <button
+              type="button"
+              className="btn btn-secondary"
+              style={{ fontSize: 11.5, padding: '4px 10px', height: 30 }}
+              onClick={() => setCustomTo(customFrom)}
+              title="Set To date equal to From date for a single-day report"
+            >
+              1 Day
+            </button>
+          )}
+        </div>
+      )}
 
       {/* TAB CONTENTS WITH SMOOTH CROSSFADE */}
       <div key={activeTab} className="reports-tab-pane">
@@ -1048,7 +1184,7 @@ export default function Reports() {
               {/* Sales Trend Chart */}
               <div className="card card-padded" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
                 <h3 className="text-title3" style={{ margin: 0 }}>
-                  {(period === 'today' || period === 'yesterday') ? 'Sales by Hour' : 'Daily Sales'}
+                  {activeDateRange.isSingleDay ? 'Sales by Hour' : 'Daily Sales'}
                 </h3>
                 <div style={{ height: 220, position: 'relative', width: '100%', marginTop: 'var(--space-2)' }}>
                   {loading ? (
@@ -1212,6 +1348,66 @@ export default function Reports() {
                     No completed orders for this period
                   </div>
                 )}
+              </div>
+            </div>
+
+            {/* Section 4: Restaurant Growth Insights */}
+            <div className="card card-padded" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                <h3 className="text-title3" style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <Lightbulb size={17} color="var(--color-orange)" />
+                  Growth & Profit Opportunities
+                </h3>
+                <span style={{ fontSize: 11.5, color: 'var(--color-label-tertiary)', fontWeight: 600 }}>
+                  Based on {activeDateRange.label}
+                </span>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 'var(--space-3)' }}>
+                <div style={{ padding: 'var(--space-3)', background: 'var(--color-bg)', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-separator)' }}>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--color-accent)', textTransform: 'uppercase' }}>Upsell & Combo Potential</div>
+                  <div style={{ fontSize: 16, fontWeight: 800, marginTop: 4 }}>{growthInsights.singleItemPct}% single-item orders</div>
+                  <p style={{ fontSize: 12, color: 'var(--color-label-secondary)', margin: '4px 0 0' }}>
+                    {growthInsights.singleItemPct >= 40
+                      ? 'High upside: suggest a drink, side, or dessert combo at checkout to lift avg bill.'
+                      : 'Strong multi-item baskets! Keep featuring add-on modifiers.'}
+                  </p>
+                </div>
+
+                <div style={{ padding: 'var(--space-3)', background: 'var(--color-bg)', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-separator)' }}>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--color-green)', textTransform: 'uppercase' }}>Menu Star vs Slow Movers</div>
+                  <div style={{ fontSize: 15, fontWeight: 800, marginTop: 4, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    {growthInsights.topSeller ? `${growthInsights.topSeller.emoji} ${growthInsights.topSeller.name}` : 'No item sales yet'}
+                  </div>
+                  <p style={{ fontSize: 12, color: 'var(--color-label-secondary)', margin: '4px 0 0' }}>
+                    {slowMovers.length > 0
+                      ? `${slowMovers.length} menu item${slowMovers.length === 1 ? '' : 's'} had 0 sales — consider a special or trimming.`
+                      : 'Every active menu item sold in this period.'}
+                  </p>
+                </div>
+
+                <div style={{ padding: 'var(--space-3)', background: 'var(--color-bg)', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-separator)' }}>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--color-purple)', textTransform: 'uppercase' }}>Peak & Off-Peak Staffing</div>
+                  <div style={{ fontSize: 15, fontWeight: 800, marginTop: 4 }}>
+                    {peakHour && peakHour.count > 0 ? `Peak: ${peakHour.label}` : 'No peak data yet'}
+                  </div>
+                  <p style={{ fontSize: 12, color: 'var(--color-label-secondary)', margin: '4px 0 0' }}>
+                    {slowHour
+                      ? `Slowest hour: ${slowHour.label} (${slowHour.count} orders) — ideal for happy-hour promos.`
+                      : 'Run a wider date range to spot quiet hours for promos.'}
+                  </p>
+                </div>
+
+                <div style={{ padding: 'var(--space-3)', background: 'var(--color-bg)', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-separator)' }}>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: growthInsights.leakagePct > 5 ? 'var(--color-red)' : 'var(--color-orange)', textTransform: 'uppercase' }}>
+                    Discounts & Voids Watch
+                  </div>
+                  <div style={{ fontSize: 16, fontWeight: 800, marginTop: 4 }}>
+                    {formatCurrency(growthInsights.totalLeakage, currency)} ({growthInsights.leakagePct}%)
+                  </div>
+                  <p style={{ fontSize: 12, color: 'var(--color-label-secondary)', margin: '4px 0 0' }}>
+                    {leakageStats.voidCount} void/cancelled · {formatCurrency(leakageStats.discountsGiven, currency)} in discounts.
+                  </p>
+                </div>
               </div>
             </div>
           </div>
