@@ -21895,32 +21895,34 @@ html.dark .settings-nav-item.active .settings-nav-icon {
 
 /* Light Theme States */
 :root:not([data-theme="dark"]) .table-compact-card.free {
-  background: var(--color-bg-elevated, #ffffff);
-  border: 1.5px solid var(--border-default, #e2e8f0) !important;
+  background: var(--surface-card, #ffffff);
+  border: 1.5px solid var(--border-default, #cbd5e1) !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05) !important;
 }
 
 :root:not([data-theme="dark"]) .table-compact-card.free:hover {
-  border-color: var(--accent-primary, #0051c3) !important;
-  box-shadow: 0 4px 12px rgba(0, 81, 195, 0.1) !important;
+  border-color: var(--accent-primary, #2563eb) !important;
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.12) !important;
 }
 
 :root:not([data-theme="dark"]) .table-compact-card.occupied {
-  background: rgba(2, 132, 199, 0.08);
-  border: 1.5px solid rgba(2, 132, 199, 0.35) !important;
+  background: #fff1f2;
+  border: 1.5px solid #fda4af !important;
+  box-shadow: 0 1px 2px rgba(225, 29, 72, 0.06) !important;
 }
 
 :root:not([data-theme="dark"]) .table-compact-card.occupied:hover {
-  border-color: #0284c7 !important;
-  box-shadow: 0 4px 12px rgba(2, 132, 199, 0.16) !important;
+  border-color: #e11d48 !important;
+  box-shadow: 0 4px 12px rgba(225, 29, 72, 0.15) !important;
 }
 
 :root:not([data-theme="dark"]) .table-compact-card.reserved {
   background: #fffbeb;
-  border: 1.5px solid #fde68a !important;
+  border: 1.5px solid #fcd34d !important;
 }
 
 :root:not([data-theme="dark"]) .table-compact-card.ready {
-  background: #f0fdf4;
+  background: #ecfdf5;
   border: 1.5px solid #10b981 !important;
   animation: tableReadyPulseGlow 2.2s infinite ease-in-out;
 }
@@ -22216,6 +22218,7 @@ html.dark .settings-nav-item.active .settings-nav-icon {
   overflow-x: hidden;
   padding: 14px 18px 24px;
   box-sizing: border-box;
+  background: var(--surface-canvas, #f1f5f9);
 }
 
 .table-select-grid-animated {
@@ -22277,12 +22280,15 @@ html.dark .settings-nav-item.active .settings-nav-icon {
   justify-content: center;
   padding: 0 !important;
   cursor: pointer;
+  background: var(--surface-subtle, #f1f5f9);
+  border: 1px solid var(--border-default, #cbd5e1);
+  color: var(--text-secondary, #334155);
 }
 
 .table-select-controls {
   padding: 10px 14px;
-  border-bottom: 1px solid var(--color-separator);
-  background: var(--color-bg-elevated, var(--color-bg));
+  border-bottom: 1px solid var(--border-default, #e2e8f0);
+  background: var(--surface-card, #ffffff);
   display: flex;
   flex-direction: row;
   flex-wrap: wrap;
@@ -22364,6 +22370,16 @@ html.dark .settings-nav-item.active .settings-nav-icon {
   font-size: 13.5px !important;
   border-radius: 9px !important;
   box-sizing: border-box;
+  background: var(--surface-subtle, #f1f5f9) !important;
+  border: 1px solid var(--border-default, #cbd5e1) !important;
+  color: var(--text-primary, #0f172a) !important;
+}
+
+.table-select-search-input:focus {
+  background: var(--surface-card, #ffffff) !important;
+  border-color: var(--accent-primary, #2563eb) !important;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12) !important;
+  outline: none !important;
 }
 
 .table-select-search-clear {
@@ -22393,9 +22409,9 @@ html.dark .settings-nav-item.active .settings-nav-icon {
   min-height: 36px;
   padding: 0 12px;
   border-radius: 9px;
-  border: 1px solid var(--color-separator);
-  background: var(--color-bg-elevated);
-  color: var(--color-label-secondary);
+  border: 1px solid var(--border-default, #cbd5e1);
+  background: var(--surface-subtle, #f8fafc);
+  color: var(--text-secondary, #334155);
   font-size: 12.5px;
   font-weight: 600;
   white-space: nowrap;
@@ -22501,13 +22517,13 @@ html.dark .settings-nav-item.active .settings-nav-icon {
 }
 
 .table-select-zones-strip {
-  padding: 6px 14px;
+  padding: 8px 14px;
   display: flex;
   align-items: center;
   gap: 6px;
   overflow-x: auto;
-  border-bottom: 1px solid var(--color-separator);
-  background: var(--color-bg);
+  border-bottom: 1px solid var(--border-default, #e2e8f0);
+  background: var(--surface-subtle, #f8fafc);
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
   flex-shrink: 0;
@@ -22518,13 +22534,13 @@ html.dark .settings-nav-item.active .settings-nav-icon {
 }
 
 .table-zone-chip {
-  height: 26px;
-  min-height: 26px;
-  padding: 0 10px;
+  height: 28px;
+  min-height: 28px;
+  padding: 0 12px;
   border-radius: 999px;
-  border: 1px solid var(--color-separator);
-  background: transparent;
-  color: var(--color-label-secondary);
+  border: 1px solid var(--border-default, #cbd5e1);
+  background: var(--surface-card, #ffffff);
+  color: var(--text-secondary, #475569);
   font-size: 11.5px;
   font-weight: 600;
   cursor: pointer;
@@ -22534,9 +22550,9 @@ html.dark .settings-nav-item.active .settings-nav-icon {
 }
 
 .table-zone-chip.active {
-  background: color-mix(in srgb, var(--accent-primary, #0051c3) 12%, transparent);
-  border-color: var(--accent-primary, #0051c3);
-  color: var(--accent-primary, #0051c3);
+  background: var(--accent-primary, #2563eb);
+  border-color: var(--accent-primary, #2563eb);
+  color: #ffffff;
   font-weight: 700;
 }
 
@@ -36467,17 +36483,17 @@ html.dark .form-input.open-item-text-input {
   font-weight: 500;
   border-radius: 12px !important;
   padding: 0 16px !important;
-  border: none !important;
+  border: 1px solid var(--border-default, #cbd5e1) !important;
   box-shadow: none !important;
-  background-color: var(--surface-canvas) !important;
+  background-color: var(--surface-subtle, #f8fafc) !important;
 }
 
 .open-item-text-input:focus,
 [data-theme="dark"] .form-input.open-item-text-input:focus,
 html.dark .form-input.open-item-text-input:focus {
-  border: none !important;
-  box-shadow: 0 0 0 2px var(--accent-primary) !important;
-  background-color: var(--surface-canvas) !important;
+  border-color: var(--accent-primary, #2563eb) !important;
+  box-shadow: 0 0 0 2px var(--accent-primary-tint, rgba(37, 99, 235, 0.18)) !important;
+  background-color: var(--surface-card, #ffffff) !important;
 }
 
 .open-item-recent-row {
@@ -36547,19 +36563,21 @@ html.dark .form-input.open-item-text-input:focus {
 .open-item-qty-box {
   height: 54px;
   border-radius: 12px;
-  background: var(--surface-canvas);
-  border: none;
+  background: var(--surface-subtle, #f8fafc);
+  border: 1px solid var(--border-default, #cbd5e1);
   display: flex;
   align-items: center;
   padding: 0 14px;
   gap: 8px;
   cursor: pointer;
-  transition: box-shadow 0.14s ease, background-color 0.14s ease;
+  transition: box-shadow 0.14s ease, border-color 0.14s ease, background-color 0.14s ease;
 }
 
 .open-item-num-box.is-active,
 .open-item-qty-box.is-active {
-  box-shadow: 0 0 0 2px var(--accent-primary);
+  border-color: var(--accent-primary, #2563eb);
+  background: var(--surface-card, #ffffff);
+  box-shadow: 0 0 0 2px var(--accent-primary-tint, rgba(37, 99, 235, 0.18));
 }
 
 .open-item-currency {
@@ -36620,8 +36638,8 @@ html.dark .form-input.open-item-text-input:focus {
   width: 38px;
   height: 38px;
   border-radius: 9px;
-  border: none;
-  background: var(--surface-card);
+  border: 1px solid var(--border-default, #cbd5e1);
+  background: var(--surface-card, #ffffff);
   color: var(--text-primary);
   display: inline-flex;
   align-items: center;
@@ -36641,6 +36659,39 @@ html.dark .form-input.open-item-text-input:focus {
   font-variant-numeric: tabular-nums;
 }
 
+.open-item-routing-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.open-item-routing-btn {
+  height: 40px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border-default, #cbd5e1);
+  background: var(--surface-subtle, #f8fafc);
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: all 0.12s ease;
+}
+
+.open-item-routing-btn:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.open-item-routing-btn.active {
+  background: var(--accent-primary-tint, rgba(37, 99, 235, 0.12));
+  border-color: var(--accent-primary, #2563eb);
+  color: var(--accent-primary, #2563eb);
+}
+
 .open-item-summary {
   margin-top: auto;
   display: flex;
@@ -36649,8 +36700,8 @@ html.dark .form-input.open-item-text-input:focus {
   gap: 12px;
   padding: 12px 14px;
   border-radius: 12px;
-  background: var(--surface-canvas);
-  border: none;
+  background: var(--surface-subtle, #f1f5f9);
+  border: 1px solid var(--border-default, #e2e8f0);
 }
 
 .open-item-summary-left {
@@ -36686,8 +36737,8 @@ html.dark .form-input.open-item-text-input:focus {
 }
 
 .open-item-pad-col {
-  background: var(--surface-canvas);
-  border: none;
+  background: var(--surface-subtle, #f1f5f9);
+  border: 1px solid var(--border-default, #e2e8f0);
   border-radius: 16px;
   padding: 14px;
   display: flex;
@@ -36706,8 +36757,8 @@ html.dark .form-input.open-item-text-input:focus {
   display: inline-flex;
   padding: 3px;
   border-radius: 9px;
-  background: var(--surface-card);
-  border: none;
+  background: var(--surface-card, #ffffff);
+  border: 1px solid var(--border-default, #cbd5e1);
   gap: 3px;
 }
 
@@ -36729,8 +36780,8 @@ html.dark .form-input.open-item-text-input:focus {
 }
 
 .open-item-clear-btn {
-  background: var(--surface-card);
-  border: none;
+  background: var(--surface-card, #ffffff);
+  border: 1px solid var(--border-default, #cbd5e1);
   border-radius: 8px;
   padding: 6px 11px;
   font-size: 12px;
@@ -36753,8 +36804,8 @@ html.dark .form-input.open-item-text-input:focus {
   flex: 1;
   height: 38px;
   border-radius: 9px;
-  border: none;
-  background: var(--surface-card);
+  border: 1px solid var(--border-default, #cbd5e1);
+  background: var(--surface-card, #ffffff);
   color: var(--text-secondary);
   font-size: 13px;
   font-weight: 700;
@@ -36765,6 +36816,7 @@ html.dark .form-input.open-item-text-input:focus {
 .open-item-preset-btn:hover,
 .open-item-preset-btn.active {
   background: var(--accent-primary-tint);
+  border-color: var(--accent-primary, #2563eb);
   color: var(--accent-primary);
 }
 
@@ -36777,8 +36829,9 @@ html.dark .form-input.open-item-text-input:focus {
 .open-item-key {
   height: 56px;
   border-radius: 12px;
-  border: none;
-  background: var(--surface-card);
+  border: 1px solid var(--border-default, #cbd5e1);
+  background: var(--surface-card, #ffffff);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
   color: var(--text-primary);
   font-size: 20px;
   font-weight: 750;
