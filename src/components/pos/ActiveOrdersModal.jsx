@@ -7,7 +7,7 @@ import { formatCurrency } from '../../utils/formatCurrency';
 import { printReceipt } from '../../utils/print';
 import { splitItemModifiersForBill } from '../../utils/taxUtils';
 import { sendWhatsAppReceipt } from '../../services/whatsappService';
-import { getOrderElapsedSeconds, getOrderTimestampMs } from '../../utils/timezoneUtils';
+import { getOrderElapsedSeconds, getOrderTimestampMs, formatElapsedMinutes } from '../../utils/timezoneUtils';
 import { collection, query, where, getDocs, orderBy, limit, doc, updateDoc } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { 
@@ -1363,7 +1363,7 @@ export default function ActiveOrdersModal({
                                   </span>
                                 </div>
                                 <span className="orders-split-time" style={{ fontSize: 13.5, fontWeight: 800, color: elapsedMins > 25 ? 'var(--danger)' : (elapsedMins > 15 ? 'var(--warning)' : 'var(--success)'), flexShrink: 0 }}>
-                                  {elapsedMins}m
+                                  {formatElapsedMinutes(elapsedMins)}
                                 </span>
                               </div>
                             </button>
@@ -1727,7 +1727,7 @@ export default function ActiveOrdersModal({
                                     fontWeight: elapsedMins > 15 ? 800 : 600,
                                     color: elapsedMins > 25 ? '#ef4444' : (elapsedMins > 15 ? '#f59e0b' : '#10b981')
                                   }} title={`Placed at ${formatOrderTime(order)}`}>
-                                    <Clock size={11} /> {elapsedMins}m
+                                    <Clock size={11} /> {formatElapsedMinutes(elapsedMins)}
                                   </span>
                                 </td>
 
@@ -1778,7 +1778,7 @@ export default function ActiveOrdersModal({
                                     {/* Mobile-only compact subtitle with timer and status */}
                                     <div className="orders-mobile-sub">
                                       <span style={{ fontSize: 11, fontWeight: 700, color: elapsedMins > 25 ? '#ef4444' : (elapsedMins > 15 ? '#f59e0b' : '#10b981') }}>
-                                        ⏱️ {elapsedMins >= 60 ? `${Math.floor(elapsedMins / 60)}h ${elapsedMins % 60}m` : `${elapsedMins}m`}
+                                        ⏱️ {formatElapsedMinutes(elapsedMins)}
                                       </span>
                                       <span className={`badge ${isReady ? 'badge-green' : (order.status === 'completed' && isUnpaid ? 'badge-red' : 'badge-yellow')}`} style={{ fontSize: 10, padding: '1px 6px' }}>
                                         {needsApproval ? 'Needs Approval' : isReady ? 'READY' : (order.status === 'completed' && isUnpaid ? 'SERVED DUE' : isServed ? 'Served' : isPreparing ? 'Preparing' : 'In Kitchen')}
@@ -2328,7 +2328,7 @@ export default function ActiveOrdersModal({
                                   <span>{itemsCount} items</span>
                                   <span>•</span>
                                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, color: elapsedMins > 25 ? '#dc2626' : (elapsedMins > 15 ? '#d97706' : 'var(--color-label-secondary)'), fontWeight: elapsedMins > 15 ? 700 : 500 }}>
-                                    <Clock size={11} /> {elapsedMins}m
+                                    <Clock size={11} /> {formatElapsedMinutes(elapsedMins)}
                                   </span>
                                   {displayCustomerName && (
                                     <>

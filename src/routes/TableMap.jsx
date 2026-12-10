@@ -22,7 +22,7 @@ import {
 import ActiveOrdersModal from '../components/pos/ActiveOrdersModal';
 import { useWakeLock } from '../hooks/useWakeLock';
 import { useThemeStore } from '../stores/themeStore';
-import { getOrderElapsedSeconds, getOrderTimestampMs } from '../utils/timezoneUtils';
+import { getOrderElapsedSeconds, getOrderTimestampMs, formatElapsedMinutes } from '../utils/timezoneUtils';
 import ThemeToggle from '../components/shared/ThemeToggle';
 import './admin/FloorPlanEditor.css';
 
@@ -1069,7 +1069,7 @@ export default function TableMap() {
                   title={formatElapsed(elapsedMins)}
                 >
                   <Clock size={10} />
-                  <span>{elapsedMins < 60 ? `${elapsedMins}m` : `${Math.floor(elapsedMins / 60)}h`}</span>
+                  <span>{formatElapsedMinutes(elapsedMins)}</span>
                 </span>
               )}
             </div>

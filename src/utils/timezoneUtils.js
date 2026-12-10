@@ -189,6 +189,17 @@ export function formatCutoffHourLabel(cutoffHour = 4) {
   return `${hour}:00 AM`;
 }
 
+export function formatElapsedMinutes(totalMins) {
+  const mins = Math.max(0, Math.floor(Number(totalMins) || 0));
+  if (mins < 60) return `${mins}m`;
+  const hrs = Math.floor(mins / 60);
+  const remMins = mins % 60;
+  if (hrs < 24) return remMins > 0 ? `${hrs}h ${remMins}m` : `${hrs}h`;
+  const days = Math.floor(hrs / 24);
+  const remHrs = hrs % 24;
+  return remHrs > 0 ? `${days}d ${remHrs}h` : `${days}d`;
+}
+
 function toLocalDateKey(d) {
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, '0');
