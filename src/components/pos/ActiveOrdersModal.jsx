@@ -175,8 +175,9 @@ export default function ActiveOrdersModal({
   const [activeTableMenuOrderId, setActiveTableMenuOrderId] = useState(null);
   const [movingTableId, setMovingTableId] = useState(null);
 
-  // Primary navigation: 'open' | 'completed' | 'voids'
+  // Primary navigation: 'open' | 'cooking' | 'completed' | 'voids'
   const [activeTab, setActiveTab] = useState('open');
+  const hasAppliedSmartDefaultRef = useRef(false);
   // View mode in Open Orders: 'split' (Master-Detail Reference Hub) | 'table' | 'cards'
   const [viewMode, setViewModeState] = useState(() => {
     try {
@@ -372,8 +373,8 @@ export default function ActiveOrdersModal({
       .filter(o => {
         if (['cancelled', 'void', 'billed', 'merged'].includes(o.status)) return false;
         if (o.status === 'completed' && isOrderPaid(o)) return false;
-        // Early-paid Takeaway/Delivery orders still cooking stay in KDS & Paid tab — only reappear in Open once Kitchen marks Ready
-        if (isOrderPaid(o) && o.type !== 'dine-in' && ['pending', 'preparing'].includes(o.status)) {
+        // Early-paid Counter/Takeaway/Delivery orders still cooking stay in KDS & Cooking filter — only reappear in Open once Kitchen marks Ready
+        if (isOrderPaid(o) && !o.tableId && ['pending', 'preparing'].includes(o.status)) {
           return false;
         }
         return true;
@@ -414,6 +415,30 @@ export default function ActiveOrdersModal({
     return runningOrders.filter(o => o.status === 'ready').length;
   }, [runningOrders]);
 
+  const cookingPaidOrders = useMemo(() => {
+    const overrides = settledOrderOverrides || {};
+    return (activeOrders || [])
+      .map(o => (overrides[o.id] ? { ...o, ...overrides[o.id] } : o))
+      .filter(o => isOrderPaid(o) && !o.tableId && ['pending', 'preparing'].includes(o.status));
+  }, [activeOrders, settledOrderOverrides]);
+
+  const cookingCount = cookingPaidOrders.length;
+
+  useEffect(() => {
+    if (!isOpen) {
+      hasAppliedSmartDefaultRef.current = false;
+      return;
+    }
+    if (!hasAppliedSmartDefaultRef.current) {
+      hasAppliedSmartDefaultRef.current = true;
+      if ((!initialFilter || initialFilter === 'all') && runningOrders.length === 0 && cookingCount > 0) {
+        setActiveTab('cooking');
+      } else {
+        setActiveTab('open');
+      }
+    }
+  }, [isOpen, initialFilter, runningOrders.length, cookingCount]);
+
   const onlineOrders = useMemo(() => {
     return runningOrders.filter(o => classifyOrderChannel(o).isOnline);
   }, [runningOrders]);
@@ -445,6 +470,18 @@ export default function ActiveOrdersModal({
   // Filtered dataset according to active tab and search
   const displayedOrders = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
+
+    if (activeTab === 'cooking') {
+      return cookingPaidOrders.filter(o => {
+        if (!q) return true;
+        const matchToken = o.token && String(o.token).includes(q);
+        const matchTable = o.tableName && o.tableName.toLowerCase().includes(q);
+        const matchCust = o.customerName && o.customerName.toLowerCase().includes(q);
+        const matchPhone = o.customerPhone && o.customerPhone.includes(q);
+        const matchId = o.id && o.id.toLowerCase().includes(q);
+        return matchToken || matchTable || matchCust || matchPhone || matchId;
+      });
+    }
 
     if (activeTab === 'open') {
       const filtered = runningOrders.filter(o => {
@@ -498,7 +535,7 @@ export default function ActiveOrdersModal({
     }
 
     return [];
-  }, [activeTab, runningOrders, completedOrders, voidOrders, filterType, searchQuery]);
+  }, [activeTab, runningOrders, cookingPaidOrders, completedOrders, voidOrders, filterType, searchQuery]);
 
   const selectedOrder = useMemo(() => {
     if (!displayedOrders.length) return null;
@@ -758,7 +795,7 @@ export default function ActiveOrdersModal({
 
   return (
     <div
-      className={`orders-modal-root ${(activeTab === 'open' && viewMode === 'split' || activeTab === 'completed') && mobileDetailOpen ? 'is-mobile-detail-open' : ''}`}
+      className={`orders-modal-root ${((activeTab === 'open' || activeTab === 'cooking') && viewMode === 'split' || activeTab === 'completed') && mobileDetailOpen ? 'is-mobile-detail-open' : ''}`}
       style={{
         position: 'fixed',
         inset: 0,
@@ -807,7 +844,7 @@ export default function ActiveOrdersModal({
             </button>
           </div>
 
-          {/* 3 Segmented Status Tabs */}
+          {/* Order Views Segmented Tabs */}
           <div className="orders-segmented-tabs" aria-label="Order views">
             <button
               type="button"
@@ -819,6 +856,20 @@ export default function ActiveOrdersModal({
               <span>Open</span>
               <span className="orders-tab-badge">{runningOrders.length}</span>
             </button>
+
+            {(cookingCount > 0 || activeTab === 'cooking') && (
+              <button
+                type="button"
+                aria-pressed={activeTab === 'cooking'}
+                aria-label={`Cooking (${cookingCount})`}
+                title="Paid orders currently cooking in kitchen"
+                className={`orders-seg-tab ${activeTab === 'cooking' ? 'active' : ''}`}
+                onClick={() => { setActiveTab('cooking'); setMobileDetailOpen(false); }}
+              >
+                <span>Cooking</span>
+                <span className="orders-tab-badge secondary">{cookingCount}</span>
+              </button>
+            )}
 
             {!isFloorStaff && (
             <>
@@ -859,7 +910,7 @@ export default function ActiveOrdersModal({
                   aria-haspopup="menu"
                   aria-expanded={showChannelMenu}
                   aria-label="Filter by order type"
-                  className={`orders-filter-chip ${filterType !== 'all' ? 'is-active' : ''}`}
+                  className={`orders-filter-chip ${['dine-in', 'takeaway', 'delivery', 'online'].includes(filterType) ? 'is-active' : ''}`}
                   style={{ gap: 6 }}
                 >
                   <span>
@@ -946,7 +997,7 @@ export default function ActiveOrdersModal({
                 </button>
               )}
             </div>
-          ) : (
+          ) : (activeTab === 'completed' || activeTab === 'voids') ? (
             <div className="orders-filter-pills" role="group" aria-label="Date range">
               {HISTORY_RANGES.map(r => (
                 <button
@@ -960,7 +1011,7 @@ export default function ActiveOrdersModal({
                 </button>
               ))}
             </div>
-          )}
+          ) : null}
         </div>
 
         <div className="orders-topbar-right">
@@ -970,7 +1021,7 @@ export default function ActiveOrdersModal({
               <input
                 type="text"
                 autoFocus
-                placeholder={activeTab === 'open' ? 'Search #, table...' : 'Search order #...'}
+                placeholder={(activeTab === 'open' || activeTab === 'cooking') ? 'Search #, table...' : 'Search order #...'}
                 value={searchQuery}
                 onChange={e => setSearchQuery(e.target.value)}
                 className="form-input orders-search-input"
@@ -1017,7 +1068,7 @@ export default function ActiveOrdersModal({
             </button>
           )}
 
-          {activeTab === 'open' && (
+          {(activeTab === 'open' || activeTab === 'cooking') && (
             <>
               {!isFloorStaff && (
               <button
@@ -1101,7 +1152,7 @@ export default function ActiveOrdersModal({
 
       {/* Order List / Table Body */}
       <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>
-        {activeTab !== 'open' && (
+        {(activeTab === 'completed' || activeTab === 'voids') && (
           <div style={{ fontSize: 12, color: 'var(--color-label-secondary)', fontWeight: 600, padding: '8px 18px 0' }}>
             {(() => {
               const rangeSummary = HISTORY_RANGES.find(r => r.key === historyRange)?.summary || 'today';
@@ -1127,7 +1178,15 @@ export default function ActiveOrdersModal({
               flex: 1,
               gap: 10
             }}>
-              {activeTab === 'open' ? (
+              {activeTab === 'cooking' ? (
+                <div className="orders-empty-card">
+                  <div className="orders-empty-icon" aria-hidden="true">
+                    <ChefHat size={20} strokeWidth={1.8} />
+                  </div>
+                  <div className="orders-empty-title">No orders cooking</div>
+                  <div className="orders-empty-desc">Paid orders currently in kitchen appear here until Ready.</div>
+                </div>
+              ) : activeTab === 'open' ? (
                 <div className="orders-empty-card">
                   <div className="orders-empty-icon" aria-hidden="true">
                     {(searchQuery.trim() || filterType !== 'all')
@@ -1194,8 +1253,8 @@ export default function ActiveOrdersModal({
             </div>
           ) : (
             <>
-              {/* TAB 1: OPEN ORDERS */}
-              {activeTab === 'open' && (
+              {/* TAB 1: OPEN / COOKING ORDERS */}
+              {(activeTab === 'open' || activeTab === 'cooking') && (
                 <>
                   {/* MODE 0: MASTER–DETAIL SPLIT HUB (Square / Toast Reference Standard) */}
                   {viewMode === 'split' && (

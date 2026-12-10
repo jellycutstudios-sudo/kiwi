@@ -1,8 +1,8 @@
 import { useState, useMemo, useRef, useEffect } from 'react';
 import { 
-  X, Split, Users, Armchair, Check, CheckCircle2, 
+  X, Split, Users, Check, CheckCircle2, 
   Printer, CreditCard, Banknote, Smartphone, Plus, Minus, 
-  ArrowRightLeft, Coins, Sparkles
+  ArrowRightLeft, Coins, Sparkles, QrCode
 } from 'lucide-react';
 import { formatCurrency } from '../../utils/formatCurrency';
 import { 
@@ -32,15 +32,22 @@ export default function SplitBillModal({
   editingOrderId,
   settledChecks = [],
   onSettleCheck,
+  onSettleMixedPayment,
   onCompleteOrder
 }) {
 
-  // Split Modes: 'seat' | 'even' | 'custom'
-  const [splitMode, setSplitMode] = useState('seat');
+  // Split Modes: 'mixed' (Split Payment - default) | 'even' (N Ways) | 'custom' (Split by Items)
+  const [splitMode, setSplitMode] = useState('mixed');
   const [numEvenGuests, setNumEvenGuests] = useState(2);
-  const [sharedHandling, setSharedHandling] = useState('separate'); // 'separate' | 'distribute'
   const [activePayingCheckId, setActivePayingCheckId] = useState(null);
   const [movingItemContext, setMovingItemContext] = useState(null); // { item, fromCheckId }
+  const [isSettlingMixed, setIsSettlingMixed] = useState(false);
+
+  // Mixed Tender rows (default: UPI + Card, 1-tap switchable to Cash/UPI/Card)
+  const [mixedLegs, setMixedLegs] = useState([
+    { id: 'leg-1', method: 'upi', amount: '' },
+    { id: 'leg-2', method: 'card', amount: '' },
+  ]);
 
   // Smart Terminal Live Dispatch State
   const isMountedRef = useRef(true);
@@ -70,16 +77,15 @@ export default function SplitBillModal({
     });
   }, [items, restaurant, orderDiscount, orderDiscountType, orderSubtotal]);
 
-  // Generate initial seat checks or custom checks state
+  // Generate initial checks for Split by Items (Check 1 + empty Check 2 ready for instant item move)
   const [customChecks, setCustomChecks] = useState(() => {
     const seatInitial = createSeatChecks(items, {
       restaurant,
       orderDiscount,
       orderDiscountType,
-      sharedHandling
+      sharedHandling: 'separate'
     });
-    // Re-apply any previously settled checks
-    return seatInitial.map(chk => {
+    const baseChecks = seatInitial.map(chk => {
       const settled = settledChecks.find(s => s.checkId === chk.id || (s.seatNumber != null && s.seatNumber === chk.seatNumber));
       if (settled) {
         return {
@@ -91,6 +97,27 @@ export default function SplitBillModal({
       }
       return chk;
     });
+    if (baseChecks.length === 1) {
+      return [
+        baseChecks[0],
+        {
+          id: 'check-custom-2',
+          checkNumber: 2,
+          title: 'Check 2',
+          seatNumber: null,
+          items: [],
+          subtotal: 0,
+          taxTotal: 0,
+          serviceChargeAmount: 0,
+          discountAmount: 0,
+          total: 0,
+          isPaid: false,
+          paidAt: null,
+          paymentDetails: null
+        }
+      ];
+    }
+    return baseChecks;
   });
 
   // Even split checks calculation
@@ -117,23 +144,71 @@ export default function SplitBillModal({
   }, [splitMode, evenChecks, customChecks]);
 
   // Financial summary
-  const totalPaid = useMemo(() => getTotalPaid(currentChecks), [currentChecks]);
-  const remainingDue = useMemo(() => getRemainingBalance(currentChecks), [currentChecks]);
+  const checkTotalPaid = useMemo(() => getTotalPaid(currentChecks), [currentChecks]);
+  const checkRemainingDue = useMemo(() => getRemainingBalance(currentChecks), [currentChecks]);
   const isOrderFullyPaid = useMemo(() => areAllChecksSettled(currentChecks), [currentChecks]);
+
+  const mixedEnteredTotal = useMemo(() => {
+    return Math.round(mixedLegs.reduce((sum, leg) => sum + Math.max(0, Number(leg.amount) || 0), 0) * 100) / 100;
+  }, [mixedLegs]);
+  const mixedRemaining = useMemo(() => {
+    return Math.round(Math.max(0, overallTotals.total - mixedEnteredTotal) * 100) / 100;
+  }, [overallTotals.total, mixedEnteredTotal]);
+  const mixedChange = useMemo(() => {
+    return Math.round(Math.max(0, mixedEnteredTotal - overallTotals.total) * 100) / 100;
+  }, [overallTotals.total, mixedEnteredTotal]);
+
+  const totalPaid = splitMode === 'mixed' ? mixedEnteredTotal : checkTotalPaid;
+  const remainingDue = splitMode === 'mixed' ? mixedRemaining : checkRemainingDue;
 
   if (!isOpen) return null;
 
-  // Handle switching shared items rule in seat mode
-  const handleToggleSharedHandling = (mode) => {
+  const handleUpdateMixedLeg = (legId, patch) => {
+    setMixedLegs(prev => prev.map(l => (l.id === legId ? { ...l, ...patch } : l)));
+  };
+
+  const handleFillRemaining = (legId) => {
     hapticTap('light');
-    setSharedHandling(mode);
-    const newSeatChecks = createSeatChecks(items, {
-      restaurant,
-      orderDiscount,
-      orderDiscountType,
-      sharedHandling: mode
+    setMixedLegs(prev => {
+      const otherSum = prev.reduce((s, l) => (l.id === legId ? s : s + Math.max(0, Number(l.amount) || 0)), 0);
+      const fillAmt = Math.max(0, Math.round((overallTotals.total - otherSum) * 100) / 100);
+      return prev.map(l => (l.id === legId ? { ...l, amount: fillAmt > 0 ? String(fillAmt) : '' } : l));
     });
-    setCustomChecks(newSeatChecks);
+  };
+
+  const handleAddMixedLeg = () => {
+    hapticTap('light');
+    setMixedLegs(prev => [
+      ...prev,
+      { id: `leg-${Date.now()}`, method: 'cash', amount: mixedRemaining > 0 ? String(mixedRemaining) : '' }
+    ]);
+  };
+
+  const handleRemoveMixedLeg = (legId) => {
+    hapticTap('light');
+    setMixedLegs(prev => (prev.length <= 2 ? prev : prev.filter(l => l.id !== legId)));
+  };
+
+  const handleConfirmMixedPayment = async () => {
+    const validLegs = mixedLegs
+      .map(l => ({ method: l.method, amount: Math.round((Number(l.amount) || 0) * 100) / 100 }))
+      .filter(l => l.amount > 0);
+    if (validLegs.length === 0 || mixedEnteredTotal < overallTotals.total - 0.01) {
+      toast.error(`Please enter full ${formatCurrency(overallTotals.total, currency)} across payment methods`);
+      return;
+    }
+    if (isSettlingMixed) return;
+    setIsSettlingMixed(true);
+    hapticTap('heavy');
+    try {
+      if (onSettleMixedPayment) {
+        await onSettleMixedPayment(validLegs);
+      } else {
+        onClose();
+      }
+    } finally {
+      if (isMountedRef.current) setIsSettlingMixed(false);
+    }
   };
 
   // Add a blank new check in custom mode
@@ -334,10 +409,10 @@ export default function SplitBillModal({
           <div className="pos-split-header-left">
             <div className="pos-split-badge">
               <Split size={14} className="pos-split-badge-icon" />
-              <span>Seat & Bill Splitter</span>
+              <span>Split Bill & Payment</span>
             </div>
             <h2 id="split-modal-title" className="pos-split-title">
-              {tableName ? `Table ${tableName}` : 'Dine-In Check'}
+              {tableName ? `Table ${tableName}` : 'Current Order'}
               <span className="pos-split-item-count">({items.reduce((s, i) => s + i.qty, 0)} items)</span>
             </h2>
           </div>
@@ -348,7 +423,7 @@ export default function SplitBillModal({
               <span className="split-stat-val val--total">{formatCurrency(overallTotals.total, currency)}</span>
             </div>
             <div className="split-stat-box">
-              <span className="split-stat-label">Paid So Far</span>
+              <span className="split-stat-label">{splitMode === 'mixed' ? 'Entered' : 'Paid So Far'}</span>
               <span className="split-stat-val val--paid">{formatCurrency(totalPaid, currency)}</span>
             </div>
             <div className="split-stat-box">
@@ -372,17 +447,17 @@ export default function SplitBillModal({
             <div
               className="pos-split-glider"
               style={{
-                transform: `translate3d(calc(${splitMode === 'seat' ? 0 : splitMode === 'even' ? 1 : 2} * (100% + 4px)), 0, 0)`
+                transform: `translate3d(calc(${splitMode === 'mixed' ? 0 : splitMode === 'even' ? 1 : 2} * (100% + 4px)), 0, 0)`
               }}
               aria-hidden="true"
             />
             <button
               type="button"
-              className={`pos-split-tab ${splitMode === 'seat' ? 'active' : ''}`}
-              onClick={() => { hapticTap('light'); setSplitMode('seat'); }}
+              className={`pos-split-tab ${splitMode === 'mixed' ? 'active' : ''}`}
+              onClick={() => { hapticTap('light'); setSplitMode('mixed'); }}
             >
-              <Armchair size={15} />
-              <span>Split by Seat</span>
+              <Coins size={15} />
+              <span>Split Payment</span>
             </button>
             <button
               type="button"
@@ -390,7 +465,7 @@ export default function SplitBillModal({
               onClick={() => { hapticTap('light'); setSplitMode('even'); }}
             >
               <Users size={15} />
-              <span>Split Evenly (N Ways)</span>
+              <span>Split Evenly</span>
             </button>
             <button
               type="button"
@@ -398,91 +473,73 @@ export default function SplitBillModal({
               onClick={() => { hapticTap('light'); setSplitMode('custom'); }}
             >
               <ArrowRightLeft size={15} />
-              <span>Custom Checks</span>
+              <span>Split by Items</span>
             </button>
           </div>
 
           {/* Sub-controls depending on mode */}
-          <div className="pos-split-sub-controls">
-            {splitMode === 'seat' && (
-              <div className="pos-split-shared-toggle">
-                <span className="pos-split-toggle-label">Shared Dishes:</span>
-                <button
-                  type="button"
-                  className={`split-sub-btn ${sharedHandling === 'separate' ? 'active' : ''}`}
-                  onClick={() => handleToggleSharedHandling('separate')}
-                >
-                  Separate Check
-                </button>
-                <button
-                  type="button"
-                  className={`split-sub-btn ${sharedHandling === 'distribute' ? 'active' : ''}`}
-                  onClick={() => handleToggleSharedHandling('distribute')}
-                >
-                  Divide Across Seats
-                </button>
-              </div>
-            )}
-
-            {splitMode === 'even' && (
-              <div className="pos-split-even-picker">
-                <span className="pos-split-toggle-label">Guests:</span>
-                {[2, 3, 4, 5, 6].map(num => (
-                  <button
-                    key={num}
-                    type="button"
-                    className={`split-pill-btn ${numEvenGuests === num ? 'active' : ''}`}
-                    onClick={() => { hapticTap('light'); setNumEvenGuests(num); }}
-                  >
-                    {num}
-                  </button>
-                ))}
-                <div className="split-stepper">
-                  <button 
-                    type="button" 
-                    className="split-stepper-btn"
-                    onClick={() => { hapticTap('light'); setNumEvenGuests(prev => Math.max(2, prev - 1)); }}
-                  >
-                    <Minus size={12} />
-                  </button>
-                  <span className="split-stepper-val">{numEvenGuests}</span>
-                  <button 
-                    type="button" 
-                    className="split-stepper-btn"
-                    onClick={() => { hapticTap('light'); setNumEvenGuests(prev => Math.min(20, prev + 1)); }}
-                  >
-                    <Plus size={12} />
-                  </button>
+          {splitMode !== 'mixed' && (
+            <div className="pos-split-sub-controls">
+              {splitMode === 'even' && (
+                <div className="pos-split-even-picker">
+                  <span className="pos-split-toggle-label">People:</span>
+                  {[2, 3, 4, 5, 6].map(num => (
+                    <button
+                      key={num}
+                      type="button"
+                      className={`split-pill-btn ${numEvenGuests === num ? 'active' : ''}`}
+                      onClick={() => { hapticTap('light'); setNumEvenGuests(num); }}
+                    >
+                      {num}
+                    </button>
+                  ))}
+                  <div className="split-stepper">
+                    <button 
+                      type="button" 
+                      className="split-stepper-btn"
+                      onClick={() => { hapticTap('light'); setNumEvenGuests(prev => Math.max(2, prev - 1)); }}
+                    >
+                      <Minus size={12} />
+                    </button>
+                    <span className="split-stepper-val">{numEvenGuests}</span>
+                    <button 
+                      type="button" 
+                      className="split-stepper-btn"
+                      onClick={() => { hapticTap('light'); setNumEvenGuests(prev => Math.min(20, prev + 1)); }}
+                    >
+                      <Plus size={12} />
+                    </button>
+                  </div>
                 </div>
-              </div>
-            )}
+              )}
 
-            {splitMode === 'custom' && (
+              {splitMode === 'custom' && (
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm pos-split-add-check-btn"
+                  onClick={handleAddCustomCheck}
+                >
+                  <Plus size={14} /> Add Check
+                </button>
+              )}
+
               <button
                 type="button"
-                className="btn btn-secondary btn-sm pos-split-add-check-btn"
-                onClick={handleAddCustomCheck}
+                className="btn btn-ghost btn-sm pos-split-print-all-btn"
+                onClick={handlePrintAllChecks}
+                title="Print all checks"
               >
-                <Plus size={14} /> Add Check
+                <Printer size={14} /> Print All
               </button>
-            )}
-
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm pos-split-print-all-btn"
-              onClick={handlePrintAllChecks}
-              title="Print all guest checks"
-            >
-              <Printer size={14} /> Print All Checks
-            </button>
-          </div>
+            </div>
+          )}
         </div>
 
         {/* Moving item prompt banner */}
-        {movingItemContext && (
+        {splitMode === 'custom' && movingItemContext && (
           <div className="pos-split-move-banner">
             <span className="move-banner-text">
-              Select destination check for: <strong>{movingItemContext.item.name}</strong> ({formatCurrency(movingItemContext.item.price * movingItemContext.item.qty, currency)})
+              Tap destination check for: <strong>{movingItemContext.item.name}</strong> ({formatCurrency(movingItemContext.item.price * movingItemContext.item.qty, currency)})
             </span>
             <button
               type="button"
@@ -494,7 +551,153 @@ export default function SplitBillModal({
           </div>
         )}
 
-        {/* Checks Grid */}
+        {/* Mode Body */}
+        {splitMode === 'mixed' ? (
+          <div style={{ padding: '18px 20px', overflowY: 'auto', flex: 1, display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div style={{ fontSize: 13, color: 'var(--color-label-secondary, #94a3b8)', fontWeight: 500 }}>
+              Split a single bill across Cash, UPI, or Card (e.g., ₹120 UPI + ₹220 Card).
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {mixedLegs.map((leg, idx) => (
+                <div
+                  key={leg.id}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    flexWrap: 'wrap',
+                    gap: 10,
+                    padding: '12px 14px',
+                    borderRadius: 12,
+                    background: 'rgba(255, 255, 255, 0.04)',
+                    border: '1px solid rgba(255, 255, 255, 0.1)',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--color-label-secondary, #94a3b8)', minWidth: 20 }}>
+                      #{idx + 1}
+                    </span>
+                    {[
+                      { id: 'cash', label: 'Cash', icon: Banknote },
+                      { id: 'upi', label: 'UPI', icon: QrCode },
+                      { id: 'card', label: 'Card', icon: CreditCard },
+                    ].map(opt => {
+                      const Icon = opt.icon;
+                      const active = leg.method === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => { hapticTap('light'); handleUpdateMixedLeg(leg.id, { method: opt.id }); }}
+                          style={{
+                            height: 36,
+                            padding: '0 12px',
+                            borderRadius: 9,
+                            border: active ? '1px solid #10b981' : '1px solid rgba(255, 255, 255, 0.12)',
+                            background: active ? 'rgba(16, 185, 129, 0.18)' : 'rgba(255, 255, 255, 0.03)',
+                            color: active ? '#34d399' : 'var(--color-label, #e2e8f0)',
+                            fontSize: 13,
+                            fontWeight: 700,
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 5,
+                            cursor: 'pointer',
+                            touchAction: 'manipulation',
+                          }}
+                        >
+                          <Icon size={14} />
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginLeft: 'auto' }}>
+                    {mixedRemaining > 0.01 && (
+                      <button
+                        type="button"
+                        onClick={() => handleFillRemaining(leg.id)}
+                        style={{
+                          height: 36,
+                          padding: '0 10px',
+                          borderRadius: 9,
+                          border: '1px solid rgba(59, 130, 246, 0.35)',
+                          background: 'rgba(59, 130, 246, 0.14)',
+                          color: '#60a5fa',
+                          fontSize: 12,
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                          whiteSpace: 'nowrap',
+                          touchAction: 'manipulation',
+                        }}
+                      >
+                        Fill {formatCurrency(mixedRemaining, currency)}
+                      </button>
+                    )}
+
+                    <input
+                      type="number"
+                      inputMode="decimal"
+                      min="0"
+                      step="any"
+                      placeholder="0"
+                      value={leg.amount}
+                      onChange={(e) => handleUpdateMixedLeg(leg.id, { amount: e.target.value })}
+                      aria-label={`Payment ${idx + 1} amount`}
+                      style={{
+                        width: 120,
+                        height: 38,
+                        padding: '0 12px',
+                        borderRadius: 9,
+                        border: '1px solid rgba(255, 255, 255, 0.16)',
+                        background: 'rgba(0, 0, 0, 0.25)',
+                        color: '#ffffff',
+                        fontSize: 16,
+                        fontWeight: 800,
+                        textAlign: 'right',
+                        fontVariantNumeric: 'tabular-nums',
+                      }}
+                    />
+
+                    {mixedLegs.length > 2 && (
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveMixedLeg(leg.id)}
+                        title="Remove payment method"
+                        style={{
+                          width: 34,
+                          height: 34,
+                          borderRadius: 8,
+                          border: '1px solid rgba(255, 255, 255, 0.1)',
+                          background: 'transparent',
+                          color: 'var(--color-label-secondary, #94a3b8)',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <X size={14} />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div>
+              <button
+                type="button"
+                onClick={handleAddMixedLeg}
+                className="btn btn-secondary btn-sm"
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
+              >
+                <Plus size={14} /> Add Payment Method
+              </button>
+            </div>
+          </div>
+        ) : (
         <div className="pos-split-checks-grid">
           {currentChecks.map((check) => {
             const isPayingThis = activePayingCheckId === check.id;
@@ -692,12 +895,24 @@ export default function SplitBillModal({
             );
           })}
         </div>
+        )}
 
         {/* Modal Bottom Sticky Bar */}
         <div className="pos-split-bottom-bar">
           <div className="bottom-bar-left">
             <span className="bottom-bar-summary">
-              {isOrderFullyPaid ? (
+              {splitMode === 'mixed' ? (
+                mixedRemaining > 0.01 ? (
+                  <span>
+                    Remaining to allocate: <strong>{formatCurrency(mixedRemaining, currency)}</strong>
+                  </span>
+                ) : (
+                  <span className="summary--all-paid">
+                    <CheckCircle2 size={16} /> Ready to settle {formatCurrency(overallTotals.total, currency)}
+                    {mixedChange > 0.01 ? ` (Change: ${formatCurrency(mixedChange, currency)})` : ''}
+                  </span>
+                )
+              ) : isOrderFullyPaid ? (
                 <span className="summary--all-paid">
                   <CheckCircle2 size={16} /> All {currentChecks.length} checks fully paid & settled
                 </span>
@@ -709,14 +924,40 @@ export default function SplitBillModal({
             </span>
           </div>
 
-          <div className="bottom-bar-right">
-            <button
-              type="button"
-              className="btn btn-secondary btn-md"
-              onClick={onClose}
-            >
-              Done / Return to Register
-            </button>
+          <div className="bottom-bar-right" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            {splitMode === 'mixed' ? (
+              <>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-md"
+                  onClick={onClose}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-md"
+                  disabled={isSettlingMixed || mixedEnteredTotal < overallTotals.total - 0.01}
+                  onClick={handleConfirmMixedPayment}
+                  style={{
+                    background: mixedEnteredTotal >= overallTotals.total - 0.01 ? '#10b981' : undefined,
+                    borderColor: mixedEnteredTotal >= overallTotals.total - 0.01 ? '#10b981' : undefined,
+                    fontWeight: 800,
+                  }}
+                >
+                  <Check size={16} />
+                  {isSettlingMixed ? 'Settling...' : `Complete Payment (${formatCurrency(overallTotals.total, currency)})`}
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                className="btn btn-secondary btn-md"
+                onClick={onClose}
+              >
+                Done / Return to Register
+              </button>
+            )}
           </div>
         </div>
 

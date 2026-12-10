@@ -8,12 +8,20 @@ import { printReceipt } from '../../utils/print';
 import { formatCurrency } from '../../utils/formatCurrency';
 import toast from 'react-hot-toast';
 
+function getReadyEventStamp(order) {
+  const raw = order?.readyAt || order?.prepCompletedAt || order?.lastFoodReadyAlert?.timestamp;
+  if (!raw) return 'ready';
+  if (typeof raw?.toMillis === 'function') return String(raw.toMillis());
+  if (typeof raw?.seconds === 'number') return String(raw.seconds * 1000);
+  return String(raw);
+}
+
 function getElapsedWaitInfo(order) {
-  const ts = order?.readyAt || order?.updatedAt || order?.createdAt;
+  const ts = order?.readyAt || order?.prepCompletedAt || order?.updatedAt || order?.createdAt;
   if (!ts) return { mins: 0, label: 'Just now', urgency: 'normal' };
   const ms = typeof ts?.toMillis === 'function'
     ? ts.toMillis()
-    : (typeof ts?.seconds === 'number' ? ts.seconds * 1000 : Number(ts));
+    : (typeof ts?.seconds === 'number' ? ts.seconds * 1000 : Number(ts) || new Date(ts).getTime());
   if (!ms || isNaN(ms)) return { mins: 0, label: 'Just now', urgency: 'normal' };
   const mins = Math.max(0, Math.floor((Date.now() - ms) / 60000));
   const label = mins < 1 ? '<1m' : `${mins}m`;
@@ -50,12 +58,12 @@ export default function WaiterReadySlidePopup() {
   const isFloorStaff = ['waiter', 'server', 'runner', 'captain'].includes(userRole);
   const isManagerOrAdmin = ['admin', 'manager', 'owner', 'super_admin'].includes(userRole);
 
-  const [acknowledgedOrderIds, setAcknowledgedOrderIds] = useState(() => {
+  const [dismissedReadyMap, setDismissedReadyMap] = useState(() => {
     try {
-      const raw = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('kiwi_ready_dismissed_ids') : null;
-      return raw ? new Set(JSON.parse(raw)) : new Set();
+      const raw = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('kiwi_ready_dismissed_map') : null;
+      return raw ? JSON.parse(raw) : {};
     } catch {
-      return new Set();
+      return {};
     }
   });
   const [currentOrder, setCurrentOrder] = useState(null);
@@ -65,17 +73,23 @@ export default function WaiterReadySlidePopup() {
   const [isQueueOpen, setIsQueueOpen] = useState(false);
   const [isCollapsedToNotif, setIsCollapsedToNotif] = useState(false);
   const currentOrderIdRef = useRef(null);
-  const notifiedOrderIdsRef = useRef(new Set());
+  const notifiedOrderStampMapRef = useRef(new Map());
   const hasSeededReadyRef = useRef(false);
 
   useEffect(() => {
     const handleAckReady = (e) => {
       const orderId = e?.detail?.orderId;
       if (!orderId) return;
-      setAcknowledgedOrderIds(prev => {
-        if (prev.has(orderId)) return prev;
-        const next = new Set(prev);
-        next.add(orderId);
+      const matching = (useOrderStore.getState().activeOrders || []).find(o => o.id === orderId);
+      const stamp = getReadyEventStamp(matching);
+      setDismissedReadyMap(prev => {
+        if (prev[orderId] === stamp) return prev;
+        const next = { ...prev, [orderId]: stamp };
+        try {
+          if (typeof sessionStorage !== 'undefined') {
+            sessionStorage.setItem('kiwi_ready_dismissed_map', JSON.stringify(next));
+          }
+        } catch { /* ignore */ }
         return next;
       });
     };
@@ -89,7 +103,8 @@ export default function WaiterReadySlidePopup() {
 
     return activeOrders.filter(o => {
       if (o.status !== 'ready') return false;
-      if (acknowledgedOrderIds.has(o.id)) return false;
+      const stamp = getReadyEventStamp(o);
+      if (dismissedReadyMap[o.id] === stamp) return false;
 
       const isTakeaway = o.type === 'takeaway' || o.type === 'delivery' || o.type === 'pickup';
 
@@ -128,17 +143,25 @@ export default function WaiterReadySlidePopup() {
 
       return false;
     });
-  }, [isEligibleTab, isEditMode, activeOrders, acknowledgedOrderIds, isWaiterPopupEnabled, userRole, isFloorStaff, isManagerOrAdmin, staffId, audienceMode, location.pathname]);
+  }, [isEligibleTab, isEditMode, activeOrders, dismissedReadyMap, isWaiterPopupEnabled, userRole, isFloorStaff, isManagerOrAdmin, staffId, audienceMode, location.pathname]);
 
-  // Handle incoming ready orders (sound, vibrate, push)
+  // Handle incoming ready orders (sound, vibrate, push) — tracks ready timestamp so add-ons/recalls alert again
   useEffect(() => {
+    // Clear stamps for orders no longer ready so subsequent Add-On rounds trigger fresh alerts
+    const readyIds = new Set(readyOrdersList.map(o => o.id));
+    for (const trackedId of notifiedOrderStampMapRef.current.keys()) {
+      if (!readyIds.has(trackedId)) {
+        notifiedOrderStampMapRef.current.delete(trackedId);
+      }
+    }
+
     if (!hasSeededReadyRef.current) {
       hasSeededReadyRef.current = true;
-      readyOrdersList.forEach(o => notifiedOrderIdsRef.current.add(o.id));
+      readyOrdersList.forEach(o => notifiedOrderStampMapRef.current.set(o.id, getReadyEventStamp(o)));
     } else {
-      const newlyReady = readyOrdersList.filter(o => !notifiedOrderIdsRef.current.has(o.id));
+      const newlyReady = readyOrdersList.filter(o => notifiedOrderStampMapRef.current.get(o.id) !== getReadyEventStamp(o));
       if (newlyReady.length > 0) {
-        newlyReady.forEach(o => notifiedOrderIdsRef.current.add(o.id));
+        newlyReady.forEach(o => notifiedOrderStampMapRef.current.set(o.id, getReadyEventStamp(o)));
         setIsCollapsedToNotif(false);
 
         const isCashier = userRole === 'cashier';
@@ -163,7 +186,7 @@ export default function WaiterReadySlidePopup() {
               new Notification(`🔔 Order Ready: ${tableLabel}!`, {
                 body: itemList ? `${itemList} ready at pass` : 'Food plated and ready for pickup!',
                 icon: '/favicon.ico',
-                tag: `order-ready-${orderItem.id}`,
+                tag: `order-ready-${orderItem.id}-${getReadyEventStamp(orderItem)}`,
               });
             } catch (e) {
               console.debug('Browser notification failed:', e);
@@ -236,11 +259,17 @@ export default function WaiterReadySlidePopup() {
 
   const handleDismiss = useCallback((orderId) => {
     currentOrderIdRef.current = null;
-    setAcknowledgedOrderIds(prev => {
-      const next = new Set([...prev, orderId]);
+    const matching = (useOrderStore.getState().activeOrders || []).find(o => o.id === orderId);
+    const stamp = getReadyEventStamp(matching);
+    setDismissedReadyMap(prev => {
+      const next = { ...prev, [orderId]: stamp };
+      const keys = Object.keys(next);
+      if (keys.length > 100) {
+        keys.slice(0, keys.length - 100).forEach(k => { delete next[k]; });
+      }
       try {
         if (typeof sessionStorage !== 'undefined') {
-          sessionStorage.setItem('kiwi_ready_dismissed_ids', JSON.stringify([...next].slice(-100)));
+          sessionStorage.setItem('kiwi_ready_dismissed_map', JSON.stringify(next));
         }
       } catch { /* ignore */ }
       return next;
@@ -253,12 +282,18 @@ export default function WaiterReadySlidePopup() {
 
   const handleDismissAll = useCallback(() => {
     currentOrderIdRef.current = null;
-    setAcknowledgedOrderIds(prev => {
-      const next = new Set(prev);
-      readyOrdersList.forEach(o => next.add(o.id));
+    setDismissedReadyMap(prev => {
+      const next = { ...prev };
+      readyOrdersList.forEach(o => {
+        next[o.id] = getReadyEventStamp(o);
+      });
+      const keys = Object.keys(next);
+      if (keys.length > 100) {
+        keys.slice(0, keys.length - 100).forEach(k => { delete next[k]; });
+      }
       try {
         if (typeof sessionStorage !== 'undefined') {
-          sessionStorage.setItem('kiwi_ready_dismissed_ids', JSON.stringify([...next].slice(-100)));
+          sessionStorage.setItem('kiwi_ready_dismissed_map', JSON.stringify(next));
         }
       } catch { /* ignore */ }
       return next;

@@ -12,7 +12,7 @@ import { useTableStore } from '../../stores/tableStore';
 import {
   Bell, Menu, Search, X, Download, Minimize2, Maximize2,
   RefreshCw, LayoutGrid, ArrowLeft, Flame, Zap, Banknote, Languages, MoreHorizontal, Moon, Sun,
-  Receipt, ArrowUpRight, Armchair, ClipboardList, Printer
+  Receipt, ArrowUpRight, Armchair, ClipboardList, Printer, FlaskConical
 } from 'lucide-react';
 import { SUPPORTED_WAITER_LANGUAGES } from '../../utils/foodTransliteration';
 import { useThemeStore } from '../../stores/themeStore';
@@ -29,6 +29,7 @@ import { triggerMorningCheer } from '../../utils/morningCheer';
 import { playNotificationTone } from '../../utils/soundNotifications';
 import { useOfflineQueueStore } from '../../stores/offlineQueueStore';
 import { useShiftStore } from '../../stores/shiftStore';
+import { useSandboxStore } from '../../stores/sandboxStore';
 import OfflineSyncModal from '../pos/OfflineSyncModal';
 import ActiveOrdersModal from '../pos/ActiveOrdersModal';
 import PwaInstallModal from '../shared/PwaInstallModal';
@@ -82,7 +83,32 @@ export default function AppShell() {
   }, [location.pathname, isBillOnly, isSuperAdmin, navigate]);
 
   const unreadOnlineCount = useOrderStore(s => s.unreadOnlineCount);
+  const sandboxEnabled = useSandboxStore(s => s.enabled);
+  const sandboxOrdersByRest = useSandboxStore(s => s.ordersByRestaurant);
+  const sandboxOrderCount = (sandboxOrdersByRest[restaurant?.id] || []).length;
   const activeOrders = useOrderStore(s => s.activeOrders);
+
+  const [sandboxBannerDismissed, setSandboxBannerDismissed] = useState(false);
+
+  const handleToggleSandbox = (nextVal) => {
+    useSandboxStore.getState().setEnabled(nextVal);
+    if (nextVal) {
+      setSandboxBannerDismissed(false);
+    }
+    useOrderStore.getState().refreshSandboxOrdersView?.(restaurant?.id);
+    useTableStore.getState().refreshSandboxView?.(restaurant?.id);
+    toast(nextVal ? 'Sandbox active — orders saved locally only' : 'Exited Sandbox (orders kept locally)', {
+      icon: nextVal ? '🧪' : '✅',
+      duration: 2600,
+    });
+  };
+
+  const handleClearSandbox = () => {
+    useSandboxStore.getState().clearSandbox(restaurant?.id);
+    useOrderStore.getState().refreshSandboxOrdersView?.(restaurant?.id);
+    useTableStore.getState().refreshSandboxView?.(restaurant?.id);
+    toast.success('Sandbox orders cleared');
+  };
   const settledOrderOverrides = useOrderStore(s => s.settledOrderOverrides);
   const cartItems = useOrderStore(s => s.items);
   const cartTableName = useOrderStore(s => s.tableName);
@@ -98,6 +124,13 @@ export default function AppShell() {
   const cartSubtotal = (cartItems || []).reduce((sum, item) => sum + ((Number(item.price) || 0) * (Number(item.qty) || 1)), 0);
   const [showActiveOrdersModal, setShowActiveOrdersModal] = useState(false);
   const [activeOrdersFilter, setActiveOrdersFilter] = useState('all');
+
+  useEffect(() => {
+    useOrderStore.getState().setActiveOrdersModalOpen?.(showActiveOrdersModal);
+    return () => {
+      useOrderStore.getState().setActiveOrdersModalOpen?.(false);
+    };
+  }, [showActiveOrdersModal]);
 
   useEffect(() => {
     const handleOpenOrders = (e) => {
@@ -220,10 +253,10 @@ export default function AppShell() {
         setShowBottomMoreMenu(false);
       }
     };
-    document.addEventListener('pointerdown', handleOutside);
+    document.addEventListener('pointerdown', handleOutside, true);
     window.addEventListener('keydown', handleEsc);
     return () => {
-      document.removeEventListener('pointerdown', handleOutside);
+      document.removeEventListener('pointerdown', handleOutside, true);
       window.removeEventListener('keydown', handleEsc);
     };
   }, [showPosMoreMenu, showBottomMoreMenu]);
@@ -439,6 +472,124 @@ export default function AppShell() {
       )}
 
       <div className={`main-content ${sidebarCollapsed ? 'sidebar-collapsed' : ''} ${isFullscreenTerminal ? 'kds-main-content' : ''}`}>
+        {/* Pinned Sandbox Pill (Local-only testing space, 0px layout footprint) */}
+        {sandboxEnabled && !sandboxBannerDismissed && (
+          <div
+            id="sandbox-mode-banner"
+            className="no-print"
+            title="Sandbox Mode: orders are saved locally only and will not affect live sales"
+            style={{
+              position: 'fixed',
+              top: '6px',
+              left: '50%',
+              transform: 'translateX(-50%)',
+              zIndex: 950,
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '5px',
+              height: '24px',
+              padding: '0 4px 0 9px',
+              borderRadius: '999px',
+              background: '#d97706',
+              color: '#ffffff',
+              fontSize: '11px',
+              fontWeight: 700,
+              boxShadow: '0 2px 10px rgba(0, 0, 0, 0.28)',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            <span style={{
+              fontSize: '10px',
+              fontWeight: 800,
+              letterSpacing: '0.06em',
+              textTransform: 'uppercase',
+            }}>
+              Sandbox
+            </span>
+            {sandboxOrderCount > 0 && (
+              <span style={{
+                padding: '0 5px',
+                borderRadius: '999px',
+                background: 'rgba(0, 0, 0, 0.22)',
+                fontSize: '10px',
+                fontWeight: 700,
+                lineHeight: '16px',
+              }}>
+                {sandboxOrderCount}
+              </span>
+            )}
+            {sandboxOrderCount > 0 && (
+              <button
+                type="button"
+                id="sandbox-clear-btn"
+                onClick={handleClearSandbox}
+                style={{
+                  height: '18px',
+                  padding: '0 6px',
+                  borderRadius: '999px',
+                  border: '1px solid rgba(255,255,255,0.4)',
+                  background: 'rgba(0,0,0,0.18)',
+                  color: '#ffffff',
+                  fontSize: '10px',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  lineHeight: 1,
+                }}
+              >
+                Clear
+              </button>
+            )}
+            <button
+              type="button"
+              id="sandbox-exit-btn"
+              onClick={() => handleToggleSandbox(false)}
+              style={{
+                height: '18px',
+                padding: '0 8px',
+                borderRadius: '999px',
+                border: 'none',
+                background: '#ffffff',
+                color: '#92400e',
+                fontSize: '10px',
+                fontWeight: 800,
+                cursor: 'pointer',
+                lineHeight: 1,
+              }}
+            >
+              Exit
+            </button>
+            <button
+              type="button"
+              id="sandbox-dismiss-btn"
+              aria-label="Hide sandbox pill"
+              title="Hide pill (Sandbox stays active — exit anytime from More or Settings)"
+              onClick={() => {
+                setSandboxBannerDismissed(true);
+                toast('Sandbox badge hidden (mode still active — exit in More or Settings)', {
+                  icon: '🧪',
+                  duration: 2400,
+                });
+              }}
+              style={{
+                width: '18px',
+                height: '18px',
+                padding: 0,
+                borderRadius: '999px',
+                border: 'none',
+                background: 'rgba(0, 0, 0, 0.22)',
+                color: '#ffffff',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                cursor: 'pointer',
+                flexShrink: 0,
+              }}
+            >
+              <X size={11} strokeWidth={2.5} />
+            </button>
+          </div>
+        )}
+
         {/* Top Bar - hidden on KDS, Tables & POS to maximize operational screen space */}
         {!isFullscreenTerminal && !isPOS && (
           <header className={`top-bar no-print ${isPOS ? 'pos-top-bar' : ''}`}>
@@ -1016,6 +1167,28 @@ export default function AppShell() {
                         </span>
                       </button>
 
+                      {/* Sandbox Mode Switch */}
+                      <button
+                        type="button"
+                        id="pos-more-sandbox-btn"
+                        className="pos-more-item"
+                        role="menuitem"
+                        onClick={() => {
+                          setShowPosMoreMenu(false);
+                          handleToggleSandbox(!sandboxEnabled);
+                        }}
+                      >
+                        <span className="pos-more-item-left">
+                          <span>Sandbox Mode</span>
+                        </span>
+                        <span
+                          className="pos-more-pill"
+                          style={sandboxEnabled ? { background: 'rgba(245, 158, 11, 0.2)', color: '#f59e0b' } : undefined}
+                        >
+                          {sandboxEnabled ? 'Active' : 'Off'}
+                        </span>
+                      </button>
+
                       {/* Notifications */}
                       <button
                         type="button"
@@ -1227,7 +1400,18 @@ export default function AppShell() {
                 </button>
 
                 {showBottomMoreMenu && (
-                  <div className="pos-more-dropdown is-upward" role="menu" aria-label="Terminal options">
+                  <>
+                    <div
+                      onClick={() => setShowBottomMoreMenu(false)}
+                      aria-hidden="true"
+                      style={{
+                        position: 'fixed',
+                        inset: 0,
+                        background: 'rgba(15, 23, 42, 0.24)',
+                        zIndex: 1190,
+                      }}
+                    />
+                    <div className="pos-more-dropdown is-upward" role="menu" aria-label="Terminal options">
                     <div className="pos-more-section-label">Menu Layout</div>
                     <div className="pos-more-layout-switch">
                       <button
@@ -1278,6 +1462,46 @@ export default function AppShell() {
                       </span>
                     </button>
 
+                    <button
+                      type="button"
+                      id="pos-bottom-sandbox-btn"
+                      className="pos-more-item"
+                      role="menuitem"
+                      onClick={() => {
+                        setShowBottomMoreMenu(false);
+                        handleToggleSandbox(!sandboxEnabled);
+                      }}
+                    >
+                      <span className="pos-more-item-left">
+                        <FlaskConical size={15} color={sandboxEnabled ? '#f59e0b' : undefined} />
+                        <span>Sandbox</span>
+                      </span>
+                      <span
+                        className="pos-more-pill"
+                        style={sandboxEnabled ? { background: 'rgba(245, 158, 11, 0.2)', color: '#f59e0b' } : undefined}
+                      >
+                        {sandboxEnabled ? 'ON' : 'OFF'}
+                      </span>
+                    </button>
+
+                    {sandboxOrderCount > 0 && (
+                      <button
+                        type="button"
+                        id="pos-bottom-sandbox-clear-btn"
+                        className="pos-more-item"
+                        role="menuitem"
+                        onClick={() => {
+                          setShowBottomMoreMenu(false);
+                          handleClearSandbox();
+                        }}
+                      >
+                        <span className="pos-more-item-left">
+                          <span>Clear Sandbox Data</span>
+                        </span>
+                        <span className="pos-more-pill">{sandboxOrderCount}</span>
+                      </button>
+                    )}
+
                     <div className="pos-more-divider" />
 
                     <div className="pos-more-section-label">Theme</div>
@@ -1308,6 +1532,7 @@ export default function AppShell() {
                       </button>
                     </div>
                   </div>
+                  </>
                 )}
               </div>
             </div>

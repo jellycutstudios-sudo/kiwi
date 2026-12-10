@@ -482,6 +482,7 @@ describe('Orders Center & Kitchen Pass Redesign', () => {
       />
     );
 
+    fireEvent.click(screen.getByRole('button', { name: /Cooking \(1\)/i }));
     const readyBtn = document.getElementById('orders-mark-ready-btn');
     expect(readyBtn).toBeInTheDocument();
     fireEvent.click(readyBtn);
@@ -492,6 +493,7 @@ describe('Orders Center & Kitchen Pass Redesign', () => {
     expect(useOrderStore.getState().settledOrderOverrides['counter_paid_tblw']?.status).toBe('completed');
 
     await vi.waitFor(() => {
+      fireEvent.click(screen.getByRole('button', { name: /Open Orders/i }));
       expect(screen.getByText('Crispy Calamari')).toBeInTheDocument();
     });
   });

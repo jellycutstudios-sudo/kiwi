@@ -11,6 +11,7 @@ import { printReceipt } from '../../utils/print';
 import { sendWhatsAppReceipt } from '../../services/whatsappService';
 import { useOrderStore } from '../../stores/orderStore';
 import { useOfflineQueueStore } from '../../stores/offlineQueueStore';
+import { useSandboxStore } from '../../stores/sandboxStore';
 import { getOrderTimestampMs } from '../../utils/timezoneUtils';
 
 const isCompletedTransaction = (d) =>
@@ -21,6 +22,8 @@ const isCompletedTransaction = (d) =>
 export default function Transactions() {
   const { restaurant } = useAuthStore();
   const { staff } = useStaffStore();
+  const sandboxEnabled = useSandboxStore(s => s.enabled);
+  const sandboxOrdersByRest = useSandboxStore(s => s.ordersByRestaurant);
   const [loading, setLoading] = useState(true);
   const [orders, setOrders] = useState(() => {
     try {
@@ -61,6 +64,16 @@ export default function Transactions() {
       else if (dateRange === 'week') start.setDate(start.getDate() - 7);
       else if (dateRange === 'month') start.setDate(start.getDate() - 30);
       else start.setFullYear(2000); // effectively 'all'
+
+      if (sandboxEnabled) {
+        const sbList = (sandboxOrdersByRest[restaurant.id] || []).filter(o => {
+          const orderTime = getOrderTimestampMs(o);
+          return (!orderTime || orderTime >= start.getTime()) && isCompletedTransaction(o);
+        });
+        setOrders(sbList);
+        setLoading(false);
+        return;
+      }
 
       try {
 
@@ -121,7 +134,7 @@ export default function Transactions() {
     };
 
     fetchOrders();
-  }, [restaurant?.id, dateRange]);
+  }, [restaurant?.id, dateRange, sandboxEnabled, sandboxOrdersByRest]);
 
   const filteredOrders = useMemo(() => {
     return orders.filter(order => {

@@ -528,6 +528,38 @@ export default function POS() {
   const waiterMenuRef = useRef(null);
   const [showCartMoreMenu, setShowCartMoreMenu] = useState(false);
   const cartMoreMenuRef = useRef(null);
+  const [autoPrintOnPay, setAutoPrintOnPay] = useState(() => {
+    try {
+      const saved = localStorage.getItem('kiwi_pos_autoprint_receipt');
+      return saved === null ? true : saved === 'true';
+    } catch {
+      return true;
+    }
+  });
+  const handleToggleAutoPrintOnPay = () => {
+    hapticTap('light');
+    setAutoPrintOnPay(prev => {
+      const next = !prev;
+      try { localStorage.setItem('kiwi_pos_autoprint_receipt', next ? 'true' : 'false'); } catch {}
+      toast(next ? 'Receipt print on Pay: ON' : 'Receipt print on Pay: OFF', {
+        icon: next ? '🖨️' : '🔇',
+        id: 'pos-autoprint-toast',
+        duration: 1800,
+      });
+      return next;
+    });
+  };
+  const [expandedQtyKey, setExpandedQtyKey] = useState(null);
+  useEffect(() => {
+    if (!expandedQtyKey) return;
+    const handleOutsideQty = (e) => {
+      if (!e.target?.closest?.('.cart-qty-stepper')) {
+        setExpandedQtyKey(null);
+      }
+    };
+    document.addEventListener('pointerdown', handleOutsideQty);
+    return () => document.removeEventListener('pointerdown', handleOutsideQty);
+  }, [expandedQtyKey]);
   useEffect(() => {
     if (!showCartMoreMenu) return;
     const handleOutsideMore = (e) => {
@@ -656,6 +688,7 @@ export default function POS() {
   const searchModalOpen = useMenuStore(s => s.searchModalOpen);
   const setSearchModalOpen = useMenuStore(s => s.setSearchModalOpen);
   const [activeAddon, setActiveAddon] = useState(null); // null | 'discount' | 'note'
+  const [quickPayMethod, setQuickPayMethod] = useState('cash'); // 'cash' | 'card' | 'upi'
 
   const [showPayment, setShowPayment] = useState(false);
   const [paymentReturnContext, setPaymentReturnContext] = useState(null);
@@ -2189,16 +2222,25 @@ export default function POS() {
     ), { duration: 6000 });
   };
 
-  const handleQuickTakeawayCashAndPrint = async () => {
+  const handleQuickSettleWithMethod = async (method = 'cash') => {
     if (!items.length) return;
+    if (isFloorStaff) {
+      toast.error('Waiters cannot settle bills — send order to kitchen or ask Cashier');
+      return;
+    }
     hapticTap('medium');
     if (isComplimentary) {
       await handleCheckout({ skipDeliveryCheck: true });
       return;
     }
-    setPaymentMethod('cash');
-    useOrderStore.setState({ paymentMethod: 'cash', splitPayments: [] });
-    await handlePaymentConfirm({ shouldPrintReceipt: true });
+    const targetMethod = method || 'cash';
+    setPaymentMethod(targetMethod);
+    useOrderStore.setState({ paymentMethod: targetMethod, splitPayments: [] });
+    await handlePaymentConfirm({ shouldPrintReceipt: autoPrintOnPay });
+  };
+
+  const handleQuickTakeawayCashAndPrint = async () => {
+    await handleQuickSettleWithMethod('cash');
   };
 
   const restorePaymentOrigin = () => {
@@ -2279,7 +2321,9 @@ export default function POS() {
         return;
       }
 
-      if (res.isOffline) {
+      if (res.isSandbox) {
+        toast.success('Sandbox: order saved locally only', { id: toastId });
+      } else if (res.isOffline) {
         toast.success(modes.includes('token') && (res.token || token) ? `Payment buffered offline (#${res.token || token})! Tickets printing...` : `Payment buffered offline! Tickets printing...`, { id: toastId, duration: 4500 });
       } else if (snapPaymentMethod === 'khata') {
         toast.success(`Added to Khata (${snapCustomerName || snapCustomerPhone || 'Customer'})`, { id: toastId, icon: '📒' });
@@ -2287,10 +2331,10 @@ export default function POS() {
         toast.success('Payment completed & order placed!', { id: toastId });
       }
 
-      // Automated WhatsApp Digital Receipt (Meta Cloud API)
+      // Automated WhatsApp Digital Receipt (Meta Cloud API — skipped in Sandbox)
       const waConfig = restaurant?.whatsapp || restaurant?.settings?.whatsapp;
       const isWaActive = waConfig?.enabled === true || (waConfig?.enabled !== false && Boolean(waConfig?.phoneNumberId && waConfig?.accessToken));
-      if (snapCustomerPhone && isWaActive) {
+      if (!res.isSandbox && snapCustomerPhone && isWaActive) {
         sendWhatsAppReceipt({
           restaurant,
           orderId: res.orderId,
@@ -2320,6 +2364,7 @@ export default function POS() {
         tableName: snapTableName,
         token: modes.includes('token') ? (res.token || token) : null,
         isOffline: Boolean(res.isOffline),
+        isSandbox: Boolean(res.isSandbox),
         customerName: snapCustomerName,
         customerPhone: snapCustomerPhone,
         customerGstin: snapCustomerGstin,
@@ -2604,6 +2649,14 @@ export default function POS() {
             settledChecks={settledChecks}
             onSettleCheck={async (check, method, details) => {
               await settleSubCheck(restaurant, check, method, details);
+            }}
+            onSettleMixedPayment={async (splitLegs) => {
+              useOrderStore.setState({
+                paymentMethod: 'split',
+                splitPayments: splitLegs,
+              });
+              setShowSplitBillModal(false);
+              await handlePaymentConfirm({ shouldPrintReceipt: true });
             }}
           />
         )}
@@ -3286,68 +3339,56 @@ export default function POS() {
             </div>
           )}
 
-          {/* Single-Line Touch Header: Permanent 42px Touch Bar (Zero Collapse / Zero Accordion Jump) */}
-          <div className="cart-unified-header-bar">
-            {/* 1. Single Clickable Order Mode Switcher with Big-Button Touch Dropdown */}
-            {orderTypes.length > 1 ? (
-              <div className="cart-unified-mode-wrapper" ref={orderTypeMenuRef}>
-                <button
-                  type="button"
-                  className={`cart-unified-mode-btn cart-unified-mode-btn--compact ${showOrderTypeMenu ? 'is-open' : ''}`}
-                  id={`order-type-${orderType}`}
-                  onClick={() => {
-                    hapticTap('light');
-                    setShowOrderTypeMenu(prev => !prev);
-                  }}
-                  aria-haspopup="listbox"
-                  aria-expanded={showOrderTypeMenu}
-                  title={`Order Mode: ${isRetail ? 'Retail' : (orderType === 'dine-in' ? 'Dine In' : orderType === 'delivery' ? 'Delivery' : 'Takeaway')} — Tap to switch`}
-                  aria-label={`Order Mode: ${isRetail ? 'Retail' : (orderType === 'dine-in' ? 'Dine In' : orderType === 'delivery' ? 'Delivery' : 'Takeaway')}`}
-                >
-                  {orderType === 'dine-in' ? (
-                    <UtensilsCrossed size={18} className="cart-unified-mode-icon" />
-                  ) : orderType === 'delivery' ? (
-                    <Bike size={18} className="cart-unified-mode-icon cart-unified-mode-icon--delivery" />
-                  ) : (
-                    <ShoppingBag size={18} className="cart-unified-mode-icon cart-unified-mode-icon--takeaway" />
-                  )}
-                  <ChevronDown size={12} className={`cart-unified-mode-caret ${showOrderTypeMenu ? 'is-open' : ''}`} />
-                </button>
+          {/* 1-Tap Order Mode Tabs (Clean text-only segmented bar, zero icon clutter) */}
+          {orderTypes.length > 1 && (
+            <div className="cart-mode-tabs" role="tablist" aria-label="Order Mode Selection">
+              {orderTypes.map(ot => {
+                const isActive = ot.key === orderType;
+                return (
+                  <button
+                    key={ot.key}
+                    type="button"
+                    role="tab"
+                    id={`order-type-${ot.key}`}
+                    aria-selected={isActive}
+                    className={`cart-mode-tab is-${ot.key} ${isActive ? 'is-active' : ''}`}
+                    onClick={() => {
+                      hapticTap('light');
+                      handleOrderTypeChange(ot.key);
+                    }}
+                  >
+                    <span>{ot.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
-                {showOrderTypeMenu && (
-                  <div className="cart-unified-mode-dropdown" role="menu" aria-label="Order Mode Selection">
-                    {orderTypes.map(ot => {
-                      const isActive = ot.key === orderType;
-                      const Icon = ot.Icon;
-                      return (
-                        <button
-                          key={ot.key}
-                          type="button"
-                          role="menuitem"
-                          className={`cart-unified-mode-option ${isActive ? 'is-active' : ''}`}
-                          onClick={() => {
-                            hapticTap('light');
-                            handleOrderTypeChange(ot.key);
-                            setShowOrderTypeMenu(false);
-                          }}
-                        >
-                          <div className={`cart-unified-mode-option-icon cart-unified-mode-option-icon--${ot.key}`}>
-                            <Icon size={18} strokeWidth={2.2} />
-                          </div>
-                          <div className="cart-unified-mode-option-text">
-                            <span className="cart-unified-mode-option-label">{ot.label}</span>
-                          </div>
-                          {isActive && <Check size={17} strokeWidth={2.6} className="cart-unified-mode-option-check" />}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            ) : (
+          {/* Single-Line Context Row: Table, Server, Customer & More */}
+          <div className="cart-unified-header-bar">
+            {orderTypes.length === 1 && (
               <div className="cart-unified-mode-btn cart-unified-mode-btn--compact is-single" title="Order Mode: Dine In">
                 <UtensilsCrossed size={18} className="cart-unified-mode-icon" />
               </div>
+            )}
+
+            {/* 1. Dine-In Table Pill (Always visible in Dine-In mode for 1-tap selection) */}
+            {orderType === 'dine-in' && modes.includes('table') && (
+              <button
+                type="button"
+                id="cart-table-pill-btn"
+                className={`cart-unified-chip cart-unified-chip--table ${tableName ? 'is-assigned' : 'is-empty'}`}
+                onClick={() => {
+                  hapticTap('light');
+                  setTableSelAction('assign');
+                  setShowTableSel(true);
+                }}
+                title={tableName ? `Table ${tableName} — tap to change` : 'Tap to select a table'}
+              >
+                <span className={tableName ? 'cart-unified-table-num' : 'cart-unified-label'}>
+                  {tableName ? `Table ${tableName}` : 'Select Table'}
+                </span>
+              </button>
             )}
 
             {/* 2b. Conditional Server / Waiter Pill (Only in Dine-In when >=2 active servers or already assigned) */}
@@ -3365,7 +3406,6 @@ export default function POS() {
                   aria-expanded={showWaiterMenu}
                   title={assignedWaiterName ? `Server: ${assignedWaiterName}` : 'Assign waiter / server'}
                 >
-                  <User size={14} className="cart-unified-icon" />
                   <span className="cart-unified-label">{assignedWaiterName || 'Server'}</span>
                   <ChevronDown size={12} className={`cart-unified-mode-caret ${showWaiterMenu ? 'is-open' : ''}`} />
                 </button>
@@ -3644,8 +3684,8 @@ export default function POS() {
             )}
           </div>
 
-          {/* Active Delivery Destination Strip for Delivery mode */}
-          {orderType === 'delivery' && (
+          {/* Active Delivery Destination Strip (only shown once an address is attached to avoid duplicate empty prompt) */}
+          {orderType === 'delivery' && (customer?.address || customer?.deliveryAddress) && (
             <div
               className="cart-delivery-destination-bar"
               onClick={() => {
@@ -3674,15 +3714,13 @@ export default function POS() {
                   whiteSpace: 'nowrap',
                   overflow: 'hidden',
                   textOverflow: 'ellipsis',
-                  color: (customer?.address || customer?.deliveryAddress) ? 'var(--color-label)' : '#f59e0b'
+                  color: 'var(--color-label)'
                 }}>
-                  {(customer?.address || customer?.deliveryAddress)
-                    ? `${customer?.phone || customerPhone ? (customer?.phone || customerPhone) + ' • ' : ''}${customer?.address || customer?.deliveryAddress}`
-                    : 'Tap to add delivery address & phone'}
+                  {`${customer?.phone || customerPhone ? (customer?.phone || customerPhone) + ' • ' : ''}${customer?.address || customer?.deliveryAddress}`}
                 </span>
               </div>
               <span style={{ fontSize: 11, fontWeight: 700, color: '#f59e0b', flexShrink: 0, marginLeft: 8 }}>
-                {(customer?.address || customer?.deliveryAddress) ? 'Edit ✎' : '+ Add'}
+                Edit ✎
               </span>
             </div>
           )}
@@ -3791,6 +3829,8 @@ export default function POS() {
                         {/* Course Items */}
                         <div className="cart-course-cards">
                           {courseItems.map(i => {
+                          const rowKey = `${i.id}-${i.sentToKitchen ? 'sent' : 'new'}`;
+                          const isQtyExpanded = expandedQtyKey === rowKey;
                           const modMenuItem = resolveModifierMenuItem(i);
                           const hasMeta = (
                             Boolean(modMenuItem) ||
@@ -3803,7 +3843,7 @@ export default function POS() {
                           );
                           return (
                             <SwipeToDeleteRow
-                              key={`${i.id}-${i.sentToKitchen ? 'sent' : 'new'}`}
+                              key={rowKey}
                               onDelete={() => handleCartRemove(i)}
                               onToggleHold={() => setItemDetails(
                                 i.id,
@@ -3839,31 +3879,84 @@ export default function POS() {
                                 }
                               }}
                             >
-                              {/* Left: Compact Qty Square (1-tap custom keypad) */}
-                              <button
-                                type="button"
-                                className="cart-qty-pill"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  hapticTap('light');
-                                  setTouchKeypadTarget({
-                                    name: i.name,
-                                    qty: i.qty,
-                                    unitPrice: i.price,
-                                    onConfirm: (newQ) => {
-                                      if (newQ === 0) {
+                              {/* Left: Compact 1x Qty Badge (Expands to − / + stepper on tap) */}
+                              {isQtyExpanded ? (
+                                <div
+                                  className="cart-qty-stepper is-expanded"
+                                  onClick={(e) => e.stopPropagation()}
+                                >
+                                  <button
+                                    type="button"
+                                    className="cart-qty-step-btn"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      hapticTap('light');
+                                      if (i.qty <= 1) {
+                                        setExpandedQtyKey(null);
                                         handleCartRemove(i);
                                       } else {
-                                        updateQty(i.id, newQ, i.selectedModifiers, editingOrderId ? Boolean(i.sentToKitchen) : undefined);
+                                        updateQty(i.id, i.qty - 1, i.selectedModifiers, editingOrderId ? Boolean(i.sentToKitchen) : undefined);
                                       }
-                                    }
-                                  });
-                                }}
-                                title="Tap to type custom quantity"
-                                aria-label={`Current quantity ${i.qty}. Tap to enter custom quantity`}
-                              >
-                                {i.qty}
-                              </button>
+                                    }}
+                                    title={i.qty <= 1 ? 'Remove item' : 'Decrease quantity'}
+                                    aria-label={i.qty <= 1 ? `Remove ${i.name}` : `Decrease ${i.name} quantity`}
+                                  >
+                                    −
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="cart-qty-pill"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      hapticTap('light');
+                                      setTouchKeypadTarget({
+                                        name: i.name,
+                                        qty: i.qty,
+                                        unitPrice: i.price,
+                                        onConfirm: (newQ) => {
+                                          if (newQ === 0) {
+                                            setExpandedQtyKey(null);
+                                            handleCartRemove(i);
+                                          } else {
+                                            updateQty(i.id, newQ, i.selectedModifiers, editingOrderId ? Boolean(i.sentToKitchen) : undefined);
+                                          }
+                                        }
+                                      });
+                                    }}
+                                    title="Tap to type custom quantity"
+                                    aria-label={`Current quantity ${i.qty}. Tap to enter custom quantity`}
+                                  >
+                                    {i.qty}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="cart-qty-step-btn"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      hapticTap('light');
+                                      updateQty(i.id, i.qty + 1, i.selectedModifiers, editingOrderId ? Boolean(i.sentToKitchen) : undefined);
+                                    }}
+                                    title="Increase quantity"
+                                    aria-label={`Increase ${i.name} quantity`}
+                                  >
+                                    +
+                                  </button>
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  className={`cart-qty-compact-badge ${i.qty > 1 ? 'is-multi' : ''}`}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    hapticTap('light');
+                                    setExpandedQtyKey(rowKey);
+                                  }}
+                                  title="Tap to adjust quantity"
+                                  aria-label={`Quantity ${i.qty}. Tap to adjust`}
+                                >
+                                  {i.qty}×
+                                </button>
+                              )}
 
                               {/* Middle + Right: Name, Price & Optional Secondary Metadata */}
                               <div className="cart-toast-row-main">
@@ -4277,7 +4370,7 @@ export default function POS() {
                       onClick={() => setActiveAddon(activeAddon === 'discount' ? null : 'discount')}
                       title="Add discount"
                     >
-                      <Tag size={10} /> +Disc
+                      Discount
                     </button>
                   )
                 )}
@@ -4285,7 +4378,6 @@ export default function POS() {
                 {/* Note Pill / Micro-Button */}
                 {note ? (
                   <div className="cart-addon-micro-chip note-chip">
-                    <FileText size={10} />
                     <span
                       onClick={() => setActiveAddon(activeAddon === 'note' ? null : 'note')}
                       style={{ cursor: 'pointer', maxWidth: '90px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
@@ -4309,7 +4401,7 @@ export default function POS() {
                     onClick={() => setActiveAddon(activeAddon === 'note' ? null : 'note')}
                     title="Add note"
                   >
-                    <FileText size={10} /> +Note
+                    Note
                   </button>
                 )}
 
@@ -4322,7 +4414,7 @@ export default function POS() {
                     onClick={() => { hapticTap('light'); setShowSplitBillModal(true); }}
                     title="Split table bill by seat, fraction, or items"
                   >
-                    <Split size={10} /> Split
+                    Split
                   </button>
                 )}
 
@@ -4359,8 +4451,7 @@ export default function POS() {
                     className="cart-addon-micro-chip cart-addon-micro-chip--nc"
                     id="pos-nc-comp-chip"
                   >
-                    <Gift size={10} />
-                    <span>NC Comp (₹0)</span>
+                    <span>Free / Comp</span>
                     <button
                       type="button"
                       className="cart-addon-remove"
@@ -4382,12 +4473,141 @@ export default function POS() {
                       hapticTap('light');
                       setComplimentary(true, 'Management NC');
                     }}
-                    title="Mark entire order as complimentary / non-chargeable (NC)"
+                    title="Mark entire order as complimentary (free)"
                   >
-                    <Gift size={10} /> NC Comp
+                    Comp
                   </button>
                 )}
               </div>
+
+              {/* Inline Discount / Note Editor (Zero Modal Popup) */}
+              {activeAddon === 'discount' && !isComplimentary && (
+                <div className="cart-inline-addon-drawer">
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                    <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--color-label-secondary)' }}>Order Discount</span>
+                    <div style={{ display: 'flex', gap: 4 }}>
+                      {[5, 10, 15, 20].map(pct => (
+                        <button
+                          key={pct}
+                          type="button"
+                          onClick={() => { setDiscount(pct, 'percent'); setActiveAddon(null); }}
+                          style={{
+                            padding: '3px 7px',
+                            borderRadius: 6,
+                            fontSize: 11,
+                            fontWeight: 700,
+                            border: '1px solid var(--color-separator)',
+                            background: discountType === 'percent' && discount === pct ? 'var(--color-accent)' : 'var(--color-bg)',
+                            color: discountType === 'percent' && discount === pct ? '#fff' : 'var(--color-label)',
+                            cursor: 'pointer'
+                          }}
+                        >
+                          {pct}%
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <button
+                      type="button"
+                      onClick={() => setDiscount(discount, discountType === 'percent' ? 'fixed' : 'percent')}
+                      style={{
+                        height: 30,
+                        padding: '0 9px',
+                        borderRadius: 7,
+                        border: '1px solid var(--color-separator)',
+                        background: 'var(--color-bg)',
+                        color: 'var(--color-label)',
+                        fontSize: 11.5,
+                        fontWeight: 800,
+                        cursor: 'pointer'
+                      }}
+                      title="Switch between % and flat amount"
+                    >
+                      {discountType === 'percent' ? '%' : currency}
+                    </button>
+                    <input
+                      type="number"
+                      min="0"
+                      className="form-input"
+                      placeholder={discountType === 'percent' ? 'Enter %...' : 'Enter amount...'}
+                      value={discount || ''}
+                      onChange={e => setDiscount(Math.max(0, Number(e.target.value) || 0), discountType)}
+                      style={{ height: 30, fontSize: 12.5, flex: 1, padding: '0 8px' }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setActiveAddon(null)}
+                      style={{
+                        height: 30,
+                        padding: '0 10px',
+                        borderRadius: 7,
+                        border: 'none',
+                        background: 'var(--color-accent)',
+                        color: '#fff',
+                        fontSize: 11.5,
+                        fontWeight: 700,
+                        cursor: 'pointer'
+                      }}
+                    >
+                      Done
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {activeAddon === 'note' && (
+                <div className="cart-inline-addon-drawer">
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <input
+                      type="text"
+                      className="form-input"
+                      placeholder="Order note (e.g. Less spicy, No onion)..."
+                      value={note}
+                      onChange={e => setNote(e.target.value)}
+                      style={{ height: 30, fontSize: 12, flex: 1, padding: '0 8px' }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setActiveAddon(null)}
+                      style={{
+                        height: 30,
+                        padding: '0 10px',
+                        borderRadius: 7,
+                        border: 'none',
+                        background: 'var(--color-accent)',
+                        color: '#fff',
+                        fontSize: 11.5,
+                        fontWeight: 700,
+                        cursor: 'pointer'
+                      }}
+                    >
+                      Done
+                    </button>
+                  </div>
+                  <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                    {['No Onion', 'Less Spicy', 'Jain', 'Extra Hot'].map(tag => (
+                      <button
+                        key={tag}
+                        type="button"
+                        onClick={() => setNote(note ? (note.includes(tag) ? note : `${note}, ${tag}`) : tag)}
+                        style={{
+                          padding: '2px 7px',
+                          borderRadius: 6,
+                          fontSize: 10.5,
+                          fontWeight: 600,
+                          border: '1px solid var(--color-separator)',
+                          background: 'var(--color-bg)',
+                          color: 'var(--color-label-secondary)',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        + {tag}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {/* Grand Total Line */}
               <div className="cart-total-row grand-total" style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', padding: '6px 0 2px', borderTop: '1px solid var(--color-separator)' }}>
@@ -4449,20 +4669,53 @@ export default function POS() {
                   </span>
                 )}
               </div>
+              {/* Inline 1-Tap Payment Mode Strip (Zero Modal for Cash / Card / UPI; Split & Credit via More) */}
+              {!isFloorStaff && !isComplimentary && (
+                <div className="cart-quick-pay-bar" role="radiogroup" aria-label="Payment Method">
+                  {[
+                    { key: 'cash', label: 'Cash' },
+                    { key: 'card', label: 'Card' },
+                    { key: 'upi', label: 'UPI' },
+                  ].map(pm => (
+                    <button
+                      key={pm.key}
+                      type="button"
+                      role="radio"
+                      aria-checked={quickPayMethod === pm.key}
+                      className={`cart-quick-pay-btn is-${pm.key} ${quickPayMethod === pm.key ? 'is-active' : ''}`}
+                      onClick={() => {
+                        hapticTap('light');
+                        setQuickPayMethod(pm.key);
+                      }}
+                    >
+                      {pm.label}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    className="cart-quick-pay-btn is-more"
+                    onClick={() => {
+                      hapticTap('light');
+                      handleCheckout();
+                    }}
+                    title="Cash change calculator, Loyalty, Gift Card, or Credit (Due)"
+                  >
+                    More
+                  </button>
+                </div>
+              )}
             </div>
           )}
 
-          {/* Action Buttons (Single-Row Touch Dock: Compact icons keep Pay total wide & unclipped on all screens) */}
+          {/* Action Buttons (Unified Plain-English Dock Across All 3 Modes) */}
           {isKitchenActive ? (
             <div
-              className={`cart-action-buttons ${orderType === 'takeaway' && !isComplimentary ? 'is-takeaway-dock' : ''}`}
+              className="cart-action-buttons"
               style={{
                 display: 'grid',
                 gridTemplateColumns: isFloorStaff
-                  ? ((editingOrderId || !(orderType === 'takeaway' && !isComplimentary)) ? 'auto minmax(0, 1fr)' : 'minmax(0, 1fr)')
-                  : (orderType === 'takeaway' && !isComplimentary
-                    ? 'auto minmax(88px, 0.85fr) minmax(0, 1.4fr)'
-                    : 'auto minmax(84px, 0.9fr) minmax(0, 1.45fr)'),
+                  ? 'auto minmax(0, 1fr)'
+                  : 'auto auto auto minmax(0, 1.35fr)',
                 gap: 8,
                 padding: '10px 12px 14px',
                 boxSizing: 'border-box',
@@ -4471,16 +4724,15 @@ export default function POS() {
             >
               {editingOrderId ? (
                 <button
-                  className="btn btn-secondary btn-sm"
+                  className="btn btn-secondary btn-sm cart-hold-action-btn"
                   id="print-prebill-btn"
                   onClick={handlePrintPreBill}
                   disabled={!items.length}
                   type="button"
                   style={{
                     minWidth: 0,
-                    width: 50,
                     height: 50,
-                    padding: 0,
+                    padding: '0 12px',
                     borderRadius: 12,
                     position: 'relative',
                     display: 'inline-flex',
@@ -4493,139 +4745,124 @@ export default function POS() {
                   title={billPrinted ? 'Pre-bill already printed. Tap to reprint.' : 'Print Customer Bill / Pre-Bill Check (F8)'}
                   aria-label="Print Customer Bill"
                 >
-                  <Printer size={17} style={{ flexShrink: 0 }} />
-                  <span className="pos-footer-icon-label">{billPrinted ? 'Bill ✓' : 'Bill'}</span>
-                  {billPrinted && (
-                    <span
-                      aria-hidden="true"
-                      style={{
-                        position: 'absolute',
-                        top: 5,
-                        right: 5,
-                        width: 7,
-                        height: 7,
-                        borderRadius: '50%',
-                        background: '#38bdf8'
-                      }}
-                    />
-                  )}
+                  <span className="pos-footer-icon-label" style={{ marginLeft: 0 }}>{billPrinted ? 'Bill ✓' : 'Bill'}</span>
                 </button>
-              ) : !(orderType === 'takeaway' && !isComplimentary) ? (
+              ) : (
                 <button
-                  className="btn btn-secondary btn-sm"
+                  className="btn btn-secondary btn-sm cart-hold-action-btn"
                   id="hold-order-btn"
                   onClick={handleHoldOrder}
                   disabled={!items.length}
                   type="button"
                   style={{
                     minWidth: 0,
-                    width: 50,
                     height: 50,
-                    padding: 0,
+                    padding: '0 12px',
                     borderRadius: 12,
                     display: 'inline-flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    color: items.length ? 'var(--text)' : 'var(--text-3)',
-                    background: 'var(--surface-2)',
-                    border: items.length ? '1px solid var(--border-strong)' : '1px solid var(--border)',
                     opacity: items.length ? 1 : 0.4
                   }}
                   title="Hold / Park Order (Resume anytime)"
                   aria-label="Hold Order"
                 >
-                  <PauseCircle size={18} style={{ flexShrink: 0 }} />
-                  <span className="pos-footer-icon-label">Hold</span>
+                  <span className="pos-footer-icon-label" style={{ marginLeft: 0 }}>Hold</span>
                 </button>
-              ) : null}
+              )}
               <button
                 className="cart-action-btn-kitchen"
                 id="send-to-kitchen-btn"
                 onClick={handleSendToKitchen}
                 disabled={!items.length}
                 type="button"
-                aria-label={orderType === 'takeaway' ? 'Send Takeaway Order to Kitchen' : (kitchenMode === 'printer_only' ? 'Print KOT' : 'Send to Kitchen')}
+                aria-label={kitchenMode === 'printer_only' ? 'Print KOT' : 'Send Order to Kitchen (KOT)'}
                 style={{
                   minWidth: 0,
-                  width: !isFloorStaff && orderType === 'takeaway' && !isComplimentary ? 50 : undefined,
                   height: 50,
                   borderRadius: 12,
                   opacity: items.length ? 1 : 0.4,
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  gap: 6,
-                  padding: !isFloorStaff && orderType === 'takeaway' && !isComplimentary ? 0 : '0 12px'
+                  padding: '0 14px'
                 }}
                 title={orderType === 'takeaway' ? 'Send to kitchen & collect payment at pickup' : (kitchenMode === 'printer_only' ? 'Print 3-inch Kitchen Ticket (KOT)' : 'Send order to Kitchen (KOT)')}
               >
-                <ChefHat size={17} style={{ flexShrink: 0 }} />
-                {(isFloorStaff || !(orderType === 'takeaway' && !isComplimentary)) && (
-                  <span style={{ fontSize: 12.5, fontWeight: 750, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                    {(() => {
-                      const newRoundQty = editingOrderId
-                        ? items.filter(i => !i.sentToKitchen).reduce((sum, i) => sum + (Number(i.qty) || 1), 0)
-                        : 0;
-                      const baseLabel = kitchenMode === 'printer_only' ? 'KOT' : 'Send';
-                      return newRoundQty > 0 ? `${baseLabel} (${newRoundQty} New)` : baseLabel;
-                    })()}
-                  </span>
-                )}
-              </button>
-              {!isFloorStaff && orderType === 'takeaway' && !isComplimentary && (
-                <button
-                  type="button"
-                  id="quick-takeaway-cash-btn"
-                  onClick={handleQuickTakeawayCashAndPrint}
-                  disabled={!items.length}
-                  style={{
-                    minWidth: 0,
-                    height: 50,
-                    borderRadius: 12,
-                    border: 'none',
-                    background: 'var(--pay)',
-                    color: '#ffffff',
-                    opacity: items.length ? 1 : 0.4,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: 4,
-                    padding: '0 10px',
-                    cursor: items.length ? 'pointer' : 'not-allowed'
-                  }}
-                  title="1-Tap Cash Pay & Print Receipt"
-                  aria-label="Quick Cash & Print Receipt"
-                >
-                  <Zap size={13} strokeWidth={2.5} style={{ flexShrink: 0 }} />
-                  <span style={{ fontSize: 12, fontWeight: 800, whiteSpace: 'nowrap' }}>
-                    Cash
-                  </span>
-                </button>
-              )}
-              {!isFloorStaff && (
-              <button
-                className="cart-action-btn-checkout"
-                id="checkout-btn"
-                onClick={handleCheckout}
-                disabled={!items.length}
-                type="button"
-                style={{
-                  minWidth: 0,
-                  height: 50,
-                  borderRadius: 12,
-                  opacity: items.length ? 1 : 0.4,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  padding: '0 8px',
-                  background: isComplimentary ? 'var(--pay)' : undefined
-                }}
-                title={isComplimentary ? 'Settle Complimentary / NC Order directly' : orderType === 'takeaway' ? "Collect payment immediately & fire order to kitchen (KOT)" : "Proceed to payment & checkout"}
-              >
-                <span style={{ fontSize: 13, fontWeight: 800, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  {isComplimentary ? 'Settle (Comp)' : `Pay ${String(formatCurrency(remainingTotal, currency) || '').replace(/\.00$/, '')}`}
+                <span style={{ fontSize: 13, fontWeight: 750, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  {(() => {
+                    const newRoundQty = editingOrderId
+                      ? items.filter(i => !i.sentToKitchen).reduce((sum, i) => sum + (Number(i.qty) || 1), 0)
+                      : 0;
+                    const baseLabel = kitchenMode === 'printer_only' ? 'KOT' : 'Send KOT';
+                    return newRoundQty > 0 ? `KOT (${newRoundQty})` : baseLabel;
+                  })()}
                 </span>
               </button>
+              {!isFloorStaff && (
+                <>
+                  <button
+                    type="button"
+                    id="pos-autoprint-toggle-btn"
+                    onClick={handleToggleAutoPrintOnPay}
+                    aria-pressed={autoPrintOnPay}
+                    aria-label={autoPrintOnPay ? 'Auto-print receipt ON' : 'Auto-print receipt OFF'}
+                    title={autoPrintOnPay ? 'Receipt print on Pay: ON (tap to skip printing)' : 'Receipt print on Pay: OFF (tap to print receipts)'}
+                    style={{
+                      width: 46,
+                      height: 50,
+                      padding: 0,
+                      borderRadius: 12,
+                      display: 'inline-flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 2,
+                      cursor: 'pointer',
+                      touchAction: 'manipulation',
+                      position: 'relative',
+                      background: autoPrintOnPay ? 'rgba(37, 99, 235, 0.12)' : 'rgba(148, 163, 184, 0.1)',
+                      border: autoPrintOnPay ? '1px solid rgba(37, 99, 235, 0.42)' : '1px solid rgba(148, 163, 184, 0.28)',
+                      color: autoPrintOnPay ? 'var(--accent, #2563eb)' : 'var(--color-label-secondary, #64748b)',
+                    }}
+                  >
+                    <Printer size={17} strokeWidth={2.2} style={{ opacity: autoPrintOnPay ? 1 : 0.45 }} />
+                    <span style={{ fontSize: 9, fontWeight: 800, lineHeight: 1, letterSpacing: '0.02em' }}>
+                      {autoPrintOnPay ? 'PRINT' : 'OFF'}
+                    </span>
+                  </button>
+                  <button
+                    className="cart-action-btn-checkout"
+                    id="checkout-btn"
+                    onClick={() => {
+                      if (settledTotal > 0) {
+                        handleCheckout();
+                      } else {
+                        handleQuickSettleWithMethod(quickPayMethod);
+                      }
+                    }}
+                    disabled={!items.length}
+                    type="button"
+                    style={{
+                      minWidth: 0,
+                      height: 50,
+                      borderRadius: 12,
+                      opacity: items.length ? 1 : 0.4,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      padding: '0 10px',
+                      background: isComplimentary ? 'var(--pay)' : undefined
+                    }}
+                    title={isComplimentary ? 'Settle Free / Complimentary order' : `1-tap Pay (${quickPayMethod.toUpperCase()})${autoPrintOnPay ? ' & Print Receipt' : ' (No Print)'}`}
+                  >
+                    <span style={{ fontSize: 13, fontWeight: 800, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      {isComplimentary
+                        ? 'Settle Free'
+                        : `${quickPayMethod === 'upi' ? 'UPI' : quickPayMethod.charAt(0).toUpperCase() + quickPayMethod.slice(1)} · Pay ${String(formatCurrency(remainingTotal, currency) || '').replace(/\.00$/, '')}`}
+                    </span>
+                  </button>
+                </>
               )}
             </div>
           ) : (
@@ -4633,7 +4870,7 @@ export default function POS() {
               className="cart-action-buttons cart-action-buttons--simple"
               style={{
                 display: 'grid',
-                gridTemplateColumns: 'minmax(74px, 0.75fr) 1fr',
+                gridTemplateColumns: 'minmax(70px, 0.7fr) auto 1fr',
                 gap: 8,
                 padding: '10px 12px 14px',
                 boxSizing: 'border-box',
@@ -4698,9 +4935,38 @@ export default function POS() {
                 </button>
               )}
               <button
+                type="button"
+                id="pos-autoprint-toggle-btn"
+                onClick={handleToggleAutoPrintOnPay}
+                aria-pressed={autoPrintOnPay}
+                aria-label={autoPrintOnPay ? 'Auto-print receipt ON' : 'Auto-print receipt OFF'}
+                title={autoPrintOnPay ? 'Receipt print on Pay: ON (tap to skip printing)' : 'Receipt print on Pay: OFF (tap to print receipts)'}
+                style={{
+                  width: 46,
+                  height: 50,
+                  padding: 0,
+                  borderRadius: 12,
+                  display: 'inline-flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 2,
+                  cursor: 'pointer',
+                  touchAction: 'manipulation',
+                  background: autoPrintOnPay ? 'rgba(37, 99, 235, 0.12)' : 'rgba(148, 163, 184, 0.1)',
+                  border: autoPrintOnPay ? '1px solid rgba(37, 99, 235, 0.42)' : '1px solid rgba(148, 163, 184, 0.28)',
+                  color: autoPrintOnPay ? 'var(--accent, #2563eb)' : 'var(--color-label-secondary, #64748b)',
+                }}
+              >
+                <Printer size={17} strokeWidth={2.2} style={{ opacity: autoPrintOnPay ? 1 : 0.45 }} />
+                <span style={{ fontSize: 9, fontWeight: 800, lineHeight: 1, letterSpacing: '0.02em' }}>
+                  {autoPrintOnPay ? 'PRINT' : 'OFF'}
+                </span>
+              </button>
+              <button
                 className="cart-checkout-btn"
                 id="checkout-btn"
-                onClick={handleCheckout}
+                onClick={() => handleQuickSettleWithMethod(quickPayMethod)}
                 disabled={!items.length}
                 type="button"
                 style={{
@@ -4716,7 +4982,9 @@ export default function POS() {
                 }}
               >
                 <span className="cart-checkout-title" style={{ fontSize: 13.5, fontWeight: 800, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  {isComplimentary ? 'Settle (Comp)' : `Pay ${String(formatCurrency(total, currency) || '').replace(/\.00$/, '')}`}
+                  {isComplimentary
+                    ? 'Settle Free'
+                    : `${quickPayMethod === 'upi' ? 'UPI' : quickPayMethod.charAt(0).toUpperCase() + quickPayMethod.slice(1)} · Pay ${String(formatCurrency(total, currency) || '').replace(/\.00$/, '')}`}
                 </span>
               </button>
             </div>
@@ -4839,6 +5107,14 @@ export default function POS() {
           settledChecks={settledChecks}
           onSettleCheck={async (check, method, details) => {
             await settleSubCheck(restaurant, check, method, details);
+          }}
+          onSettleMixedPayment={async (splitLegs) => {
+            useOrderStore.setState({
+              paymentMethod: 'split',
+              splitPayments: splitLegs,
+            });
+            setShowSplitBillModal(false);
+            await handlePaymentConfirm({ shouldPrintReceipt: true });
           }}
           onCompleteOrder={async () => {
             setShowSplitBillModal(false);
@@ -6251,9 +6527,9 @@ export default function POS() {
         }}
       />
 
-      {/* Spacious Touch Modal for Kitchen Special Note & Order Discount */}
+      {/* Spacious Touch Modal for Kitchen Special Note & Order Discount (handled inline in cart now) */}
       <CartAddonModal
-        mode={activeAddon}
+        mode={null}
         note={note}
         setNote={setNote}
         discount={discount}

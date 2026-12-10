@@ -630,6 +630,8 @@ export default function KDS() {
   
   const [activeStation, setActiveStation] = useState(() => {
     try {
+      const urlStation = new URLSearchParams(window.location.search).get('station');
+      if (urlStation && urlStation.trim()) return urlStation.trim();
       return localStorage.getItem('dineos_kds_station') || 'All';
     } catch {
       return 'All';
@@ -933,10 +935,10 @@ export default function KDS() {
   }, [restaurant?.id, updateKDSStationStatus]);
 
   const handleMarkReady = useCallback(async (order, station) => {
-    await updateKDSStationStatus(restaurant.id, order, station, 'ready');
+    const res = await updateKDSStationStatus(restaurant.id, order, station, 'ready');
     toast.success('Station items marked as ready!');
 
-    if (station === 'All' && order.token && modes.includes('token')) {
+    if ((station === 'All' || res?.overallStatus === 'ready') && order.token && modes.includes('token')) {
       try {
         await callSpecificToken(restaurant.id, order.token);
         toast.success(`Auto-called Token #${order.token} on TV display!`);
@@ -949,8 +951,16 @@ export default function KDS() {
   const cycleItemStatus = useCallback(async (order, itemIndex, currentStatus) => {
     // 1-tap fast bump: if pending or preparing -> mark ready. If ready or served -> revert to pending (instant undo)
     const nextStatus = (currentStatus === 'ready' || currentStatus === 'served') ? 'pending' : 'ready';
-    await updateKDSItemStatus(restaurant.id, order, itemIndex, nextStatus);
-  }, [restaurant?.id, updateKDSItemStatus]);
+    const res = await updateKDSItemStatus(restaurant.id, order, itemIndex, nextStatus);
+    if (nextStatus === 'ready' && res?.overallStatus === 'ready' && order.token && modes.includes('token')) {
+      try {
+        await callSpecificToken(restaurant.id, order.token);
+        toast.success(`Auto-called Token #${order.token} on TV display!`);
+      } catch (err) {
+        console.error("Auto-call failed", err);
+      }
+    }
+  }, [restaurant?.id, modes, updateKDSItemStatus, callSpecificToken]);
 
   const handleRingWaiter = useCallback(async (order, itemName = null) => {
     await ringWaiterForOrder(restaurant.id, order, itemName);

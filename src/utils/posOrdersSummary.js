@@ -24,7 +24,7 @@ export function computePosOrdersSummary(activeOrders, settledOrderOverrides = {}
         o.isPrivateSale === true ||
         Boolean(pm && pm !== 'unpaid' && !pm.includes('unpaid'));
       if (o.status === 'completed' && isPaid) return false;
-      if (isPaid && o.type !== 'dine-in' && ['pending', 'preparing'].includes(o.status)) return false;
+      if (isPaid && !o.tableId && ['pending', 'preparing'].includes(o.status)) return false;
       return true;
     });
 

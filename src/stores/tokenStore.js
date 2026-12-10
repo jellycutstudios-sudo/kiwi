@@ -7,6 +7,7 @@ import { db } from '../firebase';
 import { getTodayKey } from '../utils/timezoneUtils';
 import { useAuthStore } from './authStore';
 import { useOfflineQueueStore } from './offlineQueueStore';
+import { useSandboxStore } from './sandboxStore';
 import { localSyncChannel } from '../utils/localSyncChannel';
 
 const todayKey = () => {
@@ -22,6 +23,11 @@ export const useTokenStore = create((set, get) => ({
 
   // Issue the next token (returns token number quickly online & offline without stalling)
   issueToken: async (restaurantId) => {
+    if (useSandboxStore.getState().enabled) {
+      const next = useSandboxStore.getState().nextToken(restaurantId);
+      set({ latestIssued: next });
+      return next;
+    }
     const tKey = todayKey();
     const tokenRef = doc(db, 'restaurants', restaurantId, 'tokens', tKey);
     const localKey = `dineos_token_seq_${restaurantId}_${tKey}`;

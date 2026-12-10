@@ -12,6 +12,7 @@ import { useShiftStore } from './shiftStore';
 import { useGiftCardStore } from './giftCardStore';
 import { playNotificationTone, vibrateDevice } from '../utils/soundNotifications';
 import { useOfflineQueueStore } from './offlineQueueStore';
+import { useSandboxStore } from './sandboxStore';
 import toast from 'react-hot-toast';
 import { localSyncChannel } from '../utils/localSyncChannel';
 import { evaluateSingleOffer } from '../utils/promoEngine';
@@ -20,6 +21,7 @@ import { aggregateRecipeUsage } from '../utils/inventoryUnits';
 let activeOrdersUnsub = null;
 let subscribedOrdersRestId = null;
 let ordersSubCount = 0;
+let latestCloudOrdersSnapshot = { activeOrders: [], onlineOrders: [] };
 const localCancelledOrderIds = new Set();
 const localCreatedOrderIds = new Set();
 
@@ -48,9 +50,54 @@ export function recalculateAppliedOffer(offer, items) {
 
 const isWaiterReadyCapsuleActive = (notifConfig) => {
   if (notifConfig?.waiterSlidePopupEnabled === false) return false;
+  if (useOrderStore?.getState?.()?.isActiveOrdersModalOpen) return false;
   if (typeof window === 'undefined') return false;
   const path = window.location?.pathname || '';
   return path === '/pos' || path === '/tables';
+};
+
+const shouldAlertStaffForReadyOrder = (orderData, staffDoc, notifConfig) => {
+  const role = staffDoc?.role ?? 'admin';
+  if (role === 'kitchen') return false;
+  const staffId = staffDoc?.id ?? null;
+  const audienceMode = notifConfig?.slidePopupAudienceMode || 'smart_hybrid';
+  const isFloorStaff = ['waiter', 'server', 'runner', 'captain'].includes(role);
+  const assignedWaiterId = orderData?.assignedWaiterId || orderData?.waiterId || null;
+
+  if (audienceMode === 'waiter_only') {
+    if (!isFloorStaff) return false;
+    return !assignedWaiterId || assignedWaiterId === staffId || orderData?.staffId === staffId;
+  }
+  if (audienceMode === 'all_staff') return true;
+
+  // smart_hybrid: only filter floor staff to their assigned / unassigned dine-in tables
+  if (isFloorStaff) {
+    const isTakeaway = orderData?.type === 'takeaway' || orderData?.type === 'delivery' || orderData?.type === 'pickup';
+    if (assignedWaiterId && assignedWaiterId === staffId) return true;
+    if (orderData?.staffId && orderData.staffId === staffId) return true;
+    return !assignedWaiterId && !isTakeaway;
+  }
+  return true;
+};
+
+const triggerReadySoundAndVibration = (notifConfig, currentRole, fallbackTone = 'kitchen-bell') => {
+  const isCashier = ['cashier', 'admin', 'manager', 'owner', 'super_admin'].includes(currentRole);
+  const isWaiter = ['waiter', 'server', 'runner', 'captain', 'admin', 'manager', 'owner', 'super_admin'].includes(currentRole);
+  const allowSound = (isCashier && notifConfig?.cashierFoodReadyChime !== false)
+    || (isWaiter && notifConfig?.waiterFoodReadyChime !== false);
+
+  if (allowSound) {
+    const tone = notifConfig?.readySoundTone || fallbackTone;
+    const effectiveVolume = notifConfig?.soundVolume === 'soft' ? 0.6 : notifConfig?.soundVolume === 'normal' ? 0.8 : 1.0;
+    try {
+      playNotificationTone(tone, effectiveVolume);
+    } catch (e) {
+      console.warn('Audio ring alert failed:', e);
+    }
+  }
+  if (notifConfig?.vibrateOnReady !== false) {
+    vibrateDevice([200, 100, 200]);
+  }
 };
 
 const isKdsActiveTab = () => {
@@ -213,6 +260,8 @@ export const useOrderStore = create((set, get) => ({
   unreadOnlineCount: 0,
   readOnlineOrderIds: [], // array of read online order IDs
   notifiedReadyOrders: [], // array of order IDs already notified
+  isActiveOrdersModalOpen: false,
+  setActiveOrdersModalOpen: (isOpen) => set({ isActiveOrdersModalOpen: Boolean(isOpen) }),
 
   // Payment
   paymentMethod: 'cash',  // 'cash' | 'card' | 'upi' | 'split' | 'terminal'
@@ -1292,6 +1341,55 @@ export const useOrderStore = create((set, get) => ({
       }
     }
 
+    // Sandbox Mode: strictly local storage, zero writes to live Firestore, offline queue, shift till, or inventory
+    if (useSandboxStore.getState().enabled) {
+      const sbNowIso = new Date().toISOString();
+      const sbExisting = editingOrderId
+        ? (get().activeOrders || []).find(o => o.id === editingOrderId) ||
+          useSandboxStore.getState().getOrders(restaurant?.id).find(o => o.id === editingOrderId)
+        : null;
+      let sbStatus = orderData.status || 'pending';
+      if (editingOrderId && (isPaid || isKhata)) {
+        if (orderType === 'dine-in' || ['ready', 'served', 'completed'].includes(sbExisting?.status)) {
+          sbStatus = 'billed';
+        } else if (sbExisting?.status && sbExisting.status !== 'billed') {
+          sbStatus = sbExisting.status;
+        }
+      }
+      const sbId = editingOrderId || `sandbox_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      const sbOrder = {
+        ...orderData,
+        id: sbId,
+        restaurantId: restaurant?.id || null,
+        isSandbox: true,
+        status: sbStatus,
+        createdAt: editingOrderId ? (sbExisting?.createdAt || sbNowIso) : sbNowIso,
+        updatedAt: sbNowIso,
+        paidAt: isPaid ? sbNowIso : null,
+      };
+      useSandboxStore.getState().upsertOrder(restaurant?.id, sbOrder);
+
+      set(s => ({
+        activeOrders: sbStatus === 'billed'
+          ? (s.activeOrders || []).filter(o => o.id !== editingOrderId && o.id !== sbId)
+          : editingOrderId
+            ? (s.activeOrders || []).map(o => o.id === editingOrderId ? sbOrder : o)
+            : [sbOrder, ...(s.activeOrders || [])]
+      }));
+
+      if (orderType === 'dine-in' && tableId) {
+        useTableStore.getState().setTableStatus(
+          restaurant?.id,
+          tableId,
+          (isPaid || isKhata) ? 'free' : 'occupied',
+          (isPaid || isKhata) ? null : sbId
+        );
+      }
+
+      get().clearCart();
+      return { ok: true, orderId: sbId, isSandbox: true, token: tokenNumber ?? null };
+    }
+
     // Zero-Downtime Fast Path: True network outage, paid sales transaction in Local-Only or Private Sales mode, or editing an existing offline order
     const isBrowser = typeof window !== 'undefined' && typeof navigator !== 'undefined';
     const isLocalOnly = Boolean(restaurant?.localStorageOnly);
@@ -1849,28 +1947,37 @@ export const useOrderStore = create((set, get) => ({
     subscribedOrdersRestId = restaurantId;
     ordersSubCount = 1;
 
-    // In local mode or offline, merge active orders from local offline queue immediately
-    const localQueue = useOfflineQueueStore.getState().queue || [];
-    const initialOverrides = get().settledOrderOverrides || {};
-    const activeLocalOrders = localQueue.filter(o => {
-      if (o.restaurantId && o.restaurantId !== restaurantId) return false;
-      const merged = initialOverrides[o.id] ? { ...o, ...initialOverrides[o.id] } : o;
-      return ['pending', 'preparing', 'ready'].includes(merged.status || 'pending');
-    });
-    if (activeLocalOrders.length > 0) {
-      set(s => {
-        const existing = s.activeOrders || [];
-        const merged = [...existing];
-        activeLocalOrders.forEach(loc => {
-          if (!merged.some(m => m.id === loc.id)) {
-            merged.push({
-              ...loc,
-              createdAt: loc.createdAt || loc.offlineQueuedAt || new Date().toISOString()
-            });
-          }
-        });
-        return { activeOrders: merged };
+    // If Sandbox is enabled, seed activeOrders from local sandbox store instead of offline queue
+    if (useSandboxStore.getState().enabled) {
+      set({
+        activeOrders: useSandboxStore.getState().getActiveOrders(restaurantId),
+        onlineOrders: [],
+        unreadOnlineCount: 0,
       });
+    } else {
+      // In local mode or offline, merge active orders from local offline queue immediately
+      const localQueue = useOfflineQueueStore.getState().queue || [];
+      const initialOverrides = get().settledOrderOverrides || {};
+      const activeLocalOrders = localQueue.filter(o => {
+        if (o.restaurantId && o.restaurantId !== restaurantId) return false;
+        const merged = initialOverrides[o.id] ? { ...o, ...initialOverrides[o.id] } : o;
+        return ['pending', 'preparing', 'ready'].includes(merged.status || 'pending');
+      });
+      if (activeLocalOrders.length > 0) {
+        set(s => {
+          const existing = s.activeOrders || [];
+          const merged = [...existing];
+          activeLocalOrders.forEach(loc => {
+            if (!merged.some(m => m.id === loc.id)) {
+              merged.push({
+                ...loc,
+                createdAt: loc.createdAt || loc.offlineQueuedAt || new Date().toISOString()
+              });
+            }
+          });
+          return { activeOrders: merged };
+        });
+      }
     }
 
     const q = query(
@@ -1988,6 +2095,20 @@ export const useOrderStore = create((set, get) => ({
           }
 
           if (change.type === 'modified') {
+            const currentRest = useAuthStore.getState().restaurant;
+            const currentStaff = useAuthStore.getState().staffDoc;
+            const currentRole = currentStaff?.role ?? 'admin';
+            const notifConfig = currentRest?.notifications ?? {};
+            let handledReadyAlertThisChange = false;
+
+            // Reset notified state once order leaves 'ready' (so Add-On rounds & Recalls can alert again)
+            if (data.status && data.status !== 'ready') {
+              const notified = get().notifiedReadyOrders || [];
+              if (notified.includes(orderId)) {
+                set({ notifiedReadyOrders: notified.filter(id => id !== orderId) });
+              }
+            }
+
             // Kitchen-to-Waiter Food Ready Ring Alert (Cross-Device Firestore Sync)
             if (data.lastFoodReadyAlert && data.lastFoodReadyAlert.timestamp) {
               const alertTime = data.lastFoodReadyAlert.timestamp;
@@ -1998,31 +2119,29 @@ export const useOrderStore = create((set, get) => ({
                 set({
                   lastSoundedAlertTimestamps: { ...lastSounded, [orderId]: alertTime }
                 });
+                handledReadyAlertThisChange = true;
 
-                const currentRest = useAuthStore.getState().restaurant;
-                const currentStaff = useAuthStore.getState().staffDoc;
-                const currentRole = currentStaff?.role ?? 'admin';
-                const notifConfig = currentRest?.notifications ?? {};
+                // Ensure the data.status === 'ready' fallback below doesn't fire a second chime/toast on the same snapshot
+                if (data.status === 'ready') {
+                  const notified = get().notifiedReadyOrders || [];
+                  if (!notified.includes(orderId)) {
+                    set({ notifiedReadyOrders: [...notified, orderId] });
+                  }
+                }
 
-                // Only alert front-of-house staff (waiters, cashiers, admins), not kitchen display
+                // Only alert front-of-house staff matching waiter assignment & audience preferences
                 if (currentRole !== 'kitchen') {
                   // Broadcast locally so active handheld / ready-pass components sync immediately
                   localSyncChannel.broadcast('FOOD_READY_ALERT', data.lastFoodReadyAlert);
 
-                  // On /pos and /tables, WaiterReadySlidePopup already renders a single clean capsule + chime.
-                  // Only play sound + show a deduped fallback toast when the capsule isn't active.
-                  if (!isWaiterReadyCapsuleActive(notifConfig)) {
-                    const tone = notifConfig.readySoundTone || 'kitchen-bell';
-                    const effectiveVolume = notifConfig.soundVolume === 'soft' ? 0.6 : notifConfig.soundVolume === 'normal' ? 0.8 : 1.0;
-                    try {
-                      playNotificationTone(tone, effectiveVolume);
-                    } catch (e) {
-                      console.warn('Audio ring alert failed:', e);
-                    }
+                  const normalizedForFilter = {
+                    ...data,
+                    assignedWaiterId: data.assignedWaiterId || data.lastFoodReadyAlert.waiterId || null
+                  };
 
-                    if (notifConfig.vibrateOnReady !== false) {
-                      vibrateDevice([250, 120, 250]);
-                    }
+                  // On /pos and /tables (when Orders modal is closed), WaiterReadySlidePopup handles the capsule + chime.
+                  if (!isWaiterReadyCapsuleActive(notifConfig) && shouldAlertStaffForReadyOrder(normalizedForFilter, currentStaff, notifConfig)) {
+                    triggerReadySoundAndVibration(notifConfig, currentRole, 'kitchen-bell');
 
                     const tblDesc = data.lastFoodReadyAlert.tableName || (data.tableName ? `Table ${data.tableName}` : 'Table');
                     const itemDesc = data.lastFoodReadyAlert.itemName || 'Ready at Pass';
@@ -2042,35 +2161,17 @@ export const useOrderStore = create((set, get) => ({
               }
             }
 
-            // Check if status transitioned to 'ready' (prepared by kitchen)
-            if (data.status === 'ready') {
+            // Check if status transitioned to 'ready' (prepared by kitchen or POS)
+            if (data.status === 'ready' && !handledReadyAlertThisChange) {
               const notified = get().notifiedReadyOrders || [];
               if (!notified.includes(orderId)) {
                 set({ notifiedReadyOrders: [...notified, orderId] });
 
-                const currentRest = useAuthStore.getState().restaurant;
-                const currentStaff = useAuthStore.getState().staffDoc;
-                const currentRole = currentStaff?.role ?? 'admin';
                 if (currentRole === 'kitchen') return;
-                const notifConfig = currentRest?.notifications ?? {};
-
-                // On /pos and /tables with the Ready capsule enabled, avoid double sound + duplicate toast
                 if (isWaiterReadyCapsuleActive(notifConfig)) return;
+                if (!shouldAlertStaffForReadyOrder(data, currentStaff, notifConfig)) return;
 
-                const tone = notifConfig.readySoundTone || 'reception-bell';
-                const isCashier = ['cashier', 'admin', 'super_admin'].includes(currentRole);
-                const isWaiter = ['waiter', 'admin', 'super_admin'].includes(currentRole);
-
-                const shouldPlayCashier = isCashier && notifConfig.cashierFoodReadyChime !== false;
-                const shouldPlayWaiter = isWaiter && notifConfig.waiterFoodReadyChime !== false;
-
-                if (shouldPlayCashier || shouldPlayWaiter) {
-                  const effectiveVolume = notifConfig.soundVolume === 'soft' ? 0.6 : notifConfig.soundVolume === 'normal' ? 0.8 : 1.0;
-                  playNotificationTone(tone, effectiveVolume);
-                  if (notifConfig.vibrateOnReady !== false) {
-                    vibrateDevice([200, 100, 200]);
-                  }
-                }
+                triggerReadySoundAndVibration(notifConfig, currentRole, 'reception-bell');
 
                 const orderDesc = data.tableName ? `Table ${data.tableName}` : `Takeaway #${orderId.slice(-4).toUpperCase()}`;
                 const waiterAttribution = data.assignedWaiterName ? ` · ${data.assignedWaiterName}` : '';
@@ -2103,8 +2204,17 @@ export const useOrderStore = create((set, get) => ({
           .map(o => overrides[o.id] ? { ...o, ...overrides[o.id] } : o)
           .filter(o => !['billed', 'cancelled', 'void'].includes(o.status) && !(o.status === 'completed' && isOrderSettledPaid(o)));
         const localBuffered = (s.activeOrders || []).filter(o => o.isOffline && !orders.some(rem => rem.id === o.id));
+        const nextCloudActive = [...localBuffered, ...mergedRemote];
+        latestCloudOrdersSnapshot = { activeOrders: nextCloudActive, onlineOrders: online };
+        if (useSandboxStore.getState().enabled) {
+          return {
+            activeOrders: useSandboxStore.getState().getActiveOrders(restaurantId),
+            onlineOrders: [],
+            unreadOnlineCount: 0,
+          };
+        }
         return {
-          activeOrders: [...localBuffered, ...mergedRemote],
+          activeOrders: nextCloudActive,
           onlineOrders: online,
           unreadOnlineCount: online.filter(o => o.status === 'pending' && !readArr.includes(o.id)).length,
         };
@@ -2161,6 +2271,24 @@ export const useOrderStore = create((set, get) => ({
     }
   },
 
+  refreshSandboxOrdersView: (restaurantId) => {
+    get().clearCart();
+    if (useSandboxStore.getState().enabled) {
+      set({
+        activeOrders: useSandboxStore.getState().getActiveOrders(restaurantId),
+        onlineOrders: [],
+        unreadOnlineCount: 0,
+      });
+    } else {
+      const readArr = get().readOnlineOrderIds || [];
+      set({
+        activeOrders: latestCloudOrdersSnapshot.activeOrders || [],
+        onlineOrders: latestCloudOrdersSnapshot.onlineOrders || [],
+        unreadOnlineCount: (latestCloudOrdersSnapshot.onlineOrders || []).filter(o => o.status === 'pending' && !readArr.includes(o.id)).length,
+      });
+    }
+  },
+
   markBillPrinted: async (restaurantId, orderId, printedBy = null) => {
     if (!orderId) return;
     const nowIso = new Date().toISOString();
@@ -2176,6 +2304,11 @@ export const useOrderStore = create((set, get) => ({
     // If currently editing this order in POS cart, update local cart flag too
     if (get().editingOrderId === orderId) {
       set({ billPrinted: true });
+    }
+
+    if (useSandboxStore.getState().enabled || String(orderId).startsWith('sandbox_')) {
+      useSandboxStore.getState().updateOrder(restaurantId, orderId, { ...patch, updatedAt: nowIso });
+      return;
     }
 
     // 2. Persist to Firestore in background without blocking POS interface
@@ -2219,7 +2352,12 @@ export const useOrderStore = create((set, get) => ({
       : null;
     const mergedExtra = {
       ...extraFields,
-      ...(syncedItems ? { items: syncedItems } : {})
+      ...(syncedItems ? { items: syncedItems } : {}),
+      ...(status === 'ready' ? {
+        readyAt: extraFields.readyAt || nowIso,
+        prepCompletedAt: extraFields.prepCompletedAt || effectiveOrder?.prepCompletedAt || nowIso,
+      } : {}),
+      ...((status === 'pending' || status === 'preparing') ? { readyAt: null } : {}),
     };
     const localExtra = {
       ...mergedExtra,
@@ -2235,7 +2373,10 @@ export const useOrderStore = create((set, get) => ({
         ...localExtra,
         status,
         updatedAt: nowIso
-      })
+      }),
+      notifiedReadyOrders: status !== 'ready'
+        ? (s.notifiedReadyOrders || []).filter(id => id !== orderId)
+        : (s.notifiedReadyOrders || [])
     }));
     localSyncChannel.broadcast('LOCAL_ORDER_STATUS_CHANGED', {
       orderId,
@@ -2270,6 +2411,16 @@ export const useOrderStore = create((set, get) => ({
           console.warn('Failed to free table on status update:', tableErr);
         }
       }
+    }
+
+    // Sandbox Mode: update strictly in local sandbox store
+    if (useSandboxStore.getState().enabled || String(orderId).startsWith('sandbox_')) {
+      useSandboxStore.getState().updateOrder(restaurantId, orderId, {
+        ...localExtra,
+        status,
+        updatedAt: nowIso
+      });
+      return;
     }
 
     try {
@@ -2398,18 +2549,33 @@ export const useOrderStore = create((set, get) => ({
       newStatus = 'ready';
     }
 
+    const nowIso = new Date().toISOString();
     const updates = {
       items: updatedItems,
       status: newStatus,
       lastFoodReadyAlert: null,
-      servedAt: allServed ? new Date().toISOString() : target.servedAt
+      readyAt: newStatus === 'ready' ? (target.readyAt || nowIso) : (newStatus === 'served' ? target.readyAt : null),
+      servedAt: allServed ? nowIso : target.servedAt,
+      updatedAt: nowIso
     };
 
     get().patchActiveOrder(orderId, updates);
+    if (newStatus !== 'ready') {
+      set(s => ({
+        notifiedReadyOrders: (s.notifiedReadyOrders || []).filter(id => id !== orderId)
+      }));
+    }
     localSyncChannel.broadcast('LOCAL_FOOD_SERVED', { orderId, restaurantId });
 
+    if (useSandboxStore.getState().enabled || String(orderId).startsWith('sandbox_')) {
+      useSandboxStore.getState().updateOrder(restaurantId, orderId, updates);
+      return;
+    }
+
     try {
-      if (orderId && typeof navigator !== 'undefined' && navigator.onLine) {
+      const isOfflineOrder = typeof orderId === 'string' && orderId.startsWith('offline_');
+      const isLocalOnly = Boolean(useAuthStore.getState().restaurant?.localStorageOnly);
+      if (orderId && !isOfflineOrder && !isLocalOnly && typeof navigator !== 'undefined' && navigator.onLine) {
         await useAuthStore.getState().ensureAnonymousAuth();
         await updateDoc(doc(db, 'restaurants', restaurantId, 'orders', orderId), {
           ...updates,
@@ -2493,6 +2659,11 @@ export const useOrderStore = create((set, get) => ({
       }
 
       // 4. Update offline queue cleanly (writes both persistence keys via store action)
+      if (useSandboxStore.getState().enabled || String(orderId).startsWith('sandbox_')) {
+        useSandboxStore.getState().updateOrder(restaurantId, orderId, settledPatch);
+        return { ok: true, isSandbox: true };
+      }
+
       const offlineQueueState = useOfflineQueueStore.getState();
       if ((offlineQueueState.queue || []).some(o => o.id === orderId)) {
         offlineQueueState.updateQueuedOrder(orderId, {

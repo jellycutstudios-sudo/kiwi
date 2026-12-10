@@ -14,7 +14,8 @@ import {
 } from 'lucide-react';
 import { generateDiagnosticReport, runSystemDiagnostics, getRecentLogs } from '../../utils/logger';
 import { playNotificationTone, TONE_PRESETS } from '../../utils/soundNotifications';
-import { pairBluetoothPrinter, printReceiptSingle, printSingleKitchenTicket, detectPrinterPaperSize } from '../../utils/print';
+import { pairBluetoothPrinter, printReceiptSingle, printSingleKitchenTicket, detectPrinterPaperSize, getTerminalReceiptPrinterId, setTerminalReceiptPrinterId } from '../../utils/print';
+import { getKitchenStations } from '../../utils/stations';
 import { convertLogoForThermal } from '../../utils/thermalLogo';
 import { downloadTallyXML } from '../../utils/tallyExport';
 import { getStorageProtectionStatus, exportLocalStoreBackup, restoreLocalStoreBackup } from '../../utils/localPersistence';
@@ -26,6 +27,9 @@ import AdminSecuritySettings from '../../components/settings/AdminSecuritySettin
 import OffersManagerSettings from '../../components/settings/OffersManagerSettings';
 import { useUpdateStore } from '../../stores/updateStore';
 import { useOfflineQueueStore } from '../../stores/offlineQueueStore';
+import { useSandboxStore } from '../../stores/sandboxStore';
+import { useOrderStore } from '../../stores/orderStore';
+import { useTableStore } from '../../stores/tableStore';
 import { saveLocalGroqApiKey } from '../../services/groqService';
 import { TERMINAL_PROVIDERS, getTerminalAdapter } from '../../services/terminal';
 import { sendWhatsAppTestMessage } from '../../services/whatsappService';
@@ -61,7 +65,7 @@ const MODES = [
   { key: 'tax_reconcile',    label: 'Tally & Tax Export',      desc: 'TallyPrime XML sync & tax reports', tab: 'tax-pay', tabName: 'Taxes & Cash', isAction: 'tally' },
 
   // 6. Back Office, People & Retention
-  { key: 'inventory',        label: 'Stock & Ingredients',    desc: 'Recipe margins, low-stock alerts & POs', tab: 'hardware', tabName: 'Hardware' },
+  { key: 'inventory',        label: 'Stock & Ingredients',    desc: 'Recipe margins, low-stock alerts & POs', tab: 'workflows', tabName: 'Features & POS' },
   { key: 'payroll',          label: 'Staff Payroll & Tips',   desc: 'Hourly wages, shifts & tip distributions', tab: 'workflows', tabName: 'Workflows' },
   { key: 'till_shift',       label: 'Cash Drawer & Till',     desc: 'Opening float, cash drops & Z-Reports', tab: 'tax-pay', tabName: 'Taxes & Cash' },
   { key: 'customers',        label: 'Customer Directory',     desc: 'Guest CRM, visit history & VIP tags', tab: 'notifications', tabName: 'Alerts & Reports' },
@@ -133,18 +137,20 @@ const TABS = [
   { id: 'general',       label: 'General',           shortLabel: 'General',          icon: Store, keywords: ['name', 'logo', 'id', 'address', 'phone', 'currency', 'tax id', 'gstin', 'fssai', 'version', 'update', 'vault', 'backup'] },
   { id: 'security',      label: 'Security',          shortLabel: 'Security',         icon: ShieldCheck, keywords: ['password', 'security', 'admin', 'pin', 'reset', 'credentials', 'email', 'login', 'account', 'privacy', 'masking'] },
   { id: 'workflows',     label: 'Features & POS',    shortLabel: 'Features & POS',   icon: SlidersHorizontal, keywords: ['flow', 'preset', 'bill only', 'express', 'qsr', 'dine in', 'tab', 'auto lock', 'pin', 'phone', 'prefix', 'order number', 'token', 'voice', 'rounding', 'split', 'tip', 'quick pay', 'speed dial', 'barcode', 'audit', 'void', 'modes', 'features', 'kds', 'online', 'delivery', 'reservations', 'inventory', 'payroll', 'customers', 'shift'] },
-  { id: 'kitchen',       label: 'Kitchen & KDS',     shortLabel: 'Kitchen',          icon: ChefHat, keywords: ['kitchen', 'kds', 'kot', 'station', 'stations', 'grill', 'fryer', 'bar', 'bakery', 'paper', 'buzzer', 'chime'] },
+  { id: 'kitchen',       label: 'Kitchen & Printers', shortLabel: 'Kitchen',         icon: ChefHat, keywords: ['kitchen', 'kds', 'kot', 'station', 'stations', 'grill', 'fryer', 'bar', 'bakery', 'paper', 'buzzer', 'chime', 'printer', 'hardware', 'bluetooth', 'network', 'ip', 'serial', 'cash drawer', 'scanner', 'escpos'] },
   { id: 'tax-pay',       label: 'Payments & Tax',    shortLabel: 'Payments & Tax',   icon: CreditCard, keywords: ['payment machine', 'card machine', 'edc', 'terminal', 'pos machine', 'swipe machine', 'paytm', 'pinelabs', 'razorpay', 'stripe', 'tax', 'gst', 'vat', 'service charge', 'gratuity', 'calculator', 'cash', 'till', 'shift', 'drawer', 'upi', 'tally'] },
   { id: 'receipts',      label: 'Receipt Layout',    shortLabel: 'Receipts',         icon: Receipt, keywords: ['receipt', 'thermal', 'print', 'logo', 'footer', 'header', 'designer', 'preview', 'paper'] },
   { id: 'promotions',    label: 'Offers & Deals',    shortLabel: 'Offers & Deals',   icon: Tag, keywords: ['offer', 'promo', 'bogo', 'coupon', 'happy hour', 'deal', 'discount', 'voucher'] },
   { id: 'displays',      label: 'TV & Kiosk',        shortLabel: 'Displays',         icon: Tv, keywords: ['display', 'tv', 'token queue', 'posters', 'slideshow', 'signage', 'screen', 'url', 'kiosk', 'self service', 'touch screen'] },
   { id: 'online-del',    label: 'Online & Delivery', shortLabel: 'Online Store',     icon: Smartphone, keywords: ['online', 'delivery', 'pickup', 'slug', 'uber', 'swiggy', 'zomato', 'deliveroo', 'aggregators'] },
-  { id: 'hardware',      label: 'Printers',          shortLabel: 'Printers',         icon: Printer, keywords: ['printer', 'hardware', 'bluetooth', 'network', 'ip', 'serial', 'cash drawer', 'scanner', 'escpos'] },
   { id: 'notifications', label: 'Alerts & Reports',  shortLabel: 'Alerts',           icon: Bell, keywords: ['notification', 'alert', 'sound', 'tone', 'email', 'closing report', 'z report', 'whatsapp'] },
 ];
 
 export default function Settings() {
   const { restaurant, staffDoc } = useAuthStore();
+  const sandboxEnabled = useSandboxStore(s => s.enabled);
+  const sandboxOrdersByRest = useSandboxStore(s => s.ordersByRestaurant);
+  const sandboxCount = (sandboxOrdersByRest[restaurant?.id] || []).length;
   const isSuperAdmin = staffDoc?.role === 'super_admin';
   const effectiveType = restaurant?.businessType || restaurant?.accountType || 'restaurant';
   const isBillOnlyPlan = effectiveType === 'bill_only';
@@ -191,18 +197,19 @@ export default function Settings() {
   const [slideshowList, setSlideshowList] = useState([]);
 
   // Remember active settings tab across sessions, prioritizing query param
+  const normalizeTab = (t) => (t === 'features' ? 'workflows' : t === 'hardware' ? 'kitchen' : t);
   const [activeTab, setActiveTabState] = useState(() => {
     if (typeof window !== 'undefined') {
       try {
         const urlParams = new URLSearchParams(window.location.search);
         const queryTab = urlParams.get('tab');
-        if (queryTab) return queryTab === 'features' ? 'workflows' : queryTab;
+        if (queryTab) return normalizeTab(queryTab);
       } catch {}
     }
     if (typeof localStorage === 'undefined') return 'general';
     try {
       const saved = localStorage.getItem('dineos_settings_tab') || 'general';
-      return saved === 'features' ? 'workflows' : saved;
+      return normalizeTab(saved);
     } catch {
       return 'general';
     }
@@ -214,16 +221,17 @@ export default function Settings() {
     try {
       const urlParams = new URLSearchParams(window.location.search);
       const queryTab = urlParams.get('tab');
-      if (queryTab && queryTab !== activeTab) {
-        setActiveTabState(queryTab === 'features' ? 'workflows' : queryTab);
+      if (queryTab && normalizeTab(queryTab) !== activeTab) {
+        setActiveTabState(normalizeTab(queryTab));
       }
     } catch {}
   }, [activeTab]);
 
   const setActiveTab = (tabId) => {
-    setActiveTabState(tabId);
+    const normalized = normalizeTab(tabId);
+    setActiveTabState(normalized);
     try {
-      localStorage.setItem('dineos_settings_tab', tabId);
+      localStorage.setItem('dineos_settings_tab', normalized);
     } catch {}
   };
 
@@ -353,15 +361,10 @@ export default function Settings() {
   const filteredTabs = useMemo(() => {
     let list = TABS;
     const activeModes = settings.modes ?? [];
-    const hasKdsMode = activeModes.includes('kds');
-    const isKitchenDisabled = !hasKdsMode && (settings.businessType === 'bill_only' || settings.kitchenConfig?.mode === 'disabled' || !settings.kitchenConfig?.mode);
     const isDisplaysDisabled = !activeModes.includes('posters') && !activeModes.includes('token') && !activeModes.includes('kiosk');
     const isOnlineDisabled = !activeModes.includes('online') && !activeModes.includes('delivery_hub');
 
     if (!searchQuery.trim()) {
-      if (isKitchenDisabled) {
-        list = list.filter(t => t.id !== 'kitchen');
-      }
       if (isDisplaysDisabled) {
         list = list.filter(t => t.id !== 'displays');
       }
@@ -496,6 +499,7 @@ export default function Settings() {
 
   const [showPrinterForm, setShowPrinterForm] = useState(false);
   const [activePrinterIndex, setActivePrinterIndex] = useState(-1);
+  const [terminalReceiptPrinterId, setTerminalReceiptPrinterState] = useState(() => getTerminalReceiptPrinterId());
   const [printerForm, setPrinterForm] = useState({
     id: '',
     name: '',
@@ -505,7 +509,8 @@ export default function Settings() {
     ipAddress: '',
     drawerKick: false,
     soundAlerts: false,
-    categories: []
+    categories: [],
+    stations: []
   });
 
   const handleAddPrinter = () => {
@@ -518,7 +523,8 @@ export default function Settings() {
       ipAddress: '',
       drawerKick: false,
       soundAlerts: false,
-      categories: []
+      categories: [],
+      stations: []
     });
     setActivePrinterIndex(-1);
     setShowPrinterForm(true);
@@ -534,7 +540,8 @@ export default function Settings() {
       ipAddress: printer.ipAddress || '',
       drawerKick: printer.drawerKick || false,
       soundAlerts: printer.soundAlerts || false,
-      categories: printer.categories || []
+      categories: printer.categories || [],
+      stations: printer.stations || []
     });
     setActivePrinterIndex(idx);
     setShowPrinterForm(true);
@@ -573,6 +580,14 @@ export default function Settings() {
       ? printerForm.categories.filter(id => id !== catId)
       : [...printerForm.categories, catId];
     setPrinterForm({ ...printerForm, categories: updatedCats });
+  };
+
+  const handleToggleStation = (stationName) => {
+    const current = printerForm.stations || [];
+    const updatedStations = current.includes(stationName)
+      ? current.filter(s => s !== stationName)
+      : [...current, stationName];
+    setPrinterForm({ ...printerForm, stations: updatedStations });
   };
 
 
@@ -991,36 +1006,28 @@ export default function Settings() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-5)', width: '100%', minWidth: 0, paddingBottom: 80, boxSizing: 'border-box' }}>
-      {/* Draft Restored Banner */}
+      {/* Compact Draft Restored Notice */}
       {hasRestoredDraft && (
         <div style={{
-          background: 'rgba(245, 158, 11, 0.12)',
-          border: '1px solid rgba(245, 158, 11, 0.35)',
-          borderRadius: '12px',
-          padding: '12px 18px',
+          background: 'rgba(245, 158, 11, 0.1)',
+          border: '1px solid rgba(245, 158, 11, 0.3)',
+          borderRadius: '10px',
+          padding: '8px 14px',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
           flexWrap: 'wrap',
-          gap: 12
+          gap: 10
         }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            
-            <div>
-              <div style={{ fontSize: 'var(--text-subhead)', color: '#d97706', fontWeight: 700 }}>
-                Unsaved Settings Restored
-              </div>
-              <div style={{ fontSize: 'var(--text-caption1)', color: 'var(--color-label-secondary)' }}>
-                We remembered your unsaved adjustments from your previous session.
-              </div>
-            </div>
-          </div>
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <span style={{ fontSize: '12.5px', color: '#d97706', fontWeight: 600 }}>
+            Restored unsaved draft from your last session
+          </span>
+          <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
             <button
               type="button"
               className="btn btn-secondary btn-sm"
               onClick={handleDiscard}
-              style={{ height: 32, fontSize: 'var(--text-caption1)' }}
+              style={{ height: 28, fontSize: '11.5px', padding: '0 10px' }}
             >
               Discard Draft
             </button>
@@ -1028,48 +1035,36 @@ export default function Settings() {
               type="button"
               onClick={() => setHasRestoredDraft(false)}
               className="btn btn-ghost btn-sm"
-              style={{ height: 32, width: 32, padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--color-label-tertiary)' }}
+              style={{ height: 28, width: 28, padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--color-label-tertiary)' }}
               title="Dismiss notice"
             >
-              <X size={16} />
+              <X size={14} />
             </button>
           </div>
         </div>
       )}
 
       {/* Header Banner */}
-      <div className="settings-header-banner" style={{ display:'flex', alignItems:'center', justifyContent:'space-between', borderBottom: '1px solid var(--color-separator)', paddingBottom: 'var(--space-4)', flexWrap: 'wrap', gap: 'var(--space-3)' }}>
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            <h2 className="text-title2 settings-header-title" style={{ margin: 0 }}>Restaurant Settings</h2>
-            {(() => {
-              const currentTab = TABS.find(t => t.id === activeTab);
-              if (!currentTab) return null;
-              const ActiveIcon = currentTab.icon;
-              return (
-                <span className="settings-header-badge" style={{ fontSize: '11.5px', fontWeight: 700, padding: '3px 10px', borderRadius: 8, background: 'var(--color-bg-secondary)', color: 'var(--color-accent)', border: '1px solid var(--color-separator)', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                  <ActiveIcon size={14} strokeWidth={2.2} />
-                  <span>{currentTab.label}</span>
-                </span>
-              );
-            })()}
-          </div>
-          <p className="text-secondary text-caption1 settings-header-desc" style={{ marginTop: 4, marginBottom: 0 }}>
-            Configure operational workflows, branding, hardware, digital displays, and billing policies.
-          </p>
+      <div className="settings-header-banner" style={{ display:'flex', alignItems:'center', justifyContent:'space-between', borderBottom: '1px solid var(--color-separator)', paddingBottom: 'var(--space-3)', flexWrap: 'wrap', gap: 'var(--space-3)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <h2 className="text-title2 settings-header-title" style={{ margin: 0 }}>Restaurant Settings</h2>
+          {(() => {
+            const currentTab = TABS.find(t => t.id === activeTab);
+            if (!currentTab) return null;
+            const ActiveIcon = currentTab.icon;
+            return (
+              <span className="settings-header-badge" style={{ fontSize: '11.5px', fontWeight: 700, padding: '3px 10px', borderRadius: 8, background: 'var(--color-bg-secondary)', color: 'var(--color-accent)', border: '1px solid var(--color-separator)', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <ActiveIcon size={14} strokeWidth={2.2} />
+                <span>{currentTab.label}</span>
+              </span>
+            );
+          })()}
         </div>
-        <div className="settings-header-actions" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          {hasUnsavedChanges ? (
-            <span style={{ fontSize: '12px', color: '#38bdf8', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 6, background: 'rgba(56, 189, 248, 0.1)', padding: '5px 12px', borderRadius: 8, border: '1px solid rgba(56, 189, 248, 0.25)' }}>
-              <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#38bdf8', boxShadow: '0 0 6px #38bdf8' }} />
-              Unsaved changes pending
-            </span>
-          ) : (
-            <span style={{ fontSize: '12px', color: 'var(--color-label-tertiary)', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-              <Check size={14} color="#10b981" /> All changes saved
-            </span>
-          )}
-        </div>
+        {!hasUnsavedChanges && (
+          <span style={{ fontSize: '12px', color: 'var(--color-label-tertiary)', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+            <Check size={14} color="#10b981" /> All changes saved
+          </span>
+        )}
       </div>
 
       <div className="settings-container">
@@ -1426,6 +1421,69 @@ export default function Settings() {
                   <span>Manage Password</span>
                   <ArrowRight size={13} />
                 </button>
+              </div>
+
+              {/* Local Sandbox Space */}
+              <div
+                className="card card-padded"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  flexWrap: 'wrap',
+                  gap: '12px',
+                  background: sandboxEnabled ? 'rgba(245, 158, 11, 0.08)' : 'var(--color-bg-secondary)',
+                  border: sandboxEnabled ? '1px solid rgba(245, 158, 11, 0.4)' : '1px solid var(--color-separator)'
+                }}
+              >
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <h4 style={{ margin: 0, fontSize: '14px', fontWeight: 700, color: 'var(--color-label)' }}>
+                      Sandbox
+                    </h4>
+                    <span className={`badge ${sandboxEnabled ? 'badge-orange' : 'badge-gray'}`} style={{ fontSize: 10.5 }}>
+                      {sandboxEnabled ? 'Active' : 'Off'}
+                    </span>
+                    {sandboxCount > 0 && (
+                      <span style={{ fontSize: 11, color: 'var(--color-label-secondary)', fontWeight: 600 }}>
+                        {sandboxCount} local {sandboxCount === 1 ? 'order' : 'orders'}
+                      </span>
+                    )}
+                  </div>
+                  <p style={{ margin: '2px 0 0', fontSize: '12px', color: 'var(--color-label-secondary)' }}>
+                    Test orders, tables, and KOTs locally without saving to live sales. Kept until cleared.
+                  </p>
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  {sandboxCount > 0 && (
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => {
+                        useSandboxStore.getState().clearSandbox(restaurant?.id);
+                        useOrderStore.getState().refreshSandboxOrdersView?.(restaurant?.id);
+                        useTableStore.getState().refreshSandboxView?.(restaurant?.id);
+                        toast.success('Sandbox orders cleared');
+                      }}
+                    >
+                      Clear
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${sandboxEnabled ? 'btn-secondary' : 'btn-primary'}`}
+                    onClick={() => {
+                      const next = !sandboxEnabled;
+                      useSandboxStore.getState().setEnabled(next);
+                      useOrderStore.getState().refreshSandboxOrdersView?.(restaurant?.id);
+                      useTableStore.getState().refreshSandboxView?.(restaurant?.id);
+                      toast(next ? 'Sandbox active — orders saved locally only' : 'Exited Sandbox (orders kept locally)');
+                    }}
+                  >
+                    {sandboxEnabled ? 'Exit Sandbox' : 'Open Sandbox'}
+                  </button>
+                </div>
               </div>
 
               {/* Advanced Troubleshooting & Support Drawer (Collapsed by default) */}
@@ -1807,6 +1865,7 @@ export default function Settings() {
                       (isBillOnlyPlan && !isBillOnlyPreset) ||
                       (!isBillOnlyPlan && isBillOnlyPreset)
                     );
+                    if (isPresetLocked) return null;
                     const activeCount = preset.modes.filter(k => (settings.modes ?? []).includes(k)).length;
                     const isFullyActive = activeCount === preset.modes.length && (settings.modes ?? []).length === preset.modes.length;
                     return (
@@ -1924,7 +1983,7 @@ export default function Settings() {
                     </button>
 
                     {layoutOpen && (
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 'var(--space-3)', marginTop: 4 }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(185px, 1fr))', gap: 'var(--space-3)', marginTop: 4 }}>
                       {/* Option 1: Modern Grid */}
                       <div
                         id="template-option-modern-grid"
@@ -3648,9 +3707,275 @@ export default function Settings() {
           </>
         )}
 
-          {/* Kitchen & KOT Settings Tab */}
+          {/* Unified Kitchen, KDS & Printers Tab */}
           {activeTab === 'kitchen' && (
-            <KitchenSettings settings={settings} updateField={updateField} />
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-5)', maxWidth: 820 }}>
+              <KitchenSettings
+                settings={settings}
+                updateField={updateField}
+                onOpenPrinters={(station) => {
+                  if (typeof station === 'string' && station.trim()) {
+                    setPrinterForm({
+                      id: crypto.randomUUID(),
+                      name: `${station} Printer`,
+                      type: 'kitchen',
+                      mode: 'network',
+                      paperSize: settings?.kitchenConfig?.paperSize || '80mm',
+                      ipAddress: '',
+                      drawerKick: false,
+                      soundAlerts: settings?.kitchenConfig?.soundBuzzer ?? true,
+                      categories: [],
+                      stations: [station]
+                    });
+                    setActivePrinterIndex(-1);
+                    setShowPrinterForm(true);
+                  } else {
+                    document.getElementById('printers-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                  }
+                }}
+              />
+
+              {/* Printers & Cash Drawers */}
+              <div id="printers-section" className="card card-padded">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-4)', flexWrap: 'wrap', gap: 8 }}>
+                  <div>
+                    <h3 className="text-title3" style={{ margin: 0 }}>Printers &amp; Cash Drawers</h3>
+                    <p className="text-secondary text-footnote" style={{ margin: '2px 0 0' }}>
+                      Cashier receipt printers, kitchen station printers, and cash drawers.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={handleAddPrinter}
+                    style={{ height: '34px', display: 'flex', alignItems: 'center', gap: '6px' }}
+                  >
+                    <Plus size={15} /> Add Printer
+                  </button>
+                </div>
+
+                {/* Per-Terminal Cashier Receipt Printer Selector (shown when >= 1 receipt printer exists) */}
+                {(() => {
+                  const receiptPrinters = (settings.peripheralConfig?.printers ?? []).filter(p => p.type === 'receipt');
+                  if (receiptPrinters.length === 0) return null;
+                  return (
+                    <div style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      flexWrap: 'wrap',
+                      gap: '10px',
+                      padding: '10px 12px',
+                      marginBottom: 'var(--space-3)',
+                      borderRadius: 'var(--radius-md)',
+                      background: 'var(--color-bg-secondary)',
+                      border: '1px solid var(--color-separator)'
+                    }}>
+                      <div>
+                        <div style={{ fontSize: '12.5px', fontWeight: 700, color: 'var(--color-label-primary)' }}>
+                          This Device&apos;s Cashier Printer
+                        </div>
+                        <div style={{ fontSize: '11px', color: 'var(--color-label-secondary)' }}>
+                          For multi-counter setups, bind this POS screen to its own receipt printer.
+                        </div>
+                      </div>
+                      <select
+                        className="form-select"
+                        value={terminalReceiptPrinterId}
+                        onChange={e => {
+                          const val = e.target.value;
+                          setTerminalReceiptPrinterId(val);
+                          setTerminalReceiptPrinterState(val);
+                          toast.success(val === 'none' ? 'Auto-receipt printing disabled on this device' : val ? 'Cashier printer bound to this device' : 'Using default receipt printer');
+                        }}
+                        style={{ height: '32px', fontSize: '12px', width: 'auto', minWidth: 190 }}
+                      >
+                        <option value="">Auto (Default)</option>
+                        {receiptPrinters.map(p => (
+                          <option key={p.id} value={p.id}>
+                            {p.name}{p.ipAddress ? ` (${p.ipAddress})` : ''}
+                          </option>
+                        ))}
+                        <option value="none">None (Waiter / No Auto-Print)</option>
+                      </select>
+                    </div>
+                  );
+                })()}
+
+                {/* Printers list */}
+                {(!settings.peripheralConfig?.printers || settings.peripheralConfig.printers.length === 0) ? (
+                  <div style={{
+                    textAlign: 'center',
+                    padding: 'var(--space-6) var(--space-4)',
+                    background: 'var(--color-bg-secondary)',
+                    borderRadius: 'var(--radius-lg)',
+                    border: '1px dashed var(--color-separator)',
+                    color: 'var(--color-label-tertiary)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    gap: '10px'
+                  }}>
+                    <Printer size={30} color="var(--color-label-quaternary)" />
+                    <div style={{ fontWeight: 'var(--weight-semibold)', fontSize: '13px', color: 'var(--color-label-secondary)' }}>
+                      No Printers Configured
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={handleAddPrinter}
+                    >
+                      Configure First Printer
+                    </button>
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
+                    {settings.peripheralConfig.printers.map((printer, idx) => {
+                      const modeLabel = printer.mode === 'network' ? `LAN: ${printer.ipAddress}` :
+                                        printer.mode === 'browser' ? 'Browser Print' :
+                                        printer.mode === 'bluetooth' ? 'Bluetooth' : 'USB / Serial';
+                      const assignedStations = printer.stations && printer.stations.length > 0
+                        ? printer.stations.join(', ')
+                        : null;
+                      const assignedCats = printer.categories && printer.categories.length > 0
+                        ? categories.filter(c => printer.categories.includes(c.id)).map(c => c.name).join(', ')
+                        : null;
+                      const routeSummary = [assignedStations, assignedCats].filter(Boolean).join(' · ') || 'All Stations & Categories';
+
+                      return (
+                        <div
+                          key={printer.id || idx}
+                          style={{
+                            padding: '12px 14px',
+                            background: 'var(--color-bg-secondary)',
+                            borderRadius: 'var(--radius-md)',
+                            border: '1px solid var(--color-separator)',
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            flexWrap: 'wrap',
+                            gap: '10px'
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+                            <div style={{
+                              width: '36px',
+                              height: '36px',
+                              borderRadius: 'var(--radius-md)',
+                              background: 'var(--color-accent-light)',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              color: 'var(--color-accent)',
+                              flexShrink: 0
+                            }}>
+                              <Printer size={17} />
+                            </div>
+                            <div style={{ minWidth: 0 }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                                <span style={{ fontWeight: 'var(--weight-bold)', fontSize: '13.5px', color: 'var(--color-label-primary)' }}>
+                                  {printer.name}
+                                </span>
+                                <span style={{
+                                  fontSize: '10px',
+                                  fontWeight: 'var(--weight-bold)',
+                                  textTransform: 'uppercase',
+                                  padding: '2px 7px',
+                                  borderRadius: 'var(--radius-full)',
+                                  background: printer.type === 'receipt' ? 'rgba(52, 199, 89, 0.12)' : 'rgba(0, 122, 255, 0.12)',
+                                  color: printer.type === 'receipt' ? 'var(--color-success)' : 'var(--color-accent)'
+                                }}>
+                                  {printer.type === 'receipt' ? 'Receipt' : 'Kitchen KOT'}
+                                </span>
+                                <span style={{
+                                  fontSize: '10px',
+                                  fontWeight: 600,
+                                  padding: '2px 7px',
+                                  borderRadius: 'var(--radius-full)',
+                                  background: 'var(--color-bg-tertiary)',
+                                  color: 'var(--color-label-secondary)'
+                                }}>
+                                  {printer.paperSize === '58mm' ? '58mm' : printer.paperSize === 'a4' ? 'A4' : '80mm'}
+                                </span>
+                              </div>
+                              <div style={{ fontSize: '11.5px', color: 'var(--color-label-secondary)', marginTop: '2px' }}>
+                                {modeLabel}{printer.drawerKick ? ' · Cash Drawer' : ''}{printer.soundAlerts ? ' · Buzzer' : ''}
+                              </div>
+                              {printer.type === 'kitchen' && (
+                                <div style={{ fontSize: '11px', color: 'var(--color-label-tertiary)', marginTop: '2px' }}>
+                                  Routes: <strong style={{ color: 'var(--color-label-secondary)' }}>{routeSummary}</strong>
+                                </div>
+                              )}
+                            </div>
+                          </div>
+
+                          <div style={{ display: 'flex', gap: '6px' }}>
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-sm"
+                              onClick={() => {
+                                toast.success(`Sending test print to ${printer.name}...`);
+                                const testOrder = {
+                                  id: 'TEST-' + Math.floor(1000 + Math.random() * 9000),
+                                  type: printer.type === 'kitchen' ? 'dine-in' : 'takeaway',
+                                  tableName: 'T1',
+                                  token: '99',
+                                  subtotal: 350,
+                                  total: 350,
+                                  paymentMethod: 'cash'
+                                };
+                                const testItems = [
+                                  { name: 'Test Sample Burger', qty: 1, price: 250 },
+                                  { name: 'Iced Lemonade', qty: 1, price: 100 }
+                                ];
+                                if (printer.type === 'kitchen') {
+                                  printSingleKitchenTicket({
+                                    restaurant: settings,
+                                    order: testOrder,
+                                    items: testItems,
+                                    staffName: 'Admin',
+                                    printerId: printer.id
+                                  });
+                                } else {
+                                  printReceiptSingle({
+                                    restaurant: settings,
+                                    order: testOrder,
+                                    items: testItems,
+                                    staffName: 'Admin',
+                                    printer
+                                  });
+                                }
+                              }}
+                              style={{ padding: '0 10px', height: '30px', fontSize: '11.5px' }}
+                            >
+                              Test Print
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-icon"
+                              onClick={() => handleEditPrinter(idx, printer)}
+                              style={{ width: '30px', height: '30px' }}
+                              title="Edit printer"
+                            >
+                              <Edit2 size={13} />
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-icon"
+                              onClick={() => handleDeletePrinter(idx)}
+                              style={{ width: '30px', height: '30px', color: 'var(--color-red)' }}
+                              title="Remove printer"
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
           )}
 
           {/* Receipt Designer Tab */}
@@ -5186,522 +5511,226 @@ export default function Settings() {
             </>
           )}
 
-          {/* Peripherals Tab */}
-          {activeTab === 'hardware' && (
-            <>
-              {/* Kitchen Routing Overview Banner */}
-              <div style={{
-                padding: 'var(--space-4)',
-                background: 'var(--color-bg-secondary)',
-                borderRadius: 'var(--radius-lg)',
-                border: '1px solid var(--color-separator)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                marginBottom: 'var(--space-4)',
-                flexWrap: 'wrap',
-                gap: '12px'
-              }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                  <div style={{
-                    width: '38px',
-                    height: '38px',
-                    borderRadius: 'var(--radius-md)',
-                    background: 'var(--color-accent-light)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}>
-                    <ChefHat size={20} color="var(--color-accent)" />
-                  </div>
-                  <div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <span style={{ fontWeight: 'var(--weight-bold)', fontSize: '13.5px', color: 'var(--color-label-primary)' }}>
-                        Kitchen Order Routing:
-                      </span>
-                      <span style={{
-                        fontSize: '11px',
-                        fontWeight: 'var(--weight-bold)',
-                        padding: '2px 8px',
-                        borderRadius: 'var(--radius-full)',
-                        background: (settings.kitchenConfig?.mode === 'disabled') ? 'var(--color-bg-tertiary)' : 'var(--color-accent-light)',
-                        color: (settings.kitchenConfig?.mode === 'disabled') ? 'var(--color-label-tertiary)' : 'var(--color-accent)'
-                      }}>
-                        {settings.kitchenConfig?.mode === 'display_only' ? 'Display Only (KDS)' :
-                         settings.kitchenConfig?.mode === 'printer_only' ? 'Thermal 3" Printer Only' :
-                         settings.kitchenConfig?.mode === 'disabled' ? 'Disabled' : 'Both (Display & 3" Thermal Print)'}
-                      </span>
-                    </div>
-                    <div style={{ fontSize: '11.5px', color: 'var(--color-label-secondary)', marginTop: '2px' }}>
-                      Paper Size: <strong>{settings.kitchenConfig?.paperSize || '80mm'} (3-inch)</strong> · Auto-print & sound alerts configured
-                    </div>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  onClick={() => setActiveTab('kitchen')}
-                  style={{ height: '32px', fontSize: '12px' }}
-                >
-                  Configure Kitchen Routing
-                </button>
+        </div>
+      </div>
+
+      {/* Printer Add / Edit Modal (available across unified Kitchen & Printers tab) */}
+      {showPrinterForm && (
+        <div
+          className="modal-overlay"
+          style={{ zIndex: 1300 }}
+          onClick={e => e.target === e.currentTarget && setShowPrinterForm(false)}
+        >
+          <div className="modal animate-slide-up" style={{ maxWidth: 560, width: '100%' }}>
+            <div className="modal-header">
+              <h2 className="modal-title">
+                {activePrinterIndex >= 0 ? 'Edit Printer' : 'Add Printer'}
+              </h2>
+              <button className="btn btn-secondary btn-icon" onClick={() => setShowPrinterForm(false)} type="button">
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="modal-body" style={{ maxHeight: '72vh', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
+              <div className="form-group">
+                <label className="form-label">Printer Name</label>
+                <input
+                  className="form-input"
+                  placeholder="e.g. Bar Printer, Grill Printer, Cashier"
+                  value={printerForm.name}
+                  onChange={e => setPrinterForm({ ...printerForm, name: e.target.value })}
+                />
               </div>
 
-              {/* Payment Terminal & EDC Machine Overview Banner */}
-              <div style={{
-                padding: 'var(--space-4)',
-                background: 'var(--color-bg-secondary)',
-                borderRadius: 'var(--radius-lg)',
-                border: '1px solid var(--color-separator)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                marginBottom: 'var(--space-4)',
-                flexWrap: 'wrap',
-                gap: '12px'
-              }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                  <div style={{
-                    width: '38px',
-                    height: '38px',
-                    borderRadius: 'var(--radius-md)',
-                    background: 'rgba(6, 182, 212, 0.15)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}>
-                    <CreditCard size={20} color="#06b6d4" />
-                  </div>
-                  <div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <span style={{ fontWeight: 'var(--weight-bold)', fontSize: '13.5px', color: 'var(--color-label-primary)' }}>
-                        Payment Terminal &amp; EDC Machine:
-                      </span>
-                      <span style={{
-                        fontSize: '11px',
-                        fontWeight: 'var(--weight-bold)',
-                        padding: '2px 8px',
-                        borderRadius: 'var(--radius-full)',
-                        background: settings.terminalConfig?.enabled ? 'rgba(16, 185, 129, 0.15)' : 'var(--color-bg-tertiary)',
-                        color: settings.terminalConfig?.enabled ? 'var(--color-green)' : 'var(--color-label-tertiary)'
-                      }}>
-                        {settings.terminalConfig?.enabled
-                          ? `Active: ${(TERMINAL_PROVIDERS.find(p => p.id === (settings.terminalConfig?.provider || 'simulator'))?.name) || 'Smart EDC'}`
-                          : 'Standalone / Manual Mode'}
-                      </span>
-                    </div>
-                    <div style={{ fontSize: '11.5px', color: 'var(--color-label-secondary)', marginTop: '2px' }}>
-                      {settings.terminalConfig?.terminalId ? `Terminal ID (TID): ${settings.terminalConfig.terminalId} · ` : ''}
-                      Accepts Tap/Chip/PIN Debit &amp; Credit Cards and Dynamic UPI QR
-                    </div>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  onClick={() => setActiveTab('tax-pay')}
-                  style={{ height: '32px', fontSize: '12px' }}
-                >
-                  Manage Payment Machines
-                </button>
-              </div>
-
-              {/* Hardware Peripherals */}
-              <div className="card card-padded">
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-4)' }}>
-                  <div>
-                    <h3 className="text-title3" style={{ marginBottom: '2px' }}>Printers &amp; Cash Drawers</h3>
-                    <p className="text-secondary text-footnote">
-                      Connect thermal receipt printers, kitchen printers, and cash drawers.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-sm"
-                    onClick={handleAddPrinter}
-                    style={{ height: '36px', display: 'flex', alignItems: 'center', gap: '6px' }}
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-3)' }}>
+                <div className="form-group">
+                  <label className="form-label">Role</label>
+                  <select
+                    className="form-select"
+                    value={printerForm.type}
+                    onChange={e => setPrinterForm({ ...printerForm, type: e.target.value, categories: e.target.value === 'receipt' ? [] : printerForm.categories })}
                   >
-                    <Plus size={16} /> Add Printer
-                  </button>
+                    <option value="receipt">Receipt Printer</option>
+                    <option value="kitchen">Kitchen (KOT) Printer</option>
+                  </select>
                 </div>
 
-                {/* Printers list */}
-                {(!settings.peripheralConfig?.printers || settings.peripheralConfig.printers.length === 0) ? (
-                  <div style={{
-                    textAlign: 'center',
-                    padding: 'var(--space-8) var(--space-4)',
-                    background: 'var(--color-bg-secondary)',
-                    borderRadius: 'var(--radius-lg)',
-                    border: '1px dashed var(--color-separator)',
-                    color: 'var(--color-label-tertiary)',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    gap: '12px'
-                  }}>
-                    <Printer size={36} color="var(--color-label-quaternary)" />
-                    <div>
-                      <div style={{ fontWeight: 'var(--weight-semibold)', color: 'var(--color-label-secondary)' }}>No Printers Configured</div>
-                      <div style={{ fontSize: '12px', marginTop: '4px' }}>Add physical receipt or kitchen printers to route order print jobs.</div>
-                    </div>
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      onClick={handleAddPrinter}
-                      style={{ marginTop: '4px' }}
-                    >
-                      Configure First Printer
-                    </button>
-                  </div>
-                ) : (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
-                    {settings.peripheralConfig.printers.map((printer, idx) => {
-                      const modeLabel = printer.mode === 'network' ? `Network: ${printer.ipAddress}` :
-                                        printer.mode === 'browser' ? 'Browser Print Dialog' :
-                                        printer.mode === 'bluetooth' ? 'Web Bluetooth' : 'Web Serial (COM)';
-                      
-                      const assignedCats = printer.categories && printer.categories.length > 0
-                        ? categories.filter(c => printer.categories.includes(c.id)).map(c => c.name).join(', ')
-                        : 'All Categories';
+                <div className="form-group">
+                  <label className="form-label">Paper Size</label>
+                  <select
+                    className="form-select"
+                    value={printerForm.paperSize || '80mm'}
+                    onChange={e => setPrinterForm({ ...printerForm, paperSize: e.target.value })}
+                  >
+                    <option value="80mm">80mm (3-Inch)</option>
+                    <option value="58mm">58mm (2-Inch)</option>
+                    <option value="a4">A4 Full Sheet</option>
+                  </select>
+                </div>
+              </div>
 
-                      return (
-                        <div
-                          key={printer.id || idx}
-                          style={{
-                            padding: 'var(--space-4)',
-                            background: 'var(--color-bg-secondary)',
-                            borderRadius: 'var(--radius-lg)',
-                            border: '1px solid var(--color-separator)',
-                            display: 'flex',
-                            justifyContent: 'space-between',
-                            alignItems: 'center',
-                            gap: 'var(--space-4)'
-                          }}
-                        >
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)' }}>
-                            <div style={{
-                              width: '40px',
-                              height: '40px',
-                              borderRadius: 'var(--radius-md)',
-                              background: 'var(--color-accent-light)',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              color: 'var(--color-accent)'
-                            }}>
-                              <Printer size={20} />
-                            </div>
-                            <div>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                <span style={{ fontWeight: 'var(--weight-bold)', color: 'var(--color-label-primary)' }}>
-                                  {printer.name}
-                                </span>
-                                <span style={{
-                                  fontSize: '10px',
-                                  fontWeight: 'var(--weight-heavy)',
-                                  textTransform: 'uppercase',
-                                  padding: '2px 8px',
-                                  borderRadius: 'var(--radius-full)',
-                                  background: printer.type === 'receipt' ? 'rgba(52, 199, 89, 0.1)' : 'rgba(0, 122, 255, 0.1)',
-                                  color: printer.type === 'receipt' ? 'var(--color-success)' : 'var(--color-accent)'
-                                }}>
-                                  {printer.type === 'receipt' ? 'Receipt' : 'Kitchen / KDS'}
-                                </span>
-                                <span style={{
-                                  fontSize: '10px',
-                                  fontWeight: 'var(--weight-bold)',
-                                  padding: '2px 8px',
-                                  borderRadius: 'var(--radius-full)',
-                                  background: 'var(--color-bg-tertiary)',
-                                  color: 'var(--color-label-secondary)',
-                                  border: '1px solid var(--color-separator-opaque)'
-                                }}>
-                                  {printer.paperSize === '58mm' ? '2" (58mm)' : printer.paperSize === 'a4' ? 'A4 (Tax Invoice)' : '3" (80mm)'}
-                                </span>
-                              </div>
-                              <div style={{ fontSize: '12px', color: 'var(--color-label-secondary)', marginTop: '4px' }}>
-                                {modeLabel} {printer.drawerKick && '• Drawer Kick'} {printer.soundAlerts && '• Sound Alerts'}
-                              </div>
-                              {printer.type === 'kitchen' && (
-                                <div style={{ fontSize: '11px', color: 'var(--color-label-tertiary)', marginTop: '2px' }}>
-                                  Routing: <strong style={{ color: 'var(--color-label-secondary)' }}>{assignedCats}</strong>
-                                </div>
-                              )}
-                            </div>
-                          </div>
+              <div style={{ display: 'grid', gridTemplateColumns: printerForm.mode === 'network' ? '1fr 1fr' : '1fr', gap: 'var(--space-3)' }}>
+                <div className="form-group">
+                  <label className="form-label">Connection</label>
+                  <select
+                    className="form-select"
+                    value={printerForm.mode}
+                    onChange={e => setPrinterForm({ ...printerForm, mode: e.target.value, ipAddress: e.target.value !== 'network' ? '' : printerForm.ipAddress })}
+                  >
+                    <option value="network">LAN / Network IP</option>
+                    <option value="serial">USB / Serial COM</option>
+                    <option value="bluetooth">Bluetooth</option>
+                    <option value="browser">Browser Print Dialog</option>
+                  </select>
+                </div>
 
-                          <div style={{ display: 'flex', gap: '6px' }}>
-                            <button
-                              type="button"
-                              className="btn btn-secondary btn-sm"
-                              onClick={() => {
-                                toast.success(`Sending test print to ${printer.name}...`);
-                                const testOrder = {
-                                  id: 'TEST-' + Math.floor(1000 + Math.random() * 9000),
-                                  type: printer.type === 'kitchen' ? 'dine-in' : 'takeaway',
-                                  tableName: 'T1',
-                                  token: '99',
-                                  subtotal: 350,
-                                  total: 350,
-                                  paymentMethod: 'cash'
-                                };
-                                const testItems = [
-                                  { name: 'Test Sample Burger', qty: 1, price: 250 },
-                                  { name: 'Iced Lemonade', qty: 1, price: 100 }
-                                ];
-                                if (printer.type === 'kitchen') {
-                                  printSingleKitchenTicket({
-                                    restaurant: settings,
-                                    order: testOrder,
-                                    items: testItems,
-                                    staffName: 'Admin',
-                                    printerId: printer.id
-                                  });
-                                } else {
-                                  // Use printReceiptSingle to target only THIS printer, not all receipt printers
-                                  printReceiptSingle({
-                                    restaurant: settings,
-                                    order: testOrder,
-                                    items: testItems,
-                                    staffName: 'Admin',
-                                    printer
-                                  });
-                                }
-                              }}
-                              style={{ padding: '0 var(--space-2)', height: '32px', fontSize: '11px' }}
-                            >
-                              Test Print
-                            </button>
-                            <button
-                              type="button"
-                              className="btn btn-secondary btn-icon"
-                              onClick={() => handleEditPrinter(idx, printer)}
-                              style={{ width: '32px', height: '32px' }}
-                            >
-                              <Edit2 size={14} />
-                            </button>
-                            <button
-                              type="button"
-                              className="btn btn-secondary btn-icon"
-                              onClick={() => handleDeletePrinter(idx)}
-                              style={{ width: '32px', height: '32px', color: 'var(--color-red)' }}
-                            >
-                              <Trash2 size={14} />
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    })}
+                {printerForm.mode === 'network' && (
+                  <div className="form-group">
+                    <label className="form-label">IP Address / Port</label>
+                    <input
+                      className="form-input"
+                      placeholder="192.168.1.100:9100"
+                      value={printerForm.ipAddress}
+                      onChange={e => setPrinterForm({ ...printerForm, ipAddress: e.target.value })}
+                    />
                   </div>
                 )}
               </div>
 
-              {/* Printer Modal Dialog */}
-              {showPrinterForm && (
-                <div className="modal-overlay" onClick={e => e.target === e.currentTarget && setShowPrinterForm(false)}>
-                  <div className="modal animate-slide-up" style={{ maxWidth: 460 }}>
-                    <div className="modal-header">
-                      <h2 className="modal-title">
-                        {activePrinterIndex >= 0 ? 'Edit Printer Config' : 'Add New Printer'}
-                      </h2>
-                      <button className="btn btn-secondary btn-icon" onClick={() => setShowPrinterForm(false)} type="button">
-                        <X size={16} />
-                      </button>
-                    </div>
-
-                    <div className="modal-body" style={{ maxHeight: '70vh', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
-                      <div className="form-group">
-                        <label className="form-label">Printer Name</label>
-                        <input
-                          className="form-input"
-                          placeholder="e.g. Front Cashier, Kitchen BBQ"
-                          value={printerForm.name}
-                          onChange={e => setPrinterForm({ ...printerForm, name: e.target.value })}
-                        />
-                      </div>
-
-                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-3)' }}>
-                        <div className="form-group">
-                          <label className="form-label">Printer Role</label>
-                          <select
-                            className="form-select"
-                            value={printerForm.type}
-                            onChange={e => setPrinterForm({ ...printerForm, type: e.target.value, categories: e.target.value === 'receipt' ? [] : printerForm.categories })}
-                          >
-                            <option value="receipt">Receipt (Cashier / Customer)</option>
-                            <option value="kitchen">Kitchen / KDS Station Ticket</option>
-                          </select>
-                        </div>
-
-                        <div className="form-group">
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
-                            <label className="form-label" style={{ margin: 0 }}>Paper / Print Format</label>
-                            <button
-                              type="button"
-                              className="btn btn-secondary btn-sm"
-                              onClick={() => {
-                                const detected = detectPrinterPaperSize(printerForm.name);
-                                setPrinterForm(f => ({ ...f, paperSize: detected }));
-                                toast.success(`Auto-detected ${detected === '58mm' ? '2" (58mm)' : detected === 'a4' ? 'A4 Full Tax Invoice' : '3" (80mm)'} from printer name!`);
-                              }}
-                              style={{ padding: '2px 8px', height: '22px', fontSize: '10.5px', display: 'flex', alignItems: 'center', gap: '4px' }}
-                              title="Auto-detect paper size based on printer name"
-                            >
-                              <Sparkles size={11} color="var(--color-accent)" /> Auto-Detect
-                            </button>
-                          </div>
-                          <select
-                            className="form-select"
-                            value={printerForm.paperSize || '80mm'}
-                            onChange={e => setPrinterForm({ ...printerForm, paperSize: e.target.value })}
-                          >
-                            <option value="80mm">3-inch (80mm) — Standard Counter / Kitchen (48 cols)</option>
-                            <option value="58mm">2-inch (58mm) — Mobile / Portable Bluetooth (32 cols)</option>
-                            <option value="a4">A4 Full Sheet — Laser / Inkjet (Full Tax Invoice)</option>
-                          </select>
-                        </div>
-                      </div>
-
-                      <div className="form-group">
-                        <label className="form-label">Connection Mode</label>
-                        <select
-                          className="form-select"
-                          value={printerForm.mode}
-                          onChange={e => setPrinterForm({ ...printerForm, mode: e.target.value, ipAddress: e.target.value !== 'network' ? '' : printerForm.ipAddress })}
-                        >
-                          <option value="browser">Browser Print Dialog (System Default)</option>
-                          <option value="bluetooth">Web Bluetooth ESC/POS (Direct Wireless)</option>
-                          <option value="serial">Web Serial COM Port (USB / RS232)</option>
-                          <option value="network">Network IP / Ethernet Print Server</option>
-                        </select>
-                      </div>
-
-                      {printerForm.mode === 'bluetooth' && (
-                        <div style={{
-                          padding: '10px 14px',
-                          background: 'rgba(0, 122, 255, 0.08)',
-                          borderRadius: 'var(--radius-md)',
-                          border: '1px solid rgba(0, 122, 255, 0.25)',
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          alignItems: 'center'
-                        }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                            <Bluetooth size={18} color="var(--color-accent)" />
-                            <div>
-                              <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-accent)' }}>
-                                Wireless Bluetooth Setup
-                              </div>
-                              <div style={{ fontSize: 11, color: 'var(--color-label-secondary)' }}>
-                                Pair 2" (58mm) or 3" (80mm) thermal printer via browser
-                              </div>
-                            </div>
-                          </div>
-                          <button
-                            type="button"
-                            className="btn btn-primary btn-sm"
-                            onClick={async () => {
-                              const dev = await pairBluetoothPrinter();
-                              if (dev) {
-                                const devName = dev.name || 'Bluetooth Thermal';
-                                const detectedSize = detectPrinterPaperSize(devName);
-                                setPrinterForm(f => ({
-                                  ...f,
-                                  name: f.name || devName,
-                                  paperSize: detectedSize
-                                }));
-                                toast.success(`Paired ${devName}! Auto-configured as ${detectedSize === '58mm' ? '2" (58mm)' : detectedSize === 'a4' ? 'A4' : '3" (80mm)'}.`);
-                              }
-                            }}
-                            style={{ height: 32, fontSize: 11, padding: '0 12px' }}
-                          >
-                            Pair Device
-                          </button>
-                        </div>
-                      )}
-
-                      {printerForm.mode === 'network' && (
-                        <div className="form-group">
-                          <label className="form-label">Printer IP Address / Port</label>
-                          <input
-                            className="form-input"
-                            placeholder="e.g. 192.168.1.100:9100"
-                            value={printerForm.ipAddress}
-                            onChange={e => setPrinterForm({ ...printerForm, ipAddress: e.target.value })}
-                          />
-                        </div>
-                      )}
-
-                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-3)', marginTop: 'var(--space-2)' }}>
-                        <label style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', cursor: 'pointer' }}>
-                          <input
-                            type="checkbox"
-                            checked={printerForm.drawerKick}
-                            onChange={e => setPrinterForm({ ...printerForm, drawerKick: e.target.checked })}
-                          />
-                          <span style={{ fontSize: '13px', fontWeight: 'var(--weight-semibold)' }}>Open Cash Drawer</span>
-                        </label>
-
-                        <label style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', cursor: 'pointer' }}>
-                          <input
-                            type="checkbox"
-                            checked={printerForm.soundAlerts}
-                            onChange={e => setPrinterForm({ ...printerForm, soundAlerts: e.target.checked })}
-                          />
-                          <span style={{ fontSize: '13px', fontWeight: 'var(--weight-semibold)' }}>Sound Alerts (Buzzer)</span>
-                        </label>
-                      </div>
-
-                      {printerForm.type === 'kitchen' && (
-                        <div style={{ borderTop: '1px solid var(--color-separator)', paddingTop: 'var(--space-3)' }}>
-                          <label className="form-label" style={{ marginBottom: '8px', display: 'block' }}>
-                            Route Menu Categories
-                          </label>
-                          <p className="text-secondary text-footnote" style={{ marginBottom: '10px' }}>
-                            Select which categories print to this kitchen ticket. Leave empty to route all categories.
-                          </p>
-                          <div style={{
-                            display: 'grid',
-                            gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))',
-                            gap: '8px',
-                            maxHeight: '160px',
-                            overflowY: 'auto',
-                            padding: '8px',
-                            background: 'var(--color-bg-secondary)',
-                            borderRadius: 'var(--radius-md)',
-                            border: '1px solid var(--color-separator)'
-                          }}>
-                            {categories.map(cat => (
-                              <label key={cat.id} style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
-                                <input
-                                  type="checkbox"
-                                  checked={printerForm.categories.includes(cat.id)}
-                                  onChange={() => handleToggleCategory(cat.id)}
-                                />
-                                <span style={{ fontSize: '12px' }}>{cat.emoji} {cat.name}</span>
-                              </label>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="modal-footer">
-                      <button className="btn btn-secondary" onClick={() => setShowPrinterForm(false)} type="button">
-                        Cancel
-                      </button>
-                      <button className="btn btn-primary" onClick={handleSavePrinter} type="button">
-                        Save Printer
-                      </button>
-                    </div>
+              {printerForm.mode === 'bluetooth' && (
+                <div style={{
+                  padding: '10px 12px',
+                  background: 'rgba(0, 122, 255, 0.08)',
+                  borderRadius: 'var(--radius-md)',
+                  border: '1px solid rgba(0, 122, 255, 0.25)',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center'
+                }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <Bluetooth size={16} color="var(--color-accent)" />
+                    <span style={{ fontSize: 12.5, fontWeight: 600 }}>Pair Bluetooth Thermal Printer</span>
                   </div>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={async () => {
+                      const dev = await pairBluetoothPrinter();
+                      if (dev) {
+                        const devName = dev.name || 'Bluetooth Thermal';
+                        const detectedSize = detectPrinterPaperSize(devName);
+                        setPrinterForm(f => ({
+                          ...f,
+                          name: f.name || devName,
+                          paperSize: detectedSize
+                        }));
+                        toast.success(`Paired ${devName}`);
+                      }
+                    }}
+                    style={{ height: 30, fontSize: 11.5, padding: '0 10px' }}
+                  >
+                    Pair
+                  </button>
                 </div>
               )}
-            </>
-          )}
 
+              <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-4)', flexWrap: 'wrap' }}>
+                {printerForm.type === 'receipt' && (
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={printerForm.drawerKick}
+                      onChange={e => setPrinterForm({ ...printerForm, drawerKick: e.target.checked })}
+                    />
+                    <span style={{ fontSize: '12.5px', fontWeight: 'var(--weight-semibold)' }}>Open Cash Drawer</span>
+                  </label>
+                )}
+
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={printerForm.soundAlerts}
+                    onChange={e => setPrinterForm({ ...printerForm, soundAlerts: e.target.checked })}
+                  />
+                  <span style={{ fontSize: '12.5px', fontWeight: 'var(--weight-semibold)' }}>Sound Buzzer</span>
+                </label>
+              </div>
+
+              {printerForm.type === 'kitchen' && (
+                <>
+                  <div style={{ borderTop: '1px solid var(--color-separator)', paddingTop: 'var(--space-3)' }}>
+                    <label className="form-label" style={{ marginBottom: '6px', display: 'block' }}>
+                      Stations (Empty = All)
+                    </label>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                      {getKitchenStations(restaurant).map(st => {
+                        const selected = (printerForm.stations || []).includes(st);
+                        return (
+                          <button
+                            key={st}
+                            type="button"
+                            onClick={() => handleToggleStation(st)}
+                            style={{
+                              padding: '5px 11px',
+                              borderRadius: '999px',
+                              fontSize: '12px',
+                              fontWeight: 600,
+                              cursor: 'pointer',
+                              border: selected ? '1.5px solid var(--color-accent)' : '1px solid var(--color-separator)',
+                              background: selected ? 'var(--color-accent-light)' : 'var(--color-bg-secondary)',
+                              color: selected ? 'var(--color-accent)' : 'var(--color-label-secondary)'
+                            }}
+                          >
+                            {selected ? `✓ ${st}` : st}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <details style={{ borderTop: '1px solid var(--color-separator)', paddingTop: 'var(--space-2)' }}>
+                    <summary style={{ cursor: 'pointer', fontSize: '12px', fontWeight: 600, color: 'var(--color-label-secondary)', padding: '4px 0' }}>
+                      Filter by Categories (Optional{printerForm.categories.length > 0 ? ` · ${printerForm.categories.length} selected` : ''})
+                    </summary>
+                    <div style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))',
+                      gap: '6px',
+                      maxHeight: '140px',
+                      overflowY: 'auto',
+                      padding: '8px',
+                      marginTop: '6px',
+                      background: 'var(--color-bg-secondary)',
+                      borderRadius: 'var(--radius-md)',
+                      border: '1px solid var(--color-separator)'
+                    }}>
+                      {categories.map(cat => (
+                        <label key={cat.id} style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
+                          <input
+                            type="checkbox"
+                            checked={printerForm.categories.includes(cat.id)}
+                            onChange={() => handleToggleCategory(cat.id)}
+                          />
+                          <span style={{ fontSize: '12px' }}>{cat.emoji} {cat.name}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </details>
+                </>
+              )}
+            </div>
+
+            <div className="modal-footer">
+              <button className="btn btn-secondary" onClick={() => setShowPrinterForm(false)} type="button">
+                Cancel
+              </button>
+              <button className="btn btn-primary" onClick={handleSavePrinter} type="button">
+                Save Printer
+              </button>
+            </div>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Floating Glassmorphic Unsaved Changes Bar */}
       {hasUnsavedChanges && (

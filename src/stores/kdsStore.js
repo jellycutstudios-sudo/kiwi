@@ -4,6 +4,7 @@ import { db } from '../firebase';
 import { useAuthStore } from './authStore';
 import { useOrderStore } from './orderStore';
 import { useOfflineQueueStore } from './offlineQueueStore';
+import { useSandboxStore } from './sandboxStore';
 import { localSyncChannel } from '../utils/localSyncChannel';
 
 const toDate = (ts) => {
@@ -12,26 +13,31 @@ const toDate = (ts) => {
   return new Date(ts);
 };
 
+function buildFoodReadyAlertData(order, itemName) {
+  return {
+    timestamp: Date.now(),
+    itemName,
+    tableId: order?.tableId || null,
+    tableName: order?.tableName || (order?.tableId ? `Table ${order.tableId}` : 'Takeaway'),
+    waiterId: order?.assignedWaiterId || order?.waiterId || null,
+    waiterName: order?.assignedWaiterName || order?.waiterName || order?.serverName || null,
+    orderId: order?.id
+  };
+}
+
 function buildKdsOrderUpdates(order, updatedItems, newStatus, alertItemName) {
   const activeItems = updatedItems.filter(
     i => i.status !== 'cancelled' && i.status !== 'void' && i.prepState !== 'hold'
   );
   const hasPreparing = activeItems.some(i => i.status === 'preparing' || i.status === 'ready');
   const allReady = activeItems.length > 0 && activeItems.every(i => ['ready', 'served'].includes(i.status));
+  const nowIso = new Date().toISOString();
 
   let overallStatus = order.status;
-  const updates = { items: updatedItems };
+  const updates = { items: updatedItems, updatedAt: nowIso };
 
   if (newStatus === 'ready') {
-    const alertData = {
-      timestamp: Date.now(),
-      itemName: alertItemName,
-      tableId: order?.tableId || null,
-      tableName: order?.tableName || (order?.tableId ? `Table ${order.tableId}` : 'Takeaway'),
-      waiterId: order?.waiterId || null,
-      waiterName: order?.waiterName || order?.serverName || null,
-      orderId: order?.id
-    };
+    const alertData = buildFoodReadyAlertData(order, alertItemName);
     updates.lastFoodReadyAlert = alertData;
     localSyncChannel.broadcast('FOOD_READY_ALERT', alertData);
   }
@@ -39,13 +45,15 @@ function buildKdsOrderUpdates(order, updatedItems, newStatus, alertItemName) {
   if (newStatus === 'preparing' && (order.status === 'pending' || order.status === 'ready')) {
     overallStatus = 'preparing';
     updates.status = 'preparing';
-    updates.prepStartedAt = order.prepStartedAt || new Date().toISOString();
+    updates.readyAt = null;
+    updates.prepStartedAt = order.prepStartedAt || nowIso;
   }
 
   if (allReady) {
     overallStatus = 'ready';
     updates.status = 'ready';
-    updates.prepCompletedAt = new Date().toISOString();
+    updates.readyAt = (order.status === 'ready' && order.readyAt) ? order.readyAt : nowIso;
+    updates.prepCompletedAt = nowIso;
 
     const startTime = order.prepStartedAt ? toDate(order.prepStartedAt) : (order.createdAt ? toDate(order.createdAt) : new Date());
     const durationSeconds = Math.floor((new Date() - startTime) / 1000);
@@ -53,21 +61,29 @@ function buildKdsOrderUpdates(order, updatedItems, newStatus, alertItemName) {
   } else if (hasPreparing && (overallStatus === 'pending' || overallStatus === 'ready')) {
     overallStatus = 'preparing';
     updates.status = 'preparing';
-    updates.prepStartedAt = order.prepStartedAt || new Date().toISOString();
+    updates.readyAt = null;
+    updates.prepStartedAt = order.prepStartedAt || nowIso;
+  } else if (order.status === 'ready' && !allReady) {
+    overallStatus = 'pending';
+    updates.status = 'pending';
+    updates.readyAt = null;
   }
 
   return { overallStatus, updates };
 }
 
 async function syncKdsOrderUpdate(restaurantId, order, overallStatus, updates) {
-  useOrderStore.getState().patchActiveOrder(order.id, {
+  const localPatch = {
     ...updates,
     status: overallStatus
-  });
-  useOfflineQueueStore.getState().updateQueuedOrder(order.id, {
-    ...updates,
-    status: overallStatus
-  });
+  };
+  useOrderStore.getState().patchActiveOrder(order.id, localPatch);
+  useOfflineQueueStore.getState().updateQueuedOrder(order.id, localPatch);
+
+  if (useSandboxStore.getState().enabled || String(order?.id || '').startsWith('sandbox_')) {
+    useSandboxStore.getState().updateOrder(restaurantId, order.id, localPatch);
+    return;
+  }
 
   try {
     const isOfflineOrder = typeof order.id === 'string' && order.id.startsWith('offline_');
@@ -104,6 +120,7 @@ export const useKdsStore = create(() => ({
       order?.items?.[itemIndex]?.name || 'Dish'
     );
     await syncKdsOrderUpdate(restaurantId, order, overallStatus, updates);
+    return { overallStatus, updates };
   },
 
   updateKDSStationStatus: async (restaurantId, order, stationName, newStatus) => {
@@ -126,20 +143,21 @@ export const useKdsStore = create(() => ({
       stationName === 'All' ? 'Entire Order' : `${stationName} Dishes`
     );
     await syncKdsOrderUpdate(restaurantId, order, overallStatus, updates);
+    return { overallStatus, updates };
   },
 
   ringWaiterForOrder: async (restaurantId, order, customItemName = null) => {
-    const alertData = {
-      timestamp: Date.now(),
-      itemName: customItemName || (order?.items || []).filter(i => i.status === 'ready').map(i => i.name).join(', ') || 'Food Plated at Pass',
-      tableId: order?.tableId || null,
-      tableName: order?.tableName || (order?.tableId ? `Table ${order.tableId}` : 'Takeaway'),
-      waiterId: order?.waiterId || null,
-      waiterName: order?.waiterName || order?.serverName || null,
-      orderId: order?.id
-    };
+    const alertData = buildFoodReadyAlertData(
+      order,
+      customItemName || (order?.items || []).filter(i => i.status === 'ready').map(i => i.name).join(', ') || 'Food Plated at Pass'
+    );
     useOrderStore.getState().patchActiveOrder(order.id, { lastFoodReadyAlert: alertData });
     localSyncChannel.broadcast('FOOD_READY_ALERT', alertData);
+
+    if (useSandboxStore.getState().enabled || String(order?.id || '').startsWith('sandbox_')) {
+      useSandboxStore.getState().updateOrder(restaurantId, order.id, { lastFoodReadyAlert: alertData });
+      return;
+    }
 
     try {
       const isOfflineOrder = typeof order.id === 'string' && order.id.startsWith('offline_');

@@ -305,9 +305,26 @@ export default function MobileWaiterHandheld({
     return unsub;
   }, [restaurant?.id, subscribe]);
 
+  const staffDoc = useAuthStore(s => s.staffDoc);
   const [foodReadyAlert, setFoodReadyAlert] = useState(null);
   const markOrderOrItemsServed = useOrderStore(s => s.markOrderOrItemsServed);
   const dismissedAlertsRef = useRef(new Set());
+
+  const isAlertForCurrentWaiter = useCallback((targetWaiterId, targetStaffId, targetOrderType) => {
+    const notifConfig = restaurant?.notifications;
+    if (notifConfig?.waiterSlidePopupEnabled === false) return false;
+    const myId = staffDoc?.id;
+    const role = staffDoc?.role ?? 'waiter';
+    if (role === 'kitchen') return false;
+    const audienceMode = notifConfig?.slidePopupAudienceMode || 'smart_hybrid';
+    if (audienceMode === 'all_staff') return true;
+    if (!myId) return true;
+    if (targetWaiterId) return targetWaiterId === myId;
+    if (targetStaffId && targetStaffId === myId) return true;
+    if (audienceMode === 'waiter_only') return true;
+    const isTakeaway = targetOrderType === 'takeaway' || targetOrderType === 'delivery' || targetOrderType === 'pickup';
+    return !isTakeaway;
+  }, [restaurant?.notifications, staffDoc?.id, staffDoc?.role]);
 
   // Real-time kitchen food ready alerts via local sync channel
   useEffect(() => {
@@ -315,14 +332,26 @@ export default function MobileWaiterHandheld({
       if (msg.type === 'FOOD_READY_ALERT' && msg.payload) {
         const payload = msg.payload;
         const alertKey = `${payload.orderId}_${payload.timestamp || ''}`;
-        if (dismissedAlertsRef.current.has(alertKey) || (payload.orderId && dismissedAlertsRef.current.has(payload.orderId))) {
+        if (dismissedAlertsRef.current.has(alertKey)) {
+          return;
+        }
+        if (!isAlertForCurrentWaiter(payload.waiterId, null, null)) {
           return;
         }
 
-        try {
-          playNotificationTone('kitchen-bell', 1.0);
-          vibrateDevice([250, 150, 250]);
-        } catch {}
+        const notifConfig = restaurant?.notifications;
+        if (notifConfig?.waiterFoodReadyChime !== false) {
+          try {
+            const tone = notifConfig?.readySoundTone || 'kitchen-bell';
+            const vol = notifConfig?.soundVolume === 'soft' ? 0.6 : notifConfig?.soundVolume === 'normal' ? 0.8 : 1.0;
+            playNotificationTone(tone, vol);
+          } catch {}
+        }
+        if (notifConfig?.vibrateOnReady !== false) {
+          try {
+            vibrateDevice([250, 150, 250]);
+          } catch {}
+        }
 
         setFoodReadyAlert({
           tableName: payload.tableName || 'Table',
@@ -331,15 +360,12 @@ export default function MobileWaiterHandheld({
           timestamp: payload.timestamp || Date.now()
         });
       } else if (msg.type === 'LOCAL_FOOD_SERVED' && msg.payload) {
-        if (msg.payload.orderId) {
-          dismissedAlertsRef.current.add(msg.payload.orderId);
-        }
         setFoodReadyAlert(prev => prev?.orderId === msg.payload.orderId ? null : prev);
       }
     });
 
     return () => unsub();
-  }, []);
+  }, [isAlertForCurrentWaiter, restaurant?.notifications]);
 
   // Listen to active orders in tableOrders for any recent ready dishes
   useEffect(() => {
@@ -348,7 +374,11 @@ export default function MobileWaiterHandheld({
     for (const order of Object.values(tableOrders)) {
       if (order?.lastFoodReadyAlert?.timestamp) {
         const alertKey = `${order.id}_${order.lastFoodReadyAlert.timestamp}`;
-        if (dismissedAlertsRef.current.has(alertKey) || dismissedAlertsRef.current.has(order.id)) {
+        if (dismissedAlertsRef.current.has(alertKey)) {
+          continue;
+        }
+        const assignedId = order.assignedWaiterId || order.lastFoodReadyAlert.waiterId || null;
+        if (!isAlertForCurrentWaiter(assignedId, order.staffId, order.type)) {
           continue;
         }
 
@@ -364,15 +394,12 @@ export default function MobileWaiterHandheld({
         }
       }
     }
-  }, [tableOrders, foodReadyAlert]);
+  }, [tableOrders, foodReadyAlert, isAlertForCurrentWaiter]);
 
   const handleDismissAlert = (e) => {
     e?.stopPropagation?.();
     hapticTap('light');
     if (foodReadyAlert) {
-      if (foodReadyAlert.orderId) {
-        dismissedAlertsRef.current.add(foodReadyAlert.orderId);
-      }
       dismissedAlertsRef.current.add(`${foodReadyAlert.orderId}_${foodReadyAlert.timestamp}`);
     }
     setFoodReadyAlert(null);
@@ -382,9 +409,6 @@ export default function MobileWaiterHandheld({
     hapticTap('medium');
     const targetItemName = foodReadyAlert?.itemName;
     if (foodReadyAlert) {
-      if (foodReadyAlert.orderId) {
-        dismissedAlertsRef.current.add(foodReadyAlert.orderId);
-      }
       dismissedAlertsRef.current.add(`${foodReadyAlert.orderId}_${foodReadyAlert.timestamp}`);
     }
     setFoodReadyAlert(null);

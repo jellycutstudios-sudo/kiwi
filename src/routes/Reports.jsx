@@ -7,6 +7,7 @@ import { useExpenseStore } from '../stores/expenseStore';
 import { collection, query, where, getDocs, orderBy, limit, onSnapshot } from 'firebase/firestore';
 import { db } from '../firebase';
 import { useOfflineQueueStore } from '../stores/offlineQueueStore';
+import { useSandboxStore } from '../stores/sandboxStore';
 import {
   getOrderTimestampMs,
   getBusinessDayRange,
@@ -43,6 +44,8 @@ export default function Reports() {
   const [compareMode, setCompareMode] = useState('yesterday'); // 'yesterday' | 'last_week_day' | 'week_vs_week' | 'custom'
   const [showAllBills, setShowAllBills] = useState(false);
   const businessDayCutoffHour = restaurant?.businessDayCutoffHour ?? restaurant?.settings?.businessDayCutoffHour ?? 4;
+  const sandboxEnabled = useSandboxStore(s => s.enabled);
+  const sandboxOrdersByRest = useSandboxStore(s => s.ordersByRestaurant);
   const [customFrom, setCustomFrom] = useState(() => getBusinessDayRange(businessDayCutoffHour, 0).dateKey);
   const [customTo, setCustomTo] = useState(() => getBusinessDayRange(businessDayCutoffHour, 0).dateKey);
   const [customDayA, setCustomDayA] = useState(() => getBusinessDayRange(businessDayCutoffHour, 0).dateKey);
@@ -142,6 +145,11 @@ export default function Reports() {
   // 1. Fetch orders with enough lookback for business-day shifts, custom ranges, 2-day & weekly comparisons
   useEffect(() => {
     if (!restaurant?.id) return;
+    if (sandboxEnabled) {
+      setAllOrders(sandboxOrdersByRest[restaurant.id] || []);
+      setLoading(false);
+      return;
+    }
     const isCustom = period === 'custom';
     const lookbackDays = (period === 'month' || compareMode === 'custom') ? 31 : 15;
     const { startMs: defaultStartMs } = getBusinessDayRange(businessDayCutoffHour, -lookbackDays);
@@ -188,7 +196,7 @@ export default function Reports() {
       setAllOrders(offlineOrders);
       setLoading(false);
     });
-  }, [restaurant?.id, period, compareMode, businessDayCutoffHour, activeDateRange.startMs, activeDateRange.endMs]);
+  }, [restaurant?.id, period, compareMode, businessDayCutoffHour, activeDateRange.startMs, activeDateRange.endMs, sandboxEnabled, sandboxOrdersByRest]);
 
   const isPaidSaleOrder = (d) =>
     (d.status === 'billed' || (d.paymentMethod && d.paymentMethod !== 'unpaid')) &&

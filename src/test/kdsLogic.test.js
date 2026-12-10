@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { useKdsStore } from '../stores/kdsStore';
 import { useOrderStore } from '../stores/orderStore';
+import { useSandboxStore } from '../stores/sandboxStore';
 
 describe('KDS Store Logic', () => {
   beforeEach(() => {
@@ -120,5 +121,58 @@ describe('KDS Store Logic', () => {
     expect(cartItems).toHaveLength(2);
     expect(cartItems[0]).toMatchObject({ id: 'garlic-bread', qty: 3, sentToKitchen: true });
     expect(cartItems[1]).toMatchObject({ id: 'garlic-bread', qty: 2, sentToKitchen: false, isAddon: true });
+  });
+
+  it('sets readyAt and propagates assignedWaiterId/assignedWaiterName into FOOD_READY_ALERT', async () => {
+    const waiterOrder = {
+      id: 'offline_waiter_1',
+      type: 'dine-in',
+      tableId: 't5',
+      tableName: 'T5',
+      assignedWaiterId: 'w_shaz',
+      assignedWaiterName: 'Shaz',
+      status: 'preparing',
+      items: [{ id: 'i1', name: 'Paneer Tikka', qty: 1, station: 'Grill', status: 'preparing' }],
+      createdAt: new Date(Date.now() - 600000).toISOString(),
+    };
+    useOrderStore.setState({ activeOrders: [waiterOrder] });
+
+    const res = await useKdsStore.getState().updateKDSStationStatus('rest_1', waiterOrder, 'Grill', 'ready');
+    expect(res.overallStatus).toBe('ready');
+
+    const updated = useOrderStore.getState().activeOrders.find(o => o.id === 'offline_waiter_1');
+    expect(updated.readyAt).toBeDefined();
+    expect(updated.lastFoodReadyAlert).toMatchObject({
+      waiterId: 'w_shaz',
+      waiterName: 'Shaz',
+      tableName: 'T5',
+    });
+  });
+
+  it('persists KDS Ready bumps and markOrderOrItemsServed in Sandbox Mode without live Firestore writes', async () => {
+    useSandboxStore.getState().clearSandbox('rest_sbx');
+    useSandboxStore.getState().setEnabled(true);
+    const sbxOrder = {
+      id: 'sandbox_kds_1',
+      type: 'dine-in',
+      tableId: 't2',
+      tableName: 'T2',
+      status: 'preparing',
+      items: [{ id: 'i1', name: 'Pasta', qty: 1, station: 'Kitchen', status: 'preparing' }],
+    };
+    useSandboxStore.getState().upsertOrder('rest_sbx', sbxOrder);
+    useOrderStore.setState({ activeOrders: [sbxOrder] });
+
+    await useKdsStore.getState().updateKDSStationStatus('rest_sbx', sbxOrder, 'Kitchen', 'ready');
+    const savedReady = useSandboxStore.getState().getActiveOrders('rest_sbx').find(o => o.id === sbxOrder.id);
+    expect(savedReady.status).toBe('ready');
+    expect(savedReady.readyAt).toBeDefined();
+
+    await useOrderStore.getState().markOrderOrItemsServed('rest_sbx', sbxOrder.id);
+    const savedServed = useSandboxStore.getState().getOrders('rest_sbx').find(o => o.id === sbxOrder.id);
+    expect(savedServed.status).toBe('served');
+
+    useSandboxStore.getState().clearSandbox('rest_sbx');
+    useSandboxStore.getState().setEnabled(false);
   });
 });

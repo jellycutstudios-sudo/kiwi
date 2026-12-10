@@ -1,5 +1,6 @@
 import toast from 'react-hot-toast';
 import { useMenuStore } from '../stores/menuStore';
+import { useSandboxStore } from '../stores/sandboxStore';
 import { getActiveModes } from '../hooks/useBusinessConfig';
 import { splitItemModifiersForBill } from './taxUtils';
 import { formatCurrency } from './formatCurrency';
@@ -228,6 +229,11 @@ function compileEscPosReceipt({ restaurant, order, items, taxInfo, staffName, pr
 
   // Header — Prominent 2x Restaurant Name
   writeBytes(ALIGN_CENTER);
+  if (order?.isSandbox || useSandboxStore.getState().enabled) {
+    writeBytes(BOLD_ON);
+    writeTextLine('*** SANDBOX (TEST BILL) ***');
+    writeBytes(BOLD_OFF);
+  }
   writeBytes(BOLD_ON);
   writeBytes(DOUBLE_SIZE);
   writeTextLine(String(restName || 'DineOS').toUpperCase());
@@ -468,6 +474,11 @@ function compileEscPosKitchenTicket({ restaurant, order, items, staffName, print
   }
   
   writeBytes(ALIGN_CENTER);
+  if (order?.isSandbox || useSandboxStore.getState().enabled) {
+    writeBytes(BOLD_ON);
+    writeTextLine('*** SANDBOX KOT ***');
+    writeBytes(BOLD_OFF);
+  }
   writeBytes(DOUBLE_SIZE);
   writeBytes(BOLD_ON);
   writeTextLine(ticketTitle);
@@ -804,10 +815,45 @@ async function sendToNetworkPrinter(ipAddress, buffer) {
   }
 }
 
-// Loop through all receipt printers and execute print
+const TERMINAL_RECEIPT_PRINTER_KEY = 'dineos_terminal_receipt_printer_id';
+
+export function getTerminalReceiptPrinterId() {
+  try {
+    return localStorage.getItem(TERMINAL_RECEIPT_PRINTER_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+export function setTerminalReceiptPrinterId(printerId) {
+  try {
+    if (!printerId) {
+      localStorage.removeItem(TERMINAL_RECEIPT_PRINTER_KEY);
+    } else {
+      localStorage.setItem(TERMINAL_RECEIPT_PRINTER_KEY, printerId);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+// Loop through receipt printers (or only this terminal's pinned receipt printer) and execute print
 export function printReceipt({ restaurant, order, items, taxInfo, staffName, isManual = false }) {
   const printers = restaurant?.peripheralConfig?.printers ?? [];
   const receiptPrinters = printers.filter(p => p.type === 'receipt');
+  const terminalPrinterId = getTerminalReceiptPrinterId();
+
+  if (terminalPrinterId === 'none' && !isManual) {
+    return;
+  }
+
+  if (terminalPrinterId && terminalPrinterId !== 'none') {
+    const pinned = receiptPrinters.find(p => p.id === terminalPrinterId);
+    if (pinned) {
+      _sendReceiptToPrinter({ restaurant, order, items, taxInfo, staffName, printer: pinned });
+      return;
+    }
+  }
 
   if (receiptPrinters.length === 0) {
     // If not a manual on-demand button click and autoPrintReceipt is explicitly false, do not popup browser
@@ -917,6 +963,27 @@ export function computeDeltaKotItems(currentItems = [], previousItems = null) {
   return deltaItems;
 }
 
+/**
+ * Filter order items routed to a specific kitchen printer by category and/or item station.
+ * Empty arrays mean "match all" for that dimension.
+ */
+export function filterItemsForKitchenPrinter(items, printer) {
+  const printerCats = printer?.categories ?? [];
+  const printerStations = printer?.stations ?? [];
+  if (printerCats.length === 0 && printerStations.length === 0) return items;
+
+  const normalizedStations = new Set(printerStations.map(s => String(s).trim().toLowerCase()));
+  return items.filter(item => {
+    const matchesCat = printerCats.length === 0 || (() => {
+      const itemCatId = getCategoryForMenuItem(item.menuItemId || item.id);
+      return Boolean(itemCatId && printerCats.includes(itemCatId));
+    })();
+    const matchesStation = normalizedStations.size === 0 ||
+      normalizedStations.has(String(item.station || 'Kitchen').trim().toLowerCase());
+    return matchesCat && matchesStation;
+  });
+}
+
 export function printKitchenTickets({ restaurant, order, items, staffName, ticketTitle: overrideTitle }) {
   if (restaurant?.businessType === 'bill_only' || restaurant?.businessType === 'retail' || restaurant?.businessType === 'service') return;
   const printableItems = (items ?? []).filter(i => !i.skipKitchen);
@@ -953,14 +1020,8 @@ export function printKitchenTickets({ restaurant, order, items, staffName, ticke
   }
 
   kitchenPrinters.forEach(printer => {
-    // Filter items routed to this printer
-    const printerCats = printer.categories ?? [];
-    const routedItems = items.filter(item => {
-      // If categories array is empty, route everything
-      if (printerCats.length === 0) return true;
-      const itemCatId = getCategoryForMenuItem(item.menuItemId || item.id);
-      return itemCatId && printerCats.includes(itemCatId);
-    });
+    // Filter items routed to this printer by station and/or category
+    const routedItems = filterItemsForKitchenPrinter(items, printer);
 
     if (routedItems.length === 0) {
       return;
@@ -1082,6 +1143,11 @@ export function compileEscPosVoidTicket({ restaurant, order, items, reason, staf
   writeBytes([ESC, 51, 40]);
   writeBytes(BUZZER_BELL);
   writeBytes(ALIGN_CENTER);
+  if (order?.isSandbox || useSandboxStore.getState().enabled) {
+    writeBytes(BOLD_ON);
+    writeTextLine('*** SANDBOX KOT ***');
+    writeBytes(BOLD_OFF);
+  }
   writeBytes(DOUBLE_SIZE);
   writeBytes(BOLD_ON);
   writeTextLine('*** CANCEL / VOID ***');
@@ -1168,12 +1234,7 @@ export function printKitchenVoidTicket({ restaurant, order, items, reason, staff
   }
 
   kitchenPrinters.forEach(printer => {
-    const printerCats = printer.categories ?? [];
-    const routedItems = voidItems.filter(item => {
-      if (printerCats.length === 0) return true;
-      const itemCatId = getCategoryForMenuItem(item.menuItemId || item.id);
-      return itemCatId && printerCats.includes(itemCatId);
-    });
+    const routedItems = filterItemsForKitchenPrinter(voidItems, printer);
 
     if (routedItems.length === 0) return;
 
@@ -1397,6 +1458,7 @@ ${restaurant?.fssai ? `<div class="center store-sub">FSSAI: ${restaurant.fssai}<
 ${headerMsg ? `<div class="center store-sub" style="margin-top:3px;">${headerMsg}</div>` : ''}
 
 <div class="order-banner">${orderTypeLabel}</div>
+${(order.isSandbox || useSandboxStore.getState().enabled) ? `<div class="center" style="font-weight:800;font-size:11px;margin-bottom:4px;background:#fef3c7;color:#92400e;padding:2px 4px;">*** SANDBOX (TEST BILL) ***</div>` : ''}
 ${order.isOffline ? `<div class="center" style="font-weight:800;font-size:10px;margin-bottom:4px;">*** OFFLINE RECEIPT ***</div>` : ''}
 
 <div class="meta-row">
@@ -1788,6 +1850,7 @@ function printKitchenBrowser({ restaurant, order, items, printerName, paperSize 
 </style>
 </head>
 <body>
+${(order.isSandbox || useSandboxStore.getState().enabled) ? `<div class="center bold" style="font-size:12px;margin-bottom:4px;border:1px solid #000;padding:2px;">*** SANDBOX KOT ***</div>` : ''}
 <div class="center bold large">${title}</div>
 <div class="center bold" style="font-size: ${is58mm ? '12px' : '14px'};">Station: ${printerName}</div>
 <div class="divider"></div>

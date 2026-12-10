@@ -94,4 +94,44 @@ describe('WaiterReadySlidePopup — Multi-Notification Pass Queue (5+ ready orde
     expect(dispatchSpy).toHaveBeenCalled();
     dispatchSpy.mockRestore();
   });
+
+  it('re-alerts on the same orderId when a second Add-On round is bumped Ready with a newer readyAt timestamp', () => {
+    sessionStorage.clear();
+    const firstReadyAt = Date.now() - 60000;
+    const secondReadyAt = Date.now();
+    useOrderStore.setState({
+      activeOrders: [
+        { id: 'ord-addon', status: 'ready', type: 'dine-in', tableName: 'T8', readyAt: firstReadyAt, items: [{ name: 'Starters', qty: 1 }] },
+      ],
+      updateOrderStatus: updateOrderStatusMock,
+    });
+
+    const { rerender } = render(
+      <MemoryRouter initialEntries={['/pos']}>
+        <WaiterReadySlidePopup />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText(/Table T8/i)).toBeInTheDocument();
+    // Dismiss the first ready batch
+    fireEvent.click(screen.getAllByTitle(/Dismiss notification/i)[0]);
+    expect(screen.queryByText(/Table T8/i)).not.toBeInTheDocument();
+
+    // Kitchen bumps Add-On round on same orderId with a newer readyAt
+    act(() => {
+      useOrderStore.setState({
+        activeOrders: [
+          { id: 'ord-addon', status: 'ready', type: 'dine-in', tableName: 'T8', readyAt: secondReadyAt, items: [{ name: 'Starters', qty: 1 }, { name: 'Brownie', qty: 1 }] },
+        ],
+      });
+    });
+
+    rerender(
+      <MemoryRouter initialEntries={['/pos']}>
+        <WaiterReadySlidePopup />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText(/Table T8/i)).toBeInTheDocument();
+  });
 });
