@@ -126,13 +126,18 @@ export default function Sidebar({ collapsed, setCollapsed, mobileOpen, setMobile
     return unsub;
   }, [restaurant, user?.uid, role, staffDoc?.isPinLogin]);
 
-  // Check if current route is in Admin/Manage section so switcher auto-syncs
-  const isCurrentRouteAdmin = location.pathname.startsWith('/admin');
-  const [navScope, setNavScope] = useState(() => (isCurrentRouteAdmin ? 'manage' : 'service'));
+  // Back-Office vs Live Terminals scope: Back-Office is always default for Admins/Managers
+  const isBackOfficeRoute = location.pathname.startsWith('/admin') || location.pathname === '/dashboard' || location.pathname === '/reports';
+  const isAdminRole = ['admin', 'super_admin', 'manager'].includes(role);
+  const [navScope, setNavScope] = useState(() => (isAdminRole || isBackOfficeRoute ? 'manage' : 'service'));
 
   useEffect(() => {
-    setNavScope(isCurrentRouteAdmin ? 'manage' : 'service');
-  }, [isCurrentRouteAdmin]);
+    if (isBackOfficeRoute) {
+      setNavScope('manage');
+    } else if (!isAdminRole) {
+      setNavScope('service');
+    }
+  }, [isBackOfficeRoute, isAdminRole]);
 
   const sidebarRef = useRef(null);
 
@@ -721,7 +726,7 @@ export default function Sidebar({ collapsed, setCollapsed, mobileOpen, setMobile
           </div>
         ) : (
           <>
-            {/* Segmented [ Service | Manage ] Switcher for Admins/Managers */}
+            {/* Segmented [ Back-Office | Terminals ] Switcher for Admins/Managers */}
             {!isCollapsed && isAdmin && (!isSuperAdmin || restaurant) && filteredAdminNav.length > 0 && (
               <div
                 style={{
@@ -740,26 +745,6 @@ export default function Sidebar({ collapsed, setCollapsed, mobileOpen, setMobile
                 <button
                   type="button"
                   role="tab"
-                  aria-selected={navScope === 'service'}
-                  onClick={() => setNavScope('service')}
-                  style={{
-                    height: 30,
-                    borderRadius: 7,
-                    border: 'none',
-                    cursor: 'pointer',
-                    fontSize: 12,
-                    fontWeight: 700,
-                    transition: 'all 0.15s ease',
-                    background: navScope === 'service' ? 'var(--color-bg-elevated)' : 'transparent',
-                    color: navScope === 'service' ? 'var(--color-label)' : 'var(--color-label-tertiary)',
-                    boxShadow: navScope === 'service' ? '0 1px 4px rgba(0,0,0,0.22)' : 'none',
-                  }}
-                >
-                  Service
-                </button>
-                <button
-                  type="button"
-                  role="tab"
                   aria-selected={navScope === 'manage'}
                   onClick={() => setNavScope('manage')}
                   style={{
@@ -775,7 +760,27 @@ export default function Sidebar({ collapsed, setCollapsed, mobileOpen, setMobile
                     boxShadow: navScope === 'manage' ? '0 1px 4px rgba(0,0,0,0.22)' : 'none',
                   }}
                 >
-                  Manage
+                  Back-Office
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={navScope === 'service'}
+                  onClick={() => setNavScope('service')}
+                  style={{
+                    height: 30,
+                    borderRadius: 7,
+                    border: 'none',
+                    cursor: 'pointer',
+                    fontSize: 12,
+                    fontWeight: 700,
+                    transition: 'all 0.15s ease',
+                    background: navScope === 'service' ? 'var(--color-bg-elevated)' : 'transparent',
+                    color: navScope === 'service' ? 'var(--color-label)' : 'var(--color-label-tertiary)',
+                    boxShadow: navScope === 'service' ? '0 1px 4px rgba(0,0,0,0.22)' : 'none',
+                  }}
+                >
+                  Terminals
                 </button>
               </div>
             )}
@@ -786,6 +791,9 @@ export default function Sidebar({ collapsed, setCollapsed, mobileOpen, setMobile
             {NAV.filter(n => {
               const hasRole = n.roles.includes('all') || n.roles.includes(role);
               if (!hasRole) return false;
+              if (isAdmin && ['dashboard', 'reports', 'delivery_hub'].includes(n.key)) {
+                return false;
+              }
               if (n.key === 'dashboard' && role === 'cashier' && !restaurant?.allowCashierDashboard) {
                 return false;
               }
@@ -888,10 +896,35 @@ export default function Sidebar({ collapsed, setCollapsed, mobileOpen, setMobile
               </div>
             )}
 
-        {/* Admin / Management Section */}
+        {/* Admin / Back-Office Section */}
         {isAdmin && (!isSuperAdmin || restaurant) && navScope === 'manage' && (
           <div className="sidebar-admin-section">
             <div className="sidebar-admin-items">
+                {[
+                  { key: 'dashboard', path: '/dashboard', icon: LayoutDashboard, label: 'dashboard' },
+                  { key: 'reports', path: '/reports', icon: BarChart3, label: 'reports' },
+                  ...(!isBillOnly && hasMode('delivery_hub') ? [{ key: 'delivery_hub', path: '/admin/delivery-hub', icon: Bike, label: 'deliveryHub' }] : []),
+                ].map(item => (
+                  <NavLink
+                    key={item.key}
+                    to={item.path}
+                    className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
+                    title={isCollapsed ? t(item.label) : undefined}
+                    onClick={handleItemClick}
+                    style={{ position: 'relative' }}
+                  >
+                    <span className="nav-item-icon"><item.icon size={20} strokeWidth={1.9} /></span>
+                    {!isCollapsed && <span style={{ flex: 1 }}>{t(item.label)}</span>}
+                    {item.key === 'delivery_hub' && anyPlatformPaused && !isCollapsed && (
+                      <span style={{
+                        fontSize: 9.5, fontWeight: 700, padding: '2px 5px', borderRadius: 4,
+                        background: 'rgba(255, 149, 0, 0.16)', color: '#ff9500',
+                      }}>
+                        PAUSED
+                      </span>
+                    )}
+                  </NavLink>
+                ))}
                 {filteredAdminNav.map(n => {
                   const isAccountNav = n.key === 'restaurants';
                   const NavIcon = (isAccountNav && isSuperAdmin) ? ShieldCheck : n.icon;

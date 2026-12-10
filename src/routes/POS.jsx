@@ -3377,7 +3377,7 @@ export default function POS() {
               <button
                 type="button"
                 id="cart-table-pill-btn"
-                className={`cart-unified-chip cart-unified-chip--table ${tableName ? 'is-assigned' : 'is-empty'}`}
+                className={`cart-unified-chip cart-unified-chip--table ${tableName ? 'is-assigned' : (items.length > 0 ? 'is-empty' : '')}`}
                 onClick={() => {
                   hapticTap('light');
                   setTableSelAction('assign');
@@ -3500,8 +3500,15 @@ export default function POS() {
             ) : (
               <button
                 type="button"
-                className={`cart-unified-chip cart-unified-chip--customer is-empty ${orderType !== 'delivery' ? 'is-icon-only' : ''}`}
-                style={{ marginLeft: 'auto', minWidth: 42, height: 42 }}
+                className={`cart-unified-chip cart-unified-chip--customer is-empty ${orderType === 'dine-in' ? 'is-icon-only' : ''}`}
+                style={{
+                  marginLeft: orderType === 'dine-in' ? 'auto' : 0,
+                  marginRight: orderType === 'dine-in' ? 0 : 'auto',
+                  minWidth: 42,
+                  height: 42,
+                  padding: orderType === 'dine-in' ? undefined : '0 12px',
+                  gap: 6,
+                }}
                 onClick={() => {
                   hapticTap('light');
                   setModalInitialPhone('');
@@ -3514,6 +3521,11 @@ export default function POS() {
                   <>
                     <MapPin size={15} className="cart-unified-icon" style={{ color: '#f59e0b' }} />
                     <span className="cart-unified-label" style={{ color: '#f59e0b', fontWeight: 750 }}>Delivery Info</span>
+                  </>
+                ) : orderType === 'takeaway' ? (
+                  <>
+                    <UserPlus size={15} className="cart-unified-icon" />
+                    <span className="cart-unified-label">Customer</span>
                   </>
                 ) : (
                   <UserPlus size={16} className="cart-unified-icon" />
