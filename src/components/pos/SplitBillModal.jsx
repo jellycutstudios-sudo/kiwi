@@ -560,22 +560,9 @@ export default function SplitBillModal({
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               {mixedLegs.map((leg, idx) => (
-                <div
-                  key={leg.id}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    flexWrap: 'wrap',
-                    gap: 10,
-                    padding: '12px 14px',
-                    borderRadius: 12,
-                    background: 'rgba(255, 255, 255, 0.04)',
-                    border: '1px solid rgba(255, 255, 255, 0.1)',
-                  }}
-                >
+                <div key={leg.id} className="sbm-leg-row">
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--color-label-secondary, #94a3b8)', minWidth: 20 }}>
+                    <span className="sbm-leg-index">
                       #{idx + 1}
                     </span>
                     {[
@@ -589,22 +576,8 @@ export default function SplitBillModal({
                         <button
                           key={opt.id}
                           type="button"
+                          className={`sbm-method-btn ${active ? 'active' : ''}`}
                           onClick={() => { hapticTap('light'); handleUpdateMixedLeg(leg.id, { method: opt.id }); }}
-                          style={{
-                            height: 36,
-                            padding: '0 12px',
-                            borderRadius: 9,
-                            border: active ? '1px solid #10b981' : '1px solid rgba(255, 255, 255, 0.12)',
-                            background: active ? 'rgba(16, 185, 129, 0.18)' : 'rgba(255, 255, 255, 0.03)',
-                            color: active ? '#34d399' : 'var(--color-label, #e2e8f0)',
-                            fontSize: 13,
-                            fontWeight: 700,
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: 5,
-                            cursor: 'pointer',
-                            touchAction: 'manipulation',
-                          }}
                         >
                           <Icon size={14} />
                           {opt.label}
@@ -617,20 +590,8 @@ export default function SplitBillModal({
                     {mixedRemaining > 0.01 && (
                       <button
                         type="button"
+                        className="sbm-fill-btn"
                         onClick={() => handleFillRemaining(leg.id)}
-                        style={{
-                          height: 36,
-                          padding: '0 10px',
-                          borderRadius: 9,
-                          border: '1px solid rgba(59, 130, 246, 0.35)',
-                          background: 'rgba(59, 130, 246, 0.14)',
-                          color: '#60a5fa',
-                          fontSize: 12,
-                          fontWeight: 700,
-                          cursor: 'pointer',
-                          whiteSpace: 'nowrap',
-                          touchAction: 'manipulation',
-                        }}
                       >
                         Fill {formatCurrency(mixedRemaining, currency)}
                       </button>
@@ -645,19 +606,7 @@ export default function SplitBillModal({
                       value={leg.amount}
                       onChange={(e) => handleUpdateMixedLeg(leg.id, { amount: e.target.value })}
                       aria-label={`Payment ${idx + 1} amount`}
-                      style={{
-                        width: 120,
-                        height: 38,
-                        padding: '0 12px',
-                        borderRadius: 9,
-                        border: '1px solid rgba(255, 255, 255, 0.16)',
-                        background: 'rgba(0, 0, 0, 0.25)',
-                        color: '#ffffff',
-                        fontSize: 16,
-                        fontWeight: 800,
-                        textAlign: 'right',
-                        fontVariantNumeric: 'tabular-nums',
-                      }}
+                      className="sbm-amount-input"
                     />
 
                     {mixedLegs.length > 2 && (
@@ -665,18 +614,7 @@ export default function SplitBillModal({
                         type="button"
                         onClick={() => handleRemoveMixedLeg(leg.id)}
                         title="Remove payment method"
-                        style={{
-                          width: 34,
-                          height: 34,
-                          borderRadius: 8,
-                          border: '1px solid rgba(255, 255, 255, 0.1)',
-                          background: 'transparent',
-                          color: 'var(--color-label-secondary, #94a3b8)',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          cursor: 'pointer',
-                        }}
+                        className="sbm-remove-btn"
                       >
                         <X size={14} />
                       </button>

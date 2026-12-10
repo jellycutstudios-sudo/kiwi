@@ -27423,9 +27423,9 @@ html.dark .bestseller-chip.is-active {
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.5px;
-  background: rgba(16, 185, 129, 0.15);
-  color: #10b981;
-  border: 1px solid rgba(16, 185, 129, 0.25);
+  background: rgba(37, 99, 235, 0.1);
+  color: var(--accent-primary, #2563eb);
+  border: 1px solid rgba(37, 99, 235, 0.24);
   margin-bottom: 4px;
 }
 
@@ -27522,8 +27522,8 @@ html.dark .bestseller-chip.is-active {
 .pos-split-segmented-tabs {
   display: inline-flex;
   padding: 4px;
-  background: rgba(0, 0, 0, 0.35);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: var(--surface-subtle, #f1f5f9);
+  border: 1px solid var(--border-default, #cbd5e1);
   border-radius: 12px;
   gap: 4px;
   position: relative;
@@ -27538,8 +27538,8 @@ html.dark .bestseller-chip.is-active {
   left: 4px;
   width: calc((100% - 8px) / 3);
   border-radius: 8px;
-  background: var(--color-accent, #10b981);
-  box-shadow: 0 2px 8px rgba(16, 185, 129, 0.3);
+  background: var(--accent-primary, #2563eb);
+  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.25);
   transition: transform 0.28s cubic-bezier(0.18, 0.9, 0.28, 1.05);
   pointer-events: none;
   z-index: 0;
@@ -27557,7 +27557,7 @@ html.dark .bestseller-chip.is-active {
   font-weight: 600;
   border: none;
   background: transparent !important;
-  color: var(--color-label-secondary, #94a3b8);
+  color: var(--text-secondary, #475569);
   cursor: pointer;
   transition: color 0.2s ease, transform 0.15s ease;
   position: relative;
@@ -27565,7 +27565,147 @@ html.dark .bestseller-chip.is-active {
 }
 
 .pos-split-tab:hover {
+  color: var(--text-primary, #0f172a);
+}
+
+[data-theme="dark"] .pos-split-segmented-tabs,
+.dark .pos-split-segmented-tabs {
+  background: rgba(0, 0, 0, 0.35);
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+[data-theme="dark"] .pos-split-tab,
+.dark .pos-split-tab {
+  color: #94a3b8;
+}
+
+[data-theme="dark"] .pos-split-tab:hover,
+.dark .pos-split-tab:hover {
   color: #ffffff;
+}
+
+/* Split Payment Mixed Tender Rows (Light & Dark) */
+.sbm-leg-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--surface-subtle, #f8fafc);
+  border: 1px solid var(--border-default, #cbd5e1);
+}
+
+.sbm-leg-index {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-secondary, #64748b);
+  min-width: 20px;
+}
+
+.sbm-method-btn {
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border-default, #cbd5e1);
+  background: var(--surface-card, #ffffff);
+  color: var(--text-primary, #1e293b);
+  font-size: 13px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: all 0.15s ease;
+}
+
+.sbm-method-btn.active {
+  border-color: var(--accent-primary, #2563eb);
+  background: rgba(37, 99, 235, 0.1);
+  color: var(--accent-primary, #2563eb);
+}
+
+.sbm-fill-btn {
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 9px;
+  border: 1px solid rgba(37, 99, 235, 0.35);
+  background: rgba(37, 99, 235, 0.08);
+  color: var(--accent-primary, #2563eb);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  touch-action: manipulation;
+}
+
+.sbm-amount-input {
+  width: 120px;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 9px;
+  border: 1.5px solid var(--border-default, #cbd5e1);
+  background: var(--surface-card, #ffffff);
+  color: var(--text-primary, #0f172a);
+  font-size: 16px;
+  font-weight: 800;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.sbm-amount-input:focus {
+  outline: none;
+  border-color: var(--accent-primary, #2563eb);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
+.sbm-remove-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  border: 1px solid var(--border-default, #cbd5e1);
+  background: var(--surface-card, #ffffff);
+  color: var(--text-secondary, #64748b);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+[data-theme="dark"] .sbm-leg-row,
+.dark .sbm-leg-row {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+[data-theme="dark"] .sbm-method-btn,
+.dark .sbm-method-btn {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(255, 255, 255, 0.12);
+  color: #e2e8f0;
+}
+
+[data-theme="dark"] .sbm-method-btn.active,
+.dark .sbm-method-btn.active {
+  background: rgba(59, 130, 246, 0.18);
+  border-color: #3b82f6;
+  color: #60a5fa;
+}
+
+[data-theme="dark"] .sbm-amount-input,
+.dark .sbm-amount-input {
+  background: rgba(0, 0, 0, 0.25);
+  border-color: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+}
+
+[data-theme="dark"] .sbm-remove-btn,
+.dark .sbm-remove-btn {
+  background: transparent;
+  border-color: rgba(255, 255, 255, 0.12);
+  color: #94a3b8;
 }
 
 .pos-split-tab:active {
