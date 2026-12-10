@@ -123,6 +123,7 @@ export default function TableMap() {
 
   // Modals
   const [showTransfer, setShowTransfer] = useState(false);
+  const [isTransferring, setIsTransferring] = useState(false);
   const [showMerge, setShowMerge] = useState(false);
   const [isSettling, setIsSettling] = useState(false);
   const [showOrdersModal, setShowOrdersModal] = useState(false);
@@ -2750,30 +2751,47 @@ export default function TableMap() {
             <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               <p style={{ fontSize: 13, color: 'var(--color-label-secondary)', marginBottom: 4 }}>Move order from <strong>{selectedTable.name}</strong> to:</p>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 280, overflowY: 'auto' }}>
-                {tables.filter(t => {
-                  if (t.id === selectedTable.id) return false;
-                  const order = tableOrders[t.id];
-                  const hasActiveOrder = order && order.status !== 'billed' && order.status !== 'cancelled';
-                  return !hasActiveOrder && t.status !== 'occupied';
-                }).map(t => (
-                  <button key={t.id} type="button" className="btn btn-secondary" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 14px' }}
-                    onClick={async () => {
-                      const res = await useOrderStore.getState().transferTable(restaurant.id, selectedTable.id, t.id, selOrder.id, t.name);
-                      if (res.ok) { toast.success(`Moved to ${t.name}!`); setSelected(null); setShowTransfer(false); }
-                      else toast.error('Move failed: ' + res.error);
-                    }}>
-                    <span style={{ fontWeight: 700 }}>{t.name}</span>
-                    <span style={{ fontSize: 11, color: 'var(--color-label-secondary)' }}>{t.capacity} seats</span>
-                  </button>
-                ))}
-                {tables.filter(t => {
-                  if (t.id === selectedTable.id) return false;
-                  const order = tableOrders[t.id];
-                  const hasActiveOrder = order && order.status !== 'billed' && order.status !== 'cancelled';
-                  return !hasActiveOrder && t.status !== 'occupied';
-                }).length === 0 && (
-                  <div style={{ textAlign: 'center', padding: 'var(--space-4)', color: 'var(--color-label-tertiary)' }}>No vacant tables available</div>
-                )}
+                {(() => {
+                  const vacantTargets = tables.filter(t => {
+                    if (t.id === selectedTable.id) return false;
+                    const order = tableOrders[t.id];
+                    const hasActiveOrder = order && order.status !== 'billed' && order.status !== 'cancelled';
+                    return !hasActiveOrder && t.status !== 'occupied' && t.status !== 'reserved';
+                  });
+                  if (vacantTargets.length === 0) {
+                    return (
+                      <div style={{ textAlign: 'center', padding: 'var(--space-4)', color: 'var(--color-label-tertiary)' }}>No vacant tables available</div>
+                    );
+                  }
+                  return vacantTargets.map(t => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      className="btn btn-secondary"
+                      disabled={isTransferring}
+                      style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 14px', opacity: isTransferring ? 0.6 : 1 }}
+                      onClick={async () => {
+                        if (isTransferring) return;
+                        setIsTransferring(true);
+                        try {
+                          const res = await useOrderStore.getState().transferTable(restaurant.id, selectedTable.id, t.id, selOrder.id, t.name);
+                          if (res.ok) {
+                            toast.success(`Moved to ${t.name}!`);
+                            setSelected(null);
+                            setShowTransfer(false);
+                          } else {
+                            toast.error('Move failed: ' + res.error);
+                          }
+                        } finally {
+                          setIsTransferring(false);
+                        }
+                      }}
+                    >
+                      <span style={{ fontWeight: 700 }}>{t.name}</span>
+                      <span style={{ fontSize: 11, color: 'var(--color-label-secondary)' }}>{t.capacity} seats</span>
+                    </button>
+                  ));
+                })()}
               </div>
             </div>
           </div>

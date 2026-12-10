@@ -6339,11 +6339,19 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator:hover {
   color: var(--accent-text, #0051c3);
   font-weight: 700;
   box-shadow: none;
+  outline: none !important;
+  border: 1px solid color-mix(in srgb, var(--accent, #0051c3) 28%, transparent) !important;
+}
+
+.till-tab-btn:focus,
+.till-tab-btn:focus-visible {
+  outline: none !important;
 }
 
 .till-tab-btn.active.close-tab {
   background: rgba(239, 68, 68, 0.12);
   color: var(--color-red);
+  border-color: rgba(239, 68, 68, 0.28) !important;
 }
 
 .till-tab-badge {
@@ -32605,15 +32613,37 @@ html.dark .login-page .login-back-btn:hover,
 }
 
 .cart-action-buttons #checkout-btn.cart-action-btn-checkout,
-.cart-action-buttons #checkout-btn.cart-checkout-btn {
+.cart-action-buttons #checkout-btn.cart-checkout-btn,
+.cart-action-buttons #checkout-print-btn.cart-action-btn-checkout,
+.cart-action-buttons #checkout-print-btn.cart-checkout-btn {
   background: var(--pay, #15803d) !important;
   border: none !important;
   color: #ffffff !important;
 }
 
 .cart-action-buttons #checkout-btn.cart-action-btn-checkout:hover:not(:disabled),
-.cart-action-buttons #checkout-btn.cart-checkout-btn:hover:not(:disabled) {
+.cart-action-buttons #checkout-btn.cart-checkout-btn:hover:not(:disabled),
+.cart-action-buttons #checkout-print-btn.cart-action-btn-checkout:hover:not(:disabled),
+.cart-action-buttons #checkout-print-btn.cart-checkout-btn:hover:not(:disabled) {
   background: #166534 !important;
+}
+
+.cart-action-buttons .cart-kot-print-btn {
+  background: rgba(37, 99, 235, 0.1) !important;
+  border: 1px solid rgba(37, 99, 235, 0.35) !important;
+  color: #1d4ed8 !important;
+}
+
+.cart-action-buttons .cart-kot-print-btn:hover:not(:disabled) {
+  background: rgba(37, 99, 235, 0.16) !important;
+  border-color: rgba(37, 99, 235, 0.55) !important;
+}
+
+[data-theme="dark"] .cart-action-buttons .cart-kot-print-btn,
+.dark .cart-action-buttons .cart-kot-print-btn {
+  background: rgba(59, 130, 246, 0.14) !important;
+  border-color: rgba(59, 130, 246, 0.42) !important;
+  color: #93c5fd !important;
 }
 
 .cart-toast-row-main {

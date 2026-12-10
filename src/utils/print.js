@@ -137,12 +137,44 @@ function resolveOrderTypeLabel(order, restaurant, { variant = 'receipt' } = {}) 
 }
 
 // Helper to get line width in characters: 32 for 58mm (2-inch), 48 for 80mm (3-inch)
+export function groupReceiptItems(items = []) {
+  if (!Array.isArray(items) || items.length === 0) return [];
+  const grouped = [];
+  const indexByKey = new Map();
+
+  items.forEach(item => {
+    if (!item) return;
+    const itemId = String(item.menuItemId || item.id || '').trim().toLowerCase();
+    const name = String(item.name || '').trim().toLowerCase();
+    const price = Number(item.price || 0).toFixed(2);
+    const variant = String(item.variantName || item.variant || '').trim().toLowerCase();
+    const mods = (Array.isArray(item.selectedModifiers) ? item.selectedModifiers : [])
+      .filter(m => m?.name)
+      .map(m => `${String(m.modifierGroupName || '').trim().toLowerCase()}:${String(m.name || '').trim().toLowerCase()}:${Number(m.priceAdd ?? m.price ?? 0).toFixed(2)}:${Number(m.qty) || 1}`)
+      .sort()
+      .join('|');
+    const key = `${itemId}::${name}::${price}::${variant}::${mods}`;
+    const qtyToAdd = Number(item.qty) || 1;
+
+    if (indexByKey.has(key)) {
+      const existing = grouped[indexByKey.get(key)];
+      existing.qty = (Number(existing.qty) || 1) + qtyToAdd;
+    } else {
+      indexByKey.set(key, grouped.length);
+      grouped.push({ ...item, qty: qtyToAdd });
+    }
+  });
+
+  return grouped;
+}
+
 function getPrinterLineWidth(printerConfig) {
   return printerConfig?.paperSize === '58mm' ? 32 : 48;
 }
 
 // Compile receipt payload for ESC/POS
 function compileEscPosReceipt({ restaurant, order, items, taxInfo, staffName, printerConfig }) {
+  items = groupReceiptItems(items);
   const { name: restName = 'DineOS', address = '', phone = '' } = restaurant ?? {};
   const { currency = 'INR' } = restaurant ?? {};
   const lineWidth = getPrinterLineWidth(printerConfig);
@@ -1278,7 +1310,8 @@ export function printReceiptBrowser({ restaurant, order, items, taxInfo, staffNa
   if (!win) { alert('Please allow popups to print receipts.'); return; }
 
   let totalItemQty = 0;
-  const itemRows = (items || []).map(i => {
+  const groupedItems = groupReceiptItems(items);
+  const itemRows = groupedItems.map(i => {
     const { qtyNum, baseLineAmount, addons, displayName } = splitItemModifiersForBill(i);
     totalItemQty += qtyNum;
     const freeMods = addons.filter(a => a.lineAmount <= 0).map(a => a.name);
@@ -1532,7 +1565,8 @@ export function printInvoiceA4({ restaurant, order, items, taxInfo, staffName })
   const win = window.open('', '_blank', 'width=850,height=900');
   if (!win) { alert('Please allow popups to print invoices.'); return; }
 
-  const itemRowsHtml = (items || []).map((i, index) => {
+  const groupedItems = groupReceiptItems(items);
+  const itemRowsHtml = groupedItems.map((i, index) => {
     const { qtyNum, baseUnitPrice, baseLineAmount, addons, displayName } = splitItemModifiersForBill(i);
     const freeMods = addons.filter(a => a.lineAmount <= 0).map(a => a.name);
     const pricedAddons = addons.filter(a => a.lineAmount > 0);

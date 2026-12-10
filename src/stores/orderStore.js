@@ -856,21 +856,26 @@ export const useOrderStore = create((set, get) => ({
       if (!sourceTableId || !targetTableId || sourceTableId === targetTableId) {
         return { ok: false, error: 'Source and target tables must be different' };
       }
+      const isSandbox = useSandboxStore.getState().enabled || String(orderId).startsWith('sandbox_');
       const isOffline = typeof orderId === 'string' && orderId.startsWith('offline_');
       const isLocalOnly = Boolean(useAuthStore.getState().restaurant?.localStorageOnly);
       const isNetworkOffline = typeof navigator !== 'undefined' && !navigator.onLine;
 
-      if (!isOffline && !isLocalOnly && !isNetworkOffline) {
-        try {
-          await useAuthStore.getState().ensureAnonymousAuth();
-          const orderRef = doc(db, 'restaurants', restaurantId, 'orders', orderId);
-          await updateDoc(orderRef, {
-            tableId: targetTableId,
-            tableName: targetTableName
-          });
-        } catch (cloudErr) {
-          console.warn('[transferTable] Cloud transfer deferred, transferring locally:', cloudErr?.message);
+      if (isSandbox) {
+        useSandboxStore.getState().updateOrder(restaurantId, orderId, {
+          tableId: targetTableId,
+          tableName: targetTableName
+        });
+      } else if (!isOffline && !isLocalOnly) {
+        if (isNetworkOffline) {
+          return { ok: false, error: 'Device is offline. Connect to internet to move this table.' };
         }
+        await useAuthStore.getState().ensureAnonymousAuth();
+        const orderRef = doc(db, 'restaurants', restaurantId, 'orders', orderId);
+        await updateDoc(orderRef, {
+          tableId: targetTableId,
+          tableName: targetTableName
+        });
       }
 
       // Update in offline queue if present
@@ -887,15 +892,15 @@ export const useOrderStore = create((set, get) => ({
         } catch {}
       }
 
-      // Update in activeOrders locally & broadcast to other tabs
+      // Update in activeOrders & active POS cart locally, then broadcast to other tabs
       set(s => ({
         activeOrders: (s.activeOrders || []).map(o => o.id === orderId ? {
           ...o,
           tableId: targetTableId,
           tableName: targetTableName
         } : o),
-        ...(s.editingOrderId === orderId && s.selectedTable
-          ? { selectedTable: { ...s.selectedTable, id: targetTableId, name: targetTableName } }
+        ...(s.editingOrderId === orderId
+          ? { tableId: targetTableId, tableName: targetTableName }
           : {})
       }));
       localSyncChannel.broadcast('LOCAL_ORDER_UPDATED', {
@@ -2410,6 +2415,13 @@ export const useOrderStore = create((set, get) => ({
         } catch (tableErr) {
           console.warn('Failed to free table on status update:', tableErr);
         }
+      }
+      if (isCancelOrVoid && isOrderSettledPaid(effectiveOrder) && !['cancelled', 'void'].includes(effectiveOrder?.status)) {
+        useShiftStore.getState().applyRefundToActiveShift({
+          total: effectiveOrder?.total || 0,
+          method: effectiveOrder?.paymentMethod || 'cash',
+          splitPayments: effectiveOrder?.splitPayments || []
+        });
       }
     }
 

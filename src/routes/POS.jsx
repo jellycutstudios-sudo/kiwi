@@ -3,7 +3,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuthStore } from '../stores/authStore';
 import { useOrderStore } from '../stores/orderStore';
-import { useShiftStore } from '../stores/shiftStore';
+import { useShiftStore, getLastKeptFloat } from '../stores/shiftStore';
 import { useTokenStore } from '../stores/tokenStore';
 import { useMenuStore } from '../stores/menuStore';
 import { useTableStore } from '../stores/tableStore';
@@ -1034,10 +1034,11 @@ export default function POS() {
     complimentary: { count: 0, total: 0 },
     refunded: { count: 0, total: 0 },
   });
-  const [tillTxType, setTillTxType] = useState('drop'); // 'drop' | 'paidout'
+  const [tillTxType, setTillTxType] = useState('paidout'); // 'paidout' | 'cash_in' | 'drop'
   const [tillTxAmount, setTillTxAmount] = useState('');
   const [tillTxReason, setTillTxReason] = useState('');
   const [closeCountedCash, setCloseCountedCash] = useState('');
+  const [closeKeptFloat, setCloseKeptFloat] = useState('');
   const [showDenomCounter, setShowDenomCounter] = useState(false);
   const [denominations, setDenominations] = useState({ 500: '', 200: '', 100: '', 50: '', 20: '', 10: '', coins: '' });
   const [zReportToShow, setZReportToShow] = useState(null);
@@ -1315,7 +1316,11 @@ export default function POS() {
           skipDrawerSync: true,
         }).catch(() => {});
       }
-      toast.success(tillTxType === 'drop' ? 'Moved to Safe!' : 'Saved to Drawer & Expenses!');
+      toast.success(
+        tillTxType === 'cash_in'
+          ? 'Added cash to Drawer!'
+          : (tillTxType === 'drop' ? 'Moved to Safe!' : 'Saved to Drawer & Expenses!')
+      );
       setTillTxAmount('');
       setTillTxReason('');
     } else {
@@ -1334,12 +1339,14 @@ export default function POS() {
       return;
     }
     setClosingShift(true);
+    const keptVal = parseFloat(closeKeptFloat) || 0;
     const res = await closeShift(
       restaurant.id,
       activeShift.id,
       parseFloat(countedStr),
       staffDoc?.id || 'unknown',
-      staffDoc?.name || 'Cashier'
+      staffDoc?.name || 'Cashier',
+      keptVal
     );
     setClosingShift(false);
     if (res.ok) {
@@ -1347,6 +1354,7 @@ export default function POS() {
       setZReportToShow(res.zReport);
       setShowTillModal(false);
       setCloseCountedCash('');
+      setCloseKeptFloat('');
       setDenominations({ 500: '', 200: '', 100: '', 50: '', 20: '', 10: '', coins: '' });
       setShowDenomCounter(false);
       setTillModalTab('summary');
@@ -2085,6 +2093,36 @@ export default function POS() {
     const snapEditingOrderId = editingOrderId;
     const previousOrder = snapEditingOrderId ? (activeOrders || []).find(o => o.id === snapEditingOrderId) : null;
     const kotItems = isEdit ? computeDeltaKotItems(snapItems, previousOrder?.items) : computeDeltaKotItems(snapItems, null);
+    const shouldPrintCustomerBill = opts?.printBill === true;
+    const snapCashierName = staffDoc?.name || 'Cashier';
+    const snapTaxInfo = taxInfo;
+    const storeState = shouldPrintCustomerBill ? useOrderStore.getState() : null;
+    const giftCardState = shouldPrintCustomerBill ? useGiftCardStore.getState() : null;
+    const snapBillOrder = shouldPrintCustomerBill ? {
+      id: snapEditingOrderId || 'PRE-BILL',
+      type: snapOrderType,
+      tableName: snapTableName,
+      token: modes.includes('token') ? token : null,
+      customerName: snapCustomerName,
+      customerPhone,
+      customerGstin: customerGstin || customer?.gstin || '',
+      subtotal,
+      discount,
+      discountType,
+      discountAmount,
+      appliedOffer: storeState?.appliedOffer ?? null,
+      promoDiscount: storeState?.promoDiscount ?? 0,
+      pointsDiscount: storeState?.pointsDiscount ?? 0,
+      serviceChargeAmount: storeState?.serviceChargeAmount ?? 0,
+      packagingAmount,
+      roundOffAmount,
+      giftCardCode: giftCardState?.giftCardCode ?? null,
+      giftCardDeduction: giftCardState?.giftCardDeduction ?? 0,
+      total,
+      paymentMethod: 'UNPAID',
+      currency,
+      note: snapNote,
+    } : null;
 
     setPaymentMethod('unpaid');
     const res = await submitOrder(restaurant, staffDoc?.id, { optimistic: true });
@@ -2096,9 +2134,19 @@ export default function POS() {
     if (res.isOffline) {
       toast.success(modes.includes('token') && (res.token || token) ? `Order buffered offline (#${res.token || token})` : `Order buffered offline`, { id: 'pos-action', duration: 3500 });
     } else if (!isKitchenActive) {
-      toast.success(isEdit ? 'Order updated' : (snapTableName ? `Saved to Table ${snapTableName}` : 'Order saved'), { id: 'pos-action' });
+      toast.success(
+        shouldPrintCustomerBill
+          ? (isEdit ? 'Order updated & bill printed' : 'Order saved & bill printed')
+          : (isEdit ? 'Order updated' : (snapTableName ? `Saved to Table ${snapTableName}` : 'Order saved')),
+        { id: 'pos-action' }
+      );
     } else {
-      toast.success(isEdit ? 'Order updated in kitchen' : 'Order sent to kitchen', { id: 'pos-action' });
+      toast.success(
+        shouldPrintCustomerBill
+          ? (isEdit ? 'Order updated & bill printed' : 'KOT sent & bill printed')
+          : (isEdit ? 'Order updated in kitchen' : 'Order sent to kitchen'),
+        { id: 'pos-action' }
+      );
     }
 
     // Print kitchen tickets (KOT) immediately on next tick when not in display-only (KDS paperless) mode
@@ -2124,6 +2172,22 @@ export default function POS() {
           items: kotItems,
           staffName: snapStaffName,
           ticketTitle: isEdit ? 'ADD-ON KOT' : undefined,
+        });
+      }, 0);
+    }
+    if (shouldPrintCustomerBill && snapBillOrder) {
+      setTimeout(() => {
+        printReceipt({
+          restaurant,
+          order: {
+            ...snapBillOrder,
+            id: res.orderId || snapBillOrder.id,
+            token: modes.includes('token') ? (res.token || token) : snapBillOrder.token,
+          },
+          items: snapItems,
+          taxInfo: snapTaxInfo,
+          staffName: snapCashierName,
+          isManual: true,
         });
       }, 0);
     }
@@ -2222,7 +2286,7 @@ export default function POS() {
     ), { duration: 6000 });
   };
 
-  const handleQuickSettleWithMethod = async (method = 'cash') => {
+  const handleQuickSettleWithMethod = async (method = 'cash', opts = {}) => {
     if (!items.length) return;
     if (isFloorStaff) {
       toast.error('Waiters cannot settle bills — send order to kitchen or ask Cashier');
@@ -2234,9 +2298,10 @@ export default function POS() {
       return;
     }
     const targetMethod = method || 'cash';
+    const shouldPrint = typeof opts.shouldPrintReceipt === 'boolean' ? opts.shouldPrintReceipt : autoPrintOnPay;
     setPaymentMethod(targetMethod);
     useOrderStore.setState({ paymentMethod: targetMethod, splitPayments: [] });
-    await handlePaymentConfirm({ shouldPrintReceipt: autoPrintOnPay });
+    await handlePaymentConfirm({ shouldPrintReceipt: shouldPrint });
   };
 
   const handleQuickTakeawayCashAndPrint = async () => {
@@ -2543,6 +2608,51 @@ export default function POS() {
                 autoFocus
               />
             </div>
+            {(() => {
+              const prevFloat = getLastKeptFloat(restaurant?.id);
+              const presets = [0, 1000, 2000, 5000];
+              return (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 10 }}>
+                  {prevFloat > 0 && (
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => setOpenFloatCash(String(prevFloat))}
+                      style={{
+                        width: '100%',
+                        justifyContent: 'center',
+                        fontSize: 12,
+                        fontWeight: 700,
+                        background: 'rgba(22, 163, 74, 0.1)',
+                        borderColor: 'rgba(22, 163, 74, 0.35)',
+                        color: 'var(--pay, #15803d)'
+                      }}
+                    >
+                      Last shift left {formatCurrency(prevFloat, currency)} (Tap to use)
+                    </button>
+                  )}
+                  <div style={{ display: 'flex', gap: 6, justifyContent: 'center', flexWrap: 'wrap' }}>
+                    {presets.map(amt => (
+                      <button
+                        key={amt}
+                        type="button"
+                        className="btn btn-ghost btn-xs"
+                        onClick={() => setOpenFloatCash(String(amt))}
+                        style={{
+                          border: '1px solid var(--color-separator)',
+                          borderRadius: 8,
+                          padding: '4px 10px',
+                          fontSize: 11.5,
+                          fontWeight: 600
+                        }}
+                      >
+                        {amt === 0 ? 'Empty (0)' : formatCurrency(amt, currency)}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
           </div>
 
           {openShiftError && (
@@ -3619,7 +3729,7 @@ export default function POS() {
                       </button>
                     )}
 
-                    {items.length > 0 && !editingOrderId && orderType === 'takeaway' && !isComplimentary && (
+                    {items.length > 0 && !editingOrderId && !isComplimentary && (
                       <button
                         type="button"
                         className="btn btn-ghost"
@@ -3654,7 +3764,7 @@ export default function POS() {
 
                     {items.length > 0 && (
                       <>
-                        {((!isBillOnly && activeShift) || offlineQueueCount > 0 || heldOrders?.length > 0 || (!editingOrderId && orderType === 'takeaway' && !isComplimentary)) && (
+                        {((!isBillOnly && activeShift) || offlineQueueCount > 0 || heldOrders?.length > 0 || (!editingOrderId && !isComplimentary)) && (
                           <div style={{ height: 1, background: 'var(--color-separator, rgba(255,255,255,0.08))', margin: '2px 4px' }} />
                         )}
                         <button
@@ -4726,15 +4836,19 @@ export default function POS() {
               style={{
                 display: 'grid',
                 gridTemplateColumns: isFloorStaff
-                  ? 'auto minmax(0, 1fr)'
-                  : 'auto auto auto minmax(0, 1.35fr)',
+                  ? (editingOrderId ? 'auto minmax(0, 1fr)' : 'minmax(0, 1fr)')
+                  : (isComplimentary
+                    ? 'auto auto minmax(0, 1.35fr)'
+                    : (editingOrderId
+                      ? 'minmax(0, 0.78fr) minmax(0, 1.02fr) minmax(0, 0.78fr) minmax(0, 1.22fr)'
+                      : 'minmax(0, 0.78fr) minmax(0, 1.22fr) minmax(0, 0.78fr) minmax(0, 1.22fr)')),
                 gap: 8,
                 padding: '10px 12px 14px',
                 boxSizing: 'border-box',
                 width: '100%'
               }}
             >
-              {editingOrderId ? (
+              {editingOrderId && (
                 <button
                   className="btn btn-secondary btn-sm cart-hold-action-btn"
                   id="print-prebill-btn"
@@ -4759,33 +4873,11 @@ export default function POS() {
                 >
                   <span className="pos-footer-icon-label" style={{ marginLeft: 0 }}>{billPrinted ? 'Bill ✓' : 'Bill'}</span>
                 </button>
-              ) : (
-                <button
-                  className="btn btn-secondary btn-sm cart-hold-action-btn"
-                  id="hold-order-btn"
-                  onClick={handleHoldOrder}
-                  disabled={!items.length}
-                  type="button"
-                  style={{
-                    minWidth: 0,
-                    height: 50,
-                    padding: '0 12px',
-                    borderRadius: 12,
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    opacity: items.length ? 1 : 0.4
-                  }}
-                  title="Hold / Park Order (Resume anytime)"
-                  aria-label="Hold Order"
-                >
-                  <span className="pos-footer-icon-label" style={{ marginLeft: 0 }}>Hold</span>
-                </button>
               )}
               <button
                 className="cart-action-btn-kitchen"
                 id="send-to-kitchen-btn"
-                onClick={handleSendToKitchen}
+                onClick={() => handleSendToKitchen()}
                 disabled={!items.length}
                 type="button"
                 aria-label={kitchenMode === 'printer_only' ? 'Print KOT' : 'Send Order to Kitchen (KOT)'}
@@ -4797,62 +4889,52 @@ export default function POS() {
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  padding: '0 14px'
+                  padding: '0 6px'
                 }}
-                title={orderType === 'takeaway' ? 'Send to kitchen & collect payment at pickup' : (kitchenMode === 'printer_only' ? 'Print 3-inch Kitchen Ticket (KOT)' : 'Send order to Kitchen (KOT)')}
+                title={orderType === 'takeaway' ? 'Send to kitchen (no customer bill)' : (kitchenMode === 'printer_only' ? 'Print 3-inch Kitchen Ticket (KOT)' : 'Send order to Kitchen (KOT)')}
               >
-                <span style={{ fontSize: 13, fontWeight: 750, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                <span style={{ fontSize: 'clamp(11.5px, 2.7vw, 13px)', fontWeight: 750, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                   {(() => {
                     const newRoundQty = editingOrderId
                       ? items.filter(i => !i.sentToKitchen).reduce((sum, i) => sum + (Number(i.qty) || 1), 0)
                       : 0;
-                    const baseLabel = kitchenMode === 'printer_only' ? 'KOT' : 'Send KOT';
+                    const baseLabel = (kitchenMode === 'printer_only' || !editingOrderId) ? 'KOT' : 'Send KOT';
                     return newRoundQty > 0 ? `KOT (${newRoundQty})` : baseLabel;
                   })()}
                 </span>
               </button>
+              {!isFloorStaff && !editingOrderId && (
+                <button
+                  className="btn btn-secondary btn-sm cart-kot-print-btn"
+                  id="send-kot-print-btn"
+                  onClick={() => handleSendToKitchen({ printBill: true })}
+                  disabled={!items.length}
+                  type="button"
+                  aria-label="Send KOT and Print Customer Bill"
+                  style={{
+                    minWidth: 0,
+                    height: 50,
+                    borderRadius: 12,
+                    opacity: items.length ? 1 : 0.4,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    padding: '0 6px',
+                    fontSize: 'clamp(11.5px, 2.7vw, 13px)',
+                    fontWeight: 750,
+                    whiteSpace: 'nowrap'
+                  }}
+                  title="Send to kitchen (with station KOT if printer enabled) & print Customer Bill"
+                >
+                  KOT &amp; Print
+                </button>
+              )}
               {!isFloorStaff && (
-                <>
-                  <button
-                    type="button"
-                    id="pos-autoprint-toggle-btn"
-                    onClick={handleToggleAutoPrintOnPay}
-                    aria-pressed={autoPrintOnPay}
-                    aria-label={autoPrintOnPay ? 'Auto-print receipt ON' : 'Auto-print receipt OFF'}
-                    title={autoPrintOnPay ? 'Receipt print on Pay: ON (tap to skip printing)' : 'Receipt print on Pay: OFF (tap to print receipts)'}
-                    style={{
-                      width: 46,
-                      height: 50,
-                      padding: 0,
-                      borderRadius: 12,
-                      display: 'inline-flex',
-                      flexDirection: 'column',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: 2,
-                      cursor: 'pointer',
-                      touchAction: 'manipulation',
-                      position: 'relative',
-                      background: autoPrintOnPay ? 'rgba(37, 99, 235, 0.12)' : 'rgba(148, 163, 184, 0.1)',
-                      border: autoPrintOnPay ? '1px solid rgba(37, 99, 235, 0.42)' : '1px solid rgba(148, 163, 184, 0.28)',
-                      color: autoPrintOnPay ? 'var(--accent, #2563eb)' : 'var(--color-label-secondary, #64748b)',
-                    }}
-                  >
-                    <Printer size={17} strokeWidth={2.2} style={{ opacity: autoPrintOnPay ? 1 : 0.45 }} />
-                    <span style={{ fontSize: 9, fontWeight: 800, lineHeight: 1, letterSpacing: '0.02em' }}>
-                      {autoPrintOnPay ? 'PRINT' : 'OFF'}
-                    </span>
-                  </button>
+                isComplimentary ? (
                   <button
                     className="cart-action-btn-checkout"
                     id="checkout-btn"
-                    onClick={() => {
-                      if (settledTotal > 0) {
-                        handleCheckout();
-                      } else {
-                        handleQuickSettleWithMethod(quickPayMethod);
-                      }
-                    }}
+                    onClick={() => handleCheckout({ skipDeliveryCheck: true })}
                     disabled={!items.length}
                     type="button"
                     style={{
@@ -4864,17 +4946,79 @@ export default function POS() {
                       alignItems: 'center',
                       justifyContent: 'center',
                       padding: '0 10px',
-                      background: isComplimentary ? 'var(--pay)' : undefined
+                      background: 'var(--pay)'
                     }}
-                    title={isComplimentary ? 'Settle Free / Complimentary order' : `1-tap Pay (${quickPayMethod.toUpperCase()})${autoPrintOnPay ? ' & Print Receipt' : ' (No Print)'}`}
+                    title="Settle Free / Complimentary order"
                   >
-                    <span style={{ fontSize: 13, fontWeight: 800, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                      {isComplimentary
-                        ? 'Settle Free'
-                        : `${quickPayMethod === 'upi' ? 'UPI' : quickPayMethod.charAt(0).toUpperCase() + quickPayMethod.slice(1)} · Pay ${String(formatCurrency(remainingTotal, currency) || '').replace(/\.00$/, '')}`}
-                    </span>
+                    <span style={{ fontSize: 13, fontWeight: 800, whiteSpace: 'nowrap' }}>Settle Free</span>
                   </button>
-                </>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      id="checkout-btn"
+                      onClick={() => {
+                        if (settledTotal > 0) {
+                          handleCheckout();
+                        } else {
+                          handleQuickSettleWithMethod(quickPayMethod, { shouldPrintReceipt: false });
+                        }
+                      }}
+                      disabled={!items.length}
+                      style={{
+                        minWidth: 0,
+                        height: 50,
+                        borderRadius: 12,
+                        opacity: items.length ? 1 : 0.4,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        padding: '0 6px',
+                        cursor: items.length ? 'pointer' : 'not-allowed',
+                        background: 'rgba(22, 163, 74, 0.12)',
+                        border: '1px solid rgba(22, 163, 74, 0.42)',
+                        color: 'var(--pay, #16a34a)',
+                        fontSize: 'clamp(11.5px, 2.7vw, 13px)',
+                        fontWeight: 800,
+                        whiteSpace: 'nowrap'
+                      }}
+                      title={`Settle with ${quickPayMethod.toUpperCase()} (No Receipt)`}
+                    >
+                      Pay
+                    </button>
+                    <button
+                      className="cart-action-btn-checkout"
+                      id="checkout-print-btn"
+                      onClick={() => {
+                        if (settledTotal > 0) {
+                          handleCheckout();
+                        } else {
+                          handleQuickSettleWithMethod(quickPayMethod, { shouldPrintReceipt: true });
+                        }
+                      }}
+                      disabled={!items.length}
+                      type="button"
+                      style={{
+                        minWidth: 0,
+                        height: 50,
+                        borderRadius: 12,
+                        opacity: items.length ? 1 : 0.4,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        padding: '0 6px',
+                        background: 'var(--pay, #16a34a)',
+                        borderColor: 'var(--pay, #16a34a)',
+                        color: '#ffffff'
+                      }}
+                      title={`Settle with ${quickPayMethod.toUpperCase()} & Print Receipt`}
+                    >
+                      <span style={{ fontSize: 'clamp(11.5px, 2.7vw, 13px)', fontWeight: 800, whiteSpace: 'nowrap' }}>
+                        Pay &amp; Print
+                      </span>
+                    </button>
+                  </>
+                )
               )}
             </div>
           ) : (
@@ -4882,7 +5026,7 @@ export default function POS() {
               className="cart-action-buttons cart-action-buttons--simple"
               style={{
                 display: 'grid',
-                gridTemplateColumns: 'minmax(70px, 0.7fr) auto 1fr',
+                gridTemplateColumns: isComplimentary ? 'minmax(70px, 0.7fr) 1fr' : 'minmax(0, 0.78fr) minmax(0, 0.78fr) minmax(0, 1.22fr)',
                 gap: 8,
                 padding: '10px 12px 14px',
                 boxSizing: 'border-box',
@@ -4946,59 +5090,82 @@ export default function POS() {
                   <span>Hold</span>
                 </button>
               )}
-              <button
-                type="button"
-                id="pos-autoprint-toggle-btn"
-                onClick={handleToggleAutoPrintOnPay}
-                aria-pressed={autoPrintOnPay}
-                aria-label={autoPrintOnPay ? 'Auto-print receipt ON' : 'Auto-print receipt OFF'}
-                title={autoPrintOnPay ? 'Receipt print on Pay: ON (tap to skip printing)' : 'Receipt print on Pay: OFF (tap to print receipts)'}
-                style={{
-                  width: 46,
-                  height: 50,
-                  padding: 0,
-                  borderRadius: 12,
-                  display: 'inline-flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 2,
-                  cursor: 'pointer',
-                  touchAction: 'manipulation',
-                  background: autoPrintOnPay ? 'rgba(37, 99, 235, 0.12)' : 'rgba(148, 163, 184, 0.1)',
-                  border: autoPrintOnPay ? '1px solid rgba(37, 99, 235, 0.42)' : '1px solid rgba(148, 163, 184, 0.28)',
-                  color: autoPrintOnPay ? 'var(--accent, #2563eb)' : 'var(--color-label-secondary, #64748b)',
-                }}
-              >
-                <Printer size={17} strokeWidth={2.2} style={{ opacity: autoPrintOnPay ? 1 : 0.45 }} />
-                <span style={{ fontSize: 9, fontWeight: 800, lineHeight: 1, letterSpacing: '0.02em' }}>
-                  {autoPrintOnPay ? 'PRINT' : 'OFF'}
-                </span>
-              </button>
-              <button
-                className="cart-checkout-btn"
-                id="checkout-btn"
-                onClick={() => handleQuickSettleWithMethod(quickPayMethod)}
-                disabled={!items.length}
-                type="button"
-                style={{
-                  minWidth: 0,
-                  height: 50,
-                  borderRadius: 12,
-                  opacity: items.length ? 1 : 0.4,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  padding: '0 8px',
-                  background: isComplimentary ? 'var(--pay)' : undefined
-                }}
-              >
-                <span className="cart-checkout-title" style={{ fontSize: 13.5, fontWeight: 800, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  {isComplimentary
-                    ? 'Settle Free'
-                    : `${quickPayMethod === 'upi' ? 'UPI' : quickPayMethod.charAt(0).toUpperCase() + quickPayMethod.slice(1)} · Pay ${String(formatCurrency(total, currency) || '').replace(/\.00$/, '')}`}
-                </span>
-              </button>
+              {isComplimentary ? (
+                <button
+                  className="cart-checkout-btn"
+                  id="checkout-btn"
+                  onClick={() => handleQuickSettleWithMethod(quickPayMethod)}
+                  disabled={!items.length}
+                  type="button"
+                  style={{
+                    minWidth: 0,
+                    height: 50,
+                    borderRadius: 12,
+                    opacity: items.length ? 1 : 0.4,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    padding: '0 8px',
+                    background: 'var(--pay)'
+                  }}
+                >
+                  <span className="cart-checkout-title" style={{ fontSize: 13.5, fontWeight: 800, whiteSpace: 'nowrap' }}>Settle Free</span>
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    id="checkout-btn"
+                    onClick={() => handleQuickSettleWithMethod(quickPayMethod, { shouldPrintReceipt: false })}
+                    disabled={!items.length}
+                    style={{
+                      minWidth: 0,
+                      height: 50,
+                      borderRadius: 12,
+                      opacity: items.length ? 1 : 0.4,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      padding: '0 8px',
+                      cursor: items.length ? 'pointer' : 'not-allowed',
+                      background: 'rgba(22, 163, 74, 0.12)',
+                      border: '1px solid rgba(22, 163, 74, 0.42)',
+                      color: 'var(--pay, #16a34a)',
+                      fontSize: 13,
+                      fontWeight: 800,
+                      whiteSpace: 'nowrap'
+                    }}
+                    title={`Settle with ${quickPayMethod.toUpperCase()} (No Receipt)`}
+                  >
+                    Pay
+                  </button>
+                  <button
+                    className="cart-checkout-btn"
+                    id="checkout-print-btn"
+                    onClick={() => handleQuickSettleWithMethod(quickPayMethod, { shouldPrintReceipt: true })}
+                    disabled={!items.length}
+                    type="button"
+                    style={{
+                      minWidth: 0,
+                      height: 50,
+                      borderRadius: 12,
+                      opacity: items.length ? 1 : 0.4,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      padding: '0 6px',
+                      background: 'var(--pay, #16a34a)',
+                      borderColor: 'var(--pay, #16a34a)',
+                      color: '#ffffff'
+                    }}
+                    title={`Settle with ${quickPayMethod.toUpperCase()} & Print Receipt`}
+                  >
+                    <span className="cart-checkout-title" style={{ fontSize: 'clamp(11.5px, 2.7vw, 13px)', fontWeight: 800, whiteSpace: 'nowrap' }}>
+                      Pay &amp; Print
+                    </span>
+                  </button>
+                </>
+              )}
             </div>
           )}
         </div>
@@ -5345,11 +5512,13 @@ export default function POS() {
       {showTillModal && activeShift && (() => {
         const drops = activeShift?.cashDrops ?? [];
         const paidOuts = activeShift?.paidOuts ?? [];
+        const cashIns = activeShift?.cashIns ?? [];
         const dropsAmt = drops.reduce((sum, d) => sum + (d.amount || 0), 0);
         const paidOutsAmt = paidOuts.reduce((sum, p) => sum + (p.amount || 0), 0);
+        const cashInsAmt = cashIns.reduce((sum, c) => sum + (c.amount || 0), 0);
         const totalSalesAmt = (activeShift?.cashSalesAmount || 0) + (activeShift?.cardSalesAmount || 0) + (activeShift?.upiSalesAmount || 0);
         const totalOrdersCount = (activeShift?.cashSalesCount || 0) + (activeShift?.cardSalesCount || 0) + (activeShift?.upiSalesCount || 0);
-        const derivedExpected = activeShift ? Math.round(((Number(activeShift.startCash) || 0) + (Number(activeShift.cashSalesAmount) || 0) - dropsAmt - paidOutsAmt) * 100) / 100 : 0;
+        const derivedExpected = activeShift ? Math.round(((Number(activeShift.startCash) || 0) + (Number(activeShift.cashSalesAmount) || 0) + cashInsAmt - dropsAmt - paidOutsAmt) * 100) / 100 : 0;
         const expectedCash = isNaN(derivedExpected) ? (activeShift?.expectedCash ?? activeShift?.startCash ?? 0) : derivedExpected;
 
         const hasCountedInput = closeCountedCash.toString().trim() !== '';
@@ -5398,6 +5567,7 @@ export default function POS() {
           report += `--------------------------------------\n`;
           report += formatMonospace('TOTAL SALES', formatCurrency(totalSalesAmt, currency));
           report += `--------------------------------------\n`;
+          report += formatMonospace('CASH ADDED (IN)', `+${formatCurrency(cashInsAmt, currency)}`);
           report += formatMonospace('TOTAL CASH DROPS', `-${formatCurrency(dropsAmt, currency)}`);
           report += formatMonospace('TOTAL PAID-OUTS', `-${formatCurrency(paidOutsAmt, currency)}`);
           report += `--------------------------------------\n`;
@@ -5413,6 +5583,7 @@ export default function POS() {
         };
 
         const movementsList = [
+          ...cashIns.map(c => ({ ...c, kind: 'cash_in', kindLabel: 'Cash Added' })),
           ...drops.map(d => ({ ...d, kind: 'drop', kindLabel: 'Safe Drop' })),
           ...paidOuts.map(p => ({ ...p, kind: 'paidout', kindLabel: 'Expense Paid-Out' }))
         ].sort((a, b) => {
@@ -5451,19 +5622,19 @@ export default function POS() {
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <button
                     type="button"
-                    onClick={handlePrintDaySummary}
+                    onClick={printXReport}
                     className="btn btn-secondary btn-sm"
                     style={{ height: 38, padding: '0 12px', borderRadius: 10, fontSize: 12.5, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                    title="Print whole day sales thermal summary"
+                    title="Print current drawer summary"
                   >
                     <Printer size={15} />
-                    <span>Day Sales</span>
+                    <span>Print</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => setShowTillModal(false)}
                     className="btn btn-secondary btn-icon"
-                    style={{ width: 40, height: 40, borderRadius: 10, padding: 0 }}
+                    style={{ width: 38, height: 38, borderRadius: 10, padding: 0 }}
                     title="Close"
                     aria-label="Close Cash Drawer"
                   >
@@ -5473,6 +5644,7 @@ export default function POS() {
               </div>
 
               {/* Segmented Tab Navigation */}
+              {/* Tabs — Most Used First */}
               <div className="till-tabs">
                 <button
                   type="button"
@@ -5485,26 +5657,26 @@ export default function POS() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setTillModalTab('movement')}
-                  className={`till-tab-btn ${tillModalTab === 'movement' ? 'active' : ''}`}
-                  style={{ minHeight: 40 }}
-                >
-                  <ArrowDownRight size={14} />
-                  <span>Take / Add Cash</span>
-                  {(drops.length > 0 || paidOuts.length > 0) && (
-                    <span className="till-tab-badge">
-                      {drops.length + paidOuts.length}
-                    </span>
-                  )}
-                </button>
-                <button
-                  type="button"
                   onClick={() => setTillModalTab('close')}
                   className={`till-tab-btn close-tab ${tillModalTab === 'close' ? 'active' : ''}`}
                   style={{ minHeight: 40 }}
                 >
                   <Lock size={14} />
                   <span>Close Drawer</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTillModalTab('movement')}
+                  className={`till-tab-btn ${tillModalTab === 'movement' ? 'active' : ''}`}
+                  style={{ minHeight: 40 }}
+                >
+                  <ArrowDownRight size={14} />
+                  <span>Cash In / Out</span>
+                  {(drops.length > 0 || paidOuts.length > 0 || cashIns.length > 0) && (
+                    <span className="till-tab-badge">
+                      {drops.length + paidOuts.length + cashIns.length}
+                    </span>
+                  )}
                 </button>
               </div>
 
@@ -5524,16 +5696,6 @@ export default function POS() {
                             {formatCurrency(expectedCash, currency)}
                           </div>
                         </div>
-                        <button
-                          type="button"
-                          onClick={printXReport}
-                          className="till-xreport-chip"
-                          style={{ minHeight: 36, padding: '6px 12px' }}
-                          title="Print current drawer summary"
-                        >
-                          <Printer size={14} />
-                          <span>Print Summary</span>
-                        </button>
                       </div>
 
                       {/* 3-Column Plain-English Breakdown */}
@@ -5578,113 +5740,79 @@ export default function POS() {
                           <span style={{ color: 'var(--color-label-secondary)' }}>UPI / QR ({activeShift?.upiSalesCount || 0} {activeShift?.upiSalesCount === 1 ? 'order' : 'orders'})</span>
                           <span style={{ color: 'var(--color-label)' }}>{formatCurrency(activeShift?.upiSalesAmount || 0, currency)}</span>
                         </div>
-                        {(drops.length > 0 || paidOuts.length > 0) && (
+                        {(cashIns.length > 0 || drops.length > 0 || paidOuts.length > 0) && (
                           <>
                             <div className="till-data-divider" />
-                            <div className="till-data-row">
-                              <span style={{ color: 'var(--color-label-secondary)' }}>
-                                Cash Taken Out ({drops.length + paidOuts.length} {drops.length + paidOuts.length === 1 ? 'entry' : 'entries'})
-                              </span>
-                              <strong style={{ color: 'var(--color-red)' }}>
-                                -{formatCurrency(dropsAmt + paidOutsAmt, currency)}
-                              </strong>
-                            </div>
+                            {cashIns.length > 0 && (
+                              <div className="till-data-row">
+                                <span style={{ color: 'var(--color-label-secondary)' }}>
+                                  Cash Added ({cashIns.length} {cashIns.length === 1 ? 'entry' : 'entries'})
+                                </span>
+                                <strong style={{ color: 'var(--color-green)' }}>
+                                  +{formatCurrency(cashInsAmt, currency)}
+                                </strong>
+                              </div>
+                            )}
+                            {(drops.length > 0 || paidOuts.length > 0) && (
+                              <div className="till-data-row">
+                                <span style={{ color: 'var(--color-label-secondary)' }}>
+                                  Cash Taken Out ({drops.length + paidOuts.length} {drops.length + paidOuts.length === 1 ? 'entry' : 'entries'})
+                                </span>
+                                <strong style={{ color: 'var(--color-red)' }}>
+                                  -{formatCurrency(dropsAmt + paidOutsAmt, currency)}
+                                </strong>
+                              </div>
+                            )}
                           </>
                         )}
                       </div>
                     </div>
 
-                    {/* Touch-Friendly 48px Action Buttons */}
-                    <div className="till-bottom-bar">
-                      <button
-                        type="button"
-                        onClick={() => setTillModalTab('movement')}
-                        className="btn btn-secondary"
-                        style={{
-                          height: 48, borderRadius: 12, fontSize: 14, fontWeight: 700,
-                          display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7,
-                          touchAction: 'manipulation'
-                        }}
-                      >
-                        <ArrowDownRight size={16} />
-                        <span>Take / Add Cash</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setTillModalTab('close')}
-                        className="btn"
-                        style={{
-                          height: 48, borderRadius: 12, fontSize: 14, fontWeight: 700,
-                          background: 'rgba(239, 68, 68, 0.1)', color: 'var(--color-red)',
-                          border: '1px solid rgba(239, 68, 68, 0.25)',
-                          display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7,
-                          touchAction: 'manipulation'
-                        }}
-                      >
-                        <Lock size={16} />
-                        <span>Close Drawer</span>
-                      </button>
-                    </div>
                   </>
                 )}
 
                 {tillModalTab === 'movement' && (
                   <>
-                    {/* Log Movement Form */}
+                    {/* Clean Cash In / Out Form */}
                     <div style={{
                       background: 'var(--color-bg-secondary)',
                       borderRadius: 16, padding: '16px 18px',
-                      border: '1px solid var(--color-separator)'
+                      border: '1px solid var(--color-separator)',
+                      display: 'flex', flexDirection: 'column', gap: 14
                     }}>
+                      {/* Simple 3-Pill Switch */}
                       <div style={{
-                        fontSize: 12, fontWeight: 700, textTransform: 'uppercase',
-                        color: 'var(--color-label-secondary)', letterSpacing: '0.05em',
-                        marginBottom: 12, display: 'flex', alignItems: 'center', gap: 6
+                        display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 6,
+                        padding: 4, borderRadius: 12, background: 'var(--color-card)',
+                        border: '1px solid var(--color-separator)'
                       }}>
-                        Record Drawer Cash Movement
+                        {[
+                          { id: 'paidout', label: 'Pay Out' },
+                          { id: 'cash_in', label: 'Add Cash' },
+                          { id: 'drop', label: 'Safe Drop' },
+                        ].map(opt => {
+                          const active = tillTxType === opt.id;
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() => setTillTxType(opt.id)}
+                              style={{
+                                height: 36, borderRadius: 9, border: 'none', cursor: 'pointer',
+                                fontSize: 13, fontWeight: active ? 700 : 600,
+                                background: active ? (opt.id === 'cash_in' ? 'var(--color-green, #16a34a)' : 'var(--accent, #2563eb)') : 'transparent',
+                                color: active ? '#ffffff' : 'var(--color-label-secondary)',
+                                transition: 'all 0.15s ease'
+                              }}
+                            >
+                              {opt.label}
+                            </button>
+                          );
+                        })}
                       </div>
 
-                      {/* Transaction Type Radios */}
-                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 14 }}>
-                        <div
-                          onClick={() => setTillTxType('drop')}
-                          style={{
-                            padding: '12px 14px', borderRadius: 12, cursor: 'pointer',
-                            background: tillTxType === 'drop' ? 'rgba(0,122,255,0.08)' : 'var(--color-card)',
-                            border: `1.5px solid ${tillTxType === 'drop' ? 'var(--color-primary)' : 'var(--color-separator)'}`,
-                            transition: 'all 0.15s ease'
-                          }}
-                        >
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 3 }}>
-                            <Wallet size={16} color="var(--color-primary)" />
-                            <span style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--color-label)' }}>Move to Safe</span>
-                          </div>
-                          <div style={{ fontSize: 11.5, color: 'var(--color-label-tertiary)', lineHeight: 1.3 }}>
-                            Put extra cash in safe
-                          </div>
-                        </div>
-
-                        <div
-                          onClick={() => setTillTxType('paidout')}
-                          style={{
-                            padding: '12px 14px', borderRadius: 12, cursor: 'pointer',
-                            background: tillTxType === 'paidout' ? 'rgba(255,149,0,0.08)' : 'var(--color-card)',
-                            border: `1.5px solid ${tillTxType === 'paidout' ? '#ff9500' : 'var(--color-separator)'}`,
-                            transition: 'all 0.15s ease'
-                          }}
-                        >
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 3 }}>
-                            <ShoppingBag size={16} color="#ff9500" />
-                            <span style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--color-label)' }}>Pay for Supplies</span>
-                          </div>
-                          <div style={{ fontSize: 11.5, color: 'var(--color-label-tertiary)', lineHeight: 1.3 }}>
-                            Milk, veggies, courier, ice
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Amount Input with Quick Presets */}
-                      <div style={{ marginBottom: 14 }}>
+                      {/* Amount Input with Compact Presets */}
+                      <div>
                         <label style={{
                           display: 'block', fontSize: 11.5, fontWeight: 700,
                           color: 'var(--color-label-secondary)', marginBottom: 6,
@@ -5692,25 +5820,22 @@ export default function POS() {
                         }}>
                           Amount ({currency})
                         </label>
-                        <div style={{ position: 'relative' }}>
-                          <input
-                            type="number"
-                            step="0.01"
-                            min="0"
-                            placeholder="0.00"
-                            value={tillTxAmount}
-                            onChange={e => setTillTxAmount(e.target.value)}
-                            style={{
-                              width: '100%', height: 44, padding: '0 14px',
-                              borderRadius: 10, border: '1px solid var(--color-separator)',
-                              background: 'var(--color-card)', fontSize: 17, fontWeight: 700,
-                              color: 'var(--color-label)', boxSizing: 'border-box'
-                            }}
-                          />
-                        </div>
-                        {/* Quick Amount Chips */}
+                        <input
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          placeholder="0.00"
+                          value={tillTxAmount}
+                          onChange={e => setTillTxAmount(e.target.value)}
+                          style={{
+                            width: '100%', height: 44, padding: '0 14px',
+                            borderRadius: 10, border: '1px solid var(--color-separator)',
+                            background: 'var(--color-card)', fontSize: 17, fontWeight: 700,
+                            color: 'var(--color-label)', boxSizing: 'border-box'
+                          }}
+                        />
                         <div style={{ display: 'flex', gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
-                          {[100, 200, 500, 1000, 2000].map(amt => (
+                          {[100, 500, 1000, 2000].map(amt => (
                             <button
                               key={amt}
                               type="button"
@@ -5743,18 +5868,22 @@ export default function POS() {
                         </div>
                       </div>
 
-                      {/* Reason / Description with Preset Chips */}
-                      <div style={{ marginBottom: 16 }}>
+                      {/* Reason Input with Top 3 Chips */}
+                      <div>
                         <label style={{
                           display: 'block', fontSize: 11.5, fontWeight: 700,
                           color: 'var(--color-label-secondary)', marginBottom: 6,
                           textTransform: 'uppercase', letterSpacing: '0.04em'
                         }}>
-                          Reason / Description
+                          Reason
                         </label>
                         <input
                           type="text"
-                          placeholder={tillTxType === 'drop' ? 'e.g., Safe drop above ₹10,000 threshold' : 'e.g., Dairy delivery, kitchen emergency supplies'}
+                          placeholder={
+                            tillTxType === 'cash_in'
+                              ? 'e.g., Small change added'
+                              : (tillTxType === 'drop' ? 'e.g., Safe drop' : 'e.g., Milk, veggies, courier')
+                          }
                           value={tillTxReason}
                           onChange={e => setTillTxReason(e.target.value)}
                           style={{
@@ -5764,11 +5893,12 @@ export default function POS() {
                             color: 'var(--color-label)', boxSizing: 'border-box'
                           }}
                         />
-                        {/* Preset Reason Chips */}
                         <div style={{ display: 'flex', gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
-                          {(tillTxType === 'drop'
-                            ? ['Routine Safe Drop', 'Excess Cash Safe Stash', 'Bank Transit']
-                            : ['Staff Welfare / Birthday', 'Milk / Dairy', 'Veggies / Grocery', 'Courier / Delivery', 'Cleaning Supplies', 'Ice Bags']
+                          {(tillTxType === 'cash_in'
+                            ? ['Small Change', 'Extra Float', 'Owner Cash']
+                            : (tillTxType === 'drop'
+                              ? ['Safe Drop', 'Bank Deposit']
+                              : ['Milk / Grocery', 'Courier / Gas', 'Staff Tea'])
                           ).map(tag => (
                             <button
                               key={tag}
@@ -5798,7 +5928,7 @@ export default function POS() {
                           display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8
                         }}
                       >
-                        <span>✓</span> Record {tillTxType === 'drop' ? 'Safe Drop' : 'Paid-Out'}
+                        <span>✓</span> {tillTxType === 'cash_in' ? 'Add Cash' : (tillTxType === 'drop' ? 'Save Safe Drop' : 'Save Pay Out')}
                       </button>
                     </div>
 
@@ -5833,8 +5963,8 @@ export default function POS() {
                               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                                 <span style={{
                                   fontSize: 10, fontWeight: 700, padding: '2px 8px', borderRadius: 6,
-                                  background: m.kind === 'drop' ? 'rgba(0,122,255,0.1)' : 'rgba(255,149,0,0.1)',
-                                  color: m.kind === 'drop' ? 'var(--color-primary)' : '#e68a00'
+                                  background: m.kind === 'cash_in' ? 'rgba(22,163,74,0.12)' : (m.kind === 'drop' ? 'rgba(0,122,255,0.1)' : 'rgba(255,149,0,0.1)'),
+                                  color: m.kind === 'cash_in' ? 'var(--color-green, #16a34a)' : (m.kind === 'drop' ? 'var(--color-primary)' : '#e68a00')
                                 }}>
                                   {m.kindLabel}
                                 </span>
@@ -5849,8 +5979,8 @@ export default function POS() {
                                   </div>
                                 </div>
                               </div>
-                              <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-red)' }}>
-                                -{formatCurrency(m.amount || 0, currency)}
+                              <div style={{ fontSize: 13, fontWeight: 700, color: m.kind === 'cash_in' ? 'var(--color-green, #16a34a)' : 'var(--color-red)' }}>
+                                {m.kind === 'cash_in' ? '+' : '-'}{formatCurrency(m.amount || 0, currency)}
                               </div>
                             </div>
                           ))}
@@ -5873,163 +6003,34 @@ export default function POS() {
 
                   return (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                      {/* 2-Step Day End Stepper */}
-                      <div className="dayend-stepper">
-                        <button
-                          type="button"
-                          onClick={() => setDayEndCloseStep('overview')}
-                          className={`dayend-step ${dayEndCloseStep === 'overview' ? 'active' : 'done'}`}
-                        >
-                          <span className="dayend-step-num">1</span>
-                          <span>Check Orders</span>
-                        </button>
-                        <span className="dayend-step-sep">›</span>
-                        <button
-                          type="button"
-                          onClick={() => setDayEndCloseStep('cash')}
-                          className={`dayend-step ${dayEndCloseStep === 'cash' ? 'active' : ''}`}
-                        >
-                          <span className="dayend-step-num">2</span>
-                          <span>Count Cash &amp; Close</span>
-                        </button>
-                      </div>
-
-                      {dayEndCloseStep === 'overview' ? (
-                        <>
-                          {openTabsList.length > 0 && (
-                            <div className="dayend-warning-banner">
-                              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                                <AlertTriangle size={18} style={{ color: '#f59e0b', flexShrink: 0 }} />
-                                <div>
-                                  <div style={{ fontSize: 12.5, fontWeight: 700, color: '#f59e0b' }}>
-                                    {openTabsList.length} Open Unpaid Tab{openTabsList.length > 1 ? 's' : ''} ({formatCurrency(openTabsTotal, currency)})
-                                  </div>
-                                  <div style={{ fontSize: 11, color: 'var(--color-label-secondary)' }}>
-                                    Settle or close open dining tables before finalizing day end.
-                                  </div>
-                                </div>
+                      {openTabsList.length > 0 && (
+                        <div className="dayend-warning-banner">
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                            <AlertTriangle size={18} style={{ color: '#f59e0b', flexShrink: 0 }} />
+                            <div>
+                              <div style={{ fontSize: 12.5, fontWeight: 700, color: '#f59e0b' }}>
+                                {openTabsList.length} Open Unpaid Tab{openTabsList.length > 1 ? 's' : ''} ({formatCurrency(openTabsTotal, currency)})
                               </div>
-                              <button
-                                type="button"
-                                className="btn btn-secondary btn-xs"
-                                onClick={() => {
-                                  setShowTillModal(false);
-                                  openActiveOrdersModal('all');
-                                }}
-                                style={{ flexShrink: 0, height: 28, fontSize: 11, fontWeight: 700 }}
-                              >
-                                View Orders
-                              </button>
-                            </div>
-                          )}
-
-                          {/* 4-Card Order Status Breakdown */}
-                          <div className="dayend-grid">
-                            <div className="dayend-card dayend-card--success">
-                              <div className="dayend-card-label">Success Orders</div>
-                              <div className="dayend-card-val">
-                                {dayEndOverview.loading ? '...' : formatCurrency(effectiveSuccessTotal, currency)}
-                              </div>
-                              <div className="dayend-card-sub">
-                                Orders: <strong>{effectiveSuccessCount}</strong>
-                              </div>
-                            </div>
-
-                            <div className="dayend-card dayend-card--cancelled">
-                              <div className="dayend-card-label">Cancelled / Void</div>
-                              <div className="dayend-card-val">
-                                {dayEndOverview.loading ? '...' : formatCurrency(dayEndOverview.cancelled.total, currency)}
-                              </div>
-                              <div className="dayend-card-sub">
-                                Orders: <strong>{dayEndOverview.cancelled.count}</strong>
-                              </div>
-                            </div>
-
-                            <div className="dayend-card dayend-card--comp">
-                              <div className="dayend-card-label">Complimentary</div>
-                              <div className="dayend-card-val">
-                                {dayEndOverview.loading ? '...' : formatCurrency(dayEndOverview.complimentary.total, currency)}
-                              </div>
-                              <div className="dayend-card-sub">
-                                Orders: <strong>{dayEndOverview.complimentary.count}</strong>
-                              </div>
-                            </div>
-
-                            <div className="dayend-card dayend-card--refund">
-                              <div className="dayend-card-label">Refunds / Returns</div>
-                              <div className="dayend-card-val">
-                                {dayEndOverview.loading ? '...' : formatCurrency(dayEndOverview.refunded.total, currency)}
-                              </div>
-                              <div className="dayend-card-sub">
-                                Orders: <strong>{dayEndOverview.refunded.count}</strong>
+                              <div style={{ fontSize: 11, color: 'var(--color-label-secondary)' }}>
+                                Settle open tables before closing if needed.
                               </div>
                             </div>
                           </div>
-
-                          {/* Payment Breakdown Summary */}
-                          <div className="till-card" style={{ padding: '12px 14px' }}>
-                            <div className="till-card-header" style={{ marginBottom: 8 }}>
-                              <span>Order Payment Details</span>
-                              <span style={{ fontSize: 10.5, opacity: 0.8 }}>{totalOrdersCount} Paid</span>
-                            </div>
-                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8 }}>
-                              <div className="dayend-pay-pill">
-                                <span>Cash ({activeShift?.cashSalesCount || 0})</span>
-                                <strong style={{ color: 'var(--color-green)' }}>{formatCurrency(activeShift?.cashSalesAmount || 0, currency)}</strong>
-                              </div>
-                              <div className="dayend-pay-pill">
-                                <span>Card ({activeShift?.cardSalesCount || 0})</span>
-                                <strong>{formatCurrency(activeShift?.cardSalesAmount || 0, currency)}</strong>
-                              </div>
-                              <div className="dayend-pay-pill">
-                                <span>UPI / QR ({activeShift?.upiSalesCount || 0})</span>
-                                <strong>{formatCurrency(activeShift?.upiSalesAmount || 0, currency)}</strong>
-                              </div>
-                            </div>
-                          </div>
-
                           <button
                             type="button"
-                            onClick={() => setDayEndCloseStep('cash')}
-                            className="btn btn-primary"
-                            style={{
-                              width: '100%', height: 44, borderRadius: 12,
-                              fontSize: 13.5, fontWeight: 700,
-                              display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6
+                            className="btn btn-secondary btn-xs"
+                            onClick={() => {
+                              setShowTillModal(false);
+                              openActiveOrdersModal('all');
                             }}
+                            style={{ flexShrink: 0, height: 28, fontSize: 11, fontWeight: 700 }}
                           >
-                            <span>Proceed to Cash Count →</span>
+                            View Orders
                           </button>
-                        </>
-                      ) : (
-                        <>
-                          {/* Header Banner */}
-                          <div style={{
-                            background: 'rgba(239, 68, 68, 0.06)',
-                            border: '1px solid rgba(239, 68, 68, 0.2)',
-                            borderRadius: 12, padding: '10px 14px',
-                            display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10
-                          }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                              <Lock size={18} style={{ color: 'var(--color-red)', flexShrink: 0 }} />
-                              <div>
-                                <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-red)' }}>
-                                  Close Register &amp; Count Cash
-                                </div>
-                                <div style={{ fontSize: 11, color: 'var(--color-label-secondary)' }}>
-                                  Count the physical cash in drawer to reconcile against system sales.
-                                </div>
-                              </div>
-                            </div>
-                            <button
-                              type="button"
-                              className="btn btn-secondary btn-xs"
-                              onClick={() => setDayEndCloseStep('overview')}
-                              style={{ flexShrink: 0, height: 28, fontSize: 11, fontWeight: 600 }}
-                            >
-                              ← Overview
-                            </button>
-                          </div>
+                        </div>
+                      )}
+
+                      <>
 
                           {/* Step 1: Expected Reference */}
                           <div style={{
@@ -6039,10 +6040,10 @@ export default function POS() {
                           }}>
                             <div>
                               <div style={{ fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', color: 'var(--color-label-secondary)', letterSpacing: '0.04em' }}>
-                                System Expected Cash
+                                Expected in Drawer
                               </div>
                               <div style={{ fontSize: 11, color: 'var(--color-label-tertiary)', marginTop: 1 }}>
-                                Opening Float + Cash Sales - Outflows
+                                Started + Cash Sales + Added − Taken Out
                               </div>
                             </div>
                             <div style={{ fontSize: 17, fontWeight: 800, color: 'var(--color-label)' }}>
@@ -6058,10 +6059,10 @@ export default function POS() {
                             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
                               <div>
                                 <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: 'var(--color-label-secondary)' }}>
-                                  Step 2 · Enter Physical Counted Cash
+                                  Counted Cash in Drawer
                                 </div>
                                 <div style={{ fontSize: 11, color: 'var(--color-label-tertiary)' }}>
-                                  Type drawer total directly, or open the note breakdown helper
+                                  Enter total cash, or use the note counter
                                 </div>
                               </div>
                               <button
@@ -6142,10 +6143,66 @@ export default function POS() {
                             )}
                           </div>
 
-                          {/* Step 3: Variance Status Banner */}
+                          {/* Cash Kept for Next Shift */}
+                          {hasCountedInput && (
+                            <div style={{
+                              background: 'var(--color-bg-secondary)', padding: '12px 15px',
+                              borderRadius: 12, border: '1px solid var(--color-separator)',
+                              display: 'flex', flexDirection: 'column', gap: 8
+                            }}>
+                              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                                <div>
+                                  <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: 'var(--color-label-secondary)' }}>
+                                    Cash Left for Next Shift (Optional)
+                                  </div>
+                                  <div style={{ fontSize: 11, color: 'var(--color-label-tertiary)' }}>
+                                    Shown on next open so the cashier knows what's inside
+                                  </div>
+                                </div>
+                                <input
+                                  type="number"
+                                  min="0"
+                                  step="0.01"
+                                  placeholder="0"
+                                  value={closeKeptFloat}
+                                  onChange={e => setCloseKeptFloat(e.target.value)}
+                                  style={{
+                                    width: 110, height: 36, padding: '0 10px', borderRadius: 8,
+                                    border: '1px solid var(--color-separator)', background: 'var(--color-card)',
+                                    fontSize: 14, fontWeight: 700, textAlign: 'right', color: 'var(--color-label)'
+                                  }}
+                                />
+                              </div>
+                              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
+                                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                                  {[0, 1000, 2000, 5000].map(amt => (
+                                    <button
+                                      key={amt}
+                                      type="button"
+                                      onClick={() => setCloseKeptFloat(String(amt))}
+                                      style={{
+                                        padding: '3px 9px', borderRadius: 7, fontSize: 11, fontWeight: 600,
+                                        background: String(closeKeptFloat || '0') === String(amt) ? 'rgba(22,163,74,0.12)' : 'var(--color-card)',
+                                        border: `1px solid ${String(closeKeptFloat || '0') === String(amt) ? 'var(--color-green, #16a34a)' : 'var(--color-separator)'}`,
+                                        color: String(closeKeptFloat || '0') === String(amt) ? 'var(--color-green, #16a34a)' : 'var(--color-label-secondary)',
+                                        cursor: 'pointer'
+                                      }}
+                                    >
+                                      {amt === 0 ? 'Empty (₹0)' : `Keep ${formatCurrency(amt, currency)}`}
+                                    </button>
+                                  ))}
+                                </div>
+                                <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--color-label)' }}>
+                                  Take Out / Deposit: {formatCurrency(Math.max(0, (countedNum || 0) - Math.min(countedNum || 0, parseFloat(closeKeptFloat) || 0)), currency)}
+                                </div>
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Step 3: Match Check Banner */}
                           <div>
                             <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: 'var(--color-label-secondary)', marginBottom: 6 }}>
-                              Step 3 · Reconciliation Status
+                              Match Check
                             </div>
 
                             {!hasCountedInput ? (
@@ -6156,7 +6213,7 @@ export default function POS() {
                               }}>
                                 <span style={{ fontSize: 18 }}>ℹ️</span>
                                 <span style={{ fontSize: 12, color: 'var(--color-label-secondary)' }}>
-                                  Enter counted physical cash above to calculate drawer variance.
+                                  Enter counted cash above to check the difference.
                                 </span>
                               </div>
                             ) : variance === 0 ? (
@@ -6168,10 +6225,10 @@ export default function POS() {
                                 <Check size={22} color="var(--color-green)" strokeWidth={3} />
                                 <div>
                                   <div style={{ fontSize: 13.5, fontWeight: 800, color: 'var(--color-green)' }}>
-                                    Perfect Match (₹0.00 Variance)
+                                    Exact Match (₹0.00 Difference)
                                   </div>
                                   <div style={{ fontSize: 11.5, color: 'var(--color-label-secondary)', marginTop: 2 }}>
-                                    Physical counted cash perfectly balances with all system sales.
+                                    Drawer cash matches all cash sales and movements.
                                   </div>
                                 </div>
                               </div>
@@ -6184,10 +6241,10 @@ export default function POS() {
                                 <AlertTriangle size={22} color="var(--color-red)" />
                                 <div>
                                   <div style={{ fontSize: 13.5, fontWeight: 800, color: 'var(--color-red)' }}>
-                                    Cash Shortage: -{formatCurrency(Math.abs(variance), currency)}
+                                    Short by {formatCurrency(Math.abs(variance), currency)}
                                   </div>
                                   <div style={{ fontSize: 11.5, color: 'var(--color-label-secondary)', marginTop: 2 }}>
-                                    The physical drawer is missing {formatCurrency(Math.abs(variance), currency)}. Please recount or verify if an unrecorded cash payout occurred.
+                                    Drawer has {formatCurrency(Math.abs(variance), currency)} less than expected. Check if an expense or change wasn't logged.
                                   </div>
                                 </div>
                               </div>
@@ -6200,10 +6257,10 @@ export default function POS() {
                                 <Clock size={22} color="#e68a00" />
                                 <div>
                                   <div style={{ fontSize: 13.5, fontWeight: 800, color: '#e68a00' }}>
-                                    Cash Surplus: +{formatCurrency(variance, currency)}
+                                    Extra {formatCurrency(variance, currency)}
                                   </div>
                                   <div style={{ fontSize: 11.5, color: 'var(--color-label-secondary)', marginTop: 2 }}>
-                                    The physical drawer contains {formatCurrency(variance, currency)} more than registered. Check if tips or float were added.
+                                    Drawer has {formatCurrency(variance, currency)} more than expected. Check if added cash or tips weren't logged.
                                   </div>
                                 </div>
                               </div>
@@ -6234,7 +6291,6 @@ export default function POS() {
                             </p>
                           </div>
                         </>
-                      )}
                     </div>
                   );
                 })()}
@@ -6307,7 +6363,8 @@ export default function POS() {
                 report += `--------------------------------------\n`;
                 const dropsAmt = (zReportToShow.cashDrops ?? []).reduce((sum, d) => sum + d.amount, 0);
                 const paidOutsAmt = (zReportToShow.paidOuts ?? []).reduce((sum, p) => sum + p.amount, 0);
-                report += formatMonospace('TOTAL CASH DROPS', `-${formatCurrency(dropsAmt, currency)}`);
+                report += formatMonospace('CASH ADDED (IN)', `+${formatCurrency(cashInsAmt, currency)}`);
+          report += formatMonospace('TOTAL CASH DROPS', `-${formatCurrency(dropsAmt, currency)}`);
                 report += formatMonospace('TOTAL PAID-OUTS', `-${formatCurrency(paidOutsAmt, currency)}`);
                 report += `--------------------------------------\n`;
                 report += formatMonospace('EXPECTED CASH', formatCurrency(zReportToShow.expectedCash || 0, currency));
@@ -6355,7 +6412,8 @@ export default function POS() {
                   report += `--------------------------------------\n`;
                   const dropsAmt = (zReportToShow.cashDrops ?? []).reduce((sum, d) => sum + d.amount, 0);
                   const paidOutsAmt = (zReportToShow.paidOuts ?? []).reduce((sum, p) => sum + p.amount, 0);
-                  report += formatMonospace('TOTAL CASH DROPS', `-${formatCurrency(dropsAmt, currency)}`);
+                  report += formatMonospace('CASH ADDED (IN)', `+${formatCurrency(cashInsAmt, currency)}`);
+          report += formatMonospace('TOTAL CASH DROPS', `-${formatCurrency(dropsAmt, currency)}`);
                   report += formatMonospace('TOTAL PAID-OUTS', `-${formatCurrency(paidOutsAmt, currency)}`);
                   report += `--------------------------------------\n`;
                   report += formatMonospace('EXPECTED CASH', formatCurrency(zReportToShow.expectedCash || 0, currency));

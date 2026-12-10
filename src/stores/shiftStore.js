@@ -27,6 +27,24 @@ const saveShiftLocally = (shift) => {
   } catch {}
 };
 
+export const getLastKeptFloat = (restaurantId) => {
+  if (typeof localStorage === 'undefined' || !restaurantId) return 0;
+  try {
+    const val = parseFloat(localStorage.getItem(`dineos_last_kept_float_${restaurantId}`));
+    return !isNaN(val) && val >= 0 ? val : 0;
+  } catch {
+    return 0;
+  }
+};
+
+const saveLastKeptFloat = (restaurantId, amount) => {
+  if (typeof localStorage === 'undefined' || !restaurantId) return;
+  try {
+    const num = Math.max(0, parseFloat(amount) || 0);
+    localStorage.setItem(`dineos_last_kept_float_${restaurantId}`, String(num));
+  } catch {}
+};
+
 let _openingShiftPromise = null;
 
 export const useShiftStore = create((set, get) => ({
@@ -145,7 +163,8 @@ export const useShiftStore = create((set, get) => ({
         upiSalesCount: 0,
         totalSalesAmount: 0,
         cashDrops: [],
-        paidOuts: []
+        paidOuts: [],
+        cashIns: []
       };
       const localId = `shift_${Date.now()}`;
       const docData = { id: localId, ...payload };
@@ -190,8 +209,10 @@ export const useShiftStore = create((set, get) => ({
     const currentShift = get().activeShift;
     if (!currentShift) return { ok: false, error: 'No active shift found' };
 
-    const newExpected = (currentShift.expectedCash ?? currentShift.startCash ?? 0) - numAmt;
-    const listKey = type === 'drop' ? 'cashDrops' : 'paidOuts';
+    const isCashIn = type === 'cash_in';
+    const delta = isCashIn ? numAmt : -numAmt;
+    const newExpected = Math.round(((currentShift.expectedCash ?? currentShift.startCash ?? 0) + delta) * 100) / 100;
+    const listKey = isCashIn ? 'cashIns' : (type === 'drop' ? 'cashDrops' : 'paidOuts');
     const updatedShift = {
       ...currentShift,
       expectedCash: newExpected,
@@ -205,13 +226,13 @@ export const useShiftStore = create((set, get) => ({
       if (!rest?.localStorageOnly && !rest?.privateSalesMode && typeof navigator !== 'undefined' && navigator.onLine) {
         await useAuthStore.getState().ensureAnonymousAuth();
         const docRef = doc(db, 'restaurants', restaurantId, 'shifts', shiftId);
-        const updates = {};
-        if (type === 'drop') {
+        const updates = { expectedCash: increment(delta) };
+        if (isCashIn) {
+          updates.cashIns = arrayUnion(txObj);
+        } else if (type === 'drop') {
           updates.cashDrops = arrayUnion(txObj);
-          updates.expectedCash = increment(-numAmt);
         } else if (type === 'paidout') {
           updates.paidOuts = arrayUnion(txObj);
-          updates.expectedCash = increment(-numAmt);
         }
         await updateDoc(docRef, updates);
       }
@@ -220,6 +241,36 @@ export const useShiftStore = create((set, get) => ({
     }
 
     return { ok: true };
+  },
+
+  applyRefundToActiveShift: (saleData) => {
+    const currentShift = get().activeShift;
+    if (!currentShift) return;
+    const { total = 0, method = 'cash', splitPayments = [] } = saleData || {};
+    const numTotal = Number(total) || 0;
+    if (numTotal <= 0) return;
+
+    let refundCashAmt = 0;
+    if (method === 'cash') {
+      refundCashAmt = numTotal;
+    } else if (method === 'split' && Array.isArray(splitPayments)) {
+      splitPayments.forEach(p => {
+        if ((p.method ?? 'cash') === 'cash') {
+          refundCashAmt += Number(p.amount) || 0;
+        }
+      });
+    }
+    if (refundCashAmt <= 0 && method !== 'cash') return;
+
+    const currentExpected = currentShift.expectedCash ?? currentShift.startCash ?? 0;
+    const updatedShift = {
+      ...currentShift,
+      totalSalesAmount: Math.max(0, Math.round(((Number(currentShift.totalSalesAmount) || 0) - numTotal) * 100) / 100),
+      cashSalesAmount: Math.max(0, Math.round(((Number(currentShift.cashSalesAmount) || 0) - refundCashAmt) * 100) / 100),
+      expectedCash: Math.round((currentExpected - refundCashAmt) * 100) / 100,
+    };
+    set({ activeShift: updatedShift });
+    saveShiftLocally(updatedShift);
   },
 
   applySaleToActiveShift: (saleData) => {
@@ -280,13 +331,16 @@ export const useShiftStore = create((set, get) => ({
     saveShiftLocally(updatedShift);
   },
 
-  closeShift: async (restaurantId, shiftId, countedCash, staffId, staffName) => {
+  closeShift: async (restaurantId, shiftId, countedCash, staffId, staffName, keptFloat = 0) => {
     const currentShift = get().activeShift;
     const data = currentShift || {};
     const numCounted = parseFloat(countedCash) || 0;
+    const numKept = Math.max(0, Math.min(numCounted, parseFloat(keptFloat) || 0));
+    const removedForDeposit = Math.max(0, Math.round((numCounted - numKept) * 100) / 100);
     const dropsAmt = (data.cashDrops || []).reduce((sum, d) => sum + (d.amount || 0), 0);
     const paidOutsAmt = (data.paidOuts || []).reduce((sum, p) => sum + (p.amount || 0), 0);
-    const derivedExpected = Math.round(((Number(data.startCash) || 0) + (Number(data.cashSalesAmount) || 0) - dropsAmt - paidOutsAmt) * 100) / 100;
+    const cashInsAmt = (data.cashIns || []).reduce((sum, c) => sum + (c.amount || 0), 0);
+    const derivedExpected = Math.round(((Number(data.startCash) || 0) + (Number(data.cashSalesAmount) || 0) + cashInsAmt - dropsAmt - paidOutsAmt) * 100) / 100;
     const expected = isNaN(derivedExpected) ? (data.expectedCash ?? data.startCash ?? 0) : derivedExpected;
     const variance = numCounted - expected;
     const closedAtDate = new Date();
@@ -297,11 +351,14 @@ export const useShiftStore = create((set, get) => ({
       closedBy: staffName,
       closedById: staffId,
       actualCash: numCounted,
+      keptFloat: numKept,
+      removedForDeposit,
       variance: Math.round(variance * 100) / 100
     };
 
     set({ activeShift: null });
     saveShiftLocally(null);
+    saveLastKeptFloat(restaurantId, numKept);
 
     const zReport = {
       id: shiftId,
