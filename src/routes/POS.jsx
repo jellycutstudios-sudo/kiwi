@@ -2053,8 +2053,10 @@ export default function POS() {
       toast.error('Cart is empty');
       return { error: 'Cart is empty' };
     }
+    const effectiveTableId = opts?.tableId !== undefined ? opts.tableId : tableId;
+    const effectiveTableName = opts?.tableName !== undefined ? opts.tableName : tableName;
     const skipDeliveryCheck = opts?.skipDeliveryCheck === true;
-    if (orderType === 'dine-in' && !tableId && modes.includes('table')) {
+    if (orderType === 'dine-in' && !effectiveTableId && modes.includes('table')) {
       if (isEffectiveHandheld) {
         toast(isKitchenActive ? 'Please select a table to send order to kitchen' : 'Please select a table to save order');
         return { needsTable: true };
@@ -2083,8 +2085,8 @@ export default function POS() {
 
     // Snapshot all cart and metadata values BEFORE submitOrder clears state
     const snapItems = [...items];
-    const snapTableName = tableName;
-    const snapTableId = tableId;
+    const snapTableName = effectiveTableName;
+    const snapTableId = effectiveTableId;
     const snapOrderType = orderType;
     const snapCustomerName = customerName || (customer?.name ?? '');
     const snapNote = note;
@@ -2475,6 +2477,7 @@ export default function POS() {
             items: snapItems,
             taxInfo: snapTaxInfo,
             staffName: snapStaffName,
+            isManual: options?.shouldPrintReceipt === true,
           });
         }
 
@@ -5243,7 +5246,7 @@ export default function POS() {
                     setToken(issued);
                   }
                   setPaymentMethod('unpaid');
-                  const res = await submitOrder(restaurant, staffDoc?.id, { optimistic: true });
+                  const res = await submitOrder(restaurant, staffDoc?.id, { optimistic: true, billPrinted: shouldAlsoPrintBill });
                   if (!res.ok) { toast.error(res.error); return; }
                   toast.success(
                     shouldAlsoPrintBill
@@ -5282,58 +5285,7 @@ export default function POS() {
             const isKitchenFreeAction = tableSelAction === 'kitchen' || tableSelAction === 'kitchen-print';
             const shouldAlsoPrintBillFree = tableSelAction === 'kitchen-print';
             if (items.length && isKitchenFreeAction) {
-              const currentItems = [...items];
-              const snapBillOrderFree = shouldAlsoPrintBillFree ? {
-                id: 'PRE-BILL',
-                type: 'dine-in',
-                tableName: name,
-                token: modes.includes('token') ? tokenNumber : null,
-                customerName: customerName || (customer?.name ?? ''),
-                customerPhone,
-                customerGstin: customerGstin || customer?.gstin || '',
-                subtotal,
-                discount,
-                discountType,
-                discountAmount,
-                packagingAmount,
-                roundOffAmount,
-                total,
-                paymentMethod: 'UNPAID',
-                currency,
-                note,
-              } : null;
-              const snapTaxInfoFree = taxInfo;
-              if (modes.includes('token') && !tokenNumber) {
-                const issued = await issueToken(restaurant.id);
-                setToken(issued);
-              }
-              setPaymentMethod('unpaid');
-              const res = await submitOrder(restaurant, staffDoc?.id, { optimistic: true });
-              if (!res.ok) { toast.error(res.error); return; }
-              toast.success(
-                shouldAlsoPrintBillFree
-                  ? `KOT sent & bill printed · Table ${name}`
-                  : (isKitchenActive ? 'Order sent to kitchen' : `Saved to Table ${name}`),
-                { id: 'pos-action' }
-              );
-              if (kitchenMode !== 'display_only' && kitchenMode !== 'disabled' && kitchenConfig?.autoPrintOnDineIn !== false) {
-                printKitchenTickets({
-                  restaurant,
-                  order: { id: res.orderId, tableName: name, tableId: id, type: 'dine-in' },
-                  items: currentItems,
-                  staffName: staffDoc?.name || 'Waiter'
-                });
-              }
-              if (shouldAlsoPrintBillFree && snapBillOrderFree) {
-                printReceipt({
-                  restaurant,
-                  order: { ...snapBillOrderFree, id: res.orderId || snapBillOrderFree.id },
-                  items: currentItems,
-                  taxInfo: snapTaxInfoFree,
-                  staffName: staffDoc?.name || 'Cashier',
-                  isManual: true,
-                });
-              }
+              await handleSendToKitchen({ printBill: shouldAlsoPrintBillFree, tableId: id, tableName: name });
             } else {
               hapticTap('light');
             }

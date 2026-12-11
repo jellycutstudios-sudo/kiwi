@@ -1330,7 +1330,7 @@ export const useOrderStore = create((set, get) => ({
         billPrinted: true,
         billPrintedAt: new Date().toISOString(),
         billPrintedBy: currentStaffDoc?.name ?? 'Staff',
-      } : {}),
+      } : (editingOrderId ? { billPrinted: false } : {})),
     };
 
     if (giftCardCode && giftCardDeduction > 0) {

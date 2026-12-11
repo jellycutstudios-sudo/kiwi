@@ -552,6 +552,7 @@ export default function ActiveOrdersModal({
         items: order.items || [],
         taxInfo: order.taxInfo,
         staffName: order.staffName || staffName,
+        isManual: true,
       });
       await markBillPrinted(restaurant.id, order.id, order.staffName || staffName);
       toast.success(`Bill printed · ${order.tableName ? `Table ${order.tableName}` : (order.token ? `Token #${order.token}` : 'Order')}`, { id: 'pos-action', icon: '🖨️' });
