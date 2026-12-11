@@ -1967,7 +1967,7 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
             gap: 8
           }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              {!showDiscountSection && discountAmt <= 0 && !isExistingOrder && (
+              {!showDiscountSection && discountAmt <= 0 && (
                 <button
                   type="button"
                   onClick={() => {
@@ -2025,16 +2025,14 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
                     <Tag size={14} />
                     <span>Disc: -{String(formatCurrency(discountAmt, currency) || '').replace(/\.00$/, '')}</span>
                   </button>
-                  {!isExistingOrder && (
-                    <button
-                      type="button"
-                      onClick={() => { setDiscount(0, 'fixed'); setDiscInput(''); setShowDiscountSection(false); }}
-                      style={{ background: 'rgba(239, 68, 68, 0.14)', border: 'none', width: 24, height: 24, borderRadius: '50%', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: '#ef4444', fontSize: 14, lineHeight: 1 }}
-                      title="Remove Discount"
-                    >
-                      ×
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => { setDiscount(0, 'fixed'); setDiscInput(''); setShowDiscountSection(false); }}
+                    style={{ background: 'rgba(239, 68, 68, 0.14)', border: 'none', width: 24, height: 24, borderRadius: '50%', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: '#ef4444', fontSize: 14, lineHeight: 1 }}
+                    title="Remove Discount"
+                  >
+                    ×
+                  </button>
                 </div>
               )}
 
@@ -2162,7 +2160,7 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
             </div>
 
             {/* Expanded Discount Drawer */}
-            {showDiscountSection && !isExistingOrder && (
+            {showDiscountSection && (
               <div style={{
                 padding: '12px',
                 background: 'var(--surface-subtle, #f8fafc)',

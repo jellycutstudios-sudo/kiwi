@@ -14,7 +14,7 @@ import {
   X, ArrowLeft, Printer, Check, ShoppingBag, Utensils, Clock, Zap, Search,
   Edit2, Bell, FileText, Globe, CreditCard, CheckCircle2, XCircle,
   ChevronDown, ChevronUp, LayoutList, LayoutGrid, Columns2, MessageCircle, AlertTriangle, AlertCircle, Armchair,
-  Bike, MapPin, Phone, ChefHat, Trash2, Plus, Smartphone
+  Bike, MapPin, Phone, ChefHat, Trash2, Plus, Smartphone, Split
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 
@@ -1717,6 +1717,40 @@ export default function ActiveOrdersModal({
                                   >
                                     <Zap size={15} fill="#fff" /> Cash Paid
                                   </button>
+
+                                  {onOpenPayment && (
+                                    <button
+                                      type="button"
+                                      className="orders-btn-split-more"
+                                      aria-label="Split, Discount & More Options"
+                                      onClick={() => {
+                                        onLoadOrderToCart?.(selectedOrder);
+                                        onClose();
+                                        onOpenPayment({ defaultMethod: 'split', returnToOrders: true });
+                                      }}
+                                      style={{
+                                        flex: 0.9,
+                                        height: 46,
+                                        padding: '0 12px',
+                                        borderRadius: 11,
+                                        fontSize: 13,
+                                        fontWeight: 750,
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
+                                        gap: 5,
+                                        cursor: 'pointer',
+                                        background: 'var(--color-fill)',
+                                        border: '1px solid var(--border-default)',
+                                        color: 'var(--color-label)',
+                                        whiteSpace: 'nowrap',
+                                        touchAction: 'manipulation'
+                                      }}
+                                      title="Split Bill, Discount, Tip, Voucher, Loyalty & Credit"
+                                    >
+                                      <Split size={14} /> Split / More
+                                    </button>
+                                  )}
                                 </>
                               )}
                               {(!isFloorStaff && !isUnpaid && ['pending', 'preparing', 'ready', 'served'].includes(selectedOrder.status)) && (
@@ -2110,6 +2144,39 @@ export default function ActiveOrdersModal({
                                         >
                                           <Zap size={13} fill="#fff" /> Cash Paid
                                         </button>
+
+                                        {onOpenPayment && (
+                                          <button
+                                            type="button"
+                                            className="orders-btn-split-more"
+                                            aria-label="Split, Discount & More Options"
+                                            onClick={() => {
+                                              onLoadOrderToCart?.(order);
+                                              onClose();
+                                              onOpenPayment({ defaultMethod: 'split', returnToOrders: true });
+                                            }}
+                                            style={{
+                                              height: 40,
+                                              padding: '0 10px',
+                                              borderRadius: 9,
+                                              background: 'var(--color-fill)',
+                                              border: '1px solid var(--color-separator)',
+                                              color: 'var(--color-label)',
+                                              fontSize: 12,
+                                              fontWeight: 700,
+                                              display: 'inline-flex',
+                                              alignItems: 'center',
+                                              justifyContent: 'center',
+                                              gap: 4,
+                                              cursor: 'pointer',
+                                              whiteSpace: 'nowrap',
+                                              touchAction: 'manipulation'
+                                            }}
+                                            title="Split Bill, Discount, Tip, Voucher, Loyalty & Credit"
+                                          >
+                                            <Split size={13} /> Split / More
+                                          </button>
+                                        )}
                                       </>
                                     ) : (
                                       <button
@@ -2645,6 +2712,39 @@ export default function ActiveOrdersModal({
                                     <Zap size={18} strokeWidth={2} />
                                     <span style={{ fontSize: 11, fontWeight: 700, lineHeight: 1.1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%' }}>Cash Paid</span>
                                   </button>
+
+                                  {onOpenPayment && (
+                                    <button
+                                      type="button"
+                                      className="active-order-tile-btn"
+                                      aria-label="Split, Discount & More Options"
+                                      onClick={() => {
+                                        onLoadOrderToCart?.(order);
+                                        onClose();
+                                        onOpenPayment({ defaultMethod: 'split', returnToOrders: true });
+                                      }}
+                                      style={{
+                                        flex: 0.9,
+                                        minWidth: 0,
+                                        height: 58,
+                                        padding: '6px 4px',
+                                        borderRadius: 12,
+                                        background: 'var(--color-fill)',
+                                        border: '1px solid rgba(148, 163, 184, 0.14)',
+                                        color: 'var(--color-label)',
+                                        display: 'flex',
+                                        flexDirection: 'column',
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
+                                        gap: 5,
+                                        cursor: 'pointer',
+                                        touchAction: 'manipulation'
+                                      }}
+                                    >
+                                      <Split size={17} strokeWidth={1.9} />
+                                      <span style={{ fontSize: 11, fontWeight: 700, lineHeight: 1.1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%' }}>Split / More</span>
+                                    </button>
+                                  )}
                                 </>
                               ) : (
                                 <button

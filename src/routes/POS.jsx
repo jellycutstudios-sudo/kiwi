@@ -2748,7 +2748,10 @@ export default function POS() {
           onSendToKitchen={handleSendToKitchen}
           onPrintPreBill={handlePrintPreBill}
           onOpenSplitModal={() => setShowSplitBillModal(true)}
-          onOpenPayment={() => setShowPayment(true)}
+          onOpenPayment={(opts = {}) => {
+            if (opts?.defaultMethod) setPaymentMethod(opts.defaultMethod);
+            setShowPayment(true);
+          }}
         />
 
         {showPayment && (
