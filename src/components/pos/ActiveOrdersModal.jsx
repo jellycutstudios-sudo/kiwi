@@ -1937,6 +1937,23 @@ export default function ActiveOrdersModal({
                                         Paid
                                       </span>
                                     )}
+                                    {order.billPrinted && (
+                                      <span style={{
+                                        background: 'rgba(2, 132, 199, 0.14)',
+                                        color: '#0284c7',
+                                        border: '1px solid rgba(2, 132, 199, 0.32)',
+                                        padding: '2px 6px',
+                                        borderRadius: 6,
+                                        fontSize: 10,
+                                        fontWeight: 750,
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: 3,
+                                        whiteSpace: 'nowrap'
+                                      }}>
+                                        <Check size={9} strokeWidth={2.8} /> Printed
+                                      </span>
+                                    )}
                                   </div>
                                 </td>
 
@@ -2744,6 +2761,22 @@ export default function ActiveOrdersModal({
                               <span className="orders-split-meta" style={{ fontSize: 12.5, color: 'var(--text-2)', fontWeight: 600 }}>
                                 {itemsCount} {itemsCount === 1 ? 'item' : 'items'}
                               </span>
+                              {order.billPrinted && (
+                                <span style={{
+                                  fontSize: 11,
+                                  fontWeight: 750,
+                                  padding: '2px 6px',
+                                  borderRadius: 5,
+                                  background: isSelected ? 'rgba(255, 255, 255, 0.22)' : 'rgba(2, 132, 199, 0.12)',
+                                  color: isSelected ? '#ffffff' : '#0284c7',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: 3,
+                                  flexShrink: 0,
+                                }}>
+                                  <Check size={10} strokeWidth={2.8} /> Printed
+                                </span>
+                              )}
                             </div>
                             <span className="orders-split-meta" style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text-2)', flexShrink: 0 }}>
                               {settledTimeDisplay}
@@ -2827,9 +2860,25 @@ export default function ActiveOrdersModal({
                               <button
                                 type="button"
                                 onClick={() => handlePrint(selectedOrder)}
-                                style={{ height: 40, padding: '0 14px', borderRadius: 10, background: 'var(--color-fill)', border: '1px solid var(--border-default)', color: 'var(--color-label)', fontSize: 13, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer', touchAction: 'manipulation' }}
+                                style={{
+                                  height: 40,
+                                  padding: '0 14px',
+                                  borderRadius: 10,
+                                  background: selectedOrder.billPrinted ? 'rgba(2, 132, 199, 0.14)' : 'var(--color-fill)',
+                                  border: '1px solid var(--border-default)',
+                                  color: selectedOrder.billPrinted ? '#0284c7' : 'var(--color-label)',
+                                  fontSize: 13,
+                                  fontWeight: 700,
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: 6,
+                                  cursor: 'pointer',
+                                  touchAction: 'manipulation'
+                                }}
+                                title={selectedOrder.billPrinted ? 'Bill already printed. Tap to reprint.' : 'Print Receipt'}
                               >
-                                <Printer size={15} /> Print Receipt
+                                {selectedOrder.billPrinted ? <Check size={15} strokeWidth={2.5} /> : <Printer size={15} />}
+                                <span>{selectedOrder.billPrinted ? 'Printed' : 'Print Receipt'}</span>
                               </button>
                               {(selectedOrder.customerPhone || selectedOrder.customer?.phone) && (
                                 <button
