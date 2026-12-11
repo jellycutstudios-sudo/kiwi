@@ -1608,9 +1608,41 @@ export default function ActiveOrdersModal({
                                     </span>
                                   )}
                                 </div>
-                                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexShrink: 0, flexWrap: 'wrap' }}>
+                                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexShrink: 0, flexWrap: 'wrap' }}>
                                   {!isConfirmingVoid && (
                                     <>
+                                      {needsApproval ? (
+                                        <button
+                                          type="button"
+                                          onClick={() => handleAdvanceStatus(selectedOrder, 'preparing', 'Order accepted & sent to kitchen ✓')}
+                                          style={{ height: 42, padding: '0 12px', borderRadius: 10, background: 'rgba(139, 92, 246, 0.14)', border: '1px solid rgba(139, 92, 246, 0.3)', color: '#7c3aed', fontSize: 13, fontWeight: 750, display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer', touchAction: 'manipulation' }}
+                                        >
+                                          <Check size={14} strokeWidth={2.5} /> Accept
+                                        </button>
+                                      ) : (selectedOrder.status === 'pending' || isPreparing) ? (
+                                        <button
+                                          type="button"
+                                          id="orders-mark-ready-btn"
+                                          onClick={() => {
+                                            if (!isUnpaid && !hasTable) {
+                                              handleAdvanceStatus(selectedOrder, 'completed', 'Order ready & completed ✓');
+                                            } else {
+                                              handleAdvanceStatus(selectedOrder, 'ready', 'Order marked Ready ✓');
+                                            }
+                                          }}
+                                          style={{ height: 42, padding: '0 12px', borderRadius: 10, background: 'rgba(16, 185, 129, 0.12)', border: '1px solid rgba(16, 185, 129, 0.3)', color: '#059669', fontSize: 13, fontWeight: 750, display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer', touchAction: 'manipulation' }}
+                                        >
+                                          <Bell size={14} /> Ready
+                                        </button>
+                                      ) : isReady && isDineIn && hasTable ? (
+                                        <button
+                                          type="button"
+                                          onClick={() => handleAdvanceStatus(selectedOrder, 'served', 'Order marked Served ✓')}
+                                          style={{ height: 42, padding: '0 12px', borderRadius: 10, background: 'rgba(16, 185, 129, 0.12)', border: '1px solid rgba(16, 185, 129, 0.3)', color: '#059669', fontSize: 13, fontWeight: 750, display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer', touchAction: 'manipulation' }}
+                                        >
+                                          <ChefHat size={14} /> Served
+                                        </button>
+                                      ) : null}
                                       <button
                                         type="button"
                                         onClick={() => handlePrint(selectedOrder)}
@@ -1618,14 +1650,14 @@ export default function ActiveOrdersModal({
                                         aria-label={selectedOrder.billPrinted ? 'Bill printed — tap to reprint' : 'Print Bill'}
                                         title={selectedOrder.billPrinted ? 'Bill already printed — tap to print another copy' : 'Print Customer Bill'}
                                         style={{
-                                          height: 44,
-                                          padding: '0 14px',
+                                          height: 42,
+                                          padding: '0 12px',
                                           borderRadius: 10,
-                                          fontSize: 13.5,
+                                          fontSize: 13,
                                           fontWeight: 700,
                                           display: 'inline-flex',
                                           alignItems: 'center',
-                                          gap: 6,
+                                          gap: 5,
                                           cursor: 'pointer',
                                           background: 'var(--color-fill)',
                                           border: '1px solid var(--border-default)',
@@ -1633,7 +1665,7 @@ export default function ActiveOrdersModal({
                                           touchAction: 'manipulation'
                                         }}
                                       >
-                                        <Printer size={15} />
+                                        <Printer size={14} />
                                         <span>{selectedOrder.billPrinted ? 'Reprint' : (isFloorStaff ? 'Print Pre-Bill' : 'Print Bill')}</span>
                                       </button>
                                       {onLoadOrderToCart && (
@@ -1644,14 +1676,14 @@ export default function ActiveOrdersModal({
                                             onClose();
                                           }}
                                           style={{
-                                            height: 44,
-                                            padding: '0 18px',
+                                            height: 42,
+                                            padding: '0 14px',
                                             borderRadius: 10,
-                                            fontSize: 14,
+                                            fontSize: 13,
                                             fontWeight: 800,
                                             display: 'inline-flex',
                                             alignItems: 'center',
-                                            gap: 6,
+                                            gap: 5,
                                             cursor: 'pointer',
                                             background: '#0284c7',
                                             border: '1px solid rgba(255, 255, 255, 0.14)',
@@ -1659,7 +1691,7 @@ export default function ActiveOrdersModal({
                                             touchAction: 'manipulation'
                                           }}
                                         >
-                                          <Plus size={15} strokeWidth={2} /> Add Items
+                                          <Plus size={14} strokeWidth={2} /> Add Items
                                         </button>
                                       )}
                                     </>
@@ -1669,14 +1701,14 @@ export default function ActiveOrdersModal({
                                       <button
                                         type="button"
                                         onClick={() => handleCancelOrder(selectedOrder)}
-                                        style={{ height: 44, padding: '0 14px', borderRadius: 10, background: '#ef4444', border: 'none', color: '#fff', fontSize: 13.5, fontWeight: 800, cursor: 'pointer', touchAction: 'manipulation' }}
+                                        style={{ height: 42, padding: '0 14px', borderRadius: 10, background: '#ef4444', border: 'none', color: '#fff', fontSize: 13, fontWeight: 800, cursor: 'pointer', touchAction: 'manipulation' }}
                                       >
                                         Yes, Cancel
                                       </button>
                                       <button
                                         type="button"
                                         onClick={() => setConfirmVoidId(null)}
-                                        style={{ height: 44, padding: '0 14px', borderRadius: 10, background: 'var(--surface-subtle)', border: '1px solid var(--border-default)', color: 'var(--text-secondary)', fontSize: 13.5, fontWeight: 700, cursor: 'pointer', touchAction: 'manipulation' }}
+                                        style={{ height: 42, padding: '0 14px', borderRadius: 10, background: 'var(--surface-subtle)', border: '1px solid var(--border-default)', color: 'var(--text-secondary)', fontSize: 13, fontWeight: 700, cursor: 'pointer', touchAction: 'manipulation' }}
                                       >
                                         No
                                       </button>
@@ -1686,9 +1718,9 @@ export default function ActiveOrdersModal({
                                       type="button"
                                       onClick={() => setConfirmVoidId(selectedOrder.id)}
                                       title="Cancel Order"
-                                      style={{ height: 44, padding: '0 14px', borderRadius: 10, background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.3)', color: '#dc2626', fontSize: 13.5, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer', touchAction: 'manipulation' }}
+                                      style={{ height: 42, padding: '0 12px', borderRadius: 10, background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.3)', color: '#dc2626', fontSize: 13, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer', touchAction: 'manipulation' }}
                                     >
-                                      <Trash2 size={15} /> Cancel
+                                      <Trash2 size={14} /> Cancel
                                     </button>
                                   ))}
                                 </div>
@@ -2502,42 +2534,10 @@ export default function ActiveOrdersModal({
                               {!isUnpaid && renderSplitBreakdownBlock(getOrderSplitBreakdown(selectedOrder, currency), currency)}
                             </div>
 
-                            {/* Inspector Sticky Action Dock (Single-row clean payment & status bar) */}
+                            {/* Inspector Sticky Payment Dock (Payment actions only; kitchen status lives in header above) */}
+                            {!isFloorStaff && (isUnpaid || ['pending', 'preparing', 'ready', 'served'].includes(selectedOrder.status)) && (
                             <div style={{ padding: '12px 16px', paddingBottom: 'calc(12px + env(safe-area-inset-bottom, 0px))', borderTop: '1px solid var(--color-separator)', background: 'var(--color-bg-elevated)', display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-                              {needsApproval ? (
-                                <button
-                                  type="button"
-                                  onClick={() => handleAdvanceStatus(selectedOrder, 'preparing', 'Order accepted & sent to kitchen ✓')}
-                                  style={{ flex: 1, height: 46, borderRadius: 11, background: 'rgba(139, 92, 246, 0.16)', border: 'none', color: '#7c3aed', fontSize: 13.5, fontWeight: 750, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5, cursor: 'pointer', touchAction: 'manipulation' }}
-                                >
-                                  <Check size={14} strokeWidth={2.5} /> Accept
-                                </button>
-                              ) : (selectedOrder.status === 'pending' || isPreparing) ? (
-                                <button
-                                  type="button"
-                                  id="orders-mark-ready-btn"
-                                  onClick={() => {
-                                    if (!isUnpaid && !hasTable) {
-                                      handleAdvanceStatus(selectedOrder, 'completed', 'Order ready & completed ✓');
-                                    } else {
-                                      handleAdvanceStatus(selectedOrder, 'ready', 'Order marked Ready ✓');
-                                    }
-                                  }}
-                                  style={{ flex: 1, height: 46, borderRadius: 11, background: 'var(--color-fill)', border: '1px solid var(--border-default)', color: 'var(--color-label)', fontSize: 13.5, fontWeight: 700, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5, cursor: 'pointer', touchAction: 'manipulation' }}
-                                >
-                                  <Bell size={14} /> Ready
-                                </button>
-                              ) : isReady && isDineIn && hasTable ? (
-                                <button
-                                  type="button"
-                                  onClick={() => handleAdvanceStatus(selectedOrder, 'served', 'Order marked Served ✓')}
-                                  style={{ flex: 1, height: 46, borderRadius: 11, background: 'rgba(16, 185, 129, 0.16)', border: 'none', color: '#059669', fontSize: 13.5, fontWeight: 750, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5, cursor: 'pointer', touchAction: 'manipulation' }}
-                                >
-                                  <ChefHat size={14} /> Served
-                                </button>
-                              ) : null}
-
-                              {!isFloorStaff && isUnpaid && (
+                              {isUnpaid && (
                                 <>
                                   <button
                                     type="button"
@@ -2601,7 +2601,7 @@ export default function ActiveOrdersModal({
                                     onClick={() => handleQuickCashSettle(selectedOrder, autoPrintOnSettle ? !selectedOrder.billPrinted : false)}
                                     disabled={settlingId === selectedOrder.id}
                                     style={{
-                                      flex: 1.2,
+                                      flex: 1.3,
                                       height: 46,
                                       borderRadius: 11,
                                       fontSize: 14,
@@ -2651,16 +2651,17 @@ export default function ActiveOrdersModal({
                                   </button>
                                 </>
                               )}
-                              {(!isFloorStaff && !isUnpaid && ['pending', 'preparing', 'ready', 'served'].includes(selectedOrder.status)) && (
+                              {(!isUnpaid && ['pending', 'preparing', 'ready', 'served'].includes(selectedOrder.status)) && (
                                 <button
                                   type="button"
                                   onClick={() => handleMarkComplete(selectedOrder)}
-                                  style={{ flex: 1.2, height: 46, borderRadius: 11, background: '#0051c3', border: 'none', color: '#ffffff', fontSize: 14, fontWeight: 800, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, cursor: 'pointer', touchAction: 'manipulation' }}
+                                  style={{ flex: 1, height: 46, borderRadius: 11, background: '#0051c3', border: 'none', color: '#ffffff', fontSize: 14, fontWeight: 800, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, cursor: 'pointer', touchAction: 'manipulation' }}
                                 >
                                   <Check size={16} strokeWidth={2.5} /> Complete
                                 </button>
                               )}
                             </div>
+                            )}
                           </div>
                         );
                       })()}
