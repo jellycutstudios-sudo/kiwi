@@ -441,6 +441,7 @@ export default function POS() {
     heldOrders, holdCurrentOrder, resumeHeldOrder, discardHeldOrder, clearAllHeldOrders,
     isComplimentary, setComplimentary,
     packagingWaived, togglePackagingWaived,
+    tipAmount, setTipAmount,
     customerGstin, setCustomerGstin,
     assignedWaiterId, assignedWaiterName, setAssignedWaiter
   } = useOrderStore(
@@ -502,6 +503,8 @@ export default function POS() {
       complimentaryReason: state.complimentaryReason,
       packagingWaived: Boolean(state.packagingWaived),
       togglePackagingWaived: state.togglePackagingWaived,
+      tipAmount: Number(state.tipAmount) || 0,
+      setTipAmount: state.setTipAmount,
       customerGstin: state.customerGstin || '',
       setCustomerGstin: state.setCustomerGstin,
       assignedWaiterId: state.assignedWaiterId || null,
@@ -687,8 +690,27 @@ export default function POS() {
   const setDietaryFilter = useMenuStore(s => s.setDietaryFilter);
   const searchModalOpen = useMenuStore(s => s.searchModalOpen);
   const setSearchModalOpen = useMenuStore(s => s.setSearchModalOpen);
-  const [activeAddon, setActiveAddon] = useState(null); // null | 'discount' | 'note'
-  const [quickPayMethod, setQuickPayMethod] = useState('cash'); // 'cash' | 'card' | 'upi'
+  const [activeAddon, setActiveAddon] = useState(null); // null | 'discount' | 'tip' | 'note' | 'split'
+  const [quickPayMethod, setQuickPayMethod] = useState('cash'); // 'cash' | 'card' | 'upi' | 'split'
+  const [cartSplitSubMode, setCartSplitSubMode] = useState('mixed'); // 'mixed' | 'equal'
+  const [cartSplitActiveLeg, setCartSplitActiveLeg] = useState('cash');
+  const [cartSplitCash, setCartSplitCash] = useState('');
+  const [cartSplitUpi, setCartSplitUpi] = useState('');
+  const [cartSplitCard, setCartSplitCard] = useState('');
+  const [cartEqualCount, setCartEqualCount] = useState(2);
+  const [cartEqualMethods, setCartEqualMethods] = useState(['cash', 'upi', 'card', 'cash']);
+
+  const resetInlineCheckoutTools = () => {
+    setActiveAddon(null);
+    setQuickPayMethod('cash');
+    setCartSplitSubMode('mixed');
+    setCartSplitActiveLeg('cash');
+    setCartSplitCash('');
+    setCartSplitUpi('');
+    setCartSplitCard('');
+    setCartEqualCount(2);
+    setCartEqualMethods(['cash', 'upi', 'card', 'cash']);
+  };
 
   const [showPayment, setShowPayment] = useState(false);
   const [paymentReturnContext, setPaymentReturnContext] = useState(null);
@@ -2301,6 +2323,51 @@ export default function POS() {
     ), { duration: 6000 });
   };
 
+  const getCartSplitState = (dueAmount) => {
+    const due = Math.max(0, Math.round((Number(dueAmount) || 0) * 100) / 100);
+    const cashVal = Math.max(0, Math.round((parseFloat(cartSplitCash) || 0) * 100) / 100);
+    const upiVal = Math.max(0, Math.round((parseFloat(cartSplitUpi) || 0) * 100) / 100);
+    const cardVal = Math.max(0, Math.round((parseFloat(cartSplitCard) || 0) * 100) / 100);
+    const mixedSum = Math.round((cashVal + upiVal + cardVal) * 100) / 100;
+    const mixedRemaining = Math.round((due - mixedSum) * 100) / 100;
+    const mixedLegs = [
+      { method: 'cash', amount: cashVal },
+      { method: 'upi', amount: upiVal },
+      { method: 'card', amount: cardVal },
+    ].filter(l => l.amount > 0);
+    const mixedReady = due > 0 && Math.abs(mixedRemaining) < 0.01 && mixedLegs.length >= 1;
+
+    const equalShares = Array.from({ length: cartEqualCount }, (_, idx) => {
+      const base = Math.floor((due / cartEqualCount) * 100) / 100;
+      const amt = idx === cartEqualCount - 1
+        ? Math.round((due - base * (cartEqualCount - 1)) * 100) / 100
+        : base;
+      return {
+        guest: idx + 1,
+        method: cartEqualMethods[idx] || 'cash',
+        amount: amt,
+      };
+    });
+    const equalLegs = equalShares.filter(s => s.amount > 0).map(s => ({ method: s.method, amount: s.amount }));
+    const equalReady = due > 0 && equalLegs.length >= 2;
+
+    return {
+      due,
+      cashVal,
+      upiVal,
+      cardVal,
+      mixedSum,
+      mixedRemaining,
+      mixedLegs,
+      mixedReady,
+      equalShares,
+      equalLegs,
+      equalReady,
+      activeLegs: cartSplitSubMode === 'equal' ? equalLegs : mixedLegs,
+      isReady: cartSplitSubMode === 'equal' ? equalReady : mixedReady,
+    };
+  };
+
   const handleQuickSettleWithMethod = async (method = 'cash', opts = {}) => {
     if (!items.length) return;
     if (isFloorStaff) {
@@ -2314,9 +2381,24 @@ export default function POS() {
     }
     const targetMethod = method || 'cash';
     const shouldPrint = typeof opts.shouldPrintReceipt === 'boolean' ? opts.shouldPrintReceipt : autoPrintOnPay;
+    if (targetMethod === 'split') {
+      const splitState = getCartSplitState(settledTotal > 0 ? remainingTotal : total);
+      if (!splitState.isReady) {
+        setQuickPayMethod('split');
+        setActiveAddon('split');
+        toast('Enter split amounts matching bill total', { id: 'pos-split-warn' });
+        return;
+      }
+      setPaymentMethod('split');
+      useOrderStore.setState({ paymentMethod: 'split', splitPayments: splitState.activeLegs });
+      await handlePaymentConfirm({ shouldPrintReceipt: shouldPrint });
+      resetInlineCheckoutTools();
+      return;
+    }
     setPaymentMethod(targetMethod);
     useOrderStore.setState({ paymentMethod: targetMethod, splitPayments: [] });
     await handlePaymentConfirm({ shouldPrintReceipt: shouldPrint });
+    resetInlineCheckoutTools();
   };
 
   const handleQuickTakeawayCashAndPrint = async () => {
@@ -2505,6 +2587,7 @@ export default function POS() {
       }, 50);
 
       restorePaymentOrigin();
+      resetInlineCheckoutTools();
     } catch (err) {
       toast.error(err.message || 'Error processing payment', { id: toastId });
     }
@@ -3443,8 +3526,12 @@ export default function POS() {
                 <button
                   type="button"
                   className="btn btn-ghost btn-xs cart-editing-btn cart-editing-btn--split"
-                  onClick={() => { hapticTap('light'); setShowSplitBillModal(true); }}
-                  title="Split Guest Checks by Seat or Item"
+                  onClick={() => {
+                    hapticTap('light');
+                    setQuickPayMethod('split');
+                    setActiveAddon(prev => (prev === 'split' ? null : 'split'));
+                  }}
+                  title="Split payment inline (Cash / UPI / Card or Equal Ways)"
                 >
                   <Split size={11} /> Split
                 </button>
@@ -3808,6 +3895,7 @@ export default function POS() {
                             } else {
                               hapticTap('medium');
                               clearCart();
+                              resetInlineCheckoutTools();
                               setConfirmClearCart(false);
                               setShowCartMoreMenu(false);
                             }
@@ -4404,6 +4492,12 @@ export default function POS() {
                       <span style={{ fontVariantNumeric: 'tabular-nums' }}>-{formatCurrency(getManualDiscountAmount ? getManualDiscountAmount() : 0, currency)}</span>
                     </div>
                   )}
+                  {tipAmount > 0 && (
+                    <div className="cart-total-row" style={{ fontSize: '11.5px', color: '#0284c7' }}>
+                      <span>Tip</span>
+                      <span style={{ fontVariantNumeric: 'tabular-nums' }}>+{formatCurrency(tipAmount, currency)}</span>
+                    </div>
+                  )}
                   {taxInfo.lines.map(l => (
                     <div key={l.label} className="cart-total-row" style={{ fontSize: '11.5px' }}>
                       <span>{l.label}</span>
@@ -4435,10 +4529,30 @@ export default function POS() {
                       </span>
                     </div>
                   )}
+                  {!isFloorStaff && !isComplimentary && (
+                    <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 12, paddingTop: 2 }}>
+                      {orderType === 'dine-in' && (
+                        <button
+                          type="button"
+                          onClick={() => { hapticTap('light'); setShowSplitBillModal(true); }}
+                          style={{ background: 'none', border: 'none', padding: 0, fontSize: 11, fontWeight: 700, color: 'var(--text-2)', textDecoration: 'underline', cursor: 'pointer' }}
+                        >
+                          Seat / Item Split →
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => { hapticTap('light'); handleCheckout(); }}
+                        style={{ background: 'none', border: 'none', padding: 0, fontSize: 11, fontWeight: 700, color: 'var(--accent-text)', textDecoration: 'underline', cursor: 'pointer' }}
+                      >
+                        Voucher / Credit / Change →
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
 
-              {/* Quick Addons Micro-Bar: Offers · Discount · Note · Split · Complimentary (NC) */}
+              {/* Quick Addons Micro-Bar: Offers · Discount · Tip · Note · Pack · Comp */}
               <div className="cart-addon-micro-bar">
                 {/* Offers Button or Active Offer Badge */}
                 {appliedOffer ? (
@@ -4516,6 +4630,43 @@ export default function POS() {
                   )
                 )}
 
+                {/* Tip Pill / Micro-Button (Inline Zero-Popup) */}
+                {!isFloorStaff && !isComplimentary && (
+                  tipAmount > 0 ? (
+                    <div
+                      className="cart-addon-micro-chip"
+                      id="pos-tip-chip"
+                      style={{ background: 'rgba(2, 132, 199, 0.12)', borderColor: 'rgba(2, 132, 199, 0.3)', color: '#0284c7' }}
+                    >
+                      <span
+                        onClick={() => setActiveAddon(activeAddon === 'tip' ? null : 'tip')}
+                        style={{ cursor: 'pointer' }}
+                        title="Click to edit tip"
+                      >
+                        Tip +{formatCurrency(tipAmount, currency)}
+                      </span>
+                      <button
+                        type="button"
+                        className="cart-addon-remove"
+                        onClick={() => { setTipAmount(0); if (activeAddon === 'tip') setActiveAddon(null); }}
+                        title="Remove tip"
+                      >
+                        <X size={10} />
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      id="pos-tip-btn"
+                      className={`cart-addon-micro-btn ${activeAddon === 'tip' ? 'active' : ''}`}
+                      onClick={() => setActiveAddon(activeAddon === 'tip' ? null : 'tip')}
+                      title="Add tip"
+                    >
+                      Tip
+                    </button>
+                  )
+                )}
+
                 {/* Note Pill / Micro-Button */}
                 {note ? (
                   <div className="cart-addon-micro-chip note-chip">
@@ -4543,19 +4694,6 @@ export default function POS() {
                     title="Add note"
                   >
                     Note
-                  </button>
-                )}
-
-                {/* Split Check Button (Dine-In only) */}
-                {orderType === 'dine-in' && (
-                  <button
-                    type="button"
-                    id="pos-split-check-btn"
-                    className="cart-addon-micro-btn cart-addon-micro-btn--split"
-                    onClick={() => { hapticTap('light'); setShowSplitBillModal(true); }}
-                    title="Split table bill by seat, fraction, or items"
-                  >
-                    Split
                   </button>
                 )}
 
@@ -4702,6 +4840,352 @@ export default function POS() {
                 </div>
               )}
 
+              {activeAddon === 'tip' && !isComplimentary && (
+                <div className="cart-inline-addon-drawer" style={{ padding: '10px', gap: 8 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' }}>
+                    <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-2)' }}>Add Tip</span>
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                      {[20, 50, 100, 200].map(amt => (
+                        <button
+                          key={amt}
+                          type="button"
+                          onClick={() => { setTipAmount(amt); setActiveAddon(null); }}
+                          style={{
+                            height: 36,
+                            padding: '0 10px',
+                            borderRadius: 8,
+                            fontSize: 12,
+                            fontWeight: 750,
+                            border: '1px solid var(--border)',
+                            background: Number(tipAmount) === amt ? '#0284c7' : 'var(--surface)',
+                            color: Number(tipAmount) === amt ? '#fff' : 'var(--text)',
+                            cursor: 'pointer',
+                            touchAction: 'manipulation'
+                          }}
+                        >
+                          +{formatCurrency(amt, currency).replace(/\.00$/, '')}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <input
+                      type="number"
+                      min="0"
+                      className="form-input"
+                      placeholder="Custom tip..."
+                      value={tipAmount || ''}
+                      onChange={e => setTipAmount(Math.max(0, Number(e.target.value) || 0))}
+                      style={{ height: 40, fontSize: 13.5, flex: 1, padding: '0 10px' }}
+                    />
+                    {tipAmount > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => { setTipAmount(0); setActiveAddon(null); }}
+                        style={{
+                          height: 40,
+                          padding: '0 10px',
+                          borderRadius: 9,
+                          border: '1px solid rgba(239, 68, 68, 0.35)',
+                          background: 'rgba(239, 68, 68, 0.1)',
+                          color: '#dc2626',
+                          fontSize: 12.5,
+                          fontWeight: 750,
+                          cursor: 'pointer',
+                          touchAction: 'manipulation'
+                        }}
+                      >
+                        Clear
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setActiveAddon(null)}
+                      style={{
+                        height: 40,
+                        padding: '0 14px',
+                        borderRadius: 9,
+                        border: 'none',
+                        background: '#0284c7',
+                        color: '#fff',
+                        fontSize: 13,
+                        fontWeight: 750,
+                        cursor: 'pointer',
+                        touchAction: 'manipulation'
+                      }}
+                    >
+                      Done
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {activeAddon === 'split' && !isComplimentary && (() => {
+                const splitDue = settledTotal > 0 ? remainingTotal : total;
+                const sp = getCartSplitState(splitDue);
+                const setLeg = (key, val) => {
+                  const clamped = Math.max(0, Math.round((Number(val) || 0) * 100) / 100);
+                  const str = clamped > 0 ? String(clamped) : '';
+                  if (key === 'cash') setCartSplitCash(str);
+                  if (key === 'upi') setCartSplitUpi(str);
+                  if (key === 'card') setCartSplitCard(str);
+                };
+                const fillBal = (key) => {
+                  const others = (key === 'cash' ? 0 : sp.cashVal) + (key === 'upi' ? 0 : sp.upiVal) + (key === 'card' ? 0 : sp.cardVal);
+                  setLeg(key, Math.max(0, Math.round((sp.due - others) * 100) / 100));
+                };
+                return (
+                  <div className="cart-inline-addon-drawer" data-testid="cart-inline-split-drawer" style={{ padding: '10px', gap: 8 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                      <div style={{ display: 'inline-flex', background: 'var(--surface)', padding: 2, borderRadius: 8, border: '1px solid var(--border)' }}>
+                        <button
+                          type="button"
+                          onClick={() => setCartSplitSubMode('mixed')}
+                          style={{
+                            height: 30,
+                            padding: '0 10px',
+                            borderRadius: 6,
+                            border: 'none',
+                            background: cartSplitSubMode === 'mixed' ? '#0f766e' : 'transparent',
+                            color: cartSplitSubMode === 'mixed' ? '#fff' : 'var(--text-2)',
+                            fontSize: 11.5,
+                            fontWeight: 800,
+                            cursor: 'pointer',
+                            touchAction: 'manipulation'
+                          }}
+                        >
+                          Mixed
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setCartSplitSubMode('equal')}
+                          style={{
+                            height: 30,
+                            padding: '0 10px',
+                            borderRadius: 6,
+                            border: 'none',
+                            background: cartSplitSubMode === 'equal' ? '#0f766e' : 'transparent',
+                            color: cartSplitSubMode === 'equal' ? '#fff' : 'var(--text-2)',
+                            fontSize: 11.5,
+                            fontWeight: 800,
+                            cursor: 'pointer',
+                            touchAction: 'manipulation'
+                          }}
+                        >
+                          Equal Ways
+                        </button>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setActiveAddon(null)}
+                        aria-label="Close split panel"
+                        style={{ height: 30, width: 30, borderRadius: 7, border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--text-2)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', touchAction: 'manipulation' }}
+                      >
+                        <X size={14} />
+                      </button>
+                    </div>
+
+                    {cartSplitSubMode === 'mixed' ? (
+                      <>
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 6 }}>
+                          {[
+                            { key: 'cash', label: 'Cash', color: '#10b981', val: cartSplitCash, setVal: setCartSplitCash },
+                            { key: 'upi', label: 'UPI', color: '#8b5cf6', val: cartSplitUpi, setVal: setCartSplitUpi },
+                            { key: 'card', label: 'Card', color: '#0284c7', val: cartSplitCard, setVal: setCartSplitCard },
+                          ].map(leg => (
+                            <div
+                              key={leg.key}
+                              style={{
+                                display: 'flex',
+                                flexDirection: 'column',
+                                gap: 4,
+                                padding: 6,
+                                borderRadius: 9,
+                                background: 'var(--surface)',
+                                border: cartSplitActiveLeg === leg.key ? `1.5px solid ${leg.color}` : '1px solid var(--border)',
+                              }}
+                            >
+                              <span style={{ fontSize: 11, fontWeight: 800, color: leg.color }}>{leg.label}</span>
+                              <input
+                                type="number"
+                                min="0"
+                                step="any"
+                                value={leg.val}
+                                onFocus={() => setCartSplitActiveLeg(leg.key)}
+                                onChange={(e) => { setCartSplitActiveLeg(leg.key); leg.setVal(e.target.value); }}
+                                placeholder="0"
+                                style={{
+                                  width: '100%',
+                                  height: 36,
+                                  borderRadius: 7,
+                                  border: '1px solid var(--border)',
+                                  background: 'var(--bg)',
+                                  color: 'var(--text)',
+                                  padding: '0 7px',
+                                  fontSize: 13.5,
+                                  fontWeight: 800,
+                                  fontVariantNumeric: 'tabular-nums',
+                                  boxSizing: 'border-box',
+                                }}
+                              />
+                              <button
+                                type="button"
+                                onClick={() => { setCartSplitActiveLeg(leg.key); fillBal(leg.key); }}
+                                style={{
+                                  height: 30,
+                                  borderRadius: 6,
+                                  border: '1px solid var(--border)',
+                                  background: 'var(--surface-2)',
+                                  color: leg.color,
+                                  fontSize: 10.5,
+                                  fontWeight: 800,
+                                  cursor: 'pointer',
+                                  touchAction: 'manipulation'
+                                }}
+                              >
+                                {sp.mixedRemaining > 0.01 ? `Put ${formatCurrency(sp.mixedRemaining, currency).replace(/\.00$/, '')}` : 'Balance'}
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' }}>
+                          <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                            {[100, 200, 500].map(chip => (
+                              <button
+                                key={chip}
+                                type="button"
+                                onClick={() => {
+                                  const cur = cartSplitActiveLeg === 'cash' ? sp.cashVal : cartSplitActiveLeg === 'upi' ? sp.upiVal : sp.cardVal;
+                                  setLeg(cartSplitActiveLeg, cur + chip);
+                                }}
+                                style={{ height: 32, padding: '0 8px', borderRadius: 7, border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--text)', fontSize: 11, fontWeight: 750, cursor: 'pointer', touchAction: 'manipulation' }}
+                              >
+                                +{currency}{chip}
+                              </button>
+                            ))}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const half = Math.round((sp.due / 2) * 100) / 100;
+                                const rem = Math.round((sp.due - half) * 100) / 100;
+                                setCartSplitCash(String(half));
+                                setCartSplitUpi(String(rem));
+                                setCartSplitCard('');
+                              }}
+                              style={{ height: 32, padding: '0 9px', borderRadius: 7, border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--text)', fontSize: 11, fontWeight: 750, cursor: 'pointer', touchAction: 'manipulation' }}
+                            >
+                              50/50
+                            </button>
+                            {(sp.mixedSum > 0) && (
+                              <button
+                                type="button"
+                                onClick={() => { setCartSplitCash(''); setCartSplitUpi(''); setCartSplitCard(''); }}
+                                style={{ height: 32, padding: '0 8px', borderRadius: 7, border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--text-2)', fontSize: 11, fontWeight: 700, cursor: 'pointer', touchAction: 'manipulation' }}
+                              >
+                                Clear
+                              </button>
+                            )}
+                          </div>
+                          <span style={{ fontSize: 11.5, fontWeight: 800, fontVariantNumeric: 'tabular-nums', color: sp.mixedReady ? '#10b981' : (sp.mixedRemaining < -0.01 ? '#ef4444' : '#d97706') }}>
+                            {sp.mixedReady ? 'Balanced ✓' : (sp.mixedRemaining > 0 ? `Left: ${formatCurrency(sp.mixedRemaining, currency)}` : `Over: ${formatCurrency(Math.abs(sp.mixedRemaining), currency)}`)}
+                          </span>
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 6 }}>
+                          {[2, 3, 4].map(cnt => {
+                            const each = Math.round((sp.due / cnt) * 100) / 100;
+                            const active = cartEqualCount === cnt;
+                            return (
+                              <button
+                                key={cnt}
+                                type="button"
+                                onClick={() => setCartEqualCount(cnt)}
+                                style={{
+                                  height: 40,
+                                  borderRadius: 8,
+                                  border: active ? '1.5px solid #0f766e' : '1px solid var(--border)',
+                                  background: active ? 'rgba(15, 118, 110, 0.14)' : 'var(--surface)',
+                                  color: active ? '#0f766e' : 'var(--text)',
+                                  display: 'flex',
+                                  flexDirection: 'column',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  fontSize: 11.5,
+                                  fontWeight: 800,
+                                  cursor: 'pointer',
+                                  touchAction: 'manipulation'
+                                }}
+                              >
+                                <span>{cnt} Ways</span>
+                                <span style={{ fontSize: 10, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>{formatCurrency(each, currency)}/ea</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                          {sp.equalShares.map((sh, idx) => (
+                            <div key={sh.guest} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, padding: '5px 8px', borderRadius: 8, background: 'var(--surface)', border: '1px solid var(--border)' }}>
+                              <span style={{ fontSize: 11.5, fontWeight: 750, fontVariantNumeric: 'tabular-nums' }}>
+                                G{sh.guest} · {formatCurrency(sh.amount, currency)}
+                              </span>
+                              <div style={{ display: 'inline-flex', gap: 4 }}>
+                                {['cash', 'upi', 'card'].map(m => (
+                                  <button
+                                    key={m}
+                                    type="button"
+                                    onClick={() => setCartEqualMethods(prev => prev.map((cur, i) => (i === idx ? m : cur)))}
+                                    style={{
+                                      height: 28,
+                                      padding: '0 8px',
+                                      borderRadius: 6,
+                                      border: sh.method === m ? 'none' : '1px solid var(--border)',
+                                      background: sh.method === m ? (m === 'cash' ? '#10b981' : m === 'upi' ? '#8b5cf6' : '#0284c7') : 'var(--surface-2)',
+                                      color: sh.method === m ? '#fff' : 'var(--text-2)',
+                                      fontSize: 10.5,
+                                      fontWeight: 800,
+                                      textTransform: 'uppercase',
+                                      cursor: 'pointer',
+                                      touchAction: 'manipulation'
+                                    }}
+                                  >
+                                    {m}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </>
+                    )}
+
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingTop: 2 }}>
+                      {orderType === 'dine-in' ? (
+                        <button
+                          type="button"
+                          onClick={() => { hapticTap('light'); setShowSplitBillModal(true); }}
+                          style={{ background: 'none', border: 'none', padding: 0, fontSize: 11, fontWeight: 700, color: 'var(--text-2)', textDecoration: 'underline', cursor: 'pointer' }}
+                        >
+                          By Seat / Item →
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => { hapticTap('light'); handleCheckout(); }}
+                          style={{ background: 'none', border: 'none', padding: 0, fontSize: 11, fontWeight: 700, color: 'var(--text-2)', textDecoration: 'underline', cursor: 'pointer' }}
+                        >
+                          Voucher / Credit →
+                        </button>
+                      )}
+                      <span style={{ fontSize: 11, color: 'var(--text-2)', fontWeight: 650 }}>
+                        {sp.isReady ? 'Ready — tap Pay below' : 'Match total to pay'}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })()}
+
               {activeAddon === 'note' && (
                 <div className="cart-inline-addon-drawer" style={{ padding: '10px', gap: 8 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -4818,13 +5302,14 @@ export default function POS() {
                   </span>
                 )}
               </div>
-              {/* Inline 1-Tap Payment Mode Strip (Zero Modal for Cash / Card / UPI; Split & Credit via More) */}
+              {/* Inline 1-Tap Payment Mode Strip (Zero Modal for Cash / Card / UPI / Split) */}
               {!isFloorStaff && !isComplimentary && (
                 <div className="cart-quick-pay-bar" role="radiogroup" aria-label="Payment Method">
                   {[
                     { key: 'cash', label: 'Cash' },
                     { key: 'card', label: 'Card' },
                     { key: 'upi', label: 'UPI' },
+                    { key: 'split', label: 'Split' },
                   ].map(pm => (
                     <button
                       key={pm.key}
@@ -4835,22 +5320,16 @@ export default function POS() {
                       onClick={() => {
                         hapticTap('light');
                         setQuickPayMethod(pm.key);
+                        if (pm.key === 'split') {
+                          setActiveAddon(prev => (prev === 'split' && quickPayMethod === 'split' ? null : 'split'));
+                        } else if (activeAddon === 'split') {
+                          setActiveAddon(null);
+                        }
                       }}
                     >
                       {pm.label}
                     </button>
                   ))}
-                  <button
-                    type="button"
-                    className="cart-quick-pay-btn is-more"
-                    onClick={() => {
-                      hapticTap('light');
-                      handleCheckout();
-                    }}
-                    title="Cash change calculator, Loyalty, Gift Card, or Credit (Due)"
-                  >
-                    More
-                  </button>
                 </div>
               )}
             </div>

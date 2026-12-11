@@ -32710,6 +32710,12 @@ html.dark .login-page .login-back-btn:hover,
   color: #ffffff;
 }
 
+.cart-quick-pay-btn.is-active.is-split {
+  background: #0f766e;
+  border-color: #0f766e;
+  color: #ffffff;
+}
+
 [data-theme="dark"] .cart-quick-pay-btn {
   background: #1e2330;
   border-color: rgba(255, 255, 255, 0.1);
@@ -32731,6 +32737,12 @@ html.dark .login-page .login-back-btn:hover,
 [data-theme="dark"] .cart-quick-pay-btn.is-active.is-upi {
   background: #7c3aed;
   border-color: #a78bfa;
+  color: #ffffff;
+}
+
+[data-theme="dark"] .cart-quick-pay-btn.is-active.is-split {
+  background: #0f766e;
+  border-color: #2dd4bf;
   color: #ffffff;
 }
 
