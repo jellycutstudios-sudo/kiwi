@@ -1,11 +1,12 @@
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { useOrderStore } from '../../stores/orderStore';
+import { useMenuStore } from '../../stores/menuStore';
 import { useAuthStore } from '../../stores/authStore';
 import { useOfflineQueueStore } from '../../stores/offlineQueueStore';
 import { useTableStore } from '../../stores/tableStore';
 import { formatCurrency } from '../../utils/formatCurrency';
 import { printReceipt } from '../../utils/print';
-import { splitItemModifiersForBill } from '../../utils/taxUtils';
+import { splitItemModifiersForBill, calculateBillSummary } from '../../utils/taxUtils';
 import { sendWhatsAppReceipt } from '../../services/whatsappService';
 import { getOrderElapsedSeconds, getOrderTimestampMs, formatElapsedMinutes } from '../../utils/timezoneUtils';
 import { collection, query, where, getDocs, orderBy, limit, doc, updateDoc } from 'firebase/firestore';
@@ -14,7 +15,7 @@ import {
   X, ArrowLeft, Printer, Check, ShoppingBag, Utensils, Clock, Zap, Search,
   Edit2, Bell, FileText, Globe, CreditCard, CheckCircle2, XCircle,
   ChevronDown, ChevronUp, LayoutList, LayoutGrid, Columns2, MessageCircle, AlertTriangle, AlertCircle, Armchair,
-  Bike, MapPin, Phone, ChefHat, Trash2, Plus, Smartphone, Split
+  Bike, MapPin, Phone, ChefHat, Trash2, Plus, Smartphone, Split, Tag, HeartHandshake
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 
@@ -204,6 +205,13 @@ export default function ActiveOrdersModal({
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [settlingId, setSettlingId] = useState(null);
+  const [inlineTool, setInlineTool] = useState(null); // null | 'discount' | 'split'
+  const [inlineDiscMode, setInlineDiscMode] = useState('percent');
+  const [inlineDiscInput, setInlineDiscInput] = useState('');
+  const [inlineTipInput, setInlineTipInput] = useState('');
+  const [splitCashInput, setSplitCashInput] = useState('');
+  const [splitUpiInput, setSplitUpiInput] = useState('');
+  const [splitCardInput, setSplitCardInput] = useState('');
   const [expandedOrderIds, setExpandedOrderIds] = useState(new Set());
   const [layoutCols, setLayoutCols] = useState('2');
   const [autoPrintOnSettle, setAutoPrintOnSettle] = useState(() => {
@@ -611,13 +619,18 @@ export default function ActiveOrdersModal({
     }
   };
 
-  const handleQuickSettle = async (order, method = 'cash', shouldPrint = !order.billPrinted) => {
+  const handleQuickSettle = async (order, method = 'cash', shouldPrint = !order.billPrinted, additionalFields = null) => {
     if (settlingId) return;
     setSettlingId(order.id);
-    const normalizedMethod = method === 'upi' ? 'upi' : method === 'card' ? 'card' : 'cash';
-    const methodLabel = normalizedMethod === 'upi' ? 'UPI' : normalizedMethod === 'card' ? 'Card' : 'Cash';
+    const normalizedMethod = method === 'upi' ? 'upi' : method === 'card' ? 'card' : method === 'split' ? 'split' : 'cash';
+    const methodLabel = normalizedMethod === 'upi' ? 'UPI' : normalizedMethod === 'card' ? 'Card' : normalizedMethod === 'split' ? 'Split' : 'Cash';
+    const hasAdditional = Boolean(additionalFields && Object.keys(additionalFields).length > 0);
     try {
-      await settleOrder(restaurant.id, order.id, normalizedMethod, order.total);
+      if (hasAdditional) {
+        await settleOrder(restaurant.id, order.id, normalizedMethod, order.total, additionalFields);
+      } else {
+        await settleOrder(restaurant.id, order.id, normalizedMethod, order.total);
+      }
       if (order.tableId) {
         useTableStore.getState()?.freeTable?.(restaurant.id, order.tableId);
       }
@@ -626,6 +639,7 @@ export default function ActiveOrdersModal({
       const settledOrder = {
         ...order,
         paymentMethod: normalizedMethod,
+        ...(hasAdditional ? additionalFields : {}),
         paid: true,
         ...(shouldPrint ? { billPrinted: true } : {}),
         status: keepInKitchen ? order.status : 'billed',
@@ -634,6 +648,7 @@ export default function ActiveOrdersModal({
       };
       setHistoryOrders(prev => [settledOrder, ...prev.filter(o => o.id !== order.id)]);
       setSelectedOrderId(prev => (prev === order.id ? null : prev));
+      setInlineTool(null);
       setMobileDetailOpen(false);
 
       // Auto-dispatch WhatsApp digital receipt if enabled and customer phone is present
@@ -666,7 +681,7 @@ export default function ActiveOrdersModal({
         setTimeout(() => {
           printReceipt({
             restaurant,
-            order: { ...order, paymentMethod: normalizedMethod },
+            order: { ...order, paymentMethod: normalizedMethod, ...(hasAdditional ? additionalFields : {}) },
             items: order.items || [],
             taxInfo: order.taxInfo,
             staffName,
@@ -684,6 +699,87 @@ export default function ActiveOrdersModal({
 
   const handleQuickCashSettle = (order, shouldPrint = !order.billPrinted) =>
     handleQuickSettle(order, 'cash', shouldPrint);
+
+  const openInlineAdjust = (order, tool) => {
+    if (!order) return;
+    if (inlineTool === tool && selectedOrderId === order.id) {
+      setInlineTool(null);
+      return;
+    }
+    setInlineDiscMode(order.discountType || 'percent');
+    setInlineDiscInput(Number(order.discount) > 0 ? String(order.discount) : '');
+    setInlineTipInput(Number(order.tipAmount) > 0 ? String(order.tipAmount) : '');
+    setSplitCashInput('');
+    setSplitUpiInput('');
+    setSplitCardInput('');
+    setInlineTool(tool);
+  };
+
+  const handleApplyOrderAdjustment = async (order, { nextDiscount, nextDiscountType, nextTipAmount }) => {
+    if (!order?.id || !restaurant?.id) return;
+    const discVal = nextDiscount !== undefined ? Math.max(0, Number(nextDiscount) || 0) : (Number(order.discount) || 0);
+    const discType = nextDiscountType || order.discountType || 'fixed';
+    const tipVal = nextTipAmount !== undefined ? Math.max(0, Math.round((Number(nextTipAmount) || 0) * 100) / 100) : (Number(order.tipAmount) || 0);
+
+    const cats = useMenuStore.getState().categories || [];
+    const categoriesMap = Object.fromEntries(cats.map(c => [c.id, c]));
+    const promoAmt = Number(order.appliedOffer?.discountAmount || order.promoDiscount) || 0;
+
+    const bill = calculateBillSummary({
+      items: order.items || [],
+      categoriesMap,
+      restaurant,
+      orderType: order.type || 'dine-in',
+      discount: discVal,
+      discountType: discType,
+      promoDiscount: promoAmt,
+      pointsDiscount: Number(order.pointsDiscount) || 0,
+      isComplimentary: Boolean(order.isComplimentary),
+      packagingWaived: Boolean(order.packagingWaived),
+      tipAmount: tipVal,
+      giftCardDeduction: Number(order.giftCardDeduction) || 0,
+    });
+
+    const totalChanged = Math.abs((Number(order.total) || 0) - bill.total) > 0.01;
+    const nowIso = new Date().toISOString();
+    const patch = {
+      discount: discVal,
+      discountType: discType,
+      discountAmount: bill.discountAmount,
+      subtotal: bill.subtotal,
+      serviceChargeAmount: bill.serviceChargeAmount,
+      packagingAmount: bill.packagingAmount,
+      taxInfo: bill.taxInfo,
+      taxTotal: bill.taxTotal,
+      rawTotal: bill.rawTotal,
+      roundOffAmount: bill.roundOffAmount,
+      tipAmount: tipVal,
+      total: bill.total,
+      ...(totalChanged ? { billPrinted: false } : {}),
+      updatedAt: nowIso,
+    };
+
+    try {
+      useOrderStore.getState().patchActiveOrder?.(order.id, patch);
+      const isOfflineOrder = typeof order.id === 'string' && order.id.startsWith('offline_');
+      const isSandboxOrder = String(order.id).startsWith('sandbox_');
+      if (!isOfflineOrder && !isSandboxOrder && !restaurant?.localStorageOnly && typeof navigator !== 'undefined' && navigator.onLine) {
+        await useAuthStore.getState().ensureAnonymousAuth?.();
+        await updateDoc(doc(db, 'restaurants', restaurant.id, 'orders', order.id), {
+          ...patch,
+          updatedAt: nowIso,
+        });
+      }
+      toast.success(
+        nextTipAmount !== undefined && nextDiscount === undefined
+          ? (tipVal > 0 ? 'Tip updated ✓' : 'Tip removed')
+          : (discVal > 0 ? 'Discount applied ✓' : 'Discount removed'),
+        { id: 'pos-action' }
+      );
+    } catch (err) {
+      toast.error('Could not update order: ' + (err?.message || 'Error'));
+    }
+  };
 
   const handleWhatsAppResend = (order) => {
     const custPhone = order.customerPhone || order.customer?.phone;
@@ -1287,6 +1383,7 @@ export default function ActiveOrdersModal({
                                 setSelectedOrderId(order.id);
                                 setMobileDetailOpen(true);
                                 setConfirmVoidId(null);
+                                setInlineTool(null);
                               }}
                               className={`orders-split-row ${isSelected ? 'is-selected' : ''}`}
                             >
@@ -1438,6 +1535,22 @@ export default function ActiveOrdersModal({
                                   }}>
                                     {needsApproval ? 'Needs Approval' : isReady ? 'Ready' : isServed ? 'Served' : 'In Kitchen'}
                                   </span>
+                                  {selectedOrder.billPrinted && (
+                                    <span style={{
+                                      fontSize: 11,
+                                      fontWeight: 750,
+                                      padding: '2px 8px',
+                                      borderRadius: 6,
+                                      background: 'rgba(2, 132, 199, 0.14)',
+                                      color: '#0284c7',
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      gap: 3,
+                                      flexShrink: 0,
+                                    }}>
+                                      <Check size={10} strokeWidth={2.8} /> Printed
+                                    </span>
+                                  )}
                                 </div>
                                 <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexShrink: 0, flexWrap: 'wrap' }}>
                                   {!isConfirmingVoid && (
@@ -1446,7 +1559,8 @@ export default function ActiveOrdersModal({
                                         type="button"
                                         onClick={() => handlePrint(selectedOrder)}
                                         className="orders-btn-bill"
-                                        aria-label={selectedOrder.billPrinted ? 'Bill printed' : 'Print Bill'}
+                                        aria-label={selectedOrder.billPrinted ? 'Bill printed — tap to reprint' : 'Print Bill'}
+                                        title={selectedOrder.billPrinted ? 'Bill already printed — tap to print another copy' : 'Print Customer Bill'}
                                         style={{
                                           height: 44,
                                           padding: '0 14px',
@@ -1457,14 +1571,14 @@ export default function ActiveOrdersModal({
                                           alignItems: 'center',
                                           gap: 6,
                                           cursor: 'pointer',
-                                          background: selectedOrder.billPrinted ? 'rgba(2, 132, 199, 0.14)' : 'var(--color-fill)',
+                                          background: 'var(--color-fill)',
                                           border: '1px solid var(--border-default)',
-                                          color: selectedOrder.billPrinted ? '#0284c7' : 'var(--color-label)',
+                                          color: 'var(--color-label)',
                                           touchAction: 'manipulation'
                                         }}
                                       >
-                                        {selectedOrder.billPrinted ? <Check size={15} strokeWidth={2.5} /> : <Printer size={15} />}
-                                        <span>{selectedOrder.billPrinted ? 'Printed' : (isFloorStaff ? 'Print Pre-Bill' : 'Print Bill')}</span>
+                                        <Printer size={15} />
+                                        <span>{selectedOrder.billPrinted ? 'Reprint' : (isFloorStaff ? 'Print Pre-Bill' : 'Print Bill')}</span>
                                       </button>
                                       {onLoadOrderToCart && (
                                         <button
@@ -1552,6 +1666,459 @@ export default function ActiveOrdersModal({
                               {renderOrderItemRows(selectedOrder.items, currency)}
                             </div>
 
+                            {/* Inline Zero-Popup Discount, Tip & Split Panel */}
+                            {!isFloorStaff && isUnpaid && (inlineTool === 'discount' || inlineTool === 'split') && (() => {
+                              const orderTotal = Math.round((Number(selectedOrder.total) || 0) * 100) / 100;
+                              const cashVal = Math.max(0, Math.round((parseFloat(splitCashInput) || 0) * 100) / 100);
+                              const upiVal = Math.max(0, Math.round((parseFloat(splitUpiInput) || 0) * 100) / 100);
+                              const cardVal = Math.max(0, Math.round((parseFloat(splitCardInput) || 0) * 100) / 100);
+                              const splitSum = Math.round((cashVal + upiVal + cardVal) * 100) / 100;
+                              const remaining = Math.round((orderTotal - splitSum) * 100) / 100;
+                              const splitReady = orderTotal > 0 && Math.abs(remaining) < 0.01;
+                              const discPresets = inlineDiscMode === 'percent' ? [5, 10, 15, 20] : [50, 100, 200, 500];
+
+                              const fillRemainderFor = (targetKey) => {
+                                const othersSum = (targetKey === 'cash' ? 0 : cashVal)
+                                  + (targetKey === 'upi' ? 0 : upiVal)
+                                  + (targetKey === 'card' ? 0 : cardVal);
+                                const bal = Math.max(0, Math.round((orderTotal - othersSum) * 100) / 100);
+                                const str = bal > 0 ? String(bal) : '';
+                                if (targetKey === 'cash') setSplitCashInput(str);
+                                if (targetKey === 'upi') setSplitUpiInput(str);
+                                if (targetKey === 'card') setSplitCardInput(str);
+                              };
+
+                              return (
+                                <div style={{
+                                  borderTop: '1px solid var(--color-separator)',
+                                  background: 'var(--color-bg-elevated)',
+                                  padding: '12px 16px',
+                                  display: 'flex',
+                                  flexDirection: 'column',
+                                  gap: 10,
+                                  flexShrink: 0,
+                                }}>
+                                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                                    <div style={{ display: 'inline-flex', background: 'var(--color-fill)', borderRadius: 8, padding: 2, gap: 2 }}>
+                                      <button
+                                        type="button"
+                                        onClick={() => setInlineTool('discount')}
+                                        style={{
+                                          height: 30,
+                                          padding: '0 10px',
+                                          borderRadius: 6,
+                                          border: 'none',
+                                          fontSize: 12,
+                                          fontWeight: 750,
+                                          cursor: 'pointer',
+                                          background: inlineTool === 'discount' ? 'var(--color-card, #ffffff)' : 'transparent',
+                                          color: inlineTool === 'discount' ? 'var(--color-label)' : 'var(--color-label-secondary)',
+                                          display: 'inline-flex',
+                                          alignItems: 'center',
+                                          gap: 4,
+                                        }}
+                                      >
+                                        <Tag size={12} /> Discount &amp; Tip
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => setInlineTool('split')}
+                                        style={{
+                                          height: 30,
+                                          padding: '0 10px',
+                                          borderRadius: 6,
+                                          border: 'none',
+                                          fontSize: 12,
+                                          fontWeight: 750,
+                                          cursor: 'pointer',
+                                          background: inlineTool === 'split' ? 'var(--color-card, #ffffff)' : 'transparent',
+                                          color: inlineTool === 'split' ? '#0284c7' : 'var(--color-label-secondary)',
+                                          display: 'inline-flex',
+                                          alignItems: 'center',
+                                          gap: 4,
+                                        }}
+                                      >
+                                        <Split size={12} /> Split Payment
+                                      </button>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() => setInlineTool(null)}
+                                      aria-label="Close options"
+                                      style={{
+                                        width: 28,
+                                        height: 28,
+                                        borderRadius: 8,
+                                        border: '1px solid var(--border-default)',
+                                        background: 'var(--color-fill)',
+                                        color: 'var(--color-label-secondary)',
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
+                                        cursor: 'pointer',
+                                      }}
+                                    >
+                                      <X size={14} />
+                                    </button>
+                                  </div>
+
+                                  {inlineTool === 'discount' && (
+                                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                                        <div style={{ display: 'inline-flex', background: 'var(--color-fill)', borderRadius: 8, padding: 2 }}>
+                                          {['percent', 'fixed'].map(mode => (
+                                            <button
+                                              key={mode}
+                                              type="button"
+                                              onClick={() => setInlineDiscMode(mode)}
+                                              style={{
+                                                height: 28,
+                                                padding: '0 9px',
+                                                borderRadius: 6,
+                                                border: 'none',
+                                                fontSize: 12,
+                                                fontWeight: 750,
+                                                cursor: 'pointer',
+                                                background: inlineDiscMode === mode ? '#0284c7' : 'transparent',
+                                                color: inlineDiscMode === mode ? '#fff' : 'var(--color-label-secondary)',
+                                              }}
+                                            >
+                                              {mode === 'percent' ? '%' : currency}
+                                            </button>
+                                          ))}
+                                        </div>
+                                        {discPresets.map(val => {
+                                          const active = selectedOrder.discountType === inlineDiscMode && Math.abs((Number(selectedOrder.discount) || 0) - val) < 0.01;
+                                          return (
+                                            <button
+                                              key={val}
+                                              type="button"
+                                              onClick={() => {
+                                                setInlineDiscInput(String(val));
+                                                handleApplyOrderAdjustment(selectedOrder, { nextDiscount: val, nextDiscountType: inlineDiscMode });
+                                              }}
+                                              style={{
+                                                height: 32,
+                                                padding: '0 10px',
+                                                borderRadius: 8,
+                                                border: active ? '1px solid #10b981' : '1px solid var(--border-default)',
+                                                background: active ? 'rgba(16, 185, 129, 0.14)' : 'var(--color-fill)',
+                                                color: active ? '#10b981' : 'var(--color-label)',
+                                                fontSize: 12,
+                                                fontWeight: 700,
+                                                cursor: 'pointer',
+                                              }}
+                                            >
+                                              {inlineDiscMode === 'percent' ? `${val}%` : `${currency}${val}`}
+                                            </button>
+                                          );
+                                        })}
+                                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4, marginLeft: 'auto' }}>
+                                          <input
+                                            type="number"
+                                            min="0"
+                                            step="any"
+                                            placeholder={inlineDiscMode === 'percent' ? '% off' : 'Amt'}
+                                            value={inlineDiscInput}
+                                            onChange={e => setInlineDiscInput(e.target.value)}
+                                            style={{
+                                              width: 72,
+                                              height: 32,
+                                              padding: '0 8px',
+                                              borderRadius: 8,
+                                              border: '1px solid var(--border-default)',
+                                              background: 'var(--color-bg)',
+                                              color: 'var(--color-label)',
+                                              fontSize: 12.5,
+                                              fontWeight: 700,
+                                            }}
+                                          />
+                                          <button
+                                            type="button"
+                                            onClick={() => handleApplyOrderAdjustment(selectedOrder, {
+                                              nextDiscount: Math.max(0, parseFloat(inlineDiscInput) || 0),
+                                              nextDiscountType: inlineDiscMode,
+                                            })}
+                                            style={{
+                                              height: 32,
+                                              padding: '0 10px',
+                                              borderRadius: 8,
+                                              border: 'none',
+                                              background: '#0284c7',
+                                              color: '#fff',
+                                              fontSize: 12,
+                                              fontWeight: 750,
+                                              cursor: 'pointer',
+                                            }}
+                                          >
+                                            Apply
+                                          </button>
+                                          {Number(selectedOrder.discountAmount) > 0 && (
+                                            <button
+                                              type="button"
+                                              onClick={() => {
+                                                setInlineDiscInput('');
+                                                handleApplyOrderAdjustment(selectedOrder, { nextDiscount: 0, nextDiscountType: 'fixed' });
+                                              }}
+                                              style={{
+                                                height: 32,
+                                                padding: '0 8px',
+                                                borderRadius: 8,
+                                                border: '1px solid rgba(239, 68, 68, 0.3)',
+                                                background: 'rgba(239, 68, 68, 0.1)',
+                                                color: '#ef4444',
+                                                fontSize: 12,
+                                                fontWeight: 700,
+                                                cursor: 'pointer',
+                                              }}
+                                            >
+                                              Clear
+                                            </button>
+                                          )}
+                                        </div>
+                                      </div>
+
+                                      {/* Quick Tip Row */}
+                                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', paddingTop: 4, borderTop: '1px dashed var(--color-separator)' }}>
+                                        <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--color-label-secondary)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                                          <HeartHandshake size={12} color="#10b981" /> Tip
+                                        </span>
+                                        {[20, 50, 100].map(tipVal => {
+                                          const active = Math.abs((Number(selectedOrder.tipAmount) || 0) - tipVal) < 0.01;
+                                          return (
+                                            <button
+                                              key={tipVal}
+                                              type="button"
+                                              onClick={() => {
+                                                setInlineTipInput(String(tipVal));
+                                                handleApplyOrderAdjustment(selectedOrder, { nextTipAmount: tipVal });
+                                              }}
+                                              style={{
+                                                height: 30,
+                                                padding: '0 9px',
+                                                borderRadius: 7,
+                                                border: active ? '1px solid #10b981' : '1px solid var(--border-default)',
+                                                background: active ? 'rgba(16, 185, 129, 0.14)' : 'var(--color-fill)',
+                                                color: active ? '#10b981' : 'var(--color-label)',
+                                                fontSize: 11.5,
+                                                fontWeight: 700,
+                                                cursor: 'pointer',
+                                              }}
+                                            >
+                                              +{currency}{tipVal}
+                                            </button>
+                                          );
+                                        })}
+                                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4, marginLeft: 'auto' }}>
+                                          <input
+                                            type="number"
+                                            min="0"
+                                            step="any"
+                                            placeholder="Tip"
+                                            value={inlineTipInput}
+                                            onChange={e => setInlineTipInput(e.target.value)}
+                                            style={{
+                                              width: 68,
+                                              height: 30,
+                                              padding: '0 8px',
+                                              borderRadius: 7,
+                                              border: '1px solid var(--border-default)',
+                                              background: 'var(--color-bg)',
+                                              color: 'var(--color-label)',
+                                              fontSize: 12,
+                                              fontWeight: 700,
+                                            }}
+                                          />
+                                          <button
+                                            type="button"
+                                            onClick={() => handleApplyOrderAdjustment(selectedOrder, { nextTipAmount: Math.max(0, parseFloat(inlineTipInput) || 0) })}
+                                            style={{
+                                              height: 30,
+                                              padding: '0 9px',
+                                              borderRadius: 7,
+                                              border: 'none',
+                                              background: 'var(--color-fill)',
+                                              color: 'var(--color-label)',
+                                              fontSize: 11.5,
+                                              fontWeight: 700,
+                                              cursor: 'pointer',
+                                            }}
+                                          >
+                                            Set
+                                          </button>
+                                          {Number(selectedOrder.tipAmount) > 0 && (
+                                            <button
+                                              type="button"
+                                              onClick={() => {
+                                                setInlineTipInput('');
+                                                handleApplyOrderAdjustment(selectedOrder, { nextTipAmount: 0 });
+                                              }}
+                                              style={{
+                                                height: 30,
+                                                padding: '0 8px',
+                                                borderRadius: 7,
+                                                border: 'none',
+                                                background: 'rgba(239, 68, 68, 0.1)',
+                                                color: '#ef4444',
+                                                fontSize: 11.5,
+                                                fontWeight: 700,
+                                                cursor: 'pointer',
+                                              }}
+                                            >
+                                              ×
+                                            </button>
+                                          )}
+                                        </div>
+                                      </div>
+                                    </div>
+                                  )}
+
+                                  {inlineTool === 'split' && (
+                                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8 }}>
+                                        {[
+                                          { key: 'cash', label: 'Cash', val: splitCashInput, setter: setSplitCashInput, color: '#10b981' },
+                                          { key: 'upi', label: 'UPI', val: splitUpiInput, setter: setSplitUpiInput, color: '#7c3aed' },
+                                          { key: 'card', label: 'Card', val: splitCardInput, setter: setSplitCardInput, color: '#0284c7' },
+                                        ].map(leg => (
+                                          <div key={leg.key} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11, fontWeight: 750, color: leg.color }}>
+                                              <span>{leg.label}</span>
+                                              {remaining > 0.01 && (
+                                                <button
+                                                  type="button"
+                                                  onClick={() => fillRemainderFor(leg.key)}
+                                                  style={{
+                                                    border: 'none',
+                                                    background: 'transparent',
+                                                    color: leg.color,
+                                                    fontSize: 10.5,
+                                                    fontWeight: 800,
+                                                    cursor: 'pointer',
+                                                    padding: 0,
+                                                  }}
+                                                >
+                                                  Fill {formatCurrency(remaining, currency)}
+                                                </button>
+                                              )}
+                                            </div>
+                                            <input
+                                              type="number"
+                                              min="0"
+                                              step="any"
+                                              placeholder="0"
+                                              value={leg.val}
+                                              onChange={e => leg.setter(e.target.value)}
+                                              style={{
+                                                width: '100%',
+                                                height: 36,
+                                                padding: '0 8px',
+                                                borderRadius: 8,
+                                                border: '1px solid var(--border-default)',
+                                                background: 'var(--color-bg)',
+                                                color: 'var(--color-label)',
+                                                fontSize: 13.5,
+                                                fontWeight: 800,
+                                                boxSizing: 'border-box',
+                                              }}
+                                            />
+                                          </div>
+                                        ))}
+                                      </div>
+
+                                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 11.5 }}>
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              const half = Math.round((orderTotal / 2) * 100) / 100;
+                                              setSplitCashInput(String(half));
+                                              setSplitUpiInput(String(Math.round((orderTotal - half) * 100) / 100));
+                                              setSplitCardInput('');
+                                            }}
+                                            style={{
+                                              height: 30,
+                                              padding: '0 9px',
+                                              borderRadius: 7,
+                                              border: '1px solid var(--border-default)',
+                                              background: 'var(--color-fill)',
+                                              color: 'var(--color-label-secondary)',
+                                              fontSize: 11.5,
+                                              fontWeight: 700,
+                                              cursor: 'pointer',
+                                            }}
+                                          >
+                                            50/50 Cash+UPI
+                                          </button>
+                                          <span style={{ fontWeight: 700, color: Math.abs(remaining) < 0.01 ? '#10b981' : '#f59e0b' }}>
+                                            {Math.abs(remaining) < 0.01
+                                              ? 'Ready to settle'
+                                              : remaining > 0
+                                                ? `Remaining: ${formatCurrency(remaining, currency)}`
+                                                : `Over by ${formatCurrency(Math.abs(remaining), currency)}`}
+                                          </span>
+                                        </div>
+
+                                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, marginLeft: 'auto' }}>
+                                          {onOpenPayment && (
+                                            <button
+                                              type="button"
+                                              onClick={() => {
+                                                onLoadOrderToCart?.(selectedOrder);
+                                                onClose();
+                                                onOpenPayment({ defaultMethod: 'split', returnToOrders: true });
+                                              }}
+                                              style={{
+                                                border: 'none',
+                                                background: 'transparent',
+                                                color: 'var(--color-label-secondary)',
+                                                fontSize: 11.5,
+                                                fontWeight: 650,
+                                                cursor: 'pointer',
+                                                textDecoration: 'underline',
+                                              }}
+                                            >
+                                              Seat Split / Voucher →
+                                            </button>
+                                          )}
+                                          <button
+                                            type="button"
+                                            disabled={!splitReady || settlingId === selectedOrder.id}
+                                            onClick={() => {
+                                              const legs = [
+                                                ...(cashVal > 0 ? [{ method: 'cash', amount: cashVal }] : []),
+                                                ...(upiVal > 0 ? [{ method: 'upi', amount: upiVal }] : []),
+                                                ...(cardVal > 0 ? [{ method: 'card', amount: cardVal }] : []),
+                                              ];
+                                              handleQuickSettle(
+                                                selectedOrder,
+                                                'split',
+                                                autoPrintOnSettle ? !selectedOrder.billPrinted : false,
+                                                { splitPayments: legs }
+                                              );
+                                            }}
+                                            style={{
+                                              height: 36,
+                                              padding: '0 14px',
+                                              borderRadius: 9,
+                                              border: 'none',
+                                              background: splitReady ? '#10b981' : 'var(--color-fill)',
+                                              color: splitReady ? '#ffffff' : 'var(--color-label-secondary)',
+                                              fontSize: 12.5,
+                                              fontWeight: 800,
+                                              cursor: splitReady ? 'pointer' : 'not-allowed',
+                                            }}
+                                          >
+                                            Complete Split · {formatCurrency(orderTotal, currency)}
+                                          </button>
+                                        </div>
+                                      </div>
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })()}
+
                             {/* Pinned Financial Summary directly above Action Dock */}
                             <div style={{
                               padding: '10px 16px',
@@ -1564,14 +2131,51 @@ export default function ActiveOrdersModal({
                               color: 'var(--color-label-secondary)',
                               flexShrink: 0
                             }}>
-                              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                                <span>Subtotal</span>
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                                  <span>Subtotal</span>
+                                  {!isFloorStaff && isUnpaid && (
+                                    <button
+                                      type="button"
+                                      onClick={() => openInlineAdjust(selectedOrder, 'discount')}
+                                      style={{
+                                        height: 24,
+                                        padding: '0 8px',
+                                        borderRadius: 6,
+                                        border: inlineTool === 'discount' || Number(selectedOrder.discountAmount) > 0
+                                          ? '1px solid rgba(16, 185, 129, 0.4)'
+                                          : '1px solid var(--border-default)',
+                                        background: inlineTool === 'discount' || Number(selectedOrder.discountAmount) > 0
+                                          ? 'rgba(16, 185, 129, 0.12)'
+                                          : 'var(--color-fill)',
+                                        color: inlineTool === 'discount' || Number(selectedOrder.discountAmount) > 0
+                                          ? '#10b981'
+                                          : 'var(--color-label-secondary)',
+                                        fontSize: 11,
+                                        fontWeight: 750,
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: 4,
+                                        cursor: 'pointer',
+                                      }}
+                                    >
+                                      <Tag size={10} />
+                                      <span>{Number(selectedOrder.discountAmount) > 0 ? 'Edit Disc / Tip' : '+ Discount / Tip'}</span>
+                                    </button>
+                                  )}
+                                </div>
                                 <span>{formatCurrency(selectedOrder.subtotal ?? selectedOrder.total ?? 0, currency)}</span>
                               </div>
                               {Number(selectedOrder.discountAmount) > 0 && (
                                 <div style={{ display: 'flex', justifyContent: 'space-between', color: '#10b981' }}>
                                   <span>Discount</span>
                                   <span>-{formatCurrency(selectedOrder.discountAmount, currency)}</span>
+                                </div>
+                              )}
+                              {Number(selectedOrder.tipAmount) > 0 && (
+                                <div style={{ display: 'flex', justifyContent: 'space-between', color: '#10b981' }}>
+                                  <span>Tip</span>
+                                  <span>+{formatCurrency(selectedOrder.tipAmount, currency)}</span>
                                 </div>
                               )}
                               {Number(selectedOrder.packagingAmount) > 0 && (
@@ -1718,39 +2322,33 @@ export default function ActiveOrdersModal({
                                     <Zap size={15} fill="#fff" /> Cash Paid
                                   </button>
 
-                                  {onOpenPayment && (
-                                    <button
-                                      type="button"
-                                      className="orders-btn-split-more"
-                                      aria-label="Split, Discount & More Options"
-                                      onClick={() => {
-                                        onLoadOrderToCart?.(selectedOrder);
-                                        onClose();
-                                        onOpenPayment({ defaultMethod: 'split', returnToOrders: true });
-                                      }}
-                                      style={{
-                                        flex: 0.9,
-                                        height: 46,
-                                        padding: '0 12px',
-                                        borderRadius: 11,
-                                        fontSize: 13,
-                                        fontWeight: 750,
-                                        display: 'inline-flex',
-                                        alignItems: 'center',
-                                        justifyContent: 'center',
-                                        gap: 5,
-                                        cursor: 'pointer',
-                                        background: 'var(--color-fill)',
-                                        border: '1px solid var(--border-default)',
-                                        color: 'var(--color-label)',
-                                        whiteSpace: 'nowrap',
-                                        touchAction: 'manipulation'
-                                      }}
-                                      title="Split Bill, Discount, Tip, Voucher, Loyalty & Credit"
-                                    >
-                                      <Split size={14} /> Split / More
-                                    </button>
-                                  )}
+                                  <button
+                                    type="button"
+                                    className="orders-btn-split-more"
+                                    aria-label="Split, Discount & More Options"
+                                    onClick={() => openInlineAdjust(selectedOrder, 'split')}
+                                    style={{
+                                      flex: 0.9,
+                                      height: 46,
+                                      padding: '0 12px',
+                                      borderRadius: 11,
+                                      fontSize: 13,
+                                      fontWeight: 750,
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      justifyContent: 'center',
+                                      gap: 5,
+                                      cursor: 'pointer',
+                                      background: inlineTool === 'split' ? 'rgba(2, 132, 199, 0.14)' : 'var(--color-fill)',
+                                      border: inlineTool === 'split' ? '1px solid rgba(2, 132, 199, 0.35)' : '1px solid var(--border-default)',
+                                      color: inlineTool === 'split' ? '#0284c7' : 'var(--color-label)',
+                                      whiteSpace: 'nowrap',
+                                      touchAction: 'manipulation'
+                                    }}
+                                    title="Split Cash / UPI / Card inline without popup"
+                                  >
+                                    <Split size={14} /> Split
+                                  </button>
                                 </>
                               )}
                               {(!isFloorStaff && !isUnpaid && ['pending', 'preparing', 'ready', 'served'].includes(selectedOrder.status)) && (
@@ -2037,24 +2635,24 @@ export default function ActiveOrdersModal({
                                       type="button"
                                       onClick={() => handlePrint(order)}
                                       className="orders-btn-bill"
-                                      aria-label={order.billPrinted ? 'Bill printed' : 'Print Bill'}
+                                      aria-label={order.billPrinted ? 'Bill printed — tap to reprint' : 'Print Bill'}
                                       style={{
                                         width: 42,
                                         height: 40,
                                         padding: 0,
                                         borderRadius: 9,
-                                        background: order.billPrinted ? 'rgba(56, 189, 248, 0.14)' : 'var(--color-fill)',
-                                        border: order.billPrinted ? '1px solid rgba(56, 189, 248, 0.4)' : '1px solid var(--color-separator)',
-                                        color: order.billPrinted ? '#0284c7' : 'var(--color-label)',
+                                        background: 'var(--color-fill)',
+                                        border: '1px solid var(--color-separator)',
+                                        color: 'var(--color-label)',
                                         display: 'inline-flex',
                                         alignItems: 'center',
                                         justifyContent: 'center',
                                         cursor: 'pointer',
                                         touchAction: 'manipulation'
                                       }}
-                                      title={order.billPrinted ? "Bill already printed. Tap to reprint bill." : "Print Customer Bill"}
+                                      title={order.billPrinted ? "Bill already printed — tap to reprint" : "Print Customer Bill"}
                                     >
-                                      {order.billPrinted ? <Check size={16} strokeWidth={2.6} /> : <Printer size={16} />}
+                                      <Printer size={16} />
                                     </button>
 
                                     {/* Settle (1-tap UPI / Card / Cash) */}
@@ -2145,38 +2743,36 @@ export default function ActiveOrdersModal({
                                           <Zap size={13} fill="#fff" /> Cash Paid
                                         </button>
 
-                                        {onOpenPayment && (
-                                          <button
-                                            type="button"
-                                            className="orders-btn-split-more"
-                                            aria-label="Split, Discount & More Options"
-                                            onClick={() => {
-                                              onLoadOrderToCart?.(order);
-                                              onClose();
-                                              onOpenPayment({ defaultMethod: 'split', returnToOrders: true });
-                                            }}
-                                            style={{
-                                              height: 40,
-                                              padding: '0 10px',
-                                              borderRadius: 9,
-                                              background: 'var(--color-fill)',
-                                              border: '1px solid var(--color-separator)',
-                                              color: 'var(--color-label)',
-                                              fontSize: 12,
-                                              fontWeight: 700,
-                                              display: 'inline-flex',
-                                              alignItems: 'center',
-                                              justifyContent: 'center',
-                                              gap: 4,
-                                              cursor: 'pointer',
-                                              whiteSpace: 'nowrap',
-                                              touchAction: 'manipulation'
-                                            }}
-                                            title="Split Bill, Discount, Tip, Voucher, Loyalty & Credit"
-                                          >
-                                            <Split size={13} /> Split / More
-                                          </button>
-                                        )}
+                                        <button
+                                          type="button"
+                                          className="orders-btn-split-more"
+                                          aria-label="Split, Discount & More Options"
+                                          onClick={() => {
+                                            setSelectedOrderId(order.id);
+                                            setViewMode('split');
+                                            openInlineAdjust(order, 'split');
+                                          }}
+                                          style={{
+                                            height: 40,
+                                            padding: '0 10px',
+                                            borderRadius: 9,
+                                            background: 'var(--color-fill)',
+                                            border: '1px solid var(--color-separator)',
+                                            color: 'var(--color-label)',
+                                            fontSize: 12,
+                                            fontWeight: 700,
+                                            display: 'inline-flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'center',
+                                            gap: 4,
+                                            cursor: 'pointer',
+                                            whiteSpace: 'nowrap',
+                                            touchAction: 'manipulation'
+                                          }}
+                                          title="Split / Discount / Tip inline"
+                                        >
+                                          <Split size={13} /> Split
+                                        </button>
                                       </>
                                     ) : (
                                       <button
@@ -2611,9 +3207,9 @@ export default function ActiveOrdersModal({
                                   height: 58,
                                   padding: '6px 4px',
                                   borderRadius: 12,
-                                  background: order.billPrinted ? 'rgba(16, 185, 129, 0.12)' : 'var(--color-fill)',
-                                  border: order.billPrinted ? '1px solid rgba(16, 185, 129, 0.25)' : '1px solid rgba(148, 163, 184, 0.12)',
-                                  color: order.billPrinted ? '#34d399' : 'var(--color-label)',
+                                  background: 'var(--color-fill)',
+                                  border: '1px solid rgba(148, 163, 184, 0.12)',
+                                  color: 'var(--color-label)',
                                   display: 'flex',
                                   flexDirection: 'column',
                                   alignItems: 'center',
@@ -2623,8 +3219,8 @@ export default function ActiveOrdersModal({
                                   touchAction: 'manipulation'
                                 }}
                               >
-                                {order.billPrinted ? <Check size={18} strokeWidth={2.2} /> : <Printer size={18} strokeWidth={1.75} />}
-                                <span style={{ fontSize: 11, fontWeight: 600, lineHeight: 1.1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%' }}>{order.billPrinted ? 'Printed' : (isFloorStaff ? 'Pre-Bill' : 'Print Bill')}</span>
+                                <Printer size={18} strokeWidth={1.75} />
+                                <span style={{ fontSize: 11, fontWeight: 600, lineHeight: 1.1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%' }}>{order.billPrinted ? 'Reprint' : (isFloorStaff ? 'Pre-Bill' : 'Print Bill')}</span>
                               </button>
 
                               {!isFloorStaff && (isUnpaid ? (
@@ -2713,38 +3309,36 @@ export default function ActiveOrdersModal({
                                     <span style={{ fontSize: 11, fontWeight: 700, lineHeight: 1.1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%' }}>Cash Paid</span>
                                   </button>
 
-                                  {onOpenPayment && (
-                                    <button
-                                      type="button"
-                                      className="active-order-tile-btn"
-                                      aria-label="Split, Discount & More Options"
-                                      onClick={() => {
-                                        onLoadOrderToCart?.(order);
-                                        onClose();
-                                        onOpenPayment({ defaultMethod: 'split', returnToOrders: true });
-                                      }}
-                                      style={{
-                                        flex: 0.9,
-                                        minWidth: 0,
-                                        height: 58,
-                                        padding: '6px 4px',
-                                        borderRadius: 12,
-                                        background: 'var(--color-fill)',
-                                        border: '1px solid rgba(148, 163, 184, 0.14)',
-                                        color: 'var(--color-label)',
-                                        display: 'flex',
-                                        flexDirection: 'column',
-                                        alignItems: 'center',
-                                        justifyContent: 'center',
-                                        gap: 5,
-                                        cursor: 'pointer',
-                                        touchAction: 'manipulation'
-                                      }}
-                                    >
-                                      <Split size={17} strokeWidth={1.9} />
-                                      <span style={{ fontSize: 11, fontWeight: 700, lineHeight: 1.1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%' }}>Split / More</span>
-                                    </button>
-                                  )}
+                                  <button
+                                    type="button"
+                                    className="active-order-tile-btn"
+                                    aria-label="Split, Discount & More Options"
+                                    onClick={() => {
+                                      setSelectedOrderId(order.id);
+                                      setViewMode('split');
+                                      openInlineAdjust(order, 'split');
+                                    }}
+                                    style={{
+                                      flex: 0.9,
+                                      minWidth: 0,
+                                      height: 58,
+                                      padding: '6px 4px',
+                                      borderRadius: 12,
+                                      background: 'var(--color-fill)',
+                                      border: '1px solid rgba(148, 163, 184, 0.14)',
+                                      color: 'var(--color-label)',
+                                      display: 'flex',
+                                      flexDirection: 'column',
+                                      alignItems: 'center',
+                                      justifyContent: 'center',
+                                      gap: 5,
+                                      cursor: 'pointer',
+                                      touchAction: 'manipulation'
+                                    }}
+                                  >
+                                    <Split size={17} strokeWidth={1.9} />
+                                    <span style={{ fontSize: 11, fontWeight: 700, lineHeight: 1.1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%' }}>Split</span>
+                                  </button>
                                 </>
                               ) : (
                                 <button
@@ -2945,6 +3539,21 @@ export default function ActiveOrdersModal({
                               }}>
                                 {unpaid ? 'UNPAID · DUE' : `✓ ${method}`}
                               </span>
+                              {selectedOrder.billPrinted && (
+                                <span style={{
+                                  fontSize: 11,
+                                  fontWeight: 750,
+                                  padding: '2px 8px',
+                                  borderRadius: 6,
+                                  background: 'rgba(2, 132, 199, 0.14)',
+                                  color: '#0284c7',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: 3,
+                                }}>
+                                  <Check size={10} strokeWidth={2.8} /> Printed
+                                </span>
+                              )}
                             </div>
 
                             <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
@@ -2965,9 +3574,9 @@ export default function ActiveOrdersModal({
                                   height: 40,
                                   padding: '0 14px',
                                   borderRadius: 10,
-                                  background: selectedOrder.billPrinted ? 'rgba(2, 132, 199, 0.14)' : 'var(--color-fill)',
+                                  background: 'var(--color-fill)',
                                   border: '1px solid var(--border-default)',
-                                  color: selectedOrder.billPrinted ? '#0284c7' : 'var(--color-label)',
+                                  color: 'var(--color-label)',
                                   fontSize: 13,
                                   fontWeight: 700,
                                   display: 'inline-flex',
@@ -2976,10 +3585,10 @@ export default function ActiveOrdersModal({
                                   cursor: 'pointer',
                                   touchAction: 'manipulation'
                                 }}
-                                title={selectedOrder.billPrinted ? 'Bill already printed. Tap to reprint.' : 'Print Receipt'}
+                                title={selectedOrder.billPrinted ? 'Bill already printed — tap to print another copy' : 'Print Receipt'}
                               >
-                                {selectedOrder.billPrinted ? <Check size={15} strokeWidth={2.5} /> : <Printer size={15} />}
-                                <span>{selectedOrder.billPrinted ? 'Printed' : 'Print Receipt'}</span>
+                                <Printer size={15} />
+                                <span>{selectedOrder.billPrinted ? 'Reprint Receipt' : 'Print Receipt'}</span>
                               </button>
                               {(selectedOrder.customerPhone || selectedOrder.customer?.phone) && (
                                 <button
