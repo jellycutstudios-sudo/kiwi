@@ -548,7 +548,7 @@ export default function ActiveOrdersModal({
     try {
       printReceipt({
         restaurant,
-        order,
+        order: order.paid ? { ...order, isReprint: true } : order,
         items: order.items || [],
         taxInfo: order.taxInfo,
         staffName: order.staffName || staffName,

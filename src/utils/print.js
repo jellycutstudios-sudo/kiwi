@@ -346,10 +346,13 @@ function getPrinterLineWidth(printerConfig) {
 }
 
 // Compile receipt payload for ESC/POS
-function compileEscPosReceipt({ restaurant, order, items, taxInfo, staffName, printerConfig }) {
+export function compileEscPosReceipt({ restaurant, order, items, taxInfo, staffName, printerConfig }) {
   items = groupReceiptItems(items);
   const { name: restName = 'DineOS', address = '', phone = '' } = restaurant ?? {};
   const { currency = 'INR' } = restaurant ?? {};
+  const headerMsg = restaurant?.receiptConfig?.headerMessage;
+  const showCashier = restaurant?.receiptConfig?.showCashier !== false;
+  const showTaxBreakdown = restaurant?.receiptConfig?.showTaxBreakdown !== false;
   const lineWidth = getPrinterLineWidth(printerConfig);
   const is58mm = lineWidth === 32;
   
@@ -411,7 +414,11 @@ function compileEscPosReceipt({ restaurant, order, items, taxInfo, staffName, pr
     writeBytes(BUZZER_BELL);
   }
   
-  if (printerConfig?.drawerKick && order.paymentMethod === 'cash') {
+  const hasCashSettlement = order?.paymentMethod === 'cash'
+    || (order?.paymentMethod === 'split'
+      && Array.isArray(order?.splitPayments)
+      && order.splitPayments.some(p => String(p?.method || '').toLowerCase() === 'cash' && Number(p?.amount) > 0));
+  if (printerConfig?.drawerKick && !order?.isReprint && hasCashSettlement) {
     writeBytes(DRAWER_KICK);
   }
   
@@ -449,6 +456,9 @@ function compileEscPosReceipt({ restaurant, order, items, taxInfo, staffName, pr
   if (phone) writeTextLine(`Tel: ${phone}`);
   if (restaurant?.gstin) writeTextLine(`GSTIN: ${restaurant.gstin}`);
   if (restaurant?.fssai) writeTextLine(`FSSAI Lic: ${restaurant.fssai}`);
+  if (headerMsg) {
+    wrapWords(headerMsg, lineWidth).forEach(writeTextLine);
+  }
   
   writeTextLine(doubleDivider);
   
@@ -480,7 +490,7 @@ function compileEscPosReceipt({ restaurant, order, items, taxInfo, staffName, pr
     wrapWords(`Address: ${order.deliveryAddress || order.customer?.address}`, lineWidth).forEach(writeTextLine);
   }
   if (order.assignedRiderName) writeTextLine(`Rider: ${order.assignedRiderName}`);
-  if (staffName) writeTextLine(`Cashier: ${staffName}`);
+  if (showCashier && staffName) writeTextLine(`Cashier: ${staffName}`);
   
   writeTextLine(divider);
   
@@ -534,8 +544,10 @@ function compileEscPosReceipt({ restaurant, order, items, taxInfo, staffName, pr
   
   // Totals breakdown
   const formatTotalLine = (label, valueStr) => {
-    const space = lineWidth - label.length - valueStr.length;
-    return label + ' '.repeat(Math.max(1, space)) + valueStr;
+    const maxLabelLen = Math.max(4, lineWidth - valueStr.length - 1);
+    const safeLabel = label.length > maxLabelLen ? `${label.slice(0, maxLabelLen - 1)}:` : label;
+    const space = lineWidth - safeLabel.length - valueStr.length;
+    return safeLabel + ' '.repeat(Math.max(1, space)) + valueStr;
   };
 
   const promoAmt = Number(order.appliedOffer?.discountAmount || order.promoDiscount) || 0;
@@ -546,7 +558,7 @@ function compileEscPosReceipt({ restaurant, order, items, taxInfo, staffName, pr
   const roundOffAmt = Number(order.roundOffAmount) || 0;
   const tipAmt = Number(order.tipAmount) || 0;
   const giftCardAmt = Number(order.giftCardDeduction) || 0;
-  const hasAdjustments = promoAmt > 0 || manualDiscAmt > 0 || pointsDiscAmt > 0 || (taxInfo?.lines?.length > 0) || serviceChargeAmt > 0 || packagingAmt > 0 || Math.abs(roundOffAmt) > 0 || tipAmt > 0 || giftCardAmt > 0;
+  const hasAdjustments = promoAmt > 0 || manualDiscAmt > 0 || pointsDiscAmt > 0 || (showTaxBreakdown && (taxInfo?.lines?.length > 0)) || serviceChargeAmt > 0 || packagingAmt > 0 || Math.abs(roundOffAmt) > 0 || tipAmt > 0 || giftCardAmt > 0;
 
   if (hasAdjustments) {
     const escPosSubtotal = getEffectiveOrderSubtotal(order, items);
@@ -565,9 +577,11 @@ function compileEscPosReceipt({ restaurant, order, items, taxInfo, staffName, pr
     writeTextLine(formatTotalLine('Loyalty Points:', `-${pointsDiscAmt.toFixed(2)}`));
   }
   
-  (taxInfo?.lines ?? []).forEach(l => {
-    writeTextLine(formatTotalLine(`${l.label}:`, (Number(l.amount) || 0).toFixed(2)));
-  });
+  if (showTaxBreakdown) {
+    (taxInfo?.lines ?? []).forEach(l => {
+      writeTextLine(formatTotalLine(`${l.label}:`, (Number(l.amount) || 0).toFixed(2)));
+    });
+  }
 
   if (serviceChargeAmt > 0) {
     writeTextLine(formatTotalLine('Service Charge:', serviceChargeAmt.toFixed(2)));
@@ -892,7 +906,16 @@ export async function pairBluetoothPrinter() {
   }
 }
 
-async function sendToBluetoothPrinter(buffer) {
+let _blePrintChain = Promise.resolve();
+let _serialPrintChain = Promise.resolve();
+
+function sendToBluetoothPrinter(buffer) {
+  const job = _blePrintChain.then(() => _sendToBluetoothPrinterImpl(buffer));
+  _blePrintChain = job.catch(() => {});
+  return job;
+}
+
+async function _sendToBluetoothPrinterImpl(buffer) {
   try {
     // Check if we have an active connected characteristic; if not, attempt silent reconnect first
     if (!cachedBleDevice || !cachedBleDevice.gatt.connected || !cachedBleCharacteristic) {
@@ -952,7 +975,14 @@ async function sendToBluetoothPrinter(buffer) {
   }
 }
 
-async function sendToSerialPrinter(buffer) {
+function sendToSerialPrinter(buffer) {
+  const job = _serialPrintChain.then(() => _sendToSerialPrinterImpl(buffer));
+  _serialPrintChain = job.catch(() => {});
+  return job;
+}
+
+async function _sendToSerialPrinterImpl(buffer) {
+  let writer = null;
   try {
     if (!navigator.serial) {
       throw new Error('Web Serial is not supported on this browser.');
@@ -965,20 +995,21 @@ async function sendToSerialPrinter(buffer) {
       // Port not open yet — open it
       await cachedSerialPort.open({ baudRate: 9600 });
     }
-    const writer = cachedSerialPort.writable.getWriter();
+    writer = cachedSerialPort.writable.getWriter();
     await writer.write(buffer);
-    writer.releaseLock();
     toast.success('Printed via Serial! 🖨️');
   } catch (e) {
     console.warn('[ESC/POS Serial Error]', e.message);
     cachedSerialPort = null; // Reset on error
     toast.error('Serial print failed: ' + (e.message || 'Port error'));
+  } finally {
+    try { writer?.releaseLock?.(); } catch {}
   }
 }
 
 async function sendToNetworkPrinter(ipAddress, buffer) {
   if (!ipAddress) return;
-  toast.success(`Sending print job to network printer ${ipAddress}...`);
+  toast.loading(`Sending to network printer ${ipAddress}...`, { id: `net-print-${ipAddress}` });
   try {
     // 1. Prepare base64 payload for Epson ePOS-Print XML / WebPRNT printers
     let binary = '';
@@ -1003,19 +1034,28 @@ async function sendToNetworkPrinter(ipAddress, buffer) {
     clearTimeout(timeoutId);
 
     if (res && res.ok) {
-      toast.success('Dispatched to network printer! 🖨️');
+      toast.success('Dispatched to network printer! 🖨️', { id: `net-print-${ipAddress}` });
       return;
     }
 
     // 2. Direct octet-stream POST fallback (used by local CUPS / raw print bridges)
-    await fetch(`http://${ipAddress}/print`, {
+    const fallbackController = new AbortController();
+    const fallbackTimer = setTimeout(() => fallbackController.abort(), 4000);
+    const res2 = await fetch(`http://${ipAddress}/print`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/octet-stream' },
-      body: buffer
-    });
-    toast.success('Dispatched to network printer! 🖨️');
+      body: buffer,
+      signal: fallbackController.signal
+    }).catch(() => null);
+    clearTimeout(fallbackTimer);
+
+    if (!res2 || !res2.ok) {
+      throw new Error(`Printer ${ipAddress} unreachable`);
+    }
+    toast.success('Dispatched to network printer! 🖨️', { id: `net-print-${ipAddress}` });
   } catch (e) {
     console.warn('[ESC/POS Network Error]', e.message);
+    toast.error(`Network print failed (${ipAddress}): ${e.message || 'Unreachable'}`, { id: `net-print-${ipAddress}` });
   }
 }
 

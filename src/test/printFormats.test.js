@@ -6,7 +6,8 @@ import {
   printReceiptSingle,
   printReceipt,
   printTokenTicket,
-  splitItemModifiersForBill
+  splitItemModifiersForBill,
+  compileEscPosReceipt
 } from '../utils/print';
 
 describe('Multi-Format Print & Auto-Detection Suite', () => {
@@ -542,6 +543,59 @@ describe('Multi-Format Print & Auto-Detection Suite', () => {
       expect(html).not.toContain('Cancelled Shake');
       expect(html).toContain('200.00'); // Effective subtotal fallback
       expect(html).toContain('Kiwi &lt;Test&gt; &amp; Dine');
+    });
+
+    it('triggers ESC/POS drawer kick for split cash payments, skips drawer kick on reprints, and honors receiptConfig flags', () => {
+      const rest = {
+        name: 'Kiwi Espresso',
+        currency: 'INR',
+        receiptConfig: {
+          headerMessage: 'Fresh Daily Brews',
+          showCashier: false,
+          showTaxBreakdown: false,
+        },
+      };
+      const orderSplitCash = {
+        id: 'ORD-ESC-1',
+        type: 'takeaway',
+        subtotal: 500,
+        total: 525,
+        paymentMethod: 'split',
+        splitPayments: [
+          { method: 'cash', amount: 200 },
+          { method: 'upi', amount: 325 },
+        ],
+        giftCardCode: 'SUMMERPROMO2026VIP',
+        giftCardDeduction: 25,
+      };
+      const items = [{ name: 'Latte', qty: 2, price: 250 }];
+      const taxInfo = { lines: [{ label: 'GST (5%)', amount: 25 }] };
+
+      const bytesSplit = compileEscPosReceipt({
+        restaurant: rest,
+        order: orderSplitCash,
+        items,
+        taxInfo,
+        staffName: 'Sam',
+        printerConfig: { paperSize: '58mm', drawerKick: true },
+      });
+      const strSplit = Array.from(bytesSplit).map(b => String.fromCharCode(b)).join('');
+      // Contains ESC p drawer kick pulse: [27, 112, 0, 25, 250]
+      expect(Array.from(bytesSplit)).toContain(250);
+      expect(strSplit).toContain('Fresh Daily Brews');
+      expect(strSplit).not.toContain('Cashier: Sam');
+      expect(strSplit).not.toContain('GST (5%)');
+
+      const bytesReprint = compileEscPosReceipt({
+        restaurant: rest,
+        order: { ...orderSplitCash, isReprint: true },
+        items,
+        taxInfo,
+        staffName: 'Sam',
+        printerConfig: { paperSize: '80mm', drawerKick: true },
+      });
+      // No ESC p drawer kick (byte 250) on reprint
+      expect(Array.from(bytesReprint)).not.toContain(250);
     });
   });
 });
