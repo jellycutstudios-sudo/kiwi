@@ -14,7 +14,7 @@ import {
   X, ArrowLeft, Printer, Check, ShoppingBag, Utensils, Clock, Zap, Search,
   Edit2, Bell, FileText, Globe, CreditCard, CheckCircle2, XCircle,
   ChevronDown, ChevronUp, LayoutList, LayoutGrid, Columns2, MessageCircle, AlertTriangle, AlertCircle, Armchair,
-  Bike, MapPin, Phone, ChefHat, Trash2, Plus
+  Bike, MapPin, Phone, ChefHat, Trash2, Plus, Smartphone
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 
@@ -610,11 +610,13 @@ export default function ActiveOrdersModal({
     }
   };
 
-  const handleQuickCashSettle = async (order, shouldPrint = !order.billPrinted) => {
+  const handleQuickSettle = async (order, method = 'cash', shouldPrint = !order.billPrinted) => {
     if (settlingId) return;
     setSettlingId(order.id);
+    const normalizedMethod = method === 'upi' ? 'upi' : method === 'card' ? 'card' : 'cash';
+    const methodLabel = normalizedMethod === 'upi' ? 'UPI' : normalizedMethod === 'card' ? 'Card' : 'Cash';
     try {
-      await settleOrder(restaurant.id, order.id, 'cash', order.total);
+      await settleOrder(restaurant.id, order.id, normalizedMethod, order.total);
       if (order.tableId) {
         useTableStore.getState()?.freeTable?.(restaurant.id, order.tableId);
       }
@@ -622,7 +624,7 @@ export default function ActiveOrdersModal({
       const keepInKitchen = Boolean(order.type !== 'dine-in' && ['pending', 'preparing'].includes(order.status));
       const settledOrder = {
         ...order,
-        paymentMethod: 'cash',
+        paymentMethod: normalizedMethod,
         paid: true,
         ...(shouldPrint ? { billPrinted: true } : {}),
         status: keepInKitchen ? order.status : 'billed',
@@ -646,7 +648,7 @@ export default function ActiveOrdersModal({
           items: order.items || [],
           total: order.total,
           currency: restaurant?.currency || 'INR',
-          paymentMethod: 'cash',
+          paymentMethod: normalizedMethod,
           token: order.token || null
         }).then(waRes => {
           if (waRes.ok) {
@@ -658,19 +660,19 @@ export default function ActiveOrdersModal({
       }
 
       if (shouldPrint) {
-        toast.success(`Paid via Cash ✓ Printing receipt`, { id: 'pos-action' });
+        toast.success(`Paid via ${methodLabel} ✓ Printing receipt`, { id: 'pos-action' });
         markBillPrinted?.(restaurant.id, order.id, order.staffName || staffName);
         setTimeout(() => {
           printReceipt({
             restaurant,
-            order: { ...order, paymentMethod: 'cash' },
+            order: { ...order, paymentMethod: normalizedMethod },
             items: order.items || [],
             taxInfo: order.taxInfo,
             staffName,
           });
         }, 100);
       } else {
-        toast.success(`Paid via Cash ✓ (No duplicate print)`, { id: 'pos-action' });
+        toast.success(`Paid via ${methodLabel} ✓ (No duplicate print)`, { id: 'pos-action' });
       }
     } catch (err) {
       toast.error('Settle failed: ' + err.message);
@@ -678,6 +680,9 @@ export default function ActiveOrdersModal({
       setSettlingId(null);
     }
   };
+
+  const handleQuickCashSettle = (order, shouldPrint = !order.billPrinted) =>
+    handleQuickSettle(order, 'cash', shouldPrint);
 
   const handleWhatsAppResend = (order) => {
     const custPhone = order.customerPhone || order.customer?.phone;
@@ -1613,36 +1618,61 @@ export default function ActiveOrdersModal({
 
                               {!isFloorStaff && isUnpaid && (
                                 <>
-                                  {onOpenPayment && (
-                                    <button
-                                      type="button"
-                                      className="orders-btn-card-upi"
-                                      aria-label="Card / UPI Payment"
-                                      onClick={() => {
-                                        onLoadOrderToCart?.(selectedOrder);
-                                        onClose();
-                                        onOpenPayment({ defaultMethod: 'upi', returnToOrders: true });
-                                      }}
-                                      style={{
-                                        flex: 1,
-                                        height: 46,
-                                        borderRadius: 11,
-                                        fontSize: 14,
-                                        fontWeight: 800,
-                                        display: 'inline-flex',
-                                        alignItems: 'center',
-                                        justifyContent: 'center',
-                                        gap: 6,
-                                        cursor: 'pointer',
-                                        background: 'rgba(2, 132, 199, 0.14)',
-                                        border: '1px solid rgba(2, 132, 199, 0.28)',
-                                        color: '#0284c7',
-                                        touchAction: 'manipulation'
-                                      }}
-                                    >
-                                      <CreditCard size={15} /> Card / UPI
-                                    </button>
-                                  )}
+                                  <button
+                                    type="button"
+                                    className="orders-btn-upi"
+                                    aria-label="UPI Paid"
+                                    disabled={settlingId === selectedOrder.id}
+                                    onClick={() => handleQuickSettle(selectedOrder, 'upi', autoPrintOnSettle ? !selectedOrder.billPrinted : false)}
+                                    style={{
+                                      flex: 0.9,
+                                      height: 46,
+                                      borderRadius: 11,
+                                      fontSize: 13.5,
+                                      fontWeight: 800,
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      justifyContent: 'center',
+                                      gap: 5,
+                                      cursor: 'pointer',
+                                      background: 'rgba(139, 92, 246, 0.14)',
+                                      border: '1px solid rgba(139, 92, 246, 0.28)',
+                                      color: '#7c3aed',
+                                      whiteSpace: 'nowrap',
+                                      touchAction: 'manipulation'
+                                    }}
+                                    title="Mark Paid via UPI (1-tap)"
+                                  >
+                                    <Smartphone size={14} /> UPI
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    className="orders-btn-card"
+                                    aria-label="Card Paid"
+                                    disabled={settlingId === selectedOrder.id}
+                                    onClick={() => handleQuickSettle(selectedOrder, 'card', autoPrintOnSettle ? !selectedOrder.billPrinted : false)}
+                                    style={{
+                                      flex: 0.9,
+                                      height: 46,
+                                      borderRadius: 11,
+                                      fontSize: 13.5,
+                                      fontWeight: 800,
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      justifyContent: 'center',
+                                      gap: 5,
+                                      cursor: 'pointer',
+                                      background: 'rgba(2, 132, 199, 0.14)',
+                                      border: '1px solid rgba(2, 132, 199, 0.28)',
+                                      color: '#0284c7',
+                                      whiteSpace: 'nowrap',
+                                      touchAction: 'manipulation'
+                                    }}
+                                    title="Mark Paid via Card (1-tap)"
+                                  >
+                                    <CreditCard size={14} /> Card
+                                  </button>
 
                                   <button
                                     type="button"
@@ -1650,10 +1680,10 @@ export default function ActiveOrdersModal({
                                     onClick={() => handleQuickCashSettle(selectedOrder, autoPrintOnSettle ? !selectedOrder.billPrinted : false)}
                                     disabled={settlingId === selectedOrder.id}
                                     style={{
-                                      flex: 1.3,
+                                      flex: 1.2,
                                       height: 46,
                                       borderRadius: 11,
-                                      fontSize: 14.5,
+                                      fontSize: 14,
                                       fontWeight: 800,
                                       padding: '0 14px',
                                       display: 'inline-flex',
@@ -1959,38 +1989,64 @@ export default function ActiveOrdersModal({
                                       {order.billPrinted ? <Check size={16} strokeWidth={2.6} /> : <Printer size={16} />}
                                     </button>
 
-                                    {/* Settle (Card / Quick Cash) */}
+                                    {/* Settle (1-tap UPI / Card / Cash) */}
                                     {!isFloorStaff && (isUnpaid ? (
                                       <>
-                                        {onOpenPayment && (
-                                          <button
-                                            type="button"
-                                            className="orders-btn-card-upi"
-                                            aria-label="Card / UPI Payment"
-                                            onClick={() => {
-                                              onLoadOrderToCart?.(order);
-                                              onClose();
-                                              onOpenPayment({ defaultMethod: 'upi', returnToOrders: true });
-                                            }}
-                                            style={{
-                                              width: 42,
-                                              height: 40,
-                                              padding: 0,
-                                              borderRadius: 9,
-                                              background: 'var(--color-fill)',
-                                              border: '1px solid var(--color-separator)',
-                                              color: 'var(--color-label)',
-                                              display: 'inline-flex',
-                                              alignItems: 'center',
-                                              justifyContent: 'center',
-                                              cursor: 'pointer',
-                                              touchAction: 'manipulation'
-                                            }}
-                                            title="Card / UPI / Split Payment"
-                                          >
-                                            <CreditCard size={16} />
-                                          </button>
-                                        )}
+                                        <button
+                                          type="button"
+                                          className="orders-btn-upi"
+                                          aria-label="UPI Paid"
+                                          disabled={settlingId === order.id}
+                                          onClick={() => handleQuickSettle(order, 'upi', autoPrintOnSettle ? !order.billPrinted : false)}
+                                          style={{
+                                            height: 40,
+                                            padding: '0 10px',
+                                            borderRadius: 9,
+                                            background: 'rgba(139, 92, 246, 0.14)',
+                                            border: '1px solid rgba(139, 92, 246, 0.28)',
+                                            color: '#7c3aed',
+                                            fontSize: 12,
+                                            fontWeight: 750,
+                                            display: 'inline-flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'center',
+                                            gap: 4,
+                                            cursor: 'pointer',
+                                            whiteSpace: 'nowrap',
+                                            touchAction: 'manipulation'
+                                          }}
+                                          title="Mark Paid via UPI (1-tap)"
+                                        >
+                                          <Smartphone size={13} /> UPI
+                                        </button>
+
+                                        <button
+                                          type="button"
+                                          className="orders-btn-card"
+                                          aria-label="Card Paid"
+                                          disabled={settlingId === order.id}
+                                          onClick={() => handleQuickSettle(order, 'card', autoPrintOnSettle ? !order.billPrinted : false)}
+                                          style={{
+                                            height: 40,
+                                            padding: '0 10px',
+                                            borderRadius: 9,
+                                            background: 'rgba(2, 132, 199, 0.14)',
+                                            border: '1px solid rgba(2, 132, 199, 0.28)',
+                                            color: '#0284c7',
+                                            fontSize: 12,
+                                            fontWeight: 750,
+                                            display: 'inline-flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'center',
+                                            gap: 4,
+                                            cursor: 'pointer',
+                                            whiteSpace: 'nowrap',
+                                            touchAction: 'manipulation'
+                                          }}
+                                          title="Mark Paid via Card (1-tap)"
+                                        >
+                                          <CreditCard size={13} /> Card
+                                        </button>
 
                                         {/* Single Clean Cash Paid Action */}
                                         <button
@@ -2472,37 +2528,61 @@ export default function ActiveOrdersModal({
 
                               {!isFloorStaff && (isUnpaid ? (
                                 <>
-                                  {onOpenPayment && (
-                                    <button
-                                      type="button"
-                                      className="active-order-tile-btn"
-                                      onClick={() => {
-                                        onLoadOrderToCart?.(order);
-                                        onClose();
-                                        onOpenPayment({ defaultMethod: 'upi', returnToOrders: true });
-                                      }}
-                                      style={{
-                                        flex: 1,
-                                        minWidth: 0,
-                                        height: 58,
-                                        padding: '6px 4px',
-                                        borderRadius: 12,
-                                        background: 'var(--color-fill)',
-                                        border: '1px solid rgba(148, 163, 184, 0.12)',
-                                        color: 'var(--color-label)',
-                                        display: 'flex',
-                                        flexDirection: 'column',
-                                        alignItems: 'center',
-                                        justifyContent: 'center',
-                                        gap: 5,
-                                        cursor: 'pointer',
-                                        touchAction: 'manipulation'
-                                      }}
-                                    >
-                                      <CreditCard size={18} strokeWidth={1.75} />
-                                      <span style={{ fontSize: 11, fontWeight: 600, lineHeight: 1.1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%' }}>Card / UPI</span>
-                                    </button>
-                                  )}
+                                  <button
+                                    type="button"
+                                    className="active-order-tile-btn"
+                                    aria-label="UPI Paid"
+                                    disabled={settlingId === order.id}
+                                    onClick={() => handleQuickSettle(order, 'upi', autoPrintOnSettle ? !order.billPrinted : false)}
+                                    style={{
+                                      flex: 0.9,
+                                      minWidth: 0,
+                                      height: 58,
+                                      padding: '6px 4px',
+                                      borderRadius: 12,
+                                      background: 'rgba(139, 92, 246, 0.14)',
+                                      border: '1px solid rgba(139, 92, 246, 0.25)',
+                                      color: '#7c3aed',
+                                      display: 'flex',
+                                      flexDirection: 'column',
+                                      alignItems: 'center',
+                                      justifyContent: 'center',
+                                      gap: 5,
+                                      cursor: 'pointer',
+                                      touchAction: 'manipulation'
+                                    }}
+                                  >
+                                    <Smartphone size={17} strokeWidth={1.9} />
+                                    <span style={{ fontSize: 11, fontWeight: 700, lineHeight: 1.1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%' }}>UPI</span>
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    className="active-order-tile-btn"
+                                    aria-label="Card Paid"
+                                    disabled={settlingId === order.id}
+                                    onClick={() => handleQuickSettle(order, 'card', autoPrintOnSettle ? !order.billPrinted : false)}
+                                    style={{
+                                      flex: 0.9,
+                                      minWidth: 0,
+                                      height: 58,
+                                      padding: '6px 4px',
+                                      borderRadius: 12,
+                                      background: 'rgba(2, 132, 199, 0.14)',
+                                      border: '1px solid rgba(2, 132, 199, 0.25)',
+                                      color: '#0284c7',
+                                      display: 'flex',
+                                      flexDirection: 'column',
+                                      alignItems: 'center',
+                                      justifyContent: 'center',
+                                      gap: 5,
+                                      cursor: 'pointer',
+                                      touchAction: 'manipulation'
+                                    }}
+                                  >
+                                    <CreditCard size={17} strokeWidth={1.9} />
+                                    <span style={{ fontSize: 11, fontWeight: 700, lineHeight: 1.1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%' }}>Card</span>
+                                  </button>
 
                                   <button
                                     type="button"
