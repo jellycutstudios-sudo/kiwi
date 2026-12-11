@@ -47,6 +47,78 @@ const saveLastKeptFloat = (restaurantId, amount) => {
 
 let _openingShiftPromise = null;
 
+/**
+ * Build Firestore increment payload for a sale (+1) or void/refund (-1) on a shift doc.
+ */
+export function buildShiftSaleIncrement(saleData, multiplier = 1) {
+  const sign = multiplier < 0 ? -1 : 1;
+  const { total = 0, method = 'cash', splitPayments = [] } = saleData || {};
+  const numTotal = Math.round((Number(total) || 0) * 100) / 100;
+  if (numTotal <= 0 || method === 'unpaid' || method === 'khata') return null;
+
+  let cashAmt = 0;
+  let cashCount = 0;
+  let cardAmt = 0;
+  let cardCount = 0;
+  let upiAmt = 0;
+  let upiCount = 0;
+
+  if (method === 'cash') {
+    cashAmt = numTotal;
+    cashCount = 1;
+  } else if (method === 'card' || method === 'terminal') {
+    cardAmt = numTotal;
+    cardCount = 1;
+  } else if (method === 'upi') {
+    upiAmt = numTotal;
+    upiCount = 1;
+  } else if (method === 'split' && Array.isArray(splitPayments)) {
+    splitPayments.forEach(p => {
+      const m = p.method ?? 'cash';
+      const amt = Math.round((Number(p.amount) || 0) * 100) / 100;
+      if (amt <= 0) return;
+      if (m === 'cash') {
+        cashAmt += amt;
+        cashCount += 1;
+      } else if (m === 'card' || m === 'terminal') {
+        cardAmt += amt;
+        cardCount += 1;
+      } else if (m === 'upi') {
+        upiAmt += amt;
+        upiCount += 1;
+      }
+    });
+  } else {
+    return null;
+  }
+
+  const roundedCash = Math.round(cashAmt * 100) / 100;
+  const roundedCard = Math.round(cardAmt * 100) / 100;
+  const roundedUpi = Math.round(upiAmt * 100) / 100;
+  const effectiveTotal = method === 'split'
+    ? Math.round((roundedCash + roundedCard + roundedUpi) * 100) / 100
+    : numTotal;
+  if (effectiveTotal <= 0) return null;
+
+  const shiftUpdate = {
+    totalSalesAmount: increment(sign * effectiveTotal),
+  };
+  if (cashCount > 0) {
+    shiftUpdate.cashSalesCount = increment(sign * cashCount);
+    shiftUpdate.cashSalesAmount = increment(sign * roundedCash);
+    shiftUpdate.expectedCash = increment(sign * roundedCash);
+  }
+  if (cardCount > 0) {
+    shiftUpdate.cardSalesCount = increment(sign * cardCount);
+    shiftUpdate.cardSalesAmount = increment(sign * roundedCard);
+  }
+  if (upiCount > 0) {
+    shiftUpdate.upiSalesCount = increment(sign * upiCount);
+    shiftUpdate.upiSalesAmount = increment(sign * roundedUpi);
+  }
+  return shiftUpdate;
+}
+
 export const useShiftStore = create((set, get) => ({
   activeShift: getInitialShift(),
   showTillModal: false,
@@ -247,27 +319,61 @@ export const useShiftStore = create((set, get) => ({
     const currentShift = get().activeShift;
     if (!currentShift) return;
     const { total = 0, method = 'cash', splitPayments = [] } = saleData || {};
-    const numTotal = Number(total) || 0;
-    if (numTotal <= 0) return;
+    const numTotal = Math.round((Number(total) || 0) * 100) / 100;
+    if (numTotal <= 0 || method === 'unpaid' || method === 'khata') return;
 
     let refundCashAmt = 0;
+    let refundCashCount = 0;
+    let refundCardAmt = 0;
+    let refundCardCount = 0;
+    let refundUpiAmt = 0;
+    let refundUpiCount = 0;
+
     if (method === 'cash') {
       refundCashAmt = numTotal;
+      refundCashCount = 1;
+    } else if (method === 'card' || method === 'terminal') {
+      refundCardAmt = numTotal;
+      refundCardCount = 1;
+    } else if (method === 'upi') {
+      refundUpiAmt = numTotal;
+      refundUpiCount = 1;
     } else if (method === 'split' && Array.isArray(splitPayments)) {
       splitPayments.forEach(p => {
-        if ((p.method ?? 'cash') === 'cash') {
-          refundCashAmt += Number(p.amount) || 0;
+        const m = p.method ?? 'cash';
+        const amt = Math.round((Number(p.amount) || 0) * 100) / 100;
+        if (amt <= 0) return;
+        if (m === 'cash') {
+          refundCashAmt += amt;
+          refundCashCount += 1;
+        } else if (m === 'card' || m === 'terminal') {
+          refundCardAmt += amt;
+          refundCardCount += 1;
+        } else if (m === 'upi') {
+          refundUpiAmt += amt;
+          refundUpiCount += 1;
         }
       });
+    } else {
+      return;
     }
-    if (refundCashAmt <= 0 && method !== 'cash') return;
+
+    const effectiveTotal = method === 'split'
+      ? Math.round((refundCashAmt + refundCardAmt + refundUpiAmt) * 100) / 100
+      : numTotal;
+    if (effectiveTotal <= 0) return;
 
     const currentExpected = currentShift.expectedCash ?? currentShift.startCash ?? 0;
     const updatedShift = {
       ...currentShift,
-      totalSalesAmount: Math.max(0, Math.round(((Number(currentShift.totalSalesAmount) || 0) - numTotal) * 100) / 100),
+      totalSalesAmount: Math.max(0, Math.round(((Number(currentShift.totalSalesAmount) || 0) - effectiveTotal) * 100) / 100),
+      cashSalesCount: Math.max(0, (Number(currentShift.cashSalesCount) || 0) - refundCashCount),
       cashSalesAmount: Math.max(0, Math.round(((Number(currentShift.cashSalesAmount) || 0) - refundCashAmt) * 100) / 100),
       expectedCash: Math.round((currentExpected - refundCashAmt) * 100) / 100,
+      cardSalesCount: Math.max(0, (Number(currentShift.cardSalesCount) || 0) - refundCardCount),
+      cardSalesAmount: Math.max(0, Math.round(((Number(currentShift.cardSalesAmount) || 0) - refundCardAmt) * 100) / 100),
+      upiSalesCount: Math.max(0, (Number(currentShift.upiSalesCount) || 0) - refundUpiCount),
+      upiSalesAmount: Math.max(0, Math.round(((Number(currentShift.upiSalesAmount) || 0) - refundUpiAmt) * 100) / 100),
     };
     set({ activeShift: updatedShift });
     saveShiftLocally(updatedShift);
@@ -350,6 +456,7 @@ export const useShiftStore = create((set, get) => ({
       closedAt: closedAtDate.toISOString(),
       closedBy: staffName,
       closedById: staffId,
+      expectedCash: expected,
       actualCash: numCounted,
       keptFloat: numKept,
       removedForDeposit,

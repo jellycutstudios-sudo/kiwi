@@ -16,7 +16,7 @@ import { collection, doc, getDoc, query, where, getDocs, addDoc, limit } from 'f
 import { db, functions } from '../firebase';
 import { httpsCallable } from 'firebase/functions';
 import { formatCurrency } from '../utils/formatCurrency';
-import { printReceipt, printReceiptSingle, printTokenTicket, printKitchenTickets, printKitchenVoidTicket, printInvoiceA4, computeDeltaKotItems, printDaySummaryReport } from '../utils/print';
+import { printReceipt, printReceiptSingle, printTokenTicket, printKitchenTickets, printKitchenVoidTicket, printInvoiceA4, computeDeltaKotItems, printDaySummaryReport, printTextReport } from '../utils/print';
 import { getBusinessDayRange, getOrderTimestampMs } from '../utils/timezoneUtils';
 import toast from 'react-hot-toast';
 import {
@@ -1330,8 +1330,13 @@ export default function POS() {
 
   const handleCloseShiftSubmit = async () => {
     const countedStr = (closeCountedCash ?? '').toString().trim();
-    if (!countedStr || isNaN(parseFloat(countedStr))) {
+    const parsedCounted = parseFloat(countedStr);
+    if (!countedStr || isNaN(parsedCounted)) {
       toast.error('Please enter counted cash amount.');
+      return;
+    }
+    if (parsedCounted < 0) {
+      toast.error('Counted cash cannot be negative.');
       return;
     }
     if (!activeShift?.id) {
@@ -1339,11 +1344,11 @@ export default function POS() {
       return;
     }
     setClosingShift(true);
-    const keptVal = parseFloat(closeKeptFloat) || 0;
+    const keptVal = Math.max(0, parseFloat(closeKeptFloat) || 0);
     const res = await closeShift(
       restaurant.id,
       activeShift.id,
-      parseFloat(countedStr),
+      parsedCounted,
       staffDoc?.id || 'unknown',
       staffDoc?.name || 'Cashier',
       keptVal
@@ -5565,21 +5570,19 @@ export default function POS() {
           const next = { ...denominations, [denom]: val };
           setDenominations(next);
           let sum = 0;
+          let hasAnyEntry = false;
           [500, 200, 100, 50, 20, 10].forEach(d => {
+            if (String(next[d] ?? '').trim() !== '') hasAnyEntry = true;
             const qty = parseInt(next[d], 10);
             if (!isNaN(qty) && qty > 0) sum += qty * d;
           });
+          if (String(next.coins ?? '').trim() !== '') hasAnyEntry = true;
           const coins = parseFloat(next.coins);
           if (!isNaN(coins) && coins > 0) sum += coins;
-          setCloseCountedCash(sum > 0 ? sum.toString() : '');
+          setCloseCountedCash(hasAnyEntry ? sum.toString() : '');
         };
 
         const printXReport = () => {
-          const printWin = window.open('', '_blank', 'width=600,height=600');
-          if (!printWin) {
-            toast.error('Please allow popups to print X-Report');
-            return;
-          }
           const openedDate = activeShift.openedAt ? new Date(activeShift.openedAt.seconds ? activeShift.openedAt.seconds * 1000 : activeShift.openedAt).toLocaleString() : '';
           const formatMonospace = (label, value) => {
             const paddingLen = 38 - label.length - value.length;
@@ -5611,11 +5614,7 @@ export default function POS() {
           report += `======================================\n\n`;
           report += `Audited By: __________________________\n`;
 
-          printWin.document.write(`<html><head><title>X-Report (Mid-Shift)</title><style>body{font-family:monospace;white-space:pre;padding:20px;color:#18181b;}</style></head><body>${report}</body></html>`);
-          printWin.document.close();
-          printWin.focus();
-          printWin.print();
-          printWin.close();
+          printTextReport('X-Report (Mid-Shift)', report);
         };
 
         const movementsList = [
@@ -5734,8 +5733,8 @@ export default function POS() {
                         </div>
                       </div>
 
-                      {/* 3-Column Plain-English Breakdown */}
-                      <div className="till-hero-stats">
+                      {/* Plain-English Breakdown */}
+                      <div className="till-hero-stats" style={cashInsAmt > 0 ? { gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' } : undefined}>
                         <div className="till-stat-item">
                           <span className="till-stat-label">Started With</span>
                           <span className="till-stat-val">
@@ -5748,6 +5747,14 @@ export default function POS() {
                             +{formatCurrency(activeShift?.cashSalesAmount || 0, currency)}
                           </span>
                         </div>
+                        {cashInsAmt > 0 && (
+                          <div className="till-stat-item">
+                            <span className="till-stat-label">Added In</span>
+                            <span className="till-stat-val positive">
+                              +{formatCurrency(cashInsAmt, currency)}
+                            </span>
+                          </div>
+                        )}
                         <div className="till-stat-item">
                           <span className="till-stat-label">Taken Out</span>
                           <span className={`till-stat-val ${dropsAmt + paidOutsAmt > 0 ? 'negative' : ''}`}>
@@ -6119,6 +6126,7 @@ export default function POS() {
                               <input
                                 type="number"
                                 step="0.01"
+                                min="0"
                                 placeholder="Enter physical cash (e.g. 22890.50)"
                                 value={closeCountedCash}
                                 onChange={e => setCloseCountedCash(e.target.value)}
@@ -6311,19 +6319,23 @@ export default function POS() {
                               disabled={closingShift || !hasCountedInput}
                               style={{
                                 width: '100%', height: 48, borderRadius: 14,
-                                background: (!hasCountedInput || closingShift) ? 'var(--color-bg-secondary)' : 'var(--color-red)',
-                                color: (!hasCountedInput || closingShift) ? 'var(--color-label-tertiary)' : '#fff',
-                                border: 'none', cursor: (!hasCountedInput || closingShift) ? 'not-allowed' : 'pointer',
+                                background: (!hasCountedInput || closingShift) ? 'rgba(148, 163, 184, 0.16)' : 'var(--color-red, #ef4444)',
+                                color: (!hasCountedInput || closingShift) ? 'var(--color-label-secondary)' : '#fff',
+                                border: (!hasCountedInput || closingShift) ? '1px solid var(--border-default)' : 'none',
+                                cursor: (!hasCountedInput || closingShift) ? 'not-allowed' : 'pointer',
                                 fontSize: 14, fontWeight: 800, letterSpacing: '-0.01em',
                                 boxShadow: (!hasCountedInput || closingShift) ? 'none' : '0 4px 12px rgba(255,59,48,0.35)',
                                 transition: 'all 0.2s ease',
                                 display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8
                               }}
                             >
-                              {closingShift ? 'Finalizing & Printing Z-Report...' : 'Close Shift & Print Z-Report'}
+                              <Lock size={15} />
+                              <span>{closingShift ? 'Finalizing & Printing Z-Report...' : 'Close Shift & Print Z-Report'}</span>
                             </button>
                             <p style={{ fontSize: 11, color: 'var(--color-label-tertiary)', textAlign: 'center', margin: '8px 0 0' }}>
-                              This permanently closes the active shift, prints the Z-Report audit, and resets the register for the next cashier.
+                              {!hasCountedInput
+                                ? 'Enter counted cash above to unlock shift close & Z-Report.'
+                                : 'This permanently closes the active shift, prints the Z-Report audit, and resets the register for the next cashier.'}
                             </p>
                           </div>
                         </>
@@ -6338,7 +6350,53 @@ export default function POS() {
 
       {/* Z-Report Modal */}
 
-      {zReportToShow && (
+      {zReportToShow && (() => {
+        const formatMonospace = (label, value) => {
+          const paddingLen = 38 - label.length - value.length;
+          const pad = paddingLen > 0 ? '.'.repeat(paddingLen) : ' ';
+          return `${label}${pad}${value}\n`;
+        };
+        const openedDate = zReportToShow.openedAt ? new Date(zReportToShow.openedAt.seconds ? zReportToShow.openedAt.seconds * 1000 : zReportToShow.openedAt).toLocaleString() : '';
+        const closedDate = zReportToShow.closedAt ? new Date(zReportToShow.closedAt.seconds ? zReportToShow.closedAt.seconds * 1000 : zReportToShow.closedAt).toLocaleString() : '';
+        const cashInsAmt = (zReportToShow.cashIns ?? []).reduce((sum, c) => sum + c.amount, 0);
+        const dropsAmt = (zReportToShow.cashDrops ?? []).reduce((sum, d) => sum + d.amount, 0);
+        const paidOutsAmt = (zReportToShow.paidOuts ?? []).reduce((sum, p) => sum + p.amount, 0);
+
+        let zReportText = `======================================\n`;
+        zReportText += `          ${restaurant?.name?.toUpperCase() || 'POS RESTAURANT'}\n`;
+        zReportText += `          Z-REPORT: SHIFT CLOSURE     \n`;
+        zReportText += `======================================\n`;
+        zReportText += `Shift ID: ${zReportToShow.id?.substring(0, 8) || 'N/A'}\n`;
+        zReportText += `Opened By: ${zReportToShow.openedBy || 'N/A'}\n`;
+        zReportText += `Opened At: ${openedDate}\n`;
+        zReportText += `Closed By: ${zReportToShow.closedBy || 'N/A'}\n`;
+        zReportText += `Closed At: ${closedDate}\n`;
+        zReportText += `--------------------------------------\n`;
+        zReportText += formatMonospace('STARTING FLOAT', formatCurrency(zReportToShow.startCash || 0, currency));
+        zReportText += `--------------------------------------\n`;
+        zReportText += formatMonospace(`CASH SALES (${zReportToShow.cashSalesCount || 0})`, formatCurrency(zReportToShow.cashSalesAmount || 0, currency));
+        zReportText += formatMonospace(`CARD SALES (${zReportToShow.cardSalesCount || 0})`, formatCurrency(zReportToShow.cardSalesAmount || 0, currency));
+        zReportText += formatMonospace(`UPI SALES (${zReportToShow.upiSalesCount || 0})`, formatCurrency(zReportToShow.upiSalesAmount || 0, currency));
+        zReportText += `--------------------------------------\n`;
+        zReportText += formatMonospace('TOTAL SALES', formatCurrency(zReportToShow.totalSalesAmount || 0, currency));
+        zReportText += `--------------------------------------\n`;
+        zReportText += formatMonospace('CASH ADDED (IN)', `+${formatCurrency(cashInsAmt, currency)}`);
+        zReportText += formatMonospace('TOTAL CASH DROPS', `-${formatCurrency(dropsAmt, currency)}`);
+        zReportText += formatMonospace('TOTAL PAID-OUTS', `-${formatCurrency(paidOutsAmt, currency)}`);
+        zReportText += `--------------------------------------\n`;
+        zReportText += formatMonospace('EXPECTED CASH', formatCurrency(zReportToShow.expectedCash || 0, currency));
+        zReportText += formatMonospace('COUNTED CASH', formatCurrency(zReportToShow.actualCash || 0, currency));
+        zReportText += formatMonospace('DRAWER VARIANCE', formatCurrency(zReportToShow.variance || 0, currency));
+        if (zReportToShow.keptFloat != null || zReportToShow.removedForDeposit != null) {
+          zReportText += `--------------------------------------\n`;
+          zReportText += formatMonospace('KEPT FOR NEXT SHIFT', formatCurrency(zReportToShow.keptFloat || 0, currency));
+          zReportText += formatMonospace('DEPOSIT / REMOVED', formatCurrency(zReportToShow.removedForDeposit || 0, currency));
+        }
+        zReportText += `======================================\n\n`;
+        zReportText += `Cashier Sign: ________________________\n\n`;
+        zReportText += `Manager Sign: ________________________\n`;
+
+        return (
         <div className="modal-overlay" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1001, backgroundColor: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(4px)' }}>
           <div className="modal-content" style={{ maxWidth: '420px', width: '100%', padding: '24px', borderRadius: '20px', boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
@@ -6370,104 +6428,15 @@ export default function POS() {
               justifyContent: 'center',
               fontWeight: '500',
             }}>
-              {(() => {
-                const openedDate = zReportToShow.openedAt ? new Date(zReportToShow.openedAt.seconds ? zReportToShow.openedAt.seconds * 1000 : zReportToShow.openedAt).toLocaleString() : '';
-                const closedDate = zReportToShow.closedAt ? new Date(zReportToShow.closedAt.seconds ? zReportToShow.closedAt.seconds * 1000 : zReportToShow.closedAt).toLocaleString() : '';
-                const formatMonospace = (label, value) => {
-                  const paddingLen = 38 - label.length - value.length;
-                  const pad = paddingLen > 0 ? '.'.repeat(paddingLen) : ' ';
-                  return `${label}${pad}${value}\n`;
-                };
-
-                let report = `======================================\n`;
-                report += `          ${restaurant?.name?.toUpperCase() || 'POS RESTAURANT'}\n`;
-                report += `          Z-REPORT: SHIFT CLOSURE     \n`;
-                report += `======================================\n`;
-                report += `Shift ID: ${zReportToShow.id?.substring(0, 8) || 'N/A'}\n`;
-                report += `Opened By: ${zReportToShow.openedBy || 'N/A'}\n`;
-                report += `Opened At: ${openedDate}\n`;
-                report += `Closed By: ${zReportToShow.closedBy || 'N/A'}\n`;
-                report += `Closed At: ${closedDate}\n`;
-                report += `--------------------------------------\n`;
-                report += formatMonospace('STARTING FLOAT', formatCurrency(zReportToShow.startCash || 0, currency));
-                report += `--------------------------------------\n`;
-                report += formatMonospace(`CASH SALES (${zReportToShow.cashSalesCount || 0})`, formatCurrency(zReportToShow.cashSalesAmount || 0, currency));
-                report += formatMonospace(`CARD SALES (${zReportToShow.cardSalesCount || 0})`, formatCurrency(zReportToShow.cardSalesAmount || 0, currency));
-                report += formatMonospace(`UPI SALES (${zReportToShow.upiSalesCount || 0})`, formatCurrency(zReportToShow.upiSalesAmount || 0, currency));
-                report += `--------------------------------------\n`;
-                report += formatMonospace('TOTAL SALES', formatCurrency(zReportToShow.totalSalesAmount || 0, currency));
-                report += `--------------------------------------\n`;
-                const cashInsAmt = (zReportToShow.cashIns ?? []).reduce((sum, c) => sum + c.amount, 0);
-                const dropsAmt = (zReportToShow.cashDrops ?? []).reduce((sum, d) => sum + d.amount, 0);
-                const paidOutsAmt = (zReportToShow.paidOuts ?? []).reduce((sum, p) => sum + p.amount, 0);
-                report += formatMonospace('CASH ADDED (IN)', `+${formatCurrency(cashInsAmt, currency)}`);
-          report += formatMonospace('TOTAL CASH DROPS', `-${formatCurrency(dropsAmt, currency)}`);
-                report += formatMonospace('TOTAL PAID-OUTS', `-${formatCurrency(paidOutsAmt, currency)}`);
-                report += `--------------------------------------\n`;
-                report += formatMonospace('EXPECTED CASH', formatCurrency(zReportToShow.expectedCash || 0, currency));
-                report += formatMonospace('COUNTED CASH', formatCurrency(zReportToShow.actualCash || 0, currency));
-                report += formatMonospace('DRAWER VARIANCE', formatCurrency(zReportToShow.variance || 0, currency));
-                report += `======================================\n\n`;
-                report += `Cashier Sign: ________________________\n\n`;
-                report += `Manager Sign: ________________________\n`;
-                return report;
-              })()}
+              {zReportText}
             </div>
 
             <div style={{ display: 'flex', gap: '12px' }}>
               <button
                 type="button"
                 className="btn btn-secondary"
-                style={{ flex: 1, height: '48px', borderRadius: '12px', fontWeight: '600' }}
-                onClick={() => {
-                  const printWin = window.open('', '_blank', 'width=600,height=600');
-                  const openedDate = zReportToShow.openedAt ? new Date(zReportToShow.openedAt.seconds ? zReportToShow.openedAt.seconds * 1000 : zReportToShow.openedAt).toLocaleString() : '';
-                  const closedDate = zReportToShow.closedAt ? new Date(zReportToShow.closedAt.seconds ? zReportToShow.closedAt.seconds * 1000 : zReportToShow.closedAt).toLocaleString() : '';
-                  const formatMonospace = (label, value) => {
-                    const paddingLen = 38 - label.length - value.length;
-                    const pad = paddingLen > 0 ? '.'.repeat(paddingLen) : ' ';
-                    return `${label}${pad}${value}\n`;
-                  };
-
-                  let report = `======================================\n`;
-                  report += `          ${restaurant?.name?.toUpperCase() || 'POS RESTAURANT'}\n`;
-                  report += `          Z-REPORT: SHIFT CLOSURE     \n`;
-                  report += `======================================\n`;
-                  report += `Shift ID: ${zReportToShow.id?.substring(0, 8) || 'N/A'}\n`;
-                  report += `Opened By: ${zReportToShow.openedBy || 'N/A'}\n`;
-                  report += `Opened At: ${openedDate}\n`;
-                  report += `Closed By: ${zReportToShow.closedBy || 'N/A'}\n`;
-                  report += `Closed At: ${closedDate}\n`;
-                  report += `--------------------------------------\n`;
-                  report += formatMonospace('STARTING FLOAT', formatCurrency(zReportToShow.startCash || 0, currency));
-                  report += `--------------------------------------\n`;
-                  report += formatMonospace(`CASH SALES (${zReportToShow.cashSalesCount || 0})`, formatCurrency(zReportToShow.cashSalesAmount || 0, currency));
-                  report += formatMonospace(`CARD SALES (${zReportToShow.cardSalesCount || 0})`, formatCurrency(zReportToShow.cardSalesAmount || 0, currency));
-                  report += formatMonospace(`UPI SALES (${zReportToShow.upiSalesCount || 0})`, formatCurrency(zReportToShow.upiSalesAmount || 0, currency));
-                  report += `--------------------------------------\n`;
-                  report += formatMonospace('TOTAL SALES', formatCurrency(zReportToShow.totalSalesAmount || 0, currency));
-                  report += `--------------------------------------\n`;
-                  const cashInsAmt = (zReportToShow.cashIns ?? []).reduce((sum, c) => sum + c.amount, 0);
-                  const dropsAmt = (zReportToShow.cashDrops ?? []).reduce((sum, d) => sum + d.amount, 0);
-                  const paidOutsAmt = (zReportToShow.paidOuts ?? []).reduce((sum, p) => sum + p.amount, 0);
-                  report += formatMonospace('CASH ADDED (IN)', `+${formatCurrency(cashInsAmt, currency)}`);
-          report += formatMonospace('TOTAL CASH DROPS', `-${formatCurrency(dropsAmt, currency)}`);
-                  report += formatMonospace('TOTAL PAID-OUTS', `-${formatCurrency(paidOutsAmt, currency)}`);
-                  report += `--------------------------------------\n`;
-                  report += formatMonospace('EXPECTED CASH', formatCurrency(zReportToShow.expectedCash || 0, currency));
-                  report += formatMonospace('COUNTED CASH', formatCurrency(zReportToShow.actualCash || 0, currency));
-                  report += formatMonospace('DRAWER VARIANCE', formatCurrency(zReportToShow.variance || 0, currency));
-                  report += `======================================\n\n`;
-                  report += `Cashier Sign: ________________________\n\n`;
-                  report += `Manager Sign: ________________________\n`;
-
-                  printWin.document.write(`<html><head><title>Z-Report</title><style>body{font-family:monospace;white-space:pre;padding:20px;color:#18181b;}</style></head><body>${report}</body></html>`);
-                  printWin.document.close();
-                  printWin.focus();
-                  printWin.print();
-                  printWin.close();
-                }}
-                style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
+                style={{ flex: 1, height: '48px', borderRadius: '12px', fontWeight: '600', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
+                onClick={() => printTextReport('Z-Report', zReportText)}
               >
                 <Printer size={16} /> Print Receipt
               </button>
@@ -6482,7 +6451,8 @@ export default function POS() {
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* Authorize Void Modal */}
       {showVoidModal && voidAction && (

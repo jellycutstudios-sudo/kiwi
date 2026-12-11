@@ -1,7 +1,7 @@
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 import { useOrderStore } from './orderStore';
 import { useGiftCardStore } from './giftCardStore';
-import { useShiftStore } from './shiftStore';
+import { useShiftStore, buildShiftSaleIncrement } from './shiftStore';
 import { useMenuStore } from './menuStore';
 
 // Mock Firestore operations
@@ -18,7 +18,7 @@ vi.mock('firebase/firestore', () => ({
   where: vi.fn(),
   limit: vi.fn(),
   writeBatch: vi.fn(),
-  increment: vi.fn(),
+  increment: vi.fn((n) => ({ __inc: n })),
 }));
 
 vi.mock('../firebase', () => ({
@@ -382,5 +382,93 @@ describe('orderStore', () => {
 
     store.setItemDetails('item-pack-1', { isTakeaway: false }, []);
     expect(useOrderStore.getState().items.find(i => i.id === 'item-pack-1').isTakeaway).toBe(false);
+  });
+
+  it('decrements cash, card, upi, and split sales accurately on applyRefundToActiveShift', () => {
+    useShiftStore.setState({
+      activeShift: {
+        id: 'shift-refund-1',
+        startCash: 1000,
+        expectedCash: 1200,
+        cashSalesCount: 2,
+        cashSalesAmount: 200,
+        cardSalesCount: 1,
+        cardSalesAmount: 300,
+        upiSalesCount: 1,
+        upiSalesAmount: 150,
+        totalSalesAmount: 650,
+      }
+    });
+
+    useShiftStore.getState().applyRefundToActiveShift({ total: 100, method: 'cash' });
+    let s = useShiftStore.getState().activeShift;
+    expect(s.expectedCash).toBe(1100);
+    expect(s.cashSalesAmount).toBe(100);
+    expect(s.cashSalesCount).toBe(1);
+    expect(s.totalSalesAmount).toBe(550);
+
+    useShiftStore.getState().applyRefundToActiveShift({ total: 300, method: 'card' });
+    s = useShiftStore.getState().activeShift;
+    expect(s.expectedCash).toBe(1100);
+    expect(s.cardSalesAmount).toBe(0);
+    expect(s.cardSalesCount).toBe(0);
+    expect(s.totalSalesAmount).toBe(250);
+
+    useShiftStore.getState().applyRefundToActiveShift({
+      total: 150,
+      method: 'split',
+      splitPayments: [
+        { method: 'cash', amount: 50 },
+        { method: 'upi', amount: 100 },
+      ]
+    });
+    s = useShiftStore.getState().activeShift;
+    expect(s.expectedCash).toBe(1050);
+    expect(s.cashSalesAmount).toBe(50);
+    expect(s.upiSalesAmount).toBe(50);
+    expect(s.totalSalesAmount).toBe(100);
+  });
+
+  it('persists derived expectedCash, keptFloat, removedForDeposit, and variance in closeShift', async () => {
+    useShiftStore.setState({
+      activeShift: {
+        id: 'shift-close-1',
+        startCash: 1000,
+        expectedCash: 9999, // intentionally stale to verify closeShift heals it
+        cashSalesAmount: 500,
+        cashIns: [{ amount: 200 }],
+        cashDrops: [{ amount: 300 }],
+        paidOuts: [{ amount: 50 }],
+      }
+    });
+
+    const res = await useShiftStore.getState().closeShift('rest-1', 'shift-close-1', 1400, 'st-1', 'Cashier', 1000);
+    expect(res.ok).toBe(true);
+    // 1000 + 500 + 200 - 300 - 50 = 1350
+    expect(res.zReport.expectedCash).toBe(1350);
+    expect(res.zReport.actualCash).toBe(1400);
+    expect(res.zReport.variance).toBe(50);
+    expect(res.zReport.keptFloat).toBe(1000);
+    expect(res.zReport.removedForDeposit).toBe(400);
+  });
+
+  it('builds positive and negative Firestore shift increments safely with buildShiftSaleIncrement', () => {
+    const pos = buildShiftSaleIncrement({
+      total: 250,
+      method: 'split',
+      splitPayments: [
+        { method: 'cash', amount: '100' },
+        { method: 'upi', amount: '150' }
+      ]
+    });
+    expect(pos.totalSalesAmount).toEqual({ __inc: 250 });
+    expect(pos.cashSalesAmount).toEqual({ __inc: 100 });
+    expect(pos.expectedCash).toEqual({ __inc: 100 });
+    expect(pos.upiSalesAmount).toEqual({ __inc: 150 });
+
+    const neg = buildShiftSaleIncrement({ total: 200, method: 'card' }, -1);
+    expect(neg.totalSalesAmount).toEqual({ __inc: -200 });
+    expect(neg.cardSalesAmount).toEqual({ __inc: -200 });
+    expect(neg.expectedCash).toBeUndefined();
   });
 });

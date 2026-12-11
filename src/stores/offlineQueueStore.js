@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { collection, doc, getDoc, writeBatch, serverTimestamp, increment, Timestamp } from 'firebase/firestore';
 import { db } from '../firebase';
-import { useShiftStore } from './shiftStore';
+import { useShiftStore, buildShiftSaleIncrement } from './shiftStore';
 import { useAuthStore } from './authStore';
 import { getActiveModes } from '../hooks/useBusinessConfig';
 import { aggregateRecipeUsage } from '../utils/inventoryUnits';
@@ -205,57 +205,14 @@ export const useOfflineQueueStore = create((set, get) => {
             const shiftRef = doc(db, 'restaurants', restaurantId, 'shifts', activeShift.id);
             const shiftSnap = await getDoc(shiftRef).catch(() => null);
             if (shiftSnap && shiftSnap.exists()) {
-              const shiftUpdate = {
-                totalSalesAmount: increment(order.total)
-              };
-              if (order.paymentMethod === 'cash') {
-                shiftUpdate.cashSalesCount = increment(1);
-                shiftUpdate.cashSalesAmount = increment(order.total);
-                shiftUpdate.expectedCash = increment(order.total);
-              } else if (order.paymentMethod === 'card' || order.paymentMethod === 'terminal') {
-                shiftUpdate.cardSalesCount = increment(1);
-                shiftUpdate.cardSalesAmount = increment(order.total);
-              } else if (order.paymentMethod === 'upi') {
-                shiftUpdate.upiSalesCount = increment(1);
-                shiftUpdate.upiSalesAmount = increment(order.total);
-              } else if (order.paymentMethod === 'split' && Array.isArray(order.splitPayments)) {
-                let cashCount = 0;
-                let cashAmt = 0;
-                let cardCount = 0;
-                let cardAmt = 0;
-                let upiCount = 0;
-                let upiAmt = 0;
-
-                order.splitPayments.forEach(p => {
-                  const m = p.method ?? 'cash';
-                  const amt = p.amount ?? 0;
-                  if (m === 'cash') {
-                    cashCount += 1;
-                    cashAmt += amt;
-                  } else if (m === 'card' || m === 'terminal') {
-                    cardCount += 1;
-                    cardAmt += amt;
-                  } else if (m === 'upi') {
-                    upiCount += 1;
-                    upiAmt += amt;
-                  }
-                });
-
-                if (cashCount > 0) {
-                  shiftUpdate.cashSalesCount = increment(cashCount);
-                  shiftUpdate.cashSalesAmount = increment(cashAmt);
-                  shiftUpdate.expectedCash = increment(cashAmt);
-                }
-                if (cardCount > 0) {
-                  shiftUpdate.cardSalesCount = increment(cardCount);
-                  shiftUpdate.cardSalesAmount = increment(cardAmt);
-                }
-                if (upiCount > 0) {
-                  shiftUpdate.upiSalesCount = increment(upiCount);
-                  shiftUpdate.upiSalesAmount = increment(upiAmt);
-                }
+              const shiftUpdate = buildShiftSaleIncrement({
+                total: order.total,
+                method: order.paymentMethod,
+                splitPayments: order.splitPayments
+              });
+              if (shiftUpdate) {
+                batch.update(shiftRef, shiftUpdate);
               }
-              batch.update(shiftRef, shiftUpdate);
             }
           }
 

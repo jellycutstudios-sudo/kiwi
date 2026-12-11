@@ -123,6 +123,16 @@ function _openOrFallbackPrint(html, width = 360, height = 640) {
   return _runBrowserPrintJob(html, width, height);
 }
 
+/**
+ * Print monospace text reports (X-Report, Z-Report) via popup or hidden iframe fallback.
+ */
+export function printTextReport(title, text) {
+  const safeTitle = String(title || 'Report').replace(/[&<>]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[ch]));
+  const safeBody = String(text || '').replace(/[&<>]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[ch]));
+  const html = `<html><head><title>${safeTitle}</title><style>body{font-family:"SF Mono",Menlo,Consolas,monospace;white-space:pre;padding:20px;color:#18181b;font-size:13px;line-height:1.45;}</style></head><body>${safeBody}</body></html>`;
+  return _openOrFallbackPrint(html, 480, 640);
+}
+
 // A robust helper to translate Unicode strings to ASCII bytes with best-effort transliteration fallback
 function unicodeToEscPosBytes(text) {
   const translitMap = {

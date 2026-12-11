@@ -8,7 +8,7 @@ import { computeTax, computePackagingCharge, computeRoundOff, calculateBillSumma
 import { useTableStore } from './tableStore';
 import { useMenuStore } from './menuStore';
 import { useAuthStore } from './authStore';
-import { useShiftStore } from './shiftStore';
+import { useShiftStore, buildShiftSaleIncrement } from './shiftStore';
 import { useGiftCardStore } from './giftCardStore';
 import { playNotificationTone, vibrateDevice } from '../utils/soundNotifications';
 import { useOfflineQueueStore } from './offlineQueueStore';
@@ -628,6 +628,7 @@ export const useOrderStore = create((set, get) => ({
     const updatedSettled = [...(state.settledChecks || []), settledEntry];
     set({ settledChecks: updatedSettled });
 
+    const activeShiftForSubCheck = useShiftStore.getState().activeShift;
     if (paymentMethod !== 'unpaid') {
       useShiftStore.getState().applySaleToActiveShift({
         total: check.total,
@@ -643,6 +644,14 @@ export const useOrderStore = create((set, get) => ({
           settledChecks: updatedSettled,
           updatedAt: serverTimestamp()
         });
+
+        const subShiftUpdate = activeShiftForSubCheck?.id && paymentMethod !== 'unpaid'
+          ? buildShiftSaleIncrement({ total: check.total, method: paymentMethod })
+          : null;
+        if (subShiftUpdate) {
+          const shiftRef = doc(db, 'restaurants', restaurantId, 'shifts', activeShiftForSubCheck.id);
+          updateDoc(shiftRef, subShiftUpdate).catch(e => console.warn('[settleSubCheck] Shift sync deferred:', e?.message));
+        }
 
         set(s => ({
           activeOrders: (s.activeOrders || []).map(o => o.id === orderId ? { ...o, settledChecks: updatedSettled } : o)
@@ -1489,62 +1498,15 @@ export const useOrderStore = create((set, get) => ({
       if (activeShift?.id && paymentMethod !== 'unpaid') {
         const settledTotal = get().getSettledTotal();
         const val = settledTotal > 0 ? Math.max(0, Math.round((total - settledTotal) * 100) / 100) : total;
-        shiftUpdate = {
-          totalSalesAmount: increment(val)
-        };
-        
-        if (paymentMethod === 'cash') {
-          shiftUpdate.cashSalesCount = increment(1);
-          shiftUpdate.cashSalesAmount = increment(val);
-          shiftUpdate.expectedCash = increment(val);
-        } else if (paymentMethod === 'card' || paymentMethod === 'terminal') {
-          shiftUpdate.cardSalesCount = increment(1);
-          shiftUpdate.cardSalesAmount = increment(val);
-        } else if (paymentMethod === 'upi') {
-          shiftUpdate.upiSalesCount = increment(1);
-          shiftUpdate.upiSalesAmount = increment(val);
-        } else if (paymentMethod === 'split') {
-          let cashCount = 0;
-          let cashAmt = 0;
-          let cardCount = 0;
-          let cardAmt = 0;
-          let upiCount = 0;
-          let upiAmt = 0;
-          
-          const splits = splitPayments ?? [];
-          splits.forEach(p => {
-            const m = p.method ?? 'cash';
-            const amt = p.amount ?? 0;
-            if (m === 'cash') {
-              cashCount += 1;
-              cashAmt += amt;
-            } else if (m === 'card' || m === 'terminal') {
-              cardCount += 1;
-              cardAmt += amt;
-            } else if (m === 'upi') {
-              upiCount += 1;
-              upiAmt += amt;
-            }
-          });
-          
-          if (cashCount > 0) {
-            shiftUpdate.cashSalesCount = increment(cashCount);
-            shiftUpdate.cashSalesAmount = increment(cashAmt);
-            shiftUpdate.expectedCash = increment(cashAmt);
-          }
-          if (cardCount > 0) {
-            shiftUpdate.cardSalesCount = increment(cardCount);
-            shiftUpdate.cardSalesAmount = increment(cardAmt);
-          }
-          if (upiCount > 0) {
-            shiftUpdate.upiSalesCount = increment(upiCount);
-            shiftUpdate.upiSalesAmount = increment(upiAmt);
-          }
-        }
+        shiftUpdate = buildShiftSaleIncrement({
+          total: val,
+          method: paymentMethod,
+          splitPayments: splitPayments ?? []
+        });
 
         // Apply immediately to local activeShift for instant X/Z report & till drawer accuracy
         useShiftStore.getState().applySaleToActiveShift({
-          total,
+          total: val,
           method: paymentMethod,
           splitPayments
         });
@@ -2416,6 +2378,13 @@ export const useOrderStore = create((set, get) => ({
     }
 
     // 3. If cancelling, voiding, or completing an order on a table, free the table in tableStore
+    const shouldRefundShift = Boolean(isCancelOrVoid && isOrderSettledPaid(effectiveOrder) && !['cancelled', 'void'].includes(effectiveOrder?.status));
+    const activeShiftForRefund = shouldRefundShift ? useShiftStore.getState().activeShift : null;
+    const refundSalePayload = shouldRefundShift ? {
+      total: effectiveOrder?.total || 0,
+      method: effectiveOrder?.paymentMethod || 'cash',
+      splitPayments: effectiveOrder?.splitPayments || []
+    } : null;
     if (['cancelled', 'void', 'billed'].includes(status)) {
       if (targetOrder?.tableId) {
         try {
@@ -2424,12 +2393,8 @@ export const useOrderStore = create((set, get) => ({
           console.warn('Failed to free table on status update:', tableErr);
         }
       }
-      if (isCancelOrVoid && isOrderSettledPaid(effectiveOrder) && !['cancelled', 'void'].includes(effectiveOrder?.status)) {
-        useShiftStore.getState().applyRefundToActiveShift({
-          total: effectiveOrder?.total || 0,
-          method: effectiveOrder?.paymentMethod || 'cash',
-          splitPayments: effectiveOrder?.splitPayments || []
-        });
+      if (shouldRefundShift) {
+        useShiftStore.getState().applyRefundToActiveShift(refundSalePayload);
       }
     }
 
@@ -2479,6 +2444,13 @@ export const useOrderStore = create((set, get) => ({
 
         // If cancelling or voiding an order whose stock was depleted, restore ingredients once
         if (isCancelOrVoid) {
+          if (activeShiftForRefund?.id && refundSalePayload) {
+            const refundShiftUpdate = buildShiftSaleIncrement(refundSalePayload, -1);
+            if (refundShiftUpdate) {
+              const shiftRef = doc(db, 'restaurants', restaurantId, 'shifts', activeShiftForRefund.id);
+              updateDoc(shiftRef, refundShiftUpdate).catch(e => console.warn('[updateOrderStatus] Shift refund sync deferred:', e?.message));
+            }
+          }
           const cancelFields = {
             ...mergedExtra,
             ...(extraFields.cancelledAt ? {} : { cancelledAt: serverTimestamp() })
@@ -2745,61 +2717,15 @@ export const useOrderStore = create((set, get) => ({
             // Cloud update for shift
             let cloudShiftPromise = Promise.resolve();
             if (activeShift?.id && !wasAlreadyPaid) {
-              const shiftRef = doc(db, 'restaurants', restaurantId, 'shifts', activeShift.id);
-              const shiftUpdate = {
-                totalSalesAmount: increment(settlementTotal)
-              };
-
-              if (method === 'cash') {
-                shiftUpdate.cashSalesCount = increment(1);
-                shiftUpdate.cashSalesAmount = increment(settlementTotal);
-                shiftUpdate.expectedCash = increment(settlementTotal);
-              } else if (method === 'card' || method === 'terminal') {
-                shiftUpdate.cardSalesCount = increment(1);
-                shiftUpdate.cardSalesAmount = increment(settlementTotal);
-              } else if (method === 'upi') {
-                shiftUpdate.upiSalesCount = increment(1);
-                shiftUpdate.upiSalesAmount = increment(settlementTotal);
-              } else if (method === 'split' && additionalFields.splitPayments) {
-                let cashCount = 0;
-                let cashAmt = 0;
-                let cardCount = 0;
-                let cardAmt = 0;
-                let upiCount = 0;
-                let upiAmt = 0;
-                
-                const splits = additionalFields.splitPayments;
-                splits.forEach(p => {
-                  const m = p.method ?? 'cash';
-                  const amt = p.amount ?? 0;
-                  if (m === 'cash') {
-                    cashCount += 1;
-                    cashAmt += amt;
-                  } else if (m === 'card' || m === 'terminal') {
-                    cardCount += 1;
-                    cardAmt += amt;
-                  } else if (m === 'upi') {
-                    upiCount += 1;
-                    upiAmt += amt;
-                  }
-                });
-                
-                if (cashCount > 0) {
-                  shiftUpdate.cashSalesCount = increment(cashCount);
-                  shiftUpdate.cashSalesAmount = increment(cashAmt);
-                  shiftUpdate.expectedCash = increment(cashAmt);
-                }
-                if (cardCount > 0) {
-                  shiftUpdate.cardSalesCount = increment(cardCount);
-                  shiftUpdate.cardSalesAmount = increment(cardAmt);
-                }
-                if (upiCount > 0) {
-                  shiftUpdate.upiSalesCount = increment(upiCount);
-                  shiftUpdate.upiSalesAmount = increment(upiAmt);
-                }
+              const shiftUpdate = buildShiftSaleIncrement({
+                total: settlementTotal,
+                method,
+                splitPayments: additionalFields.splitPayments
+              });
+              if (shiftUpdate) {
+                const shiftRef = doc(db, 'restaurants', restaurantId, 'shifts', activeShift.id);
+                cloudShiftPromise = updateDoc(shiftRef, shiftUpdate).catch(e => console.warn('[settleOrder] Shift sync deferred:', e?.message));
               }
-
-              cloudShiftPromise = updateDoc(shiftRef, shiftUpdate).catch(e => console.warn('[settleOrder] Shift sync deferred:', e?.message));
             }
 
             // Cloud update for customer loyalty

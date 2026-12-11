@@ -17,7 +17,8 @@ import {
   formatCutoffHourLabel
 } from '../utils/timezoneUtils';
 import { formatCurrency } from '../utils/formatCurrency';
-import { printDaySummaryReport } from '../utils/print';
+import { convertRecipeAmount } from '../utils/inventoryUnits';
+import { printDaySummaryReport, printTextReport } from '../utils/print';
 import { downloadTallyXML, downloadGstr1CSV } from '../utils/tallyExport';
 import { BarChart3, TrendingUp, ShoppingCart, CreditCard, Download, Users, Award, Activity, PieChart, X, HeartHandshake, Receipt, FileText, FileSpreadsheet, FileCode, Bot, WalletCards, Printer, Lightbulb } from 'lucide-react';
 import InfoTooltip from '../components/shared/InfoTooltip';
@@ -84,6 +85,16 @@ export default function Reports() {
       if (typeof unsub === 'function') unsub();
     };
   }, [restaurant?.id, subscribeExpenses]);
+
+  // Inventory costs for Recipe / COGS Food Margin calculation
+  const [inventory, setInventory] = useState([]);
+  useEffect(() => {
+    if (!restaurant?.id || restaurant?.localStorageOnly || restaurant?.privateSalesMode) return;
+    const unsub = onSnapshot(collection(db, 'restaurants', restaurant.id, 'inventory'), snap => {
+      setInventory(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+    }, () => {});
+    return () => { if (typeof unsub === 'function') unsub(); };
+  }, [restaurant?.id, restaurant?.localStorageOnly, restaurant?.privateSalesMode]);
 
   // Active report date range (aligned to business-day cutoff)
   const activeDateRange = useMemo(() => {
@@ -320,6 +331,66 @@ export default function Reports() {
 
   const netOperatingProfit = totalSales - totalPeriodExpenses;
   const profitMargin = totalSales > 0 ? Math.round((netOperatingProfit / totalSales) * 100) : 0;
+
+  // Food Cost (COGS) & Gross Food Margin from Item Recipes + Direct Cost Price
+  const foodCostSummary = useMemo(() => {
+    const invMap = new Map((inventory || []).map(i => [i.id, i]));
+    const menuById = new Map((menuItems || []).map(m => [m.id, m]));
+    const menuByName = new Map((menuItems || []).map(m => [String(m.name || '').trim().toLowerCase(), m]));
+
+    let totalFoodCost = 0;
+    let trackedRevenue = 0;
+    let trackedQty = 0;
+    let totalQty = 0;
+    const costByName = {};
+
+    (data || []).forEach(order => {
+      if (!Array.isArray(order.items)) return;
+      order.items.forEach(item => {
+        const qty = Number(item.qty) || 0;
+        if (qty <= 0) return;
+        totalQty += qty;
+        const menu = menuById.get(item.id) || menuByName.get(String(item.name || '').trim().toLowerCase());
+        const recipe = (menu?.recipe?.length ? menu.recipe : (Array.isArray(item.recipe) ? item.recipe : []));
+
+        let unitCost = 0;
+        let hasCost = false;
+        if (recipe.length > 0) {
+          recipe.forEach(ri => {
+            const ing = invMap.get(ri.ingredientId);
+            if (!ing) return;
+            const stockAmt = convertRecipeAmount(ri.amount, ri.unit || ing.unit, ing.unit);
+            unitCost += (Number(ing.cost) || 0) * stockAmt;
+            hasCost = true;
+          });
+        }
+        if (!hasCost) {
+          const directCost = Number(menu?.costPrice ?? item.costPrice ?? 0);
+          if (directCost > 0) {
+            unitCost = directCost;
+            hasCost = true;
+          }
+        }
+
+        if (hasCost) {
+          const lineCost = Math.round(unitCost * qty * 100) / 100;
+          const lineRev = (Number(item.price) || 0) * qty;
+          totalFoodCost += lineCost;
+          trackedRevenue += lineRev;
+          trackedQty += qty;
+          const key = item.name;
+          costByName[key] = (costByName[key] || 0) + lineCost;
+        }
+      });
+    });
+
+    totalFoodCost = Math.round(totalFoodCost * 100) / 100;
+    const grossFoodProfit = Math.round((trackedRevenue - totalFoodCost) * 100) / 100;
+    const foodMarginPct = trackedRevenue > 0 ? Math.round((grossFoodProfit / trackedRevenue) * 100) : null;
+    const coveragePct = totalQty > 0 ? Math.round((trackedQty / totalQty) * 100) : 0;
+
+    return { totalFoodCost, trackedRevenue, grossFoodProfit, foodMarginPct, trackedQty, totalQty, coveragePct, costByName };
+  }, [data, menuItems, inventory]);
 
   // Multi-period & 2-day comparison summary
   const comparisonInfo = useMemo(() => {
@@ -570,8 +641,14 @@ export default function Reports() {
         counts[key].revenue += (item.price ?? 0) * (item.qty ?? 0);
       });
     });
-    return Object.values(counts).sort((a, b) => b.qty - a.qty);
-  }, [data]);
+    return Object.values(counts).map(entry => {
+      const cost = foodCostSummary.costByName[entry.name] || 0;
+      const marginPct = cost > 0 && entry.revenue > 0
+        ? Math.round(((entry.revenue - cost) / entry.revenue) * 100)
+        : null;
+      return { ...entry, cost, marginPct };
+    }).sort((a, b) => b.qty - a.qty);
+  }, [data, foodCostSummary.costByName]);
 
   // Restaurant Growth Insights derived from the active period
   const growthInsights = useMemo(() => {
@@ -1173,6 +1250,27 @@ export default function Reports() {
                     </div>
 
                     <div style={{ padding: 'var(--space-3)', background: 'var(--color-bg)', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-separator)' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--color-label-secondary)', textTransform: 'uppercase' }}>Food Margin (COGS)</span>
+                        {foodCostSummary.foodMarginPct !== null && (
+                          <span style={{ fontSize: 10.5, fontWeight: 700, color: foodCostSummary.foodMarginPct >= 50 ? 'var(--color-green)' : 'var(--color-orange)' }}>
+                            {foodCostSummary.foodMarginPct}%
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-title1" style={{ color: foodCostSummary.foodMarginPct !== null ? 'var(--color-accent)' : 'var(--color-label-tertiary)', marginTop: 4 }}>
+                        {foodCostSummary.foodMarginPct !== null
+                          ? formatCurrency(foodCostSummary.grossFoodProfit, currency)
+                          : 'Not Set'}
+                      </div>
+                      <div style={{ fontSize: 11.5, color: 'var(--color-label-secondary)', marginTop: 4 }}>
+                        {foodCostSummary.foodMarginPct !== null
+                          ? `Cost: ${formatCurrency(foodCostSummary.totalFoodCost, currency)} (${foodCostSummary.coveragePct}% items tracked)`
+                          : 'Add Recipes or Direct Cost in Menu Editor'}
+                      </div>
+                    </div>
+
+                    <div style={{ padding: 'var(--space-3)', background: 'var(--color-bg)', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-separator)' }}>
                       <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--color-label-secondary)', textTransform: 'uppercase' }}>Busiest Hour</span>
                       <div className="text-title2" style={{ fontWeight: 800, marginTop: 6 }}>
                         {peakHour && peakHour.count > 0 ? `${peakHour.label}` : 'No orders yet'}
@@ -1438,6 +1536,12 @@ export default function Reports() {
                       <th style={{ padding: 'var(--space-3) var(--space-4)', fontSize: 'var(--text-caption1)', color: 'var(--color-label-secondary)', textTransform: 'uppercase', textAlign: 'left' }}>Item</th>
                       <th style={{ padding: 'var(--space-3) var(--space-4)', fontSize: 'var(--text-caption1)', color: 'var(--color-label-secondary)', textTransform: 'uppercase', textAlign: 'center' }}>Qty Sold</th>
                       <th style={{ padding: 'var(--space-3) var(--space-4)', fontSize: 'var(--text-caption1)', color: 'var(--color-label-secondary)', textTransform: 'uppercase', textAlign: 'right' }}>Revenue</th>
+                      {foodCostSummary.trackedQty > 0 && (
+                        <>
+                          <th style={{ padding: 'var(--space-3) var(--space-4)', fontSize: 'var(--text-caption1)', color: 'var(--color-label-secondary)', textTransform: 'uppercase', textAlign: 'right' }}>Food Cost</th>
+                          <th style={{ padding: 'var(--space-3) var(--space-4)', fontSize: 'var(--text-caption1)', color: 'var(--color-label-secondary)', textTransform: 'uppercase', textAlign: 'right' }}>Margin</th>
+                        </>
+                      )}
                     </tr>
                   </thead>
                   <tbody>
@@ -1456,11 +1560,21 @@ export default function Reports() {
                         <td style={{ padding: 'var(--space-3) var(--space-4)', textAlign: 'right', fontWeight: 'var(--weight-bold)', color: 'var(--color-accent)' }}>
                           {formatCurrency(item.revenue, currency)}
                         </td>
+                        {foodCostSummary.trackedQty > 0 && (
+                          <>
+                            <td style={{ padding: 'var(--space-3) var(--space-4)', textAlign: 'right', color: 'var(--color-label-secondary)' }}>
+                              {item.cost > 0 ? formatCurrency(item.cost, currency) : '—'}
+                            </td>
+                            <td style={{ padding: 'var(--space-3) var(--space-4)', textAlign: 'right', fontWeight: 700, color: item.marginPct === null ? 'var(--color-label-tertiary)' : (item.marginPct >= 60 ? 'var(--color-green)' : (item.marginPct >= 35 ? 'var(--color-orange)' : 'var(--color-red)')) }}>
+                              {item.marginPct !== null ? `${item.marginPct}%` : '—'}
+                            </td>
+                          </>
+                        )}
                       </tr>
                     ))}
                     {bestSellers.length === 0 && (
                       <tr>
-                        <td colSpan="4" style={{ textAlign: 'center', padding: 'var(--space-8)', color: 'var(--color-label-tertiary)' }}>
+                        <td colSpan={foodCostSummary.trackedQty > 0 ? 6 : 4} style={{ textAlign: 'center', padding: 'var(--space-8)', color: 'var(--color-label-tertiary)' }}>
                           No items sold in this period
                         </td>
                       </tr>
@@ -1798,8 +1912,10 @@ export default function Reports() {
                   report += `--------------------------------------\n`;
                   report += formatMonospace('TOTAL SALES', formatCurrency(z.totalSalesAmount || 0, currency));
                   report += `--------------------------------------\n`;
+                  const cashInsAmt = (z.cashIns ?? []).reduce((sum, c) => sum + c.amount, 0);
                   const dropsAmt = (z.cashDrops ?? []).reduce((sum, d) => sum + d.amount, 0);
                   const paidOutsAmt = (z.paidOuts ?? []).reduce((sum, p) => sum + p.amount, 0);
+                  report += formatMonospace('CASH ADDED (IN)', `+${formatCurrency(cashInsAmt, currency)}`);
                   report += formatMonospace('TOTAL CASH DROPS', `-${formatCurrency(dropsAmt, currency)}`);
                   report += formatMonospace('TOTAL PAID-OUTS', `-${formatCurrency(paidOutsAmt, currency)}`);
                   report += `--------------------------------------\n`;
@@ -1807,6 +1923,11 @@ export default function Reports() {
                   if (z.status === 'closed') {
                     report += formatMonospace('COUNTED CASH', formatCurrency(z.actualCash || 0, currency));
                     report += formatMonospace('DRAWER VARIANCE', formatCurrency(z.variance || 0, currency));
+                    if (z.keptFloat != null || z.removedForDeposit != null) {
+                      report += `--------------------------------------\n`;
+                      report += formatMonospace('KEPT FOR NEXT SHIFT', formatCurrency(z.keptFloat || 0, currency));
+                      report += formatMonospace('DEPOSIT / REMOVED', formatCurrency(z.removedForDeposit || 0, currency));
+                    }
                   } else {
                     report += `DRAWER CURRENT EXPECTED: ${formatCurrency(z.expectedCash || 0, currency)}\n`;
                   }
@@ -1821,7 +1942,6 @@ export default function Reports() {
                   className="btn btn-secondary"
                   style={{ flex: 1 }}
                   onClick={() => {
-                    const printWin = window.open('', '_blank', 'width=600,height=600');
                     const z = selectedShiftForZReport;
                     const openedDate = z.openedAt ? new Date(z.openedAt.seconds ? z.openedAt.seconds * 1000 : z.openedAt).toLocaleString() : '';
                     const closedDate = z.closedAt ? new Date(z.closedAt.seconds ? z.closedAt.seconds * 1000 : z.closedAt).toLocaleString() : 'Open Shift';
@@ -1852,8 +1972,10 @@ export default function Reports() {
                     report += `--------------------------------------\n`;
                     report += formatMonospace('TOTAL SALES', formatCurrency(z.totalSalesAmount || 0, currency));
                     report += `--------------------------------------\n`;
+                    const cashInsAmt = (z.cashIns ?? []).reduce((sum, c) => sum + c.amount, 0);
                     const dropsAmt = (z.cashDrops ?? []).reduce((sum, d) => sum + d.amount, 0);
                     const paidOutsAmt = (z.paidOuts ?? []).reduce((sum, p) => sum + p.amount, 0);
+                    report += formatMonospace('CASH ADDED (IN)', `+${formatCurrency(cashInsAmt, currency)}`);
                     report += formatMonospace('TOTAL CASH DROPS', `-${formatCurrency(dropsAmt, currency)}`);
                     report += formatMonospace('TOTAL PAID-OUTS', `-${formatCurrency(paidOutsAmt, currency)}`);
                     report += `--------------------------------------\n`;
@@ -1861,14 +1983,15 @@ export default function Reports() {
                     if (z.status === 'closed') {
                       report += formatMonospace('COUNTED CASH', formatCurrency(z.actualCash || 0, currency));
                       report += formatMonospace('DRAWER VARIANCE', formatCurrency(z.variance || 0, currency));
+                      if (z.keptFloat != null || z.removedForDeposit != null) {
+                        report += `--------------------------------------\n`;
+                        report += formatMonospace('KEPT FOR NEXT SHIFT', formatCurrency(z.keptFloat || 0, currency));
+                        report += formatMonospace('DEPOSIT / REMOVED', formatCurrency(z.removedForDeposit || 0, currency));
+                      }
                     }
                     report += `======================================\n\n`;
 
-                    printWin.document.write(`<html><head><title>Z-Report</title><style>body{font-family:monospace;white-space:pre;padding:20px;color:#18181b;}</style></head><body>${report}</body></html>`);
-                    printWin.document.close();
-                    printWin.focus();
-                    printWin.print();
-                    printWin.close();
+                    printTextReport('Historic Z-Report', report);
                   }}
                 >
                   🖨️ Print Receipt
