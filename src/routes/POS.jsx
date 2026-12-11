@@ -1133,12 +1133,10 @@ export default function POS() {
     const targetOrder = (heldOrders || []).find(h => h.id === targetId) || (typeof heldOrId === 'object' ? heldOrId : null);
     if (!targetOrder) return;
     if (items.length > 0) {
-      if (window.confirm('Current cart has items. Hold current cart and resume this one?')) {
-        holdCurrentOrder();
-        resumeHeldOrder(targetOrder.id);
-        setShowHeldOrdersModal(false);
-        toast.success(`Resumed Held #${targetOrder.holdNumber || 1}!`, { icon: '▶️' });
-      }
+      holdCurrentOrder();
+      resumeHeldOrder(targetOrder.id);
+      setShowHeldOrdersModal(false);
+      toast.success(`Current cart held · Resumed Held #${targetOrder.holdNumber || 1}`, { icon: '▶️' });
     } else {
       resumeHeldOrder(targetOrder.id);
       setShowHeldOrdersModal(false);
@@ -2580,8 +2578,7 @@ export default function POS() {
       <div style={{
         position: 'fixed',
         inset: 0,
-        backgroundColor: 'rgba(0, 0, 0, 0.7)',
-        backdropFilter: 'blur(8px)',
+        backgroundColor: 'var(--scrim, rgba(15, 23, 42, 0.55))',
         zIndex: 9999,
         display: 'flex',
         alignItems: 'center',
@@ -3708,12 +3705,10 @@ export default function POS() {
                       zIndex: 80,
                       minWidth: 236,
                       padding: 8,
-                      borderRadius: 16,
-                      background: 'var(--color-bg-elevated, rgba(22, 26, 38, 0.94))',
-                      WebkitBackdropFilter: 'blur(20px) saturate(160%)',
-                      backdropFilter: 'blur(20px) saturate(160%)',
-                      border: '1px solid var(--color-separator-opaque, rgba(255,255,255,0.12))',
-                      boxShadow: '0 16px 40px rgba(0, 0, 0, 0.42)',
+                      borderRadius: 14,
+                      background: 'var(--surface, #ffffff)',
+                      border: '1px solid var(--border, rgba(148, 163, 184, 0.25))',
+                      boxShadow: 'var(--shadow, 0 12px 32px rgba(0, 0, 0, 0.24))',
                       display: 'flex',
                       flexDirection: 'column',
                       gap: 6
@@ -4626,26 +4621,28 @@ export default function POS() {
                 )}
               </div>
 
-              {/* Inline Discount / Note Editor (Zero Modal Popup) */}
+              {/* Inline Discount / Note Editor (Zero Modal Popup, Touch-Friendly) */}
               {activeAddon === 'discount' && !isComplimentary && (
-                <div className="cart-inline-addon-drawer">
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
-                    <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--color-label-secondary)' }}>Order Discount</span>
-                    <div style={{ display: 'flex', gap: 4 }}>
+                <div className="cart-inline-addon-drawer" style={{ padding: '10px', gap: 8 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' }}>
+                    <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-2)' }}>Order Discount</span>
+                    <div style={{ display: 'flex', gap: 6 }}>
                       {[5, 10, 15, 20].map(pct => (
                         <button
                           key={pct}
                           type="button"
                           onClick={() => { setDiscount(pct, 'percent'); setActiveAddon(null); }}
                           style={{
-                            padding: '3px 7px',
-                            borderRadius: 6,
-                            fontSize: 11,
-                            fontWeight: 700,
-                            border: '1px solid var(--color-separator)',
-                            background: discountType === 'percent' && discount === pct ? 'var(--color-accent)' : 'var(--color-bg)',
-                            color: discountType === 'percent' && discount === pct ? '#fff' : 'var(--color-label)',
-                            cursor: 'pointer'
+                            height: 36,
+                            padding: '0 10px',
+                            borderRadius: 8,
+                            fontSize: 12,
+                            fontWeight: 750,
+                            border: '1px solid var(--border)',
+                            background: discountType === 'percent' && discount === pct ? 'var(--accent)' : 'var(--surface)',
+                            color: discountType === 'percent' && discount === pct ? '#fff' : 'var(--text)',
+                            cursor: 'pointer',
+                            touchAction: 'manipulation'
                           }}
                         >
                           {pct}%
@@ -4658,15 +4655,17 @@ export default function POS() {
                       type="button"
                       onClick={() => setDiscount(discount, discountType === 'percent' ? 'fixed' : 'percent')}
                       style={{
-                        height: 30,
-                        padding: '0 9px',
-                        borderRadius: 7,
-                        border: '1px solid var(--color-separator)',
-                        background: 'var(--color-bg)',
-                        color: 'var(--color-label)',
-                        fontSize: 11.5,
+                        height: 40,
+                        minWidth: 42,
+                        padding: '0 12px',
+                        borderRadius: 9,
+                        border: '1px solid var(--border)',
+                        background: 'var(--surface)',
+                        color: 'var(--text)',
+                        fontSize: 13,
                         fontWeight: 800,
-                        cursor: 'pointer'
+                        cursor: 'pointer',
+                        touchAction: 'manipulation'
                       }}
                       title="Switch between % and flat amount"
                     >
@@ -4679,21 +4678,22 @@ export default function POS() {
                       placeholder={discountType === 'percent' ? 'Enter %...' : 'Enter amount...'}
                       value={discount || ''}
                       onChange={e => setDiscount(Math.max(0, Number(e.target.value) || 0), discountType)}
-                      style={{ height: 30, fontSize: 12.5, flex: 1, padding: '0 8px' }}
+                      style={{ height: 40, fontSize: 13.5, flex: 1, padding: '0 10px' }}
                     />
                     <button
                       type="button"
                       onClick={() => setActiveAddon(null)}
                       style={{
-                        height: 30,
-                        padding: '0 10px',
-                        borderRadius: 7,
+                        height: 40,
+                        padding: '0 14px',
+                        borderRadius: 9,
                         border: 'none',
-                        background: 'var(--color-accent)',
+                        background: 'var(--accent)',
                         color: '#fff',
-                        fontSize: 11.5,
-                        fontWeight: 700,
-                        cursor: 'pointer'
+                        fontSize: 13,
+                        fontWeight: 750,
+                        cursor: 'pointer',
+                        touchAction: 'manipulation'
                       }}
                     >
                       Done
@@ -4703,7 +4703,7 @@ export default function POS() {
               )}
 
               {activeAddon === 'note' && (
-                <div className="cart-inline-addon-drawer">
+                <div className="cart-inline-addon-drawer" style={{ padding: '10px', gap: 8 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                     <input
                       type="text"
@@ -4711,41 +4711,44 @@ export default function POS() {
                       placeholder="Order note (e.g. Less spicy, No onion)..."
                       value={note}
                       onChange={e => setNote(e.target.value)}
-                      style={{ height: 30, fontSize: 12, flex: 1, padding: '0 8px' }}
+                      style={{ height: 40, fontSize: 13, flex: 1, padding: '0 10px' }}
                     />
                     <button
                       type="button"
                       onClick={() => setActiveAddon(null)}
                       style={{
-                        height: 30,
-                        padding: '0 10px',
-                        borderRadius: 7,
+                        height: 40,
+                        padding: '0 14px',
+                        borderRadius: 9,
                         border: 'none',
-                        background: 'var(--color-accent)',
+                        background: 'var(--accent)',
                         color: '#fff',
-                        fontSize: 11.5,
-                        fontWeight: 700,
-                        cursor: 'pointer'
+                        fontSize: 13,
+                        fontWeight: 750,
+                        cursor: 'pointer',
+                        touchAction: 'manipulation'
                       }}
                     >
                       Done
                     </button>
                   </div>
-                  <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                     {['No Onion', 'Less Spicy', 'Jain', 'Extra Hot'].map(tag => (
                       <button
                         key={tag}
                         type="button"
                         onClick={() => setNote(note ? (note.includes(tag) ? note : `${note}, ${tag}`) : tag)}
                         style={{
-                          padding: '2px 7px',
-                          borderRadius: 6,
-                          fontSize: 10.5,
-                          fontWeight: 600,
-                          border: '1px solid var(--color-separator)',
-                          background: 'var(--color-bg)',
-                          color: 'var(--color-label-secondary)',
-                          cursor: 'pointer'
+                          height: 34,
+                          padding: '0 10px',
+                          borderRadius: 8,
+                          fontSize: 11.5,
+                          fontWeight: 650,
+                          border: '1px solid var(--border)',
+                          background: 'var(--surface)',
+                          color: 'var(--text-2)',
+                          cursor: 'pointer',
+                          touchAction: 'manipulation'
                         }}
                       >
                         + {tag}
@@ -4995,8 +4998,10 @@ export default function POS() {
                         borderRadius: 12,
                         opacity: items.length ? 1 : 0.4,
                         display: 'flex',
+                        flexDirection: 'column',
                         alignItems: 'center',
                         justifyContent: 'center',
+                        lineHeight: 1.05,
                         padding: '0 6px',
                         cursor: items.length ? 'pointer' : 'not-allowed',
                         background: 'rgba(22, 163, 74, 0.12)',
@@ -5004,11 +5009,15 @@ export default function POS() {
                         color: 'var(--pay, #16a34a)',
                         fontSize: 'clamp(11.5px, 2.7vw, 13px)',
                         fontWeight: 800,
-                        whiteSpace: 'nowrap'
+                        whiteSpace: 'nowrap',
+                        touchAction: 'manipulation'
                       }}
                       title={`Settle with ${quickPayMethod.toUpperCase()} (No Receipt)`}
                     >
-                      Pay
+                      <span>Pay</span>
+                      <span style={{ fontSize: 9.5, fontWeight: 750, opacity: 0.85, letterSpacing: '0.03em' }}>
+                        {quickPayMethod.toUpperCase()}
+                      </span>
                     </button>
                     <button
                       className="cart-action-btn-checkout"
@@ -5148,8 +5157,10 @@ export default function POS() {
                       borderRadius: 12,
                       opacity: items.length ? 1 : 0.4,
                       display: 'flex',
+                      flexDirection: 'column',
                       alignItems: 'center',
                       justifyContent: 'center',
+                      lineHeight: 1.05,
                       padding: '0 8px',
                       cursor: items.length ? 'pointer' : 'not-allowed',
                       background: 'rgba(22, 163, 74, 0.12)',
@@ -5157,11 +5168,15 @@ export default function POS() {
                       color: 'var(--pay, #16a34a)',
                       fontSize: 13,
                       fontWeight: 800,
-                      whiteSpace: 'nowrap'
+                      whiteSpace: 'nowrap',
+                      touchAction: 'manipulation'
                     }}
                     title={`Settle with ${quickPayMethod.toUpperCase()} (No Receipt)`}
                   >
-                    Pay
+                    <span>Pay</span>
+                    <span style={{ fontSize: 9.5, fontWeight: 750, opacity: 0.85, letterSpacing: '0.03em' }}>
+                      {quickPayMethod.toUpperCase()}
+                    </span>
                   </button>
                   <button
                     className="cart-checkout-btn"
