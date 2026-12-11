@@ -1366,6 +1366,22 @@ export default function ActiveOrdersModal({
                                   <span className="orders-split-meta" style={{ fontSize: 13, color: 'var(--text-2)', fontWeight: 600 }}>
                                     · {itemsCount} {itemsCount === 1 ? 'item' : 'items'}
                                   </span>
+                                  {order.billPrinted && (
+                                    <span style={{
+                                      fontSize: 11,
+                                      fontWeight: 750,
+                                      padding: '2px 6px',
+                                      borderRadius: 5,
+                                      background: isSelected ? 'rgba(255, 255, 255, 0.22)' : 'rgba(2, 132, 199, 0.12)',
+                                      color: isSelected ? '#ffffff' : '#0284c7',
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      gap: 3,
+                                      flexShrink: 0,
+                                    }}>
+                                      <Check size={10} strokeWidth={2.8} /> Printed
+                                    </span>
+                                  )}
                                 </div>
                                 <span className="orders-split-time" style={{ fontSize: 13.5, fontWeight: 800, color: elapsedMins > 25 ? 'var(--danger)' : (elapsedMins > 15 ? 'var(--warning)' : 'var(--success)'), flexShrink: 0 }}>
                                   {formatElapsedMinutes(elapsedMins)}

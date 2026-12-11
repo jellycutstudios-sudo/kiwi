@@ -2175,12 +2175,16 @@ export default function POS() {
       });
     }
     if (shouldPrintCustomerBill && snapBillOrder) {
+      const printedOrderId = res.orderId || snapEditingOrderId;
+      if (printedOrderId) {
+        markBillPrinted(restaurant.id, printedOrderId, snapCashierName);
+      }
       const dispatchBill = () => {
         printReceipt({
           restaurant,
           order: {
             ...snapBillOrder,
-            id: res.orderId || snapBillOrder.id,
+            id: printedOrderId,
             token: modes.includes('token') ? (res.token || token) : snapBillOrder.token,
           },
           items: snapItems,
@@ -2460,6 +2464,9 @@ export default function POS() {
       };
 
       // Print tickets in background without blocking POS interface
+      if (shouldPrintReceipt && res.orderId) {
+        markBillPrinted(restaurant.id, res.orderId, snapStaffName);
+      }
       setTimeout(() => {
         if (shouldPrintReceipt) {
           printReceipt({
@@ -5253,6 +5260,7 @@ export default function POS() {
                     });
                   }
                   if (shouldAlsoPrintBill && snapBillOrder) {
+                    markBillPrinted(restaurant.id, activeOrder.id, staffDoc?.name || 'Cashier');
                     printReceipt({
                       restaurant,
                       order: snapBillOrder,
