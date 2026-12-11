@@ -2125,7 +2125,7 @@ export default function POS() {
     } : null;
 
     setPaymentMethod('unpaid');
-    const res = await submitOrder(restaurant, staffDoc?.id, { optimistic: true });
+    const res = await submitOrder(restaurant, staffDoc?.id, { optimistic: true, billPrinted: shouldPrintCustomerBill });
     if (!res.ok) {
       toast.error(res.error || (isKitchenActive ? 'Failed to send to kitchen' : 'Failed to save order'));
       return { error: res.error };
@@ -2390,7 +2390,7 @@ export default function POS() {
       const snapNote = note;
       const { giftCardCode, giftCardDeduction } = useGiftCardStore.getState();
 
-      const res = await submitOrder(restaurant, staffDoc?.id, { optimistic: true, skipKitchen: !shouldSendToKitchen });
+      const res = await submitOrder(restaurant, staffDoc?.id, { optimistic: true, skipKitchen: !shouldSendToKitchen, billPrinted: shouldPrintReceipt });
       if (!res.ok) {
         toast.error(res.error || 'Failed to place order', { id: toastId });
         return;

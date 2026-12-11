@@ -436,6 +436,7 @@ export const useOrderStore = create((set, get) => ({
         selectedModifiers: i.selectedModifiers ?? [],
         modifierTotal: Number(i.modifierTotal) || 0,
         recipe: i.recipe ?? [],
+        ...(i.costPrice != null ? { costPrice: Number(i.costPrice) || 0 } : {}),
         course: i.course ?? 'Mains',
         prepState: i.prepState ?? 'fired',
         station: i.station ?? 'Kitchen',
@@ -1254,6 +1255,7 @@ export const useOrderStore = create((set, get) => ({
       : (cartWaiterName ?? null);
 
     const shouldSkipKitchen = Boolean(skipKitchen && !editingOrderId && (isPaid || isKhata));
+    const isBillPrinted = Boolean(options?.billPrinted || get().billPrinted);
 
     const orderData = {
       type: orderType,
@@ -1271,6 +1273,7 @@ export const useOrderStore = create((set, get) => ({
         selectedModifiers: i.selectedModifiers ?? [],
         modifierTotal: i.modifierTotal ?? 0,
         recipe: i.recipe ?? [],
+        ...(i.costPrice != null ? { costPrice: Number(i.costPrice) || 0 } : {}),
         station: i.station ?? 'Kitchen',
         status: (shouldSkipKitchen || i.skipKitchen) ? 'served' : (i.status ?? 'pending'),
         course: i.course ?? 'Mains',
@@ -1323,6 +1326,11 @@ export const useOrderStore = create((set, get) => ({
       updatedAt: serverTimestamp(),
       paidAt: isPaid ? serverTimestamp() : null,
       currency: restaurant?.currency ?? 'INR',
+      ...(isBillPrinted ? {
+        billPrinted: true,
+        billPrintedAt: new Date().toISOString(),
+        billPrintedBy: currentStaffDoc?.name ?? 'Staff',
+      } : {}),
     };
 
     if (giftCardCode && giftCardDeduction > 0) {
@@ -2321,10 +2329,10 @@ export const useOrderStore = create((set, get) => ({
       if (restaurantId && typeof navigator !== 'undefined' && navigator.onLine) {
         useAuthStore.getState().ensureAnonymousAuth()
           .then(() => {
-            updateDoc(doc(db, 'restaurants', restaurantId, 'orders', orderId), {
+            setDoc(doc(db, 'restaurants', restaurantId, 'orders', orderId), {
               ...patch,
               updatedAt: serverTimestamp()
-            }).catch(e => console.warn('[useOrderStore] markBillPrinted cloud sync deferred:', e?.message));
+            }, { merge: true }).catch(e => console.warn('[useOrderStore] markBillPrinted cloud sync deferred:', e?.message));
           })
           .catch(e => console.warn('[useOrderStore] markBillPrinted auth deferred:', e?.message));
       }
