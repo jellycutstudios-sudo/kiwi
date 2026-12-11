@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { computeDaySummaryStats, printDaySummaryReport } from '../utils/print';
+import { computeDaySummaryStats, printDaySummaryReport, printReceiptBrowser } from '../utils/print';
 
 describe('End-of-Day Sales Summary Print', () => {
   afterEach(() => {
@@ -69,5 +69,25 @@ describe('End-of-Day Sales Summary Print', () => {
     expect(html).toContain('END-OF-DAY SALES SUMMARY');
     expect(html).toContain('TOTAL ORDERS');
     expect(html).toContain('UPI (1)');
+  });
+
+  it('falls back to hidden iframe printing when window.open is blocked', () => {
+    vi.useFakeTimers();
+    vi.spyOn(window, 'open').mockReturnValue(null);
+
+    const appendSpy = vi.spyOn(document.body, 'appendChild');
+    printReceiptBrowser({
+      restaurant: { name: 'Kiwi Cafe', currency: 'INR' },
+      order: { id: 'ORD-1001', total: 250, subtotal: 250, type: 'takeaway' },
+      items: [{ name: 'Burger', qty: 1, price: 250 }],
+      taxInfo: { lines: [], totalTax: 0 },
+      staffName: 'Salman',
+    });
+
+    expect(appendSpy).toHaveBeenCalled();
+    const iframe = appendSpy.mock.calls.find(c => c[0]?.tagName === 'IFRAME')?.[0];
+    expect(iframe).toBeTruthy();
+    iframe.remove();
+    vi.useRealTimers();
   });
 });

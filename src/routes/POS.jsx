@@ -2155,28 +2155,27 @@ export default function POS() {
       ? (kitchenConfig?.autoPrintOnDineIn !== false)
       : (kitchenConfig?.autoPrintOnTakeaway !== false);
 
-    if (kitchenMode !== 'display_only' && kitchenMode !== 'disabled' && shouldPrintKot && kotItems.length > 0) {
-      setTimeout(() => {
-        printKitchenTickets({
-          restaurant,
-          order: {
-            id: res.orderId || snapEditingOrderId,
-            type: snapOrderType,
-            tableName: snapTableName,
-            tableId: snapTableId,
-            token: modes.includes('token') ? (res.token || token) : null,
-            isOffline: Boolean(res.isOffline),
-            customerName: snapCustomerName,
-            note: snapNote,
-          },
-          items: kotItems,
-          staffName: snapStaffName,
-          ticketTitle: isEdit ? 'ADD-ON KOT' : undefined,
-        });
-      }, 0);
+    const willAttemptKotPrint = kitchenMode !== 'display_only' && kitchenMode !== 'disabled' && shouldPrintKot && kotItems.length > 0;
+    if (willAttemptKotPrint) {
+      printKitchenTickets({
+        restaurant,
+        order: {
+          id: res.orderId || snapEditingOrderId,
+          type: snapOrderType,
+          tableName: snapTableName,
+          tableId: snapTableId,
+          token: modes.includes('token') ? (res.token || token) : null,
+          isOffline: Boolean(res.isOffline),
+          customerName: snapCustomerName,
+          note: snapNote,
+        },
+        items: kotItems,
+        staffName: snapStaffName,
+        ticketTitle: isEdit ? 'ADD-ON KOT' : undefined,
+      });
     }
     if (shouldPrintCustomerBill && snapBillOrder) {
-      setTimeout(() => {
+      const dispatchBill = () => {
         printReceipt({
           restaurant,
           order: {
@@ -2189,12 +2188,19 @@ export default function POS() {
           staffName: snapCashierName,
           isManual: true,
         });
-      }, 0);
+      };
+      // Stagger slightly when a KOT print dialog just opened so browsers don't drop the 2nd dialog
+      if (willAttemptKotPrint) {
+        setTimeout(dispatchBill, 700);
+      } else {
+        dispatchBill();
+      }
     }
     if (modes.includes('token') && (token || res.token)) {
+      const tokenDelay = (willAttemptKotPrint ? 700 : 0) + (shouldPrintCustomerBill && snapBillOrder ? 700 : 0);
       setTimeout(() => {
         printTokenTicket({ token: res.token || token, orderType: snapOrderType, customerName: snapCustomerName, restaurant, isOffline: Boolean(res.isOffline) });
-      }, 0);
+      }, tokenDelay);
     }
 
     const afterSendBehavior = restaurant?.afterSendBehavior || 'stay';
@@ -6361,6 +6367,7 @@ export default function POS() {
                 report += `--------------------------------------\n`;
                 report += formatMonospace('TOTAL SALES', formatCurrency(zReportToShow.totalSalesAmount || 0, currency));
                 report += `--------------------------------------\n`;
+                const cashInsAmt = (zReportToShow.cashIns ?? []).reduce((sum, c) => sum + c.amount, 0);
                 const dropsAmt = (zReportToShow.cashDrops ?? []).reduce((sum, d) => sum + d.amount, 0);
                 const paidOutsAmt = (zReportToShow.paidOuts ?? []).reduce((sum, p) => sum + p.amount, 0);
                 report += formatMonospace('CASH ADDED (IN)', `+${formatCurrency(cashInsAmt, currency)}`);
@@ -6410,6 +6417,7 @@ export default function POS() {
                   report += `--------------------------------------\n`;
                   report += formatMonospace('TOTAL SALES', formatCurrency(zReportToShow.totalSalesAmount || 0, currency));
                   report += `--------------------------------------\n`;
+                  const cashInsAmt = (zReportToShow.cashIns ?? []).reduce((sum, c) => sum + c.amount, 0);
                   const dropsAmt = (zReportToShow.cashDrops ?? []).reduce((sum, d) => sum + d.amount, 0);
                   const paidOutsAmt = (zReportToShow.paidOuts ?? []).reduce((sum, p) => sum + p.amount, 0);
                   report += formatMonospace('CASH ADDED (IN)', `+${formatCurrency(cashInsAmt, currency)}`);

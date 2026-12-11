@@ -7,6 +7,65 @@ import { formatCurrency } from './formatCurrency';
 
 export { splitItemModifiersForBill };
 
+/**
+ * Print HTML via hidden iframe when window.open() is blocked by browser popup blockers
+ * (for example after async Firestore calls like sendToKitchen).
+ */
+function _printHtmlViaIframe(html) {
+  if (typeof document === 'undefined' || !document.body) return false;
+  try {
+    const iframe = document.createElement('iframe');
+    iframe.style.position = 'fixed';
+    iframe.style.right = '0';
+    iframe.style.bottom = '0';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
+    iframe.style.visibility = 'hidden';
+    document.body.appendChild(iframe);
+
+    const doc = iframe.contentDocument || iframe.contentWindow?.document;
+    if (!doc) {
+      iframe.remove();
+      return false;
+    }
+    doc.open();
+    doc.write(html);
+    doc.close();
+
+    setTimeout(() => {
+      try {
+        iframe.contentWindow?.focus();
+        iframe.contentWindow?.print();
+      } catch (e) {
+        console.warn('[Print iframe error]', e);
+      } finally {
+        setTimeout(() => {
+          try { iframe.remove(); } catch {}
+        }, 1500);
+      }
+    }, 300);
+    return true;
+  } catch (e) {
+    console.warn('[Print iframe setup failed]', e);
+    return false;
+  }
+}
+
+function _openOrFallbackPrint(html, width = 360, height = 640) {
+  const win = typeof window !== 'undefined' && typeof window.open === 'function'
+    ? window.open('', '_blank', `width=${width},height=${height}`)
+    : null;
+  if (win) {
+    win.document.write(html);
+    win.document.close();
+    win.focus();
+    setTimeout(() => { win.print(); win.close(); }, 400);
+    return true;
+  }
+  return _printHtmlViaIframe(html);
+}
+
 // A robust helper to translate Unicode strings to ASCII bytes with best-effort transliteration fallback
 function unicodeToEscPosBytes(text) {
   const translitMap = {
@@ -1306,8 +1365,6 @@ export function printReceiptBrowser({ restaurant, order, items, taxInfo, staffNa
   const showCashier = restaurant?.receiptConfig?.showCashier !== false;
   const showTaxBreakdown = restaurant?.receiptConfig?.showTaxBreakdown !== false;
   const is58mm = paperSize === '58mm';
-  const win = window.open('', '_blank', 'width=360,height=640');
-  if (!win) { alert('Please allow popups to print receipts.'); return; }
 
   let totalItemQty = 0;
   const groupedItems = groupReceiptItems(items);
@@ -1384,7 +1441,7 @@ export function printReceiptBrowser({ restaurant, order, items, taxInfo, staffNa
   const baseFontSize = is58mm ? '12px' : '13px';
   const titleSize = is58mm ? '15px' : '18px';
 
-  win.document.write(`
+  const receiptHtml = `
 <!DOCTYPE html>
 <html>
 <head>
@@ -1547,10 +1604,10 @@ ${order.authCode ? `<div class="center store-sub">Auth: ${order.authCode}</div>`
 <div class="footer">${totalItemQty} ${totalItemQty === 1 ? 'item' : 'items'} · ${footerText}</div>
 </body>
 </html>
-`);
-  win.document.close();
-  win.focus();
-  setTimeout(() => { win.print(); win.close(); }, 400);
+`;
+  if (!_openOrFallbackPrint(receiptHtml, 360, 640)) {
+    alert('Please allow popups to print receipts.');
+  }
 }
 
 // Full A4 / Letter Tax Invoice Generator
@@ -1829,8 +1886,6 @@ export function printInvoiceA4({ restaurant, order, items, taxInfo, staffName })
 
 function printKitchenBrowser({ restaurant, order, items, printerName, paperSize = '80mm', title = 'KITCHEN TICKET' }) {
   const is58mm = paperSize === '58mm';
-  const win = window.open('', '_blank', 'width=360,height=480');
-  if (!win) return;
 
   const itemRows = items.map(i => {
     const seatTag = (i.seatNumber && Number(i.seatNumber) > 0) ? ` <span style="font-size:11px;background:#000;color:#fff;padding:1px 5px;border-radius:3px;font-weight:900;">[SEAT ${i.seatNumber}]</span>` : '';
@@ -1856,7 +1911,7 @@ function printKitchenBrowser({ restaurant, order, items, printerName, paperSize 
 
   const bodyWidth = is58mm ? '52mm' : '76mm';
 
-  win.document.write(`
+  const kotHtml = `
 <!DOCTYPE html>
 <html>
 <head>
@@ -1904,10 +1959,8 @@ ${order.note ? `<div style="font-size:${is58mm ? '12px' : '14px'}; font-weight:b
 <div class="center" style="font-size: 10px; color: #444;">Order #${order.id?.slice(-6) ?? ''}</div>
 </body>
 </html>
-`);
-  win.document.close();
-  win.focus();
-  setTimeout(() => { win.print(); win.close(); }, 400);
+`;
+  _openOrFallbackPrint(kotHtml, 360, 480);
 }
 
 export function printTokenTicket({ token, orderType, customerName, restaurant, isOffline = false }) {
