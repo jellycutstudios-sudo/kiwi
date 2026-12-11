@@ -487,6 +487,62 @@ describe('Multi-Format Print & Auto-Detection Suite', () => {
       expect(scaledAddonSplit.baseUnitPrice).toBe(350);
       expect(scaledAddonSplit.addons).toEqual([{ name: '2× Mayo', unitPrice: 20, lineAmount: 20 }]);
     });
+
+    it('renders unpaid pre-bill, loyalty points, and Firestore Timestamp cleanly on A4 invoices', () => {
+      printInvoiceA4({
+        restaurant: { name: 'Kiwi & Co', currency: 'INR' },
+        order: {
+          id: 'ORD-A4-UNPAID',
+          type: 'dine-in',
+          tableName: 'T3',
+          paymentMethod: 'UNPAID',
+          pointsDiscount: 50,
+          discountAmount: 0,
+          total: 450,
+          createdAt: { seconds: 1735689600 },
+        },
+        items: [{ name: 'Pasta <Special>', qty: 2, price: 250 }],
+        taxInfo: { lines: [] },
+        staffName: 'Sam',
+      });
+
+      const html = mockDocumentWrite.mock.calls[0][0];
+      expect(html).toContain('PRE-BILL · PAYMENT PENDING');
+      expect(html).not.toContain('PAID - UNPAID');
+      expect(html).toContain('Loyalty Points:');
+      expect(html).toContain('-INR 50.00');
+      expect(html).toContain('500.00'); // Effective subtotal fallback from items
+      expect(html).not.toContain('Invalid Date');
+      expect(html).toContain('Pasta &lt;Special&gt;');
+      expect(html).toContain('Kiwi &amp; Co');
+    });
+
+    it('excludes voided items, escapes HTML, and uses subtotal fallback on browser thermal receipts', () => {
+      printReceiptBrowser({
+        restaurant: { name: 'Kiwi <Test> & Dine', currency: 'INR' },
+        order: {
+          id: 'ORD-VOID-BILL',
+          type: 'takeaway',
+          discountAmount: 20,
+          total: 180,
+          isComplimentary: false,
+          paymentMethod: 'cash',
+        },
+        items: [
+          { name: 'Veg Burger & Fries', qty: 1, price: 200 },
+          { name: 'Cancelled Shake', qty: 1, price: 150, status: 'void' },
+        ],
+        taxInfo: { lines: [] },
+        staffName: 'Alex',
+        paperSize: '80mm',
+      });
+
+      const html = mockDocumentWrite.mock.calls[0][0];
+      expect(html).toContain('Veg Burger &amp; Fries');
+      expect(html).not.toContain('Cancelled Shake');
+      expect(html).toContain('200.00'); // Effective subtotal fallback
+      expect(html).toContain('Kiwi &lt;Test&gt; &amp; Dine');
+    });
   });
 });
 

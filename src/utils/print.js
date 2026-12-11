@@ -7,6 +7,49 @@ import { formatCurrency } from './formatCurrency';
 
 export { splitItemModifiersForBill };
 
+function escapeHtml(val) {
+  return String(val ?? '').replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+}
+
+function formatPrintableDate(val, localeOptions = null) {
+  let d = null;
+  if (val) {
+    if (typeof val.toDate === 'function') d = val.toDate();
+    else if (typeof val.seconds === 'number') d = new Date(val.seconds * 1000);
+    else d = new Date(val);
+  }
+  if (!d || isNaN(d.getTime())) d = new Date();
+  return localeOptions ? d.toLocaleString([], localeOptions) : d.toLocaleString();
+}
+
+function getEffectiveOrderSubtotal(order, items = []) {
+  if (order?.subtotal != null && !isNaN(Number(order.subtotal))) {
+    return Number(order.subtotal) || 0;
+  }
+  return (items || []).reduce((sum, i) => sum + (Number(i?.price) || 0) * (Number(i?.qty) || 1), 0);
+}
+
+function _waitForDocumentImages(doc, maxWaitMs = 600) {
+  const imgs = doc?.images ? Array.from(doc.images) : [];
+  const pending = imgs.filter(img => !img.complete);
+  if (pending.length === 0) return Promise.resolve();
+  return new Promise(resolve => {
+    let remaining = pending.length;
+    const timer = setTimeout(resolve, maxWaitMs);
+    const onDone = () => {
+      remaining -= 1;
+      if (remaining <= 0) {
+        clearTimeout(timer);
+        resolve();
+      }
+    };
+    pending.forEach(img => {
+      img.addEventListener?.('load', onDone, { once: true });
+      img.addEventListener?.('error', onDone, { once: true });
+    });
+  });
+}
+
 /**
  * Print HTML via hidden iframe when window.open() is blocked by browser popup blockers
  * (for example after async Firestore calls like sendToKitchen).
@@ -45,14 +88,16 @@ function _printHtmlViaIframe(html, onDone) {
     } catch {}
 
     setTimeout(() => {
-      try {
-        iframe.contentWindow?.focus();
-        iframe.contentWindow?.print();
-      } catch (e) {
-        console.warn('[Print iframe error]', e);
-      } finally {
-        setTimeout(cleanup, 1200);
-      }
+      _waitForDocumentImages(doc, 600).then(() => {
+        try {
+          iframe.contentWindow?.focus();
+          iframe.contentWindow?.print();
+        } catch (e) {
+          console.warn('[Print iframe error]', e);
+        } finally {
+          setTimeout(cleanup, 1200);
+        }
+      });
     }, 300);
     return true;
   } catch (e) {
@@ -94,9 +139,11 @@ function _runBrowserPrintJob(html, width = 360, height = 640) {
         win.addEventListener('afterprint', done, { once: true });
       } catch {}
       setTimeout(() => {
-        try { win.print(); } catch {}
-        // Fallback release if browser does not fire afterprint (e.g. headless/popup)
-        setTimeout(done, 800);
+        _waitForDocumentImages(win.document, 600).then(() => {
+          try { win.print(); } catch {}
+          // Fallback release if browser does not fire afterprint (e.g. headless/popup)
+          setTimeout(done, 800);
+        });
       }, 400);
     } else {
       // Test/mock window without DOM event lifecycle: release queue synchronously
@@ -127,8 +174,8 @@ function _openOrFallbackPrint(html, width = 360, height = 640) {
  * Print monospace text reports (X-Report, Z-Report) via popup or hidden iframe fallback.
  */
 export function printTextReport(title, text) {
-  const safeTitle = String(title || 'Report').replace(/[&<>]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[ch]));
-  const safeBody = String(text || '').replace(/[&<>]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[ch]));
+  const safeTitle = escapeHtml(title || 'Report');
+  const safeBody = escapeHtml(text || '');
   const html = `<html><head><title>${safeTitle}</title><style>body{font-family:"SF Mono",Menlo,Consolas,monospace;white-space:pre;padding:20px;color:#18181b;font-size:13px;line-height:1.45;}</style></head><body>${safeBody}</body></html>`;
   return _openOrFallbackPrint(html, 480, 640);
 }
@@ -269,11 +316,11 @@ export function groupReceiptItems(items = []) {
   const indexByKey = new Map();
 
   items.forEach(item => {
-    if (!item) return;
+    if (!item || item.status === 'cancelled' || item.status === 'void') return;
     const itemId = String(item.menuItemId || item.id || '').trim().toLowerCase();
     const name = String(item.name || '').trim().toLowerCase();
     const price = Number(item.price || 0).toFixed(2);
-    const variant = String(item.variantName || item.variant || '').trim().toLowerCase();
+    const variant = String(item.selectedVariant || item.variantName || item.variant || '').trim().toLowerCase();
     const mods = (Array.isArray(item.selectedModifiers) ? item.selectedModifiers : [])
       .filter(m => m?.name)
       .map(m => `${String(m.modifierGroupName || '').trim().toLowerCase()}:${String(m.name || '').trim().toLowerCase()}:${Number(m.priceAdd ?? m.price ?? 0).toFixed(2)}:${Number(m.qty) || 1}`)
@@ -414,7 +461,7 @@ function compileEscPosReceipt({ restaurant, order, items, taxInfo, staffName, pr
 
   writeBytes(ALIGN_LEFT);
   const billNo = order.id ? `#${order.id.slice(-8).toUpperCase()}` : '';
-  const dateStr = new Date().toLocaleString([], {
+  const dateStr = formatPrintableDate(order.paidAt || order.createdAt, {
     day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'
   });
   writeTextLine(billNo ? `Bill: ${billNo}   ${dateStr}` : `Date: ${dateStr}`);
@@ -502,9 +549,7 @@ function compileEscPosReceipt({ restaurant, order, items, taxInfo, staffName, pr
   const hasAdjustments = promoAmt > 0 || manualDiscAmt > 0 || pointsDiscAmt > 0 || (taxInfo?.lines?.length > 0) || serviceChargeAmt > 0 || packagingAmt > 0 || Math.abs(roundOffAmt) > 0 || tipAmt > 0 || giftCardAmt > 0;
 
   if (hasAdjustments) {
-    const escPosSubtotal = order.subtotal != null
-      ? (Number(order.subtotal) || 0)
-      : items.reduce((s, i) => s + (Number(i.price) || 0) * (Number(i.qty) || 1), 0);
+    const escPosSubtotal = getEffectiveOrderSubtotal(order, items);
     writeTextLine(formatTotalLine('Subtotal:', escPosSubtotal.toFixed(2)));
   }
 
@@ -566,8 +611,9 @@ function compileEscPosReceipt({ restaurant, order, items, taxInfo, staffName, pr
   writeBytes(ALIGN_CENTER);
   const payMethodRaw = String(order.paymentMethod || '').trim();
   const payMethodUpper = (payMethodRaw || 'unpaid').toUpperCase();
-  const isUnpaid = !payMethodRaw || payMethodRaw.toLowerCase().includes('unpaid');
-  const payBadge = isUnpaid ? 'PRE-BILL | PAYMENT PENDING' : `PAID VIA ${payMethodUpper}`;
+  const isComplimentary = Boolean(order.isComplimentary || payMethodRaw.toLowerCase() === 'complimentary');
+  const isUnpaid = !isComplimentary && (!payMethodRaw || payMethodRaw.toLowerCase().includes('unpaid'));
+  const payBadge = isComplimentary ? 'COMPLIMENTARY' : (isUnpaid ? 'PRE-BILL | PAYMENT PENDING' : `PAID VIA ${payMethodUpper}`);
   writeBytes(BOLD_ON);
   writeTextLine(payBadge);
   writeBytes(BOLD_OFF);
@@ -1438,20 +1484,20 @@ export function printReceiptBrowser({ restaurant, order, items, taxInfo, staffNa
   const itemRows = groupedItems.map(i => {
     const { qtyNum, baseLineAmount, addons, displayName } = splitItemModifiersForBill(i);
     totalItemQty += qtyNum;
-    const freeMods = addons.filter(a => a.lineAmount <= 0).map(a => a.name);
+    const freeMods = addons.filter(a => a.lineAmount <= 0).map(a => escapeHtml(a.name));
     const pricedAddons = addons.filter(a => a.lineAmount > 0);
     const freeModHtml = freeMods.length > 0
       ? `<div class="addon-sub">+ ${freeMods.join(', ')}</div>`
       : '';
     const pricedAddonRowsHtml = pricedAddons.map(a => `
       <tr class="addon-row">
-        <td class="addon-name">+ ${a.name}</td>
+        <td class="addon-name">+ ${escapeHtml(a.name)}</td>
         <td class="qty-col"></td>
         <td class="amt-col">${a.lineAmount.toFixed(2)}</td>
       </tr>`).join('');
     return `<tr class="item-row">
       <td class="name-col">
-        <div class="item-name">${displayName}</div>
+        <div class="item-name">${escapeHtml(displayName)}</div>
         ${freeModHtml}
       </td>
       <td class="qty-col">${qtyNum}</td>
@@ -1461,7 +1507,7 @@ export function printReceiptBrowser({ restaurant, order, items, taxInfo, staffNa
 
   const taxRows = showTaxBreakdown
     ? (taxInfo?.lines ?? []).map(l =>
-        `<tr class="sum-row"><td>${l.label}</td><td class="amt-col">${Number(l.amount || 0).toFixed(2)}</td></tr>`
+        `<tr class="sum-row"><td>${escapeHtml(l.label)}</td><td class="amt-col">${Number(l.amount || 0).toFixed(2)}</td></tr>`
       ).join('')
     : '';
 
@@ -1475,34 +1521,36 @@ export function printReceiptBrowser({ restaurant, order, items, taxInfo, staffNa
   const roundOffAmt = Number(order.roundOffAmount) || 0;
   const tipAmt = Number(order.tipAmount) || 0;
   const giftCardAmt = Number(order.giftCardDeduction) || 0;
+  const effectiveSubtotal = getEffectiveOrderSubtotal(order, groupedItems);
   const browserTotalSavings = (Number(order.discountAmount) || 0) + pointsDiscAmt;
 
   const hasAdjustments = promoAmt > 0 || manualDiscAmt > 0 || pointsDiscAmt > 0 || (showTaxBreakdown && (taxInfo?.lines?.length > 0)) || serviceChargeAmt > 0 || packagingAmt > 0 || Math.abs(roundOffAmt) > 0 || tipAmt > 0 || giftCardAmt > 0;
 
   let discountRows = '';
   if (promoAmt > 0) {
-    discountRows += `<tr class="sum-row"><td>Offer (${order.appliedOffer?.name || 'Promo'})</td><td class="amt-col">-${promoAmt.toFixed(2)}</td></tr>`;
+    discountRows += `<tr class="sum-row"><td>Offer (${escapeHtml(order.appliedOffer?.name || 'Promo')})</td><td class="amt-col">-${promoAmt.toFixed(2)}</td></tr>`;
   }
   if (manualDiscAmt > 0) {
-    discountRows += `<tr class="sum-row"><td>Discount${order.discountType === 'percent' ? ` (${order.discount}%)` : ''}</td><td class="amt-col">-${manualDiscAmt.toFixed(2)}</td></tr>`;
+    discountRows += `<tr class="sum-row"><td>Discount${order.discountType === 'percent' ? ` (${escapeHtml(order.discount)}%)` : ''}</td><td class="amt-col">-${manualDiscAmt.toFixed(2)}</td></tr>`;
   }
   if (pointsDiscAmt > 0) {
     discountRows += `<tr class="sum-row"><td>Loyalty Points</td><td class="amt-col">-${pointsDiscAmt.toFixed(2)}</td></tr>`;
   }
 
   const payMethodRaw = String(order.paymentMethod || '').trim();
-  const isUnpaid = !payMethodRaw || payMethodRaw.toLowerCase().includes('unpaid');
-  const payBadge = isUnpaid ? 'PRE-BILL · PAYMENT DUE' : `PAID · ${payMethodRaw.toUpperCase()}`;
+  const isComplimentary = Boolean(order.isComplimentary || payMethodRaw.toLowerCase() === 'complimentary');
+  const isUnpaid = !isComplimentary && (!payMethodRaw || payMethodRaw.toLowerCase().includes('unpaid'));
+  const payBadge = isComplimentary ? 'COMPLIMENTARY' : (isUnpaid ? 'PRE-BILL · PAYMENT DUE' : `PAID · ${escapeHtml(payMethodRaw.toUpperCase())}`);
   const splitSummary = (!isUnpaid && order.paymentMethod === 'split' && Array.isArray(order.splitPayments) && order.splitPayments.length > 0)
-    ? order.splitPayments.map(p => `${String(p.method || 'cash').toUpperCase()} ${Number(p.amount || 0).toFixed(2)}`).join(' + ')
+    ? order.splitPayments.map(p => `${escapeHtml(String(p.method || 'cash').toUpperCase())} ${Number(p.amount || 0).toFixed(2)}`).join(' + ')
     : '';
 
   const billNo = order.id ? `#${order.id.slice(-8).toUpperCase()}` : '';
-  const nowStr = new Date().toLocaleString([], {
+  const nowStr = formatPrintableDate(order.paidAt || order.createdAt, {
     day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit'
   });
   const defaultThankYou = order.type === 'dine-in' ? 'Thank you for dining with us!' : 'Thank you for your order!';
-  const footerText = (restaurant?.receiptConfig?.footerMessage || defaultThankYou).replace(/\n/g, '<br/>');
+  const footerText = escapeHtml(restaurant?.receiptConfig?.footerMessage || defaultThankYou).replace(/\n/g, '<br/>');
 
   const bodyWidth = is58mm ? '52mm' : '76mm';
   const baseFontSize = is58mm ? '12px' : '13px';
@@ -1606,31 +1654,31 @@ export function printReceiptBrowser({ restaurant, order, items, taxInfo, staffNa
 </style>
 </head>
 <body>
-${logoUrl ? `<div class="center" style="margin-bottom:4px;"><img src="${logoUrl}" alt="${restName}" style="max-width:${is58mm ? '120px' : '150px'};max-height:48px;object-fit:contain;filter:contrast(160%) grayscale(100%);display:block;margin:0 auto;" /></div>` : ''}
-<div class="center store-name">${restName}</div>
-${address ? `<div class="center store-sub">${address}</div>` : ''}
-${phone ? `<div class="center store-sub">Tel: ${phone}</div>` : ''}
-${restaurant?.gstin ? `<div class="center store-sub" style="font-weight:700;">GSTIN: ${restaurant.gstin}</div>` : ''}
-${restaurant?.fssai ? `<div class="center store-sub">FSSAI: ${restaurant.fssai}</div>` : ''}
-${headerMsg ? `<div class="center store-sub" style="margin-top:3px;">${headerMsg}</div>` : ''}
+${logoUrl ? `<div class="center" style="margin-bottom:4px;"><img src="${escapeHtml(logoUrl)}" alt="${escapeHtml(restName)}" style="max-width:${is58mm ? '120px' : '150px'};max-height:48px;object-fit:contain;filter:contrast(160%) grayscale(100%);display:block;margin:0 auto;" /></div>` : ''}
+<div class="center store-name">${escapeHtml(restName)}</div>
+${address ? `<div class="center store-sub">${escapeHtml(address)}</div>` : ''}
+${phone ? `<div class="center store-sub">Tel: ${escapeHtml(phone)}</div>` : ''}
+${restaurant?.gstin ? `<div class="center store-sub" style="font-weight:700;">GSTIN: ${escapeHtml(restaurant.gstin)}</div>` : ''}
+${restaurant?.fssai ? `<div class="center store-sub">FSSAI: ${escapeHtml(restaurant.fssai)}</div>` : ''}
+${headerMsg ? `<div class="center store-sub" style="margin-top:3px;">${escapeHtml(headerMsg)}</div>` : ''}
 
-<div class="order-banner">${orderTypeLabel}</div>
+<div class="order-banner">${escapeHtml(orderTypeLabel)}</div>
 ${(order.isSandbox || useSandboxStore.getState().enabled) ? `<div class="center" style="font-weight:800;font-size:11px;margin-bottom:4px;background:#fef3c7;color:#92400e;padding:2px 4px;">*** SANDBOX (TEST BILL) ***</div>` : ''}
 ${order.isOffline ? `<div class="center" style="font-weight:800;font-size:10px;margin-bottom:4px;">*** OFFLINE RECEIPT ***</div>` : ''}
 
 <div class="meta-row">
-  <span>${billNo ? `Bill ${billNo}` : 'Receipt'}</span>
-  <span>${nowStr}</span>
+  <span>${billNo ? `Bill ${escapeHtml(billNo)}` : 'Receipt'}</span>
+  <span>${escapeHtml(nowStr)}</span>
 </div>
 ${(showCashier && staffName) || order.customerName ? `
 <div class="meta-row">
-  <span>${order.customerName ? `Guest: ${order.customerName}` : ''}</span>
-  <span>${showCashier && staffName ? `Staff: ${staffName}` : ''}</span>
+  <span>${order.customerName ? `Guest: ${escapeHtml(order.customerName)}` : ''}</span>
+  <span>${showCashier && staffName ? `Staff: ${escapeHtml(staffName)}` : ''}</span>
 </div>` : ''}
-${order.customerPhone ? `<div class="store-sub">Phone: ${order.customerPhone}</div>` : ''}
-${(order.customerGstin || order.customer?.gstin) ? `<div class="store-sub">Buyer GSTIN: ${order.customerGstin || order.customer?.gstin}</div>` : ''}
-${(order.deliveryAddress || order.customer?.address) ? `<div class="store-sub">Address: ${order.deliveryAddress || order.customer?.address}</div>` : ''}
-${order.assignedRiderName ? `<div class="store-sub">Rider: ${order.assignedRiderName}</div>` : ''}
+${order.customerPhone ? `<div class="store-sub">Phone: ${escapeHtml(order.customerPhone)}</div>` : ''}
+${(order.customerGstin || order.customer?.gstin) ? `<div class="store-sub">Buyer GSTIN: ${escapeHtml(order.customerGstin || order.customer?.gstin)}</div>` : ''}
+${(order.deliveryAddress || order.customer?.address) ? `<div class="store-sub">Address: ${escapeHtml(order.deliveryAddress || order.customer?.address)}</div>` : ''}
+${order.assignedRiderName ? `<div class="store-sub">Rider: ${escapeHtml(order.assignedRiderName)}</div>` : ''}
 
 <div class="dash"></div>
 <table>
@@ -1646,28 +1694,28 @@ ${order.assignedRiderName ? `<div class="store-sub">Rider: ${order.assignedRider
 
 <div class="dash"></div>
 <table>
-  ${hasAdjustments ? `<tr class="sum-row"><td>Subtotal</td><td class="amt-col">${(Number(order.subtotal) || 0).toFixed(2)}</td></tr>` : ''}
+  ${hasAdjustments ? `<tr class="sum-row"><td>Subtotal</td><td class="amt-col">${effectiveSubtotal.toFixed(2)}</td></tr>` : ''}
   ${discountRows}
   ${taxRows}
   ${serviceChargeAmt > 0 ? `<tr class="sum-row"><td>Service Charge</td><td class="amt-col">${serviceChargeAmt.toFixed(2)}</td></tr>` : ''}
   ${packagingAmt > 0 ? `<tr class="sum-row"><td>Packaging</td><td class="amt-col">${packagingAmt.toFixed(2)}</td></tr>` : ''}
   ${tipAmt > 0 ? `<tr class="sum-row"><td>Tip</td><td class="amt-col">${tipAmt.toFixed(2)}</td></tr>` : ''}
-  ${giftCardAmt > 0 ? `<tr class="sum-row"><td>Gift Card${order.giftCardCode ? ` (${order.giftCardCode})` : ''}</td><td class="amt-col">-${giftCardAmt.toFixed(2)}</td></tr>` : ''}
+  ${giftCardAmt > 0 ? `<tr class="sum-row"><td>Gift Card${order.giftCardCode ? ` (${escapeHtml(order.giftCardCode)})` : ''}</td><td class="amt-col">-${giftCardAmt.toFixed(2)}</td></tr>` : ''}
   ${Math.abs(roundOffAmt) > 0 ? `<tr class="sum-row"><td>Round Off</td><td class="amt-col">${roundOffAmt > 0 ? '+' : '-'}${Math.abs(roundOffAmt).toFixed(2)}</td></tr>` : ''}
   <tr class="total-row">
-    <td>TOTAL (${currency})</td>
+    <td>TOTAL (${escapeHtml(currency)})</td>
     <td class="amt-col">${(Number(order.total) || 0).toFixed(2)}</td>
   </tr>
 </table>
 
-${browserTotalSavings > 0 ? `<div class="savings-line">Saved ${currency} ${browserTotalSavings.toFixed(2)} on this bill</div>` : ''}
+${browserTotalSavings > 0 ? `<div class="savings-line">Saved ${escapeHtml(currency)} ${browserTotalSavings.toFixed(2)} on this bill</div>` : ''}
 
 <div class="dash"></div>
 <div class="pay-status">${payBadge}</div>
 ${splitSummary ? `<div class="center store-sub">${splitSummary}</div>` : ''}
-${order.upiRef ? `<div class="center store-sub">UPI Ref: ${order.upiRef}</div>` : ''}
-${order.rrn ? `<div class="center store-sub">RRN: ${order.rrn}</div>` : ''}
-${order.authCode ? `<div class="center store-sub">Auth: ${order.authCode}</div>` : ''}
+${order.upiRef ? `<div class="center store-sub">UPI Ref: ${escapeHtml(order.upiRef)}</div>` : ''}
+${order.rrn ? `<div class="center store-sub">RRN: ${escapeHtml(order.rrn)}</div>` : ''}
+${order.authCode ? `<div class="center store-sub">Auth: ${escapeHtml(order.authCode)}</div>` : ''}
 <div class="footer">${totalItemQty} ${totalItemQty === 1 ? 'item' : 'items'} · ${footerText}</div>
 </body>
 </html>
@@ -1684,21 +1732,18 @@ export function printInvoiceA4({ restaurant, order, items, taxInfo, staffName })
   const gstin = restaurant?.gstin || '';
   const fssai = restaurant?.fssai || '';
   const invoiceId = order.id ? (order.id.startsWith('INV-') ? order.id : `INV-${order.id.slice(-8).toUpperCase()}`) : `INV-${Date.now().toString().slice(-6)}`;
-  const orderDate = order.createdAt ? new Date(order.createdAt).toLocaleString() : new Date().toLocaleString();
-
-  const win = window.open('', '_blank', 'width=850,height=900');
-  if (!win) { alert('Please allow popups to print invoices.'); return; }
+  const orderDate = formatPrintableDate(order.paidAt || order.createdAt);
 
   const groupedItems = groupReceiptItems(items);
   const itemRowsHtml = groupedItems.map((i, index) => {
     const { qtyNum, baseUnitPrice, baseLineAmount, addons, displayName } = splitItemModifiersForBill(i);
-    const freeMods = addons.filter(a => a.lineAmount <= 0).map(a => a.name);
+    const freeMods = addons.filter(a => a.lineAmount <= 0).map(a => escapeHtml(a.name));
     const pricedAddons = addons.filter(a => a.lineAmount > 0);
     const sacCode = gstin ? '996331' : '-';
     const addonRows = pricedAddons.map(a => `
     <tr>
       <td style="padding: 4px 6px; border-bottom: 1px solid #f3f4f6;"></td>
-      <td style="padding: 4px 10px 4px 20px; border-bottom: 1px solid #f3f4f6; font-size: 11.5px; color: #4b5563;">+ ${a.name}</td>
+      <td style="padding: 4px 10px 4px 20px; border-bottom: 1px solid #f3f4f6; font-size: 11.5px; color: #4b5563;">+ ${escapeHtml(a.name)}</td>
       <td style="text-align:center; padding: 4px 6px; color: #9ca3af; border-bottom: 1px solid #f3f4f6; font-size: 11px;">${sacCode}</td>
       <td style="text-align:center; padding: 4px 6px; color: #4b5563; border-bottom: 1px solid #f3f4f6; font-size: 11.5px;">${qtyNum}</td>
       <td style="text-align:right; padding: 4px 10px; color: #4b5563; border-bottom: 1px solid #f3f4f6; font-size: 11.5px;">${a.unitPrice.toFixed(2)}</td>
@@ -1708,7 +1753,7 @@ export function printInvoiceA4({ restaurant, order, items, taxInfo, staffName })
     <tr>
       <td style="text-align:center; padding: 8px 6px; border-bottom: 1px solid #e5e7eb;">${index + 1}</td>
       <td style="padding: 8px 10px; border-bottom: 1px solid #e5e7eb;">
-        <div style="font-weight: 600; color: #111827;">${displayName}</div>
+        <div style="font-weight: 600; color: #111827;">${escapeHtml(displayName)}</div>
         ${freeMods.length > 0
           ? `<div style="font-size: 11px; color: #6b7280; margin-top: 2px;">+ ${freeMods.join(', ')}</div>`
           : ''}
@@ -1723,19 +1768,33 @@ export function printInvoiceA4({ restaurant, order, items, taxInfo, staffName })
 
   const taxRowsHtml = (taxInfo?.lines ?? []).map(l =>
     `<tr>
-      <td style="padding: 4px 0; color: #4b5563;">${l.label}:</td>
-      <td style="text-align: right; padding: 4px 0; font-weight: 500; color: #111827;">${currency} ${Number(l.amount).toFixed(2)}</td>
+      <td style="padding: 4px 0; color: #4b5563;">${escapeHtml(l.label)}:</td>
+      <td style="text-align: right; padding: 4px 0; font-weight: 500; color: #111827;">${escapeHtml(currency)} ${Number(l.amount || 0).toFixed(2)}</td>
     </tr>`
   ).join('');
 
   const orderTypeLabel = resolveOrderTypeLabel(order, restaurant, { variant: 'a4' });
+  const a4Subtotal = getEffectiveOrderSubtotal(order, groupedItems);
+  const a4PromoAmt = Number(order.appliedOffer?.discountAmount || order.promoDiscount) || 0;
+  const a4ManualDiscAmt = Math.max(0, (Number(order.discountAmount) || 0) - a4PromoAmt);
+  const a4PointsDiscAmt = Number(order.pointsDiscount) || 0;
+  const a4PayMethodRaw = String(order.paymentMethod || '').trim();
+  const a4IsComplimentary = Boolean(order.isComplimentary || a4PayMethodRaw.toLowerCase() === 'complimentary');
+  const a4IsUnpaid = !a4IsComplimentary && (!a4PayMethodRaw || a4PayMethodRaw.toLowerCase().includes('unpaid'));
+  const a4PayBadge = a4IsComplimentary
+    ? 'COMPLIMENTARY'
+    : (a4IsUnpaid ? 'PRE-BILL · PAYMENT PENDING' : `PAID - ${escapeHtml(a4PayMethodRaw.toUpperCase())}`);
+  const a4PayColor = a4IsUnpaid ? '#b45309' : '#047857';
+  const a4SplitSummary = (!a4IsUnpaid && order.paymentMethod === 'split' && Array.isArray(order.splitPayments) && order.splitPayments.length > 0)
+    ? order.splitPayments.map(p => `${escapeHtml(String(p.method || 'cash').toUpperCase())} ${Number(p.amount || 0).toFixed(2)}`).join(' + ')
+    : '';
 
-  win.document.write(`
+  const invoiceHtml = `
 <!DOCTYPE html>
 <html>
 <head>
   <meta charset="UTF-8"/>
-  <title>Tax Invoice - ${invoiceId}</title>
+  <title>Tax Invoice - ${escapeHtml(invoiceId)}</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -1802,23 +1861,23 @@ export function printInvoiceA4({ restaurant, order, items, taxInfo, staffName })
   <table class="header-table">
     <tr>
       <td style="vertical-align: top; width: 60%;">
-        ${logoUrl ? `<img src="${logoUrl}" alt="${restName}" style="max-height: 55px; max-width: 180px; object-fit: contain; margin-bottom: 8px; display: block;" />` : ''}
-        <h1 style="font-size: 22px; font-weight: 800; color: #111827; margin-bottom: 4px;">${restName}</h1>
-        ${address ? `<div style="color: #4b5563; font-size: 12px; margin-bottom: 2px;">${address}</div>` : ''}
-        ${phone ? `<div style="color: #4b5563; font-size: 12px; margin-bottom: 2px;">Tel: ${phone}</div>` : ''}
-        ${email ? `<div style="color: #4b5563; font-size: 12px; margin-bottom: 2px;">Email: ${email}</div>` : ''}
+        ${logoUrl ? `<img src="${escapeHtml(logoUrl)}" alt="${escapeHtml(restName)}" style="max-height: 55px; max-width: 180px; object-fit: contain; margin-bottom: 8px; display: block;" />` : ''}
+        <h1 style="font-size: 22px; font-weight: 800; color: #111827; margin-bottom: 4px;">${escapeHtml(restName)}</h1>
+        ${address ? `<div style="color: #4b5563; font-size: 12px; margin-bottom: 2px;">${escapeHtml(address)}</div>` : ''}
+        ${phone ? `<div style="color: #4b5563; font-size: 12px; margin-bottom: 2px;">Tel: ${escapeHtml(phone)}</div>` : ''}
+        ${email ? `<div style="color: #4b5563; font-size: 12px; margin-bottom: 2px;">Email: ${escapeHtml(email)}</div>` : ''}
         <div style="margin-top: 6px;">
-          ${gstin ? `<span style="display: inline-block; font-weight: 700; font-size: 11.5px; background: #e0f2fe; color: #0369a1; padding: 2px 8px; border-radius: 4px; margin-right: 6px;">GSTIN: ${gstin}</span>` : ''}
-          ${fssai ? `<span style="display: inline-block; font-size: 11.5px; background: #f3f4f6; color: #374151; padding: 2px 8px; border-radius: 4px;">FSSAI: ${fssai}</span>` : ''}
+          ${gstin ? `<span style="display: inline-block; font-weight: 700; font-size: 11.5px; background: #e0f2fe; color: #0369a1; padding: 2px 8px; border-radius: 4px; margin-right: 6px;">GSTIN: ${escapeHtml(gstin)}</span>` : ''}
+          ${fssai ? `<span style="display: inline-block; font-size: 11.5px; background: #f3f4f6; color: #374151; padding: 2px 8px; border-radius: 4px;">FSSAI: ${escapeHtml(fssai)}</span>` : ''}
         </div>
       </td>
       <td style="vertical-align: top; width: 40%; text-align: right;">
         <div class="badge-invoice">Tax Invoice / Bill of Supply</div>
         <div style="margin-top: 10px; font-size: 12px; color: #4b5563;">
-          <div><strong style="color: #111827;">Invoice No:</strong> ${invoiceId}</div>
-          <div><strong style="color: #111827;">Date & Time:</strong> ${orderDate}</div>
-          <div><strong style="color: #111827;">Service Mode:</strong> ${orderTypeLabel}</div>
-          ${staffName ? `<div><strong style="color: #111827;">Cashier / Server:</strong> ${staffName}</div>` : ''}
+          <div><strong style="color: #111827;">Invoice No:</strong> ${escapeHtml(invoiceId)}</div>
+          <div><strong style="color: #111827;">Date & Time:</strong> ${escapeHtml(orderDate)}</div>
+          <div><strong style="color: #111827;">Service Mode:</strong> ${escapeHtml(orderTypeLabel)}</div>
+          ${staffName ? `<div><strong style="color: #111827;">Cashier / Server:</strong> ${escapeHtml(staffName)}</div>` : ''}
         </div>
       </td>
     </tr>
@@ -1830,16 +1889,17 @@ export function printInvoiceA4({ restaurant, order, items, taxInfo, staffName })
       <tr>
         <td style="width: 50%; vertical-align: top;">
           <div style="font-size: 11px; font-weight: 700; text-transform: uppercase; color: #6b7280; margin-bottom: 4px;">Billed To / Customer</div>
-          <div style="font-size: 14px; font-weight: 700; color: #111827;">${order.customerName || 'Walk-in Customer'}</div>
-          ${(order.customerGstin || order.customer?.gstin) ? `<div style="font-size: 12px; font-weight: 700; color: #0369a1; margin-top: 2px;">Buyer GSTIN: ${order.customerGstin || order.customer?.gstin}</div>` : ''}
-          ${order.customerPhone ? `<div style="font-size: 12px; color: #4b5563; margin-top: 2px;">Phone: ${order.customerPhone}</div>` : ''}
-          ${(order.deliveryAddress || order.customer?.address) ? `<div style="font-size: 12px; color: #4b5563; margin-top: 2px;">Delivery Address: ${order.deliveryAddress || order.customer?.address}</div>` : ''}
-          ${order.assignedRiderName ? `<div style="font-size: 12px; color: #4b5563; margin-top: 2px;">Rider: ${order.assignedRiderName}</div>` : ''}
+          <div style="font-size: 14px; font-weight: 700; color: #111827;">${escapeHtml(order.customerName || 'Walk-in Customer')}</div>
+          ${(order.customerGstin || order.customer?.gstin) ? `<div style="font-size: 12px; font-weight: 700; color: #0369a1; margin-top: 2px;">Buyer GSTIN: ${escapeHtml(order.customerGstin || order.customer?.gstin)}</div>` : ''}
+          ${order.customerPhone ? `<div style="font-size: 12px; color: #4b5563; margin-top: 2px;">Phone: ${escapeHtml(order.customerPhone)}</div>` : ''}
+          ${(order.deliveryAddress || order.customer?.address) ? `<div style="font-size: 12px; color: #4b5563; margin-top: 2px;">Delivery Address: ${escapeHtml(order.deliveryAddress || order.customer?.address)}</div>` : ''}
+          ${order.assignedRiderName ? `<div style="font-size: 12px; color: #4b5563; margin-top: 2px;">Rider: ${escapeHtml(order.assignedRiderName)}</div>` : ''}
         </td>
         <td style="width: 50%; vertical-align: top; text-align: right;">
           <div style="font-size: 11px; font-weight: 700; text-transform: uppercase; color: #6b7280; margin-bottom: 4px;">Payment Summary</div>
-          <div style="font-size: 13px; font-weight: 700; color: #047857;">PAID - ${(order.paymentMethod ?? 'cash').toUpperCase()}</div>
-          ${order.upiRef ? `<div style="font-size: 11.5px; color: #4b5563; margin-top: 2px;">Ref: ${order.upiRef}</div>` : ''}
+          <div style="font-size: 13px; font-weight: 700; color: ${a4PayColor};">${a4PayBadge}</div>
+          ${a4SplitSummary ? `<div style="font-size: 11.5px; color: #4b5563; margin-top: 2px;">${a4SplitSummary}</div>` : ''}
+          ${order.upiRef ? `<div style="font-size: 11.5px; color: #4b5563; margin-top: 2px;">Ref: ${escapeHtml(order.upiRef)}</div>` : ''}
         </td>
       </tr>
     </table>
@@ -1853,8 +1913,8 @@ export function printInvoiceA4({ restaurant, order, items, taxInfo, staffName })
         <th style="width: 45%; text-align: left;">Item Description</th>
         <th style="width: 12%; text-align: center;">SAC / HSN</th>
         <th style="width: 10%; text-align: center;">Qty</th>
-        <th style="width: 13%; text-align: right;">Rate (${currency})</th>
-        <th style="width: 15%; text-align: right;">Amount (${currency})</th>
+        <th style="width: 13%; text-align: right;">Rate (${escapeHtml(currency)})</th>
+        <th style="width: 15%; text-align: right;">Amount (${escapeHtml(currency)})</th>
       </tr>
     </thead>
     <tbody>
@@ -1870,61 +1930,67 @@ export function printInvoiceA4({ restaurant, order, items, taxInfo, staffName })
           <div style="font-weight: 700; color: #111827; margin-bottom: 4px;">Terms & Conditions:</div>
           <div>1. Goods & services once supplied cannot be refunded or exchanged.</div>
           <div>2. This is a computer-generated tax invoice and requires no physical stamp.</div>
-          ${restaurant?.receiptConfig?.footerMessage ? `<div style="margin-top: 6px; padding-top: 6px; border-top: 1px dashed #d1d5db; color: #374151;">${restaurant.receiptConfig.footerMessage.replace(/\n/g, '<br/>')}</div>` : ''}
+          ${restaurant?.receiptConfig?.footerMessage ? `<div style="margin-top: 6px; padding-top: 6px; border-top: 1px dashed #d1d5db; color: #374151;">${escapeHtml(restaurant.receiptConfig.footerMessage).replace(/\n/g, '<br/>')}</div>` : ''}
         </div>
       </td>
       <td style="width: 45%; vertical-align: top;">
         <table class="totals-table">
           <tr>
             <td style="padding: 4px 0; color: #4b5563;">Item Subtotal:</td>
-            <td style="text-align: right; padding: 4px 0; font-weight: 600; color: #111827;">${currency} ${(order.subtotal ?? 0).toFixed(2)}</td>
+            <td style="text-align: right; padding: 4px 0; font-weight: 600; color: #111827;">${escapeHtml(currency)} ${a4Subtotal.toFixed(2)}</td>
           </tr>
-          ${Number(order.appliedOffer?.discountAmount || order.promoDiscount) > 0 ? `
+          ${a4PromoAmt > 0 ? `
           <tr>
-            <td style="padding: 4px 0; color: #059669; font-weight: 600;">Offer (${order.appliedOffer?.name || 'Promo'}):</td>
-            <td style="text-align: right; padding: 4px 0; font-weight: 600; color: #059669;">-${currency} ${(Number(order.appliedOffer?.discountAmount || order.promoDiscount)).toFixed(2)}</td>
+            <td style="padding: 4px 0; color: #059669; font-weight: 600;">Offer (${escapeHtml(order.appliedOffer?.name || 'Promo')}):</td>
+            <td style="text-align: right; padding: 4px 0; font-weight: 600; color: #059669;">-${escapeHtml(currency)} ${a4PromoAmt.toFixed(2)}</td>
           </tr>
           ` : ''}
-          ${Math.max(0, (Number(order.discountAmount) || 0) - (Number(order.appliedOffer?.discountAmount || order.promoDiscount) || 0)) > 0 ? `
+          ${a4ManualDiscAmt > 0 ? `
           <tr>
-            <td style="padding: 4px 0; color: #dc2626;">Discount${order.discountType === 'percent' ? ` (${order.discount}%)` : ''}:</td>
-            <td style="text-align: right; padding: 4px 0; font-weight: 600; color: #dc2626;">-${currency} ${Math.max(0, (Number(order.discountAmount) || 0) - (Number(order.appliedOffer?.discountAmount || order.promoDiscount) || 0)).toFixed(2)}</td>
+            <td style="padding: 4px 0; color: #dc2626;">Discount${order.discountType === 'percent' ? ` (${escapeHtml(order.discount)}%)` : ''}:</td>
+            <td style="text-align: right; padding: 4px 0; font-weight: 600; color: #dc2626;">-${escapeHtml(currency)} ${a4ManualDiscAmt.toFixed(2)}</td>
+          </tr>
+          ` : ''}
+          ${a4PointsDiscAmt > 0 ? `
+          <tr>
+            <td style="padding: 4px 0; color: #059669;">Loyalty Points:</td>
+            <td style="text-align: right; padding: 4px 0; font-weight: 600; color: #059669;">-${escapeHtml(currency)} ${a4PointsDiscAmt.toFixed(2)}</td>
           </tr>
           ` : ''}
           ${taxRowsHtml}
           ${(order.serviceChargeAmount || order.serviceCharge) ? `
           <tr>
             <td style="padding: 4px 0; color: #4b5563;">Service Charge:</td>
-            <td style="text-align: right; padding: 4px 0; font-weight: 500;">${currency} ${((order.serviceChargeAmount || order.serviceCharge) ?? 0).toFixed(2)}</td>
+            <td style="text-align: right; padding: 4px 0; font-weight: 500;">${escapeHtml(currency)} ${Number(order.serviceChargeAmount || order.serviceCharge || 0).toFixed(2)}</td>
           </tr>
           ` : ''}
           ${(Number(order.packagingAmount) > 0) ? `
           <tr>
             <td style="padding: 4px 0; color: #4b5563;">Packaging Charge:</td>
-            <td style="text-align: right; padding: 4px 0; font-weight: 500;">${currency} ${Number(order.packagingAmount).toFixed(2)}</td>
+            <td style="text-align: right; padding: 4px 0; font-weight: 500;">${escapeHtml(currency)} ${Number(order.packagingAmount).toFixed(2)}</td>
           </tr>
           ` : ''}
           ${(order.tipAmount && order.tipAmount > 0) ? `
           <tr>
             <td style="padding: 4px 0; color: #4b5563;">Tip / Gratuity:</td>
-            <td style="text-align: right; padding: 4px 0; font-weight: 500;">${currency} ${(order.tipAmount).toFixed(2)}</td>
+            <td style="text-align: right; padding: 4px 0; font-weight: 500;">${escapeHtml(currency)} ${Number(order.tipAmount).toFixed(2)}</td>
           </tr>
           ` : ''}
           ${(order.giftCardDeduction && order.giftCardDeduction > 0) ? `
           <tr>
             <td style="padding: 4px 0; color: #059669;">Gift Card Applied:</td>
-            <td style="text-align: right; padding: 4px 0; font-weight: 600; color: #059669;">-${currency} ${(order.giftCardDeduction).toFixed(2)}</td>
+            <td style="text-align: right; padding: 4px 0; font-weight: 600; color: #059669;">-${escapeHtml(currency)} ${Number(order.giftCardDeduction).toFixed(2)}</td>
           </tr>
           ` : ''}
           ${(Math.abs(Number(order.roundOffAmount) || 0) > 0) ? `
           <tr>
             <td style="padding: 4px 0; color: #4b5563;">Round Off:</td>
-            <td style="text-align: right; padding: 4px 0; font-weight: 500;">${Number(order.roundOffAmount) > 0 ? '+' : '-'}${currency} ${Math.abs(Number(order.roundOffAmount)).toFixed(2)}</td>
+            <td style="text-align: right; padding: 4px 0; font-weight: 500;">${Number(order.roundOffAmount) > 0 ? '+' : '-'}${escapeHtml(currency)} ${Math.abs(Number(order.roundOffAmount)).toFixed(2)}</td>
           </tr>
           ` : ''}
           <tr class="grand-total">
             <td style="padding: 10px 0;">Total Amount Payable:</td>
-            <td style="text-align: right; padding: 10px 0;">${currency} ${(order.total ?? 0).toFixed(2)}</td>
+            <td style="text-align: right; padding: 10px 0;">${escapeHtml(currency)} ${Number(order.total ?? 0).toFixed(2)}</td>
           </tr>
         </table>
       </td>
@@ -1938,35 +2004,35 @@ export function printInvoiceA4({ restaurant, order, items, taxInfo, staffName })
         <div style="font-size: 11px; color: #9ca3af;">Thank you for your patronage! Visit again.</div>
       </td>
       <td style="width: 40%; text-align: center; vertical-align: top;">
-        <div style="font-size: 12px; font-weight: 700; color: #111827; margin-bottom: 40px;">For ${restName}</div>
+        <div style="font-size: 12px; font-weight: 700; color: #111827; margin-bottom: 40px;">For ${escapeHtml(restName)}</div>
         <div style="border-top: 1px solid #9ca3af; padding-top: 4px; font-size: 11px; color: #6b7280;">Authorized Signatory</div>
       </td>
     </tr>
   </table>
 </body>
 </html>
-  `);
-  win.document.close();
-  win.focus();
-  setTimeout(() => { win.print(); win.close(); }, 400);
+  `;
+  if (!_openOrFallbackPrint(invoiceHtml, 850, 900)) {
+    alert('Please allow popups to print invoices.');
+  }
 }
 
 function printKitchenBrowser({ restaurant, order, items, printerName, paperSize = '80mm', title = 'KITCHEN TICKET' }) {
   const is58mm = paperSize === '58mm';
 
   const itemRows = items.map(i => {
-    const seatTag = (i.seatNumber && Number(i.seatNumber) > 0) ? ` <span style="font-size:11px;background:#000;color:#fff;padding:1px 5px;border-radius:3px;font-weight:900;">[SEAT ${i.seatNumber}]</span>` : '';
-    const courseTag = i.course ? ` <span style="font-size:11px;color:#555;font-weight:bold;">(${i.course})</span>` : '';
+    const seatTag = (i.seatNumber && Number(i.seatNumber) > 0) ? ` <span style="font-size:11px;background:#000;color:#fff;padding:1px 5px;border-radius:3px;font-weight:900;">[SEAT ${escapeHtml(i.seatNumber)}]</span>` : '';
+    const courseTag = i.course ? ` <span style="font-size:11px;color:#555;font-weight:bold;">(${escapeHtml(i.course)})</span>` : '';
     const holdTag = i.prepState === 'hold' ? `<tr><td colspan="2" style="font-size:12px;color:#b91c1c;font-weight:900;padding-left:2mm;padding-bottom:2px;">⚠️ [HOLD - DO NOT PREP]</td></tr>` : '';
-    const allergyTag = (i.allergies && i.allergies.length > 0) ? `<tr><td colspan="2" style="font-size:12px;color:#dc2626;font-weight:900;padding-left:2mm;padding-bottom:2px;">⚠️ ALLERGY: ${i.allergies.map(a => a.replace(/_/g, ' ').toUpperCase()).join(', ')}</td></tr>` : '';
-    const noteTag = (i.itemNote || i.notes) ? `<tr><td colspan="2" style="font-size:11px;color:#333;font-style:italic;padding-left:2mm;padding-bottom:2px;">📝 Note: ${i.itemNote || i.notes}</td></tr>` : '';
+    const allergyTag = (i.allergies && i.allergies.length > 0) ? `<tr><td colspan="2" style="font-size:12px;color:#dc2626;font-weight:900;padding-left:2mm;padding-bottom:2px;">⚠️ ALLERGY: ${i.allergies.map(a => escapeHtml(a.replace(/_/g, ' ').toUpperCase())).join(', ')}</td></tr>` : '';
+    const noteTag = (i.itemNote || i.notes) ? `<tr><td colspan="2" style="font-size:11px;color:#333;font-style:italic;padding-left:2mm;padding-bottom:2px;">📝 Note: ${escapeHtml(i.itemNote || i.notes)}</td></tr>` : '';
     const modRow = (i.selectedModifiers && i.selectedModifiers.length > 0)
-      ? `<tr><td colspan="2" style="font-size:11px; color:#222; font-weight:bold; padding-left:2mm; padding-bottom: 4px;">${i.selectedModifiers.map(m => m.modifierGroupName ? `${m.modifierGroupName}: ${m.name}` : `+ ${m.name}`).join(', ')}</td></tr>`
+      ? `<tr><td colspan="2" style="font-size:11px; color:#222; font-weight:bold; padding-left:2mm; padding-bottom: 4px;">${i.selectedModifiers.map(m => escapeHtml(m.modifierGroupName ? `${m.modifierGroupName}: ${m.name}` : `+ ${m.name}`)).join(', ')}</td></tr>`
       : '';
 
     return `<tr>
-      <td style="font-size: ${is58mm ? '13px' : '16px'}; font-weight: bold; vertical-align: top; padding-right: 6px;">${i.name}${seatTag}${courseTag}</td>
-      <td style="font-size: ${is58mm ? '15px' : '18px'}; font-weight: 900; text-align: right; vertical-align: top;">×${i.qty}</td>
+      <td style="font-size: ${is58mm ? '13px' : '16px'}; font-weight: bold; vertical-align: top; padding-right: 6px;">${escapeHtml(i.name)}${seatTag}${courseTag}</td>
+      <td style="font-size: ${is58mm ? '15px' : '18px'}; font-weight: 900; text-align: right; vertical-align: top;">×${Number(i.qty) || 1}</td>
     </tr>
     ${holdTag}
     ${allergyTag}
@@ -1983,7 +2049,7 @@ function printKitchenBrowser({ restaurant, order, items, printerName, paperSize 
 <html>
 <head>
 <meta charset="UTF-8"/>
-<title>${title} - ${orderTypeLabel}</title>
+<title>${escapeHtml(title)} - ${escapeHtml(orderTypeLabel)}</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
@@ -2007,23 +2073,23 @@ function printKitchenBrowser({ restaurant, order, items, printerName, paperSize 
 </head>
 <body>
 ${(order.isSandbox || useSandboxStore.getState().enabled) ? `<div class="center bold" style="font-size:12px;margin-bottom:4px;border:1px solid #000;padding:2px;">*** SANDBOX KOT ***</div>` : ''}
-<div class="center bold large">${title}</div>
-<div class="center bold" style="font-size: ${is58mm ? '12px' : '14px'};">Station: ${printerName}</div>
+<div class="center bold large">${escapeHtml(title)}</div>
+<div class="center bold" style="font-size: ${is58mm ? '12px' : '14px'};">Station: ${escapeHtml(printerName)}</div>
 <div class="divider"></div>
-<div style="font-size: ${is58mm ? '13px' : '15px'}; font-weight: 900;">${orderTypeLabel}</div>
+<div style="font-size: ${is58mm ? '13px' : '15px'}; font-weight: 900;">${escapeHtml(orderTypeLabel)}</div>
 <div>Time: ${new Date().toLocaleTimeString()}</div>
-${order.customerName ? `<div>Customer: ${order.customerName}</div>` : ''}
-${order.customerPhone ? `<div>Phone: ${order.customerPhone}</div>` : ''}
-${(order.customerGstin || order.customer?.gstin) ? `<div>Buyer GSTIN: ${order.customerGstin || order.customer?.gstin}</div>` : ''}
-${(order.deliveryAddress || order.customer?.address) ? `<div>Address: ${order.deliveryAddress || order.customer?.address}</div>` : ''}
-${order.assignedRiderName ? `<div>Rider: ${order.assignedRiderName}</div>` : ''}
+${order.customerName ? `<div>Customer: ${escapeHtml(order.customerName)}</div>` : ''}
+${order.customerPhone ? `<div>Phone: ${escapeHtml(order.customerPhone)}</div>` : ''}
+${(order.customerGstin || order.customer?.gstin) ? `<div>Buyer GSTIN: ${escapeHtml(order.customerGstin || order.customer?.gstin)}</div>` : ''}
+${(order.deliveryAddress || order.customer?.address) ? `<div>Address: ${escapeHtml(order.deliveryAddress || order.customer?.address)}</div>` : ''}
+${order.assignedRiderName ? `<div>Rider: ${escapeHtml(order.assignedRiderName)}</div>` : ''}
 <div class="divider"></div>
 <table>
   <tbody>${itemRows}</tbody>
 </table>
 <div class="divider"></div>
-${order.note ? `<div style="font-size:${is58mm ? '12px' : '14px'}; font-weight:bold; background:#eee; padding:2px 4px; margin: 2px 0;">⚠️ Note: ${order.note}</div><div class="divider"></div>` : ''}
-<div class="center" style="font-size: 10px; color: #444;">Order #${order.id?.slice(-6) ?? ''}</div>
+${order.note ? `<div style="font-size:${is58mm ? '12px' : '14px'}; font-weight:bold; background:#eee; padding:2px 4px; margin: 2px 0;">⚠️ Note: ${escapeHtml(order.note)}</div><div class="divider"></div>` : ''}
+<div class="center" style="font-size: 10px; color: #444;">Order #${escapeHtml(order.id?.slice(-6) ?? '')}</div>
 </body>
 </html>
 `;
@@ -2107,17 +2173,12 @@ export function printTokenTicket({ token, orderType, customerName, restaurant, i
     return;
   }
 
-  const win = window.open('', '_blank', 'width=280,height=300');
-  if (!win) {
-    toast.error('Token print popup blocked. Please allow popups or connect a thermal printer.', { id: 'token-popup-blocked' });
-    return;
-  }
-  win.document.write(`
+  const tokenHtml = `
 <!DOCTYPE html>
 <html>
 <head>
 <meta charset="UTF-8"/>
-<title>Token #${token}</title>
+<title>Token #${escapeHtml(token)}</title>
 <style>
   body { width: ${bodyWidth}; font-family: 'Courier New', monospace; text-align: center; padding: 6mm 3mm; margin: 0 auto; }
   .token { font-size: ${tokenFontSize}; font-weight: 900; margin: 6px 0; letter-spacing: -1px; }
@@ -2131,21 +2192,21 @@ export function printTokenTicket({ token, orderType, customerName, restaurant, i
 </style>
 </head>
 <body>
-<div class="brand">${restaurant?.name ?? 'DineOS'}</div>
+<div class="brand">${escapeHtml(restaurant?.name ?? 'DineOS')}</div>
 <div class="divider"></div>
 <div class="label">Your Token Number</div>
-<div class="token">${String(token).padStart(3, '0')}</div>
+<div class="token">${escapeHtml(String(token).padStart(3, '0'))}</div>
 ${isOffline ? `<div style="font-size:11px;font-weight:bold;color:#b45309;margin-bottom:4px;">⚡ OFFLINE TICKET</div>` : ''}
 <div class="divider"></div>
 <div class="label">${orderType === 'dine-in' ? '🍽 Dine In' : orderType === 'delivery' ? '🛵 Delivery' : '🛍 Takeaway / Pickup'}</div>
-${customerName ? `<div style="margin-top:4px;font-size:12px;font-weight:bold;">${customerName}</div>` : ''}
+${customerName ? `<div style="margin-top:4px;font-size:12px;font-weight:bold;">${escapeHtml(customerName)}</div>` : ''}
 <div style="font-size:10px;color:#666;margin-top:6px">${new Date().toLocaleTimeString()}</div>
 </body>
 </html>
-`);
-  win.document.close();
-  win.focus();
-  setTimeout(() => { win.print(); win.close(); }, 400);
+`;
+  if (!_openOrFallbackPrint(tokenHtml, 280, 300)) {
+    toast.error('Token print popup blocked. Please allow popups or connect a thermal printer.', { id: 'token-popup-blocked' });
+  }
 }
 
 /**
@@ -2284,13 +2345,22 @@ export function printDaySummaryReport({ restaurant, orders = [], dateLabel = 'To
   if (!printWin) {
     return { ok: false, reason: 'popup-blocked', stats };
   }
-  const safeReport = report.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const safeReport = escapeHtml(report);
   printWin.document.write(`<!DOCTYPE html><html><head><title>Day Sales Summary</title><style>body{font-family:'SF Mono','Courier New',monospace;white-space:pre;padding:16px;margin:0;color:#111827;font-size:12px;line-height:1.45;}@media print{@page{margin:4mm;size:auto;}}</style></head><body>${safeReport}</body></html>`);
   printWin.document.close();
   printWin.focus();
+  let closed = false;
+  const closeWin = () => {
+    if (closed) return;
+    closed = true;
+    try { printWin.close(); } catch {}
+  };
+  try {
+    printWin.addEventListener?.('afterprint', closeWin, { once: true });
+  } catch {}
   setTimeout(() => {
-    printWin.print();
-    printWin.close();
+    try { printWin.print(); } catch {}
+    setTimeout(closeWin, 800);
   }, 300);
   return { ok: true, stats };
 }
