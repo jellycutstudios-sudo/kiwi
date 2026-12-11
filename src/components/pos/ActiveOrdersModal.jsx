@@ -5,6 +5,7 @@ import { useAuthStore } from '../../stores/authStore';
 import { useOfflineQueueStore } from '../../stores/offlineQueueStore';
 import { useTableStore } from '../../stores/tableStore';
 import { formatCurrency } from '../../utils/formatCurrency';
+import { getOrderSplitBreakdown } from '../../utils/paymentBreakdown';
 import { printReceipt } from '../../utils/print';
 import { splitItemModifiersForBill, calculateBillSummary } from '../../utils/taxUtils';
 import { sendWhatsAppReceipt } from '../../services/whatsappService';
@@ -133,6 +134,53 @@ const renderOrderItemRows = (items, currency, { compact = false } = {}) => {
       </div>
     );
   });
+};
+
+const renderSplitBreakdownBlock = (splitBreakdown, currency) => {
+  if (!splitBreakdown || !splitBreakdown.legs?.length) return null;
+  return (
+    <div
+      data-testid="split-payment-breakdown"
+      style={{
+        marginTop: 6,
+        paddingTop: 8,
+        borderTop: '1px dashed var(--color-separator)',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 5,
+      }}
+    >
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 11.5, fontWeight: 700, color: 'var(--color-label-secondary)', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+        <span>Split Breakdown</span>
+        <span>{splitBreakdown.legs.length} {splitBreakdown.legs.length === 1 ? 'payment' : 'payments'}</span>
+      </div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+        {splitBreakdown.legs.map((leg) => (
+          <div
+            key={`${leg.key}-${leg.index}`}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 8,
+              fontSize: 13,
+              padding: '4px 8px',
+              borderRadius: 7,
+              background: leg.bg,
+            }}
+          >
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 750, color: 'var(--color-label)' }}>
+              <span style={{ width: 7, height: 7, borderRadius: '50%', background: leg.color, flexShrink: 0 }} />
+              {leg.displayLabel}
+            </span>
+            <span style={{ fontWeight: 800, fontVariantNumeric: 'tabular-nums', color: 'var(--color-label)' }}>
+              {formatCurrency(leg.amount, currency)}
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
 };
 
 export const HISTORY_RANGES = [
@@ -2451,6 +2499,7 @@ export default function ActiveOrdersModal({
                                 <span>Total</span>
                                 <span>{formatCurrency(selectedOrder.total ?? 0, currency)}</span>
                               </div>
+                              {!isUnpaid && renderSplitBreakdownBlock(getOrderSplitBreakdown(selectedOrder, currency), currency)}
                             </div>
 
                             {/* Inspector Sticky Action Dock (Single-row clean payment & status bar) */}
@@ -3654,6 +3703,7 @@ export default function ActiveOrdersModal({
                       );
                       const isSelected = selectedOrder?.id === order.id;
                       const unpaid = isOrderUnpaid(order);
+                      const splitBreakdown = !unpaid && method === 'SPLIT' ? getOrderSplitBreakdown(order, currency) : null;
 
                       return (
                         <button
@@ -3704,7 +3754,24 @@ export default function ActiveOrdersModal({
                               }}>
                                 {unpaid ? 'UNPAID · DUE' : `✓ ${method}`}
                               </span>
-                              <span className="orders-split-meta" style={{ fontSize: 12.5, color: 'var(--text-2)', fontWeight: 600 }}>
+                              {splitBreakdown && (
+                                <span
+                                  className="orders-split-meta"
+                                  style={{
+                                    fontSize: 12,
+                                    fontWeight: 700,
+                                    color: 'var(--color-label-secondary)',
+                                    whiteSpace: 'nowrap',
+                                    overflow: 'hidden',
+                                    textOverflow: 'ellipsis',
+                                    fontVariantNumeric: 'tabular-nums',
+                                  }}
+                                  title={splitBreakdown.inlineSummary}
+                                >
+                                  {splitBreakdown.inlineSummary}
+                                </span>
+                              )}
+                              <span className="orders-split-meta" style={{ fontSize: 12.5, color: 'var(--text-2)', fontWeight: 600, flexShrink: 0 }}>
                                 {itemsCount} {itemsCount === 1 ? 'item' : 'items'}
                               </span>
                               {order.billPrinted && (
@@ -3880,6 +3947,12 @@ export default function ActiveOrdersModal({
                               <span style={{ fontVariantNumeric: 'tabular-nums' }}>-{formatCurrency(selectedOrder.discountAmount ?? selectedOrder.discount, currency)}</span>
                             </div>
                           )}
+                          {Number(selectedOrder.packagingAmount || 0) > 0 && (
+                            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: 'var(--color-label-secondary)' }}>
+                              <span>Packaging</span>
+                              <span style={{ fontVariantNumeric: 'tabular-nums' }}>{formatCurrency(selectedOrder.packagingAmount, currency)}</span>
+                            </div>
+                          )}
                           {Number(selectedOrder.tax || selectedOrder.taxTotal || 0) > 0 && (
                             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: 'var(--color-label-secondary)' }}>
                               <span>Tax</span>
@@ -3892,10 +3965,26 @@ export default function ActiveOrdersModal({
                               <span style={{ fontVariantNumeric: 'tabular-nums' }}>+{formatCurrency(selectedOrder.tipAmount, currency)}</span>
                             </div>
                           )}
+                          {Math.abs(Number(selectedOrder.roundOffAmount) || 0) > 0 && (
+                            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: 'var(--color-label-secondary)' }}>
+                              <span>Round Off</span>
+                              <span style={{ fontVariantNumeric: 'tabular-nums' }}>
+                                {selectedOrder.roundOffAmount > 0 ? '+' : '-'}{formatCurrency(Math.abs(selectedOrder.roundOffAmount), currency)}
+                              </span>
+                            </div>
+                          )}
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', fontSize: 18, fontWeight: 900, color: 'var(--color-label)', paddingTop: 4 }}>
                             <span>Total Paid</span>
                             <span style={{ fontVariantNumeric: 'tabular-nums', color: '#10b981' }}>{formatCurrency(selectedOrder.total ?? 0, currency)}</span>
                           </div>
+                          {!unpaid && renderSplitBreakdownBlock(getOrderSplitBreakdown(selectedOrder, currency), currency)}
+                          {(selectedOrder.upiRef || selectedOrder.rrn || selectedOrder.authCode) && (
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, paddingTop: 4, fontSize: 11.5, color: 'var(--color-label-secondary)' }}>
+                              {selectedOrder.upiRef && <span>UPI Ref: <strong style={{ fontFamily: 'var(--font-mono, monospace)' }}>{selectedOrder.upiRef}</strong></span>}
+                              {selectedOrder.rrn && <span>RRN: <strong style={{ fontFamily: 'var(--font-mono, monospace)' }}>{selectedOrder.rrn}</strong></span>}
+                              {selectedOrder.authCode && <span>Auth: <strong style={{ fontFamily: 'var(--font-mono, monospace)' }}>{selectedOrder.authCode}</strong></span>}
+                            </div>
+                          )}
                         </div>
                       </div>
                     );

@@ -4,6 +4,7 @@ import { useStaffStore } from '../../stores/staffStore';
 import { collection, query, where, getDocs, orderBy, limit, doc, updateDoc } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { formatCurrency } from '../../utils/formatCurrency';
+import { getOrderSplitBreakdown } from '../../utils/paymentBreakdown';
 import { Search, Download, ChevronDown, ChevronUp, Receipt, Clock, Tag, User, Flag, Printer, X, MessageSquare } from 'lucide-react';
 import InfoTooltip from '../../components/shared/InfoTooltip';
 import toast from 'react-hot-toast';
@@ -18,6 +19,26 @@ const isCompletedTransaction = (d) =>
   (d.status === 'billed' || (d.paymentMethod && d.paymentMethod !== 'unpaid')) &&
   d.status !== 'cancelled' &&
   d.status !== 'void';
+
+const renderTransactionSplitBreakdown = (splitBreakdown, currency) => {
+  if (!splitBreakdown?.legs?.length) return null;
+  return (
+    <div style={{ marginTop: 4, paddingTop: 6, borderTop: '1px dashed var(--color-separator)', display: 'flex', flexDirection: 'column', gap: 4 }}>
+      <div style={{ fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', color: 'var(--color-label-secondary)' }}>
+        Split Breakdown
+      </div>
+      {splitBreakdown.legs.map((leg) => (
+        <div key={`${leg.key}-${leg.index}`} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12 }}>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontWeight: 600 }}>
+            <span style={{ width: 6, height: 6, borderRadius: '50%', background: leg.color }} />
+            {leg.displayLabel}
+          </span>
+          <span style={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>{formatCurrency(leg.amount, currency)}</span>
+        </div>
+      ))}
+    </div>
+  );
+};
 
 export default function Transactions() {
   const { restaurant } = useAuthStore();
@@ -411,6 +432,7 @@ export default function Transactions() {
                     if (order.paymentMethod === 'terminal') { paymentColor = '#06b6d4'; paymentBg = 'rgba(6, 182, 212, 0.12)'; }
                     if (order.paymentMethod === 'upi') { paymentColor = '#8b5cf6'; paymentBg = 'rgba(139, 92, 246, 0.12)'; }
                     if (order.paymentMethod === 'split') { paymentColor = '#f59e0b'; paymentBg = 'rgba(245, 158, 11, 0.12)'; }
+                    const splitBreakdown = order.paymentMethod === 'split' ? getOrderSplitBreakdown(order, currency) : null;
 
                     return (
                       <Fragment key={order.id}>
@@ -443,18 +465,25 @@ export default function Transactions() {
                             </div>
                           </td>
                           <td style={{ padding: '12px 16px' }}>
-                            <span style={{ 
-                              padding: '2px 8px', 
-                              borderRadius: '12px', 
-                              fontSize: '10px', 
-                              fontWeight: 700, 
-                              textTransform: 'uppercase',
-                              color: paymentColor,
-                              background: paymentBg,
-                              border: `1px solid ${paymentColor}30`
-                            }}>
-                              {order.paymentMethod === 'cash' ? '💵 Cash' : order.paymentMethod === 'card' ? '💳 Card' : order.paymentMethod === 'terminal' ? '📟 Terminal' : order.paymentMethod === 'upi' ? '📱 UPI' : order.paymentMethod || 'N/A'}
-                            </span>
+                            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 3 }}>
+                              <span style={{ 
+                                padding: '2px 8px', 
+                                borderRadius: '12px', 
+                                fontSize: '10px', 
+                                fontWeight: 700, 
+                                textTransform: 'uppercase',
+                                color: paymentColor,
+                                background: paymentBg,
+                                border: `1px solid ${paymentColor}30`
+                              }}>
+                                {order.paymentMethod === 'cash' ? '💵 Cash' : order.paymentMethod === 'card' ? '💳 Card' : order.paymentMethod === 'terminal' ? '📟 Terminal' : order.paymentMethod === 'upi' ? '📱 UPI' : order.paymentMethod || 'N/A'}
+                              </span>
+                              {splitBreakdown && (
+                                <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--color-label-secondary)', fontVariantNumeric: 'tabular-nums' }}>
+                                  {splitBreakdown.inlineSummary}
+                                </span>
+                              )}
+                            </div>
                           </td>
                           <td style={{ padding: '12px 16px', fontWeight: 700 }}>
                             {formatCurrency(order.total || 0, currency)}
@@ -528,6 +557,7 @@ export default function Transactions() {
                                     <span>Total</span>
                                     <span>{formatCurrency(order.total || 0, currency)}</span>
                                   </div>
+                                  {renderTransactionSplitBreakdown(splitBreakdown, currency)}
                                 </div>
                                 
                                 {/* Metadata */}
@@ -608,6 +638,7 @@ export default function Transactions() {
                   if (order.paymentMethod === 'terminal') { paymentColor = '#06b6d4'; paymentBg = 'rgba(6, 182, 212, 0.12)'; }
                   if (order.paymentMethod === 'upi') { paymentColor = '#8b5cf6'; paymentBg = 'rgba(139, 92, 246, 0.12)'; }
                   if (order.paymentMethod === 'split') { paymentColor = '#f59e0b'; paymentBg = 'rgba(245, 158, 11, 0.12)'; }
+                  const splitBreakdown = order.paymentMethod === 'split' ? getOrderSplitBreakdown(order, currency) : null;
 
                   return (
                     <div 
@@ -720,6 +751,7 @@ export default function Transactions() {
                               <span>Total</span>
                               <span>{formatCurrency(order.total || 0, currency)}</span>
                             </div>
+                            {renderTransactionSplitBreakdown(splitBreakdown, currency)}
                           </div>
 
                           {/* Info & Flag */}
