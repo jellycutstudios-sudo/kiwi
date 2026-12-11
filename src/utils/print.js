@@ -11,7 +11,7 @@ export { splitItemModifiersForBill };
  * Print HTML via hidden iframe when window.open() is blocked by browser popup blockers
  * (for example after async Firestore calls like sendToKitchen).
  */
-function _printHtmlViaIframe(html) {
+function _printHtmlViaIframe(html, onDone) {
   if (typeof document === 'undefined' || !document.body) return false;
   try {
     const iframe = document.createElement('iframe');
@@ -33,6 +33,17 @@ function _printHtmlViaIframe(html) {
     doc.write(html);
     doc.close();
 
+    let settled = false;
+    const cleanup = () => {
+      if (settled) return;
+      settled = true;
+      try { iframe.remove(); } catch {}
+      if (typeof onDone === 'function') onDone();
+    };
+    try {
+      iframe.contentWindow?.addEventListener?.('afterprint', cleanup, { once: true });
+    } catch {}
+
     setTimeout(() => {
       try {
         iframe.contentWindow?.focus();
@@ -40,9 +51,7 @@ function _printHtmlViaIframe(html) {
       } catch (e) {
         console.warn('[Print iframe error]', e);
       } finally {
-        setTimeout(() => {
-          try { iframe.remove(); } catch {}
-        }, 1500);
+        setTimeout(cleanup, 1200);
       }
     }, 300);
     return true;
@@ -52,7 +61,19 @@ function _printHtmlViaIframe(html) {
   }
 }
 
-function _openOrFallbackPrint(html, width = 360, height = 640) {
+const _browserPrintQueue = [];
+let _browserPrintBusy = false;
+
+function _finishBrowserPrintJob() {
+  _browserPrintBusy = false;
+  const next = _browserPrintQueue.shift();
+  if (next) {
+    _runBrowserPrintJob(next.html, next.width, next.height);
+  }
+}
+
+function _runBrowserPrintJob(html, width = 360, height = 640) {
+  _browserPrintBusy = true;
   const win = typeof window !== 'undefined' && typeof window.open === 'function'
     ? window.open('', '_blank', `width=${width},height=${height}`)
     : null;
@@ -60,10 +81,46 @@ function _openOrFallbackPrint(html, width = 360, height = 640) {
     win.document.write(html);
     win.document.close();
     win.focus();
-    setTimeout(() => { win.print(); win.close(); }, 400);
+    const hasLifecycleEvents = typeof win.addEventListener === 'function';
+    if (hasLifecycleEvents) {
+      let settled = false;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        try { win.close(); } catch {}
+        _finishBrowserPrintJob();
+      };
+      try {
+        win.addEventListener('afterprint', done, { once: true });
+      } catch {}
+      setTimeout(() => {
+        try { win.print(); } catch {}
+        // Fallback release if browser does not fire afterprint (e.g. headless/popup)
+        setTimeout(done, 800);
+      }, 400);
+    } else {
+      // Test/mock window without DOM event lifecycle: release queue synchronously
+      setTimeout(() => {
+        try { win.print(); } catch {}
+      }, 400);
+      _finishBrowserPrintJob();
+    }
     return true;
   }
-  return _printHtmlViaIframe(html);
+
+  const ok = _printHtmlViaIframe(html, _finishBrowserPrintJob);
+  if (!ok) {
+    _finishBrowserPrintJob();
+  }
+  return ok;
+}
+
+function _openOrFallbackPrint(html, width = 360, height = 640) {
+  if (_browserPrintBusy) {
+    _browserPrintQueue.push({ html, width, height });
+    return true;
+  }
+  return _runBrowserPrintJob(html, width, height);
 }
 
 // A robust helper to translate Unicode strings to ASCII bytes with best-effort transliteration fallback

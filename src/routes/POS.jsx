@@ -2059,7 +2059,7 @@ export default function POS() {
         toast(isKitchenActive ? 'Please select a table to send order to kitchen' : 'Please select a table to save order');
         return { needsTable: true };
       }
-      setTableSelAction('kitchen');
+      setTableSelAction(opts?.printBill ? 'kitchen-print' : 'kitchen');
       setShowTableSel(true);
       return { needsTable: true };
     }
@@ -2069,7 +2069,7 @@ export default function POS() {
       if (!activePhone && !activeAddress) {
         hapticTap('light');
         toast('Enter customer phone & address or tap Skip', { duration: 3500, icon: '🛵' });
-        setPendingDeliveryAction('kitchen');
+        setPendingDeliveryAction(opts?.printBill ? 'kitchen-print' : 'kitchen');
         setShowCustomerModal(true);
         return { needsDeliveryInfo: true };
       }
@@ -5208,7 +5208,29 @@ export default function POS() {
                 // Cache the ORIGINAL (server-side) items for void checks
                 originalOrderItemsRef.current = activeOrder.items ?? [];
 
-                if (tableSelAction === 'kitchen') {
+                const isKitchenAction = tableSelAction === 'kitchen' || tableSelAction === 'kitchen-print';
+                const shouldAlsoPrintBill = tableSelAction === 'kitchen-print';
+                if (isKitchenAction) {
+                  const snapBillOrder = shouldAlsoPrintBill ? {
+                    id: activeOrder.id,
+                    type: 'dine-in',
+                    tableName: name,
+                    token: modes.includes('token') ? (activeOrder.token || tokenNumber) : null,
+                    customerName: customerName || (customer?.name ?? ''),
+                    customerPhone,
+                    customerGstin: customerGstin || customer?.gstin || '',
+                    subtotal,
+                    discount,
+                    discountType,
+                    discountAmount,
+                    packagingAmount,
+                    roundOffAmount,
+                    total,
+                    paymentMethod: 'UNPAID',
+                    currency,
+                    note,
+                  } : null;
+                  const snapTaxInfo = taxInfo;
                   if (modes.includes('token') && !tokenNumber && !activeOrder.token) {
                     const issued = await issueToken(restaurant.id);
                     setToken(issued);
@@ -5216,16 +5238,29 @@ export default function POS() {
                   setPaymentMethod('unpaid');
                   const res = await submitOrder(restaurant, staffDoc?.id, { optimistic: true });
                   if (!res.ok) { toast.error(res.error); return; }
-                  toast.success(isKitchenActive ? `Added & sent to kitchen · Table ${name}` : `Added to Table ${name}`, { id: 'pos-action' });
+                  toast.success(
+                    shouldAlsoPrintBill
+                      ? `Added & bill printed · Table ${name}`
+                      : (isKitchenActive ? `Added & sent to kitchen · Table ${name}` : `Added to Table ${name}`),
+                    { id: 'pos-action' }
+                  );
                   if (kitchenMode !== 'display_only' && kitchenMode !== 'disabled' && kitchenConfig?.autoPrintOnDineIn !== false) {
-                    setTimeout(() => {
-                      printKitchenTickets({
-                        restaurant,
-                        order: { id: activeOrder.id, tableName: name, tableId: id, type: 'dine-in' },
-                        items: currentCartItems,
-                        staffName: staffDoc?.name || 'Waiter'
-                      });
-                    }, 100);
+                    printKitchenTickets({
+                      restaurant,
+                      order: { id: activeOrder.id, tableName: name, tableId: id, type: 'dine-in' },
+                      items: currentCartItems,
+                      staffName: staffDoc?.name || 'Waiter'
+                    });
+                  }
+                  if (shouldAlsoPrintBill && snapBillOrder) {
+                    printReceipt({
+                      restaurant,
+                      order: snapBillOrder,
+                      items: currentCartItems,
+                      taxInfo: snapTaxInfo,
+                      staffName: staffDoc?.name || 'Cashier',
+                      isManual: true,
+                    });
                   }
                 } else {
                   toast.success(`Merged into Table ${name}`, { id: 'pos-action' });
@@ -5236,8 +5271,30 @@ export default function POS() {
 
             // Case 2: Table is free
             setTable(id, name);
-            if (items.length && tableSelAction === 'kitchen') {
+            const isKitchenFreeAction = tableSelAction === 'kitchen' || tableSelAction === 'kitchen-print';
+            const shouldAlsoPrintBillFree = tableSelAction === 'kitchen-print';
+            if (items.length && isKitchenFreeAction) {
               const currentItems = [...items];
+              const snapBillOrderFree = shouldAlsoPrintBillFree ? {
+                id: 'PRE-BILL',
+                type: 'dine-in',
+                tableName: name,
+                token: modes.includes('token') ? tokenNumber : null,
+                customerName: customerName || (customer?.name ?? ''),
+                customerPhone,
+                customerGstin: customerGstin || customer?.gstin || '',
+                subtotal,
+                discount,
+                discountType,
+                discountAmount,
+                packagingAmount,
+                roundOffAmount,
+                total,
+                paymentMethod: 'UNPAID',
+                currency,
+                note,
+              } : null;
+              const snapTaxInfoFree = taxInfo;
               if (modes.includes('token') && !tokenNumber) {
                 const issued = await issueToken(restaurant.id);
                 setToken(issued);
@@ -5245,16 +5302,29 @@ export default function POS() {
               setPaymentMethod('unpaid');
               const res = await submitOrder(restaurant, staffDoc?.id, { optimistic: true });
               if (!res.ok) { toast.error(res.error); return; }
-              toast.success(isKitchenActive ? 'Order sent to kitchen' : `Saved to Table ${name}`, { id: 'pos-action' });
+              toast.success(
+                shouldAlsoPrintBillFree
+                  ? `KOT sent & bill printed · Table ${name}`
+                  : (isKitchenActive ? 'Order sent to kitchen' : `Saved to Table ${name}`),
+                { id: 'pos-action' }
+              );
               if (kitchenMode !== 'display_only' && kitchenMode !== 'disabled' && kitchenConfig?.autoPrintOnDineIn !== false) {
-                setTimeout(() => {
-                  printKitchenTickets({
-                    restaurant,
-                    order: { id: res.orderId, tableName: name, tableId: id, type: 'dine-in' },
-                    items: currentItems,
-                    staffName: staffDoc?.name || 'Waiter'
-                  });
-                }, 100);
+                printKitchenTickets({
+                  restaurant,
+                  order: { id: res.orderId, tableName: name, tableId: id, type: 'dine-in' },
+                  items: currentItems,
+                  staffName: staffDoc?.name || 'Waiter'
+                });
+              }
+              if (shouldAlsoPrintBillFree && snapBillOrderFree) {
+                printReceipt({
+                  restaurant,
+                  order: { ...snapBillOrderFree, id: res.orderId || snapBillOrderFree.id },
+                  items: currentItems,
+                  taxInfo: snapTaxInfoFree,
+                  staffName: staffDoc?.name || 'Cashier',
+                  isManual: true,
+                });
               }
             } else {
               hapticTap('light');
@@ -5442,8 +5512,8 @@ export default function POS() {
             setModalInitialPhone('');
             if (action === 'checkout') {
               handleCheckout({ skipDeliveryCheck: true });
-            } else if (action === 'kitchen') {
-              handleSendToKitchen({ skipDeliveryCheck: true });
+            } else if (action === 'kitchen' || action === 'kitchen-print') {
+              handleSendToKitchen({ skipDeliveryCheck: true, printBill: action === 'kitchen-print' });
             }
           }}
           onAttach={(profile) => {
@@ -5457,8 +5527,8 @@ export default function POS() {
             setPendingDeliveryAction(null);
             if (action === 'checkout') {
               handleCheckout({ skipDeliveryCheck: true });
-            } else if (action === 'kitchen') {
-              handleSendToKitchen({ skipDeliveryCheck: true });
+            } else if (action === 'kitchen' || action === 'kitchen-print') {
+              handleSendToKitchen({ skipDeliveryCheck: true, printBill: action === 'kitchen-print' });
             }
           }}
           onDetach={() => {
