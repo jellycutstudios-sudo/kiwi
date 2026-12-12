@@ -28,6 +28,7 @@ import {
   MapPin, ChefHat, MoreHorizontal, Menu
 } from 'lucide-react';
 import PaymentModal from '../components/pos/PaymentModal';
+import SlidingTabPill from '../components/shared/SlidingTabPill';
 import SplitBillModal from '../components/pos/SplitBillModal';
 import TableSelectModal from '../components/pos/TableSelectModal';
 import ModifierModal from '../components/pos/ModifierModal';
@@ -692,6 +693,8 @@ export default function POS() {
   const setSearchModalOpen = useMenuStore(s => s.setSearchModalOpen);
   const [activeAddon, setActiveAddon] = useState(null); // null | 'discount' | 'tip' | 'note' | 'split'
   const [quickPayMethod, setQuickPayMethod] = useState('cash'); // 'cash' | 'card' | 'upi' | 'split'
+  const cartModeTabsRef = useRef(null);
+  const quickPayBarRef = useRef(null);
   const [cartSplitSubMode, setCartSplitSubMode] = useState('mixed'); // 'mixed' | 'equal'
   const [cartSplitActiveLeg, setCartSplitActiveLeg] = useState('cash');
   const [cartSplitCash, setCartSplitCash] = useState('');
@@ -3559,7 +3562,12 @@ export default function POS() {
 
           {/* 1-Tap Order Mode Tabs (Clean text-only segmented bar, zero icon clutter) */}
           {orderTypes.length > 1 && (
-            <div className="cart-mode-tabs" role="tablist" aria-label="Order Mode Selection">
+            <div ref={cartModeTabsRef} className="cart-mode-tabs has-sliding-pill" role="tablist" aria-label="Order Mode Selection">
+              <SlidingTabPill
+                containerRef={cartModeTabsRef}
+                activeKey={orderType}
+                className={`sliding-tab-pill sliding-tab-pill--cart-mode is-${orderType}`}
+              />
               {orderTypes.map(ot => {
                 const isActive = ot.key === orderType;
                 return (
@@ -3567,6 +3575,7 @@ export default function POS() {
                     key={ot.key}
                     type="button"
                     role="tab"
+                    data-tab-key={ot.key}
                     id={`order-type-${ot.key}`}
                     aria-selected={isActive}
                     className={`cart-mode-tab is-${ot.key} ${isActive ? 'is-active' : ''}`}
@@ -5304,7 +5313,12 @@ export default function POS() {
               </div>
               {/* Inline 1-Tap Payment Mode Strip (Zero Modal for Cash / Card / UPI / Split) */}
               {!isFloorStaff && !isComplimentary && (
-                <div className="cart-quick-pay-bar" role="radiogroup" aria-label="Payment Method">
+                <div ref={quickPayBarRef} className="cart-quick-pay-bar has-sliding-pill" role="radiogroup" aria-label="Payment Method">
+                  <SlidingTabPill
+                    containerRef={quickPayBarRef}
+                    activeKey={quickPayMethod}
+                    className={`sliding-tab-pill sliding-tab-pill--quick-pay is-${quickPayMethod}`}
+                  />
                   {[
                     { key: 'cash', label: 'Cash' },
                     { key: 'card', label: 'Card' },
@@ -5315,6 +5329,7 @@ export default function POS() {
                       key={pm.key}
                       type="button"
                       role="radio"
+                      data-tab-key={pm.key}
                       aria-checked={quickPayMethod === pm.key}
                       className={`cart-quick-pay-btn is-${pm.key} ${quickPayMethod === pm.key ? 'is-active' : ''}`}
                       onClick={() => {

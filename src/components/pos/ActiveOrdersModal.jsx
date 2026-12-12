@@ -6,6 +6,7 @@ import { useOfflineQueueStore } from '../../stores/offlineQueueStore';
 import { useTableStore } from '../../stores/tableStore';
 import { formatCurrency } from '../../utils/formatCurrency';
 import { getOrderSplitBreakdown } from '../../utils/paymentBreakdown';
+import SlidingTabPill from '../shared/SlidingTabPill';
 import { printReceipt } from '../../utils/print';
 import { splitItemModifiersForBill, calculateBillSummary } from '../../utils/taxUtils';
 import { sendWhatsAppReceipt } from '../../services/whatsappService';
@@ -226,6 +227,8 @@ export default function ActiveOrdersModal({
 
   // Primary navigation: 'open' | 'cooking' | 'completed' | 'voids'
   const [activeTab, setActiveTab] = useState('open');
+  const ordersTabsRef = useRef(null);
+  const ordersRangeRef = useRef(null);
   const hasAppliedSmartDefaultRef = useRef(false);
   // View mode in Open Orders: 'split' (Master-Detail Reference Hub) | 'table' | 'cards'
   const [viewMode, setViewModeState] = useState(() => {
@@ -1003,9 +1006,16 @@ export default function ActiveOrdersModal({
           </div>
 
           {/* Order Views Segmented Tabs */}
-          <div className="orders-segmented-tabs" aria-label="Order views">
+          <div ref={ordersTabsRef} className="orders-segmented-tabs has-sliding-pill" aria-label="Order views">
+            <SlidingTabPill
+              containerRef={ordersTabsRef}
+              activeKey={activeTab}
+              layoutSignature={`${runningOrders.length}-${cookingCount}-${completedOrders.length}-${voidOrders.length}`}
+              className="sliding-tab-pill sliding-tab-pill--orders"
+            />
             <button
               type="button"
+              data-tab-key="open"
               aria-pressed={activeTab === 'open'}
               aria-label={`Open Orders (${runningOrders.length})`}
               className={`orders-seg-tab ${activeTab === 'open' ? 'active' : ''}`}
@@ -1018,6 +1028,7 @@ export default function ActiveOrdersModal({
             {(cookingCount > 0 || activeTab === 'cooking') && (
               <button
                 type="button"
+                data-tab-key="cooking"
                 aria-pressed={activeTab === 'cooking'}
                 aria-label={`Cooking (${cookingCount})`}
                 title="Paid orders currently cooking in kitchen"
@@ -1033,6 +1044,7 @@ export default function ActiveOrdersModal({
             <>
             <button
               type="button"
+              data-tab-key="completed"
               aria-pressed={activeTab === 'completed'}
               aria-label={`Paid Bills (${completedOrders.length})`}
               className={`orders-seg-tab ${activeTab === 'completed' ? 'active' : ''}`}
@@ -1044,6 +1056,7 @@ export default function ActiveOrdersModal({
 
             <button
               type="button"
+              data-tab-key="voids"
               aria-pressed={activeTab === 'voids'}
               aria-label={`Voids / Cancelled (${voidOrders.length})`}
               className={`orders-seg-tab ${activeTab === 'voids' ? 'active' : ''}`}
@@ -1156,11 +1169,17 @@ export default function ActiveOrdersModal({
               )}
             </div>
           ) : (activeTab === 'completed' || activeTab === 'voids') ? (
-            <div className="orders-filter-pills" role="group" aria-label="Date range">
+            <div ref={ordersRangeRef} className="orders-filter-pills has-sliding-pill" role="group" aria-label="Date range">
+              <SlidingTabPill
+                containerRef={ordersRangeRef}
+                activeKey={historyRange}
+                className="sliding-tab-pill sliding-tab-pill--range"
+              />
               {HISTORY_RANGES.map(r => (
                 <button
                   key={r.key}
                   type="button"
+                  data-tab-key={r.key}
                   onClick={() => setHistoryRange(r.key)}
                   className={`orders-filter-chip ${historyRange === r.key ? 'is-active' : ''}`}
                   aria-pressed={historyRange === r.key}

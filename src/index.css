@@ -7004,7 +7004,19 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator:hover {
 /* ============================================================
    1-Tap Order Mode Tabs + Unified Context Row
    ============================================================ */
+.sliding-tab-pill {
+  position: absolute;
+  left: 0;
+  top: 3px;
+  bottom: 3px;
+  z-index: 0;
+  pointer-events: none;
+  will-change: transform, width;
+  transition: background-color 0.16s ease, opacity 0.12s ease;
+}
+
 .cart-mode-tabs {
+  position: relative;
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: 1fr;
@@ -7023,6 +7035,8 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator:hover {
 }
 
 .cart-mode-tab {
+  position: relative;
+  z-index: 1;
   height: 36px;
   padding: 0 8px;
   border: none;
@@ -7037,9 +7051,32 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator:hover {
   justify-content: center;
   cursor: pointer;
   white-space: nowrap;
-  transition: background 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+  transition: color 0.14s ease;
   touch-action: manipulation;
   user-select: none;
+}
+
+.cart-mode-tabs.has-sliding-pill .cart-mode-tab.is-active {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.sliding-tab-pill--cart-mode {
+  border-radius: 8px;
+  background: #2563eb;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.16);
+}
+
+.sliding-tab-pill--cart-mode.is-dine-in {
+  background: #2563eb;
+}
+
+.sliding-tab-pill--cart-mode.is-takeaway {
+  background: #059669;
+}
+
+.sliding-tab-pill--cart-mode.is-delivery {
+  background: #d97706;
 }
 
 .cart-mode-tab:hover {
@@ -25240,6 +25277,7 @@ html.dark .btn-secondary:hover {
 }
 
 .orders-segmented-tabs {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -25255,6 +25293,8 @@ html.dark .btn-secondary:hover {
 }
 
 .orders-seg-tab {
+  position: relative;
+  z-index: 1;
   height: 36px;
   padding: 0 13px;
   border-radius: 9px;
@@ -25269,7 +25309,7 @@ html.dark .btn-secondary:hover {
   cursor: pointer;
   white-space: nowrap;
   touch-action: manipulation;
-  transition: all 0.14s ease;
+  transition: color 0.14s ease;
 }
 
 .orders-seg-tab:hover {
@@ -25285,6 +25325,22 @@ html.dark .btn-secondary:hover {
 [data-theme="dark"] .orders-seg-tab.active {
   background: #3b82f6;
   color: #ffffff;
+  box-shadow: 0 2px 8px rgba(59, 130, 246, 0.35);
+}
+
+.orders-segmented-tabs.has-sliding-pill .orders-seg-tab.active {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.sliding-tab-pill--orders {
+  border-radius: 9px;
+  background: var(--accent-primary, #2563eb);
+  box-shadow: var(--shadow-xs);
+}
+
+[data-theme="dark"] .sliding-tab-pill--orders {
+  background: #3b82f6;
   box-shadow: 0 2px 8px rgba(59, 130, 246, 0.35);
 }
 
@@ -25341,6 +25397,35 @@ html.dark .btn-secondary:hover {
   align-items: center;
   gap: 6px;
   flex-shrink: 0;
+}
+
+.orders-filter-pills.has-sliding-pill {
+  position: relative;
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--surface-2, #f1f5f9);
+  border: 1px solid var(--border, #e2e8f0);
+}
+
+.orders-filter-pills.has-sliding-pill .orders-filter-chip {
+  position: relative;
+  z-index: 1;
+  height: 32px;
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+
+.orders-filter-pills.has-sliding-pill .orders-filter-chip.is-active,
+[data-theme="dark"] .orders-filter-pills.has-sliding-pill .orders-filter-chip.is-active {
+  color: var(--surface, #ffffff);
+}
+
+.sliding-tab-pill--range {
+  border-radius: 999px;
+  background: var(--text, #0f172a);
 }
 
 .orders-filter-chip {
@@ -32671,6 +32756,52 @@ html.dark .login-page .login-back-btn:hover,
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 6px;
   padding: 6px 0 4px;
+}
+
+.cart-quick-pay-bar.has-sliding-pill {
+  position: relative;
+  gap: 4px;
+  padding: 3px;
+  margin: 6px 0 4px;
+  border-radius: 11px;
+  background: var(--surface-2, #e2e7ef);
+  border: 1px solid var(--border, rgba(15, 23, 42, 0.1));
+}
+
+.cart-quick-pay-bar.has-sliding-pill .cart-quick-pay-btn {
+  position: relative;
+  z-index: 1;
+  height: 36px;
+  background: transparent !important;
+  border-color: transparent !important;
+  border-radius: 8px;
+}
+
+.cart-quick-pay-bar.has-sliding-pill .cart-quick-pay-btn.is-active,
+[data-theme="dark"] .cart-quick-pay-bar.has-sliding-pill .cart-quick-pay-btn.is-active {
+  color: #ffffff;
+}
+
+.sliding-tab-pill--quick-pay {
+  border-radius: 8px;
+  background: #15803d;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.16);
+}
+
+.sliding-tab-pill--quick-pay.is-cash {
+  background: #15803d;
+}
+
+.sliding-tab-pill--quick-pay.is-card {
+  background: #2563eb;
+}
+
+.sliding-tab-pill--quick-pay.is-upi {
+  background: #7c3aed;
+}
+
+.sliding-tab-pill--quick-pay.is-split {
+  background: #0f766e;
 }
 
 .cart-quick-pay-btn {
