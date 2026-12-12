@@ -603,6 +603,7 @@ ol {
   display: flex;
   align-items: center;
   justify-content: center;
+  gap: 0;
   border-radius: 12px;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
   background: #ffffff;
@@ -673,6 +674,7 @@ ol {
 }
 
 .sidebar-nav {
+  position: relative;
   flex: 1;
   padding: 10px 8px;
   display: flex;
@@ -683,6 +685,123 @@ ol {
   scrollbar-width: none;
   -ms-overflow-style: none;
   overscroll-behavior: contain;
+}
+
+.sidebar-nav-hl {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border-radius: 10px;
+  background: rgba(16, 185, 129, 0.11);
+  border: 1px solid rgba(16, 185, 129, 0.28);
+  pointer-events: none;
+  z-index: 0;
+  will-change: transform, height, width;
+  transition: opacity 0.14s ease, border-radius 0.16s ease;
+}
+
+.sidebar.collapsed .sidebar-nav-hl {
+  border-radius: 12px;
+  border-color: rgba(16, 185, 129, 0.35);
+}
+
+[data-theme="dark"] .sidebar-nav-hl {
+  background: rgba(255, 255, 255, 0.09);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.sidebar-nav.has-sliding-hl .nav-item {
+  z-index: 1;
+}
+
+.sidebar-nav.has-sliding-hl .nav-item.active,
+[data-theme="dark"] .sidebar-nav.has-sliding-hl .nav-item.active,
+[data-theme="dark"] .sidebar.collapsed .sidebar-nav.has-sliding-hl .nav-item.active {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+
+.nav-item-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: inline-block;
+  opacity: 1;
+  transform: translateX(0);
+  transition: opacity 0.16s ease, transform 0.22s var(--ease-out);
+  transition-delay: calc(min(var(--nav-idx, 0), 10) * 18ms);
+}
+
+.sidebar.collapsed .nav-item-label {
+  flex: 0 0 0;
+  width: 0;
+  opacity: 0;
+  transform: translateX(-8px);
+  pointer-events: none;
+  transition: opacity 0.08s ease, transform 0.1s ease;
+  transition-delay: 0ms;
+}
+
+.sidebar-collapse-chevron {
+  transition: transform 0.22s var(--ease-out);
+}
+
+.sidebar.collapsed .sidebar-collapse-chevron {
+  transform: rotate(180deg);
+}
+
+.sidebar-scope-tabs {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 3px;
+  margin: 4px 12px 8px;
+  border-radius: 10px;
+  background: var(--surface-2, #e2e7ef);
+  border: 1px solid var(--border);
+}
+
+.sidebar-scope-tab {
+  position: relative;
+  z-index: 1;
+  height: 32px;
+  border-radius: 7px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-3);
+  transition: color 0.14s ease;
+  touch-action: manipulation;
+}
+
+.sidebar-scope-tab.is-active {
+  color: var(--text);
+}
+
+.sliding-tab-pill--sidebar-scope {
+  border-radius: 7px;
+  background: var(--surface);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
+}
+
+[data-theme="dark"] .sliding-tab-pill--sidebar-scope {
+  background: var(--bg);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nav-item-label,
+  .sidebar-collapse-chevron,
+  .sidebar,
+  .main-content {
+    transition: none !important;
+  }
 }
 
 .sidebar-nav::-webkit-scrollbar {
@@ -780,6 +899,10 @@ ol {
   .sidebar.collapsed .nav-item {
     width: 36px;
     height: 36px;
+    border-radius: 9px;
+  }
+
+  .sidebar.collapsed .sidebar-nav-hl {
     border-radius: 9px;
   }
 

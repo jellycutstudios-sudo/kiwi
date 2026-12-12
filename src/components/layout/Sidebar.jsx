@@ -18,6 +18,8 @@ import HelpGuide from '../shared/HelpGuide';
 import { useBusinessConfig } from '../../hooks/useBusinessConfig';
 import { useUpdateStore } from '../../stores/updateStore';
 import ThemeToggle from '../shared/ThemeToggle';
+import SlidingTabPill from '../shared/SlidingTabPill';
+import SidebarNavHighlight from './SidebarNavHighlight';
 
 const NAV = [
   { key: 'dashboard', path: '/dashboard', icon: LayoutDashboard, label: 'dashboard', roles: ['admin', 'super_admin', 'manager', 'cashier'] },
@@ -140,6 +142,8 @@ export default function Sidebar({ collapsed, setCollapsed, mobileOpen, setMobile
   }, [isBackOfficeRoute, isAdminRole]);
 
   const sidebarRef = useRef(null);
+  const sidebarNavRef = useRef(null);
+  const navScopeTabsRef = useRef(null);
 
   // Close on Escape key or clicking outside when mobile sidebar is open
   useEffect(() => {
@@ -287,12 +291,20 @@ export default function Sidebar({ collapsed, setCollapsed, mobileOpen, setMobile
         title={isCollapsed ? "Expand menu" : undefined}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px', justifyContent: isCollapsed ? 'center' : 'flex-start', width: isCollapsed ? '100%' : 'auto' }}>
-          <img src="/ricon.svg" alt="DineOS" style={{ width: '32px', height: '32px', display: 'block' }} />
-          {!isCollapsed && (
-            <span style={{ fontSize: '16px', fontWeight: 800, letterSpacing: '-0.3px', color: 'var(--color-label)' }}>
-              DineOS
-            </span>
-          )}
+          <img src="/ricon.svg" alt="DineOS" style={{ width: '32px', height: '32px', display: 'block', flexShrink: 0 }} />
+          <span
+            className="nav-item-label"
+            style={{
+              '--nav-idx': 0,
+              fontSize: '16px',
+              fontWeight: 800,
+              letterSpacing: '-0.3px',
+              color: 'var(--color-label)',
+              flex: isCollapsed ? '0 0 0' : 'none',
+            }}
+          >
+            DineOS
+          </span>
         </div>
         {!isCollapsed && !mobileOpen && (
           <button
@@ -302,17 +314,18 @@ export default function Sidebar({ collapsed, setCollapsed, mobileOpen, setMobile
             title="Collapse sidebar"
             aria-label="Collapse sidebar"
             style={{
-              width: 28,
-              height: 28,
-              borderRadius: 8,
+              width: 36,
+              height: 36,
+              borderRadius: 10,
               display: 'inline-flex',
               alignItems: 'center',
               justifyContent: 'center',
-              color: 'var(--color-label-tertiary)',
+              color: 'var(--color-label-secondary)',
               padding: 0,
+              touchAction: 'manipulation',
             }}
           >
-            <ChevronLeft size={16} />
+            <ChevronLeft size={18} className="sidebar-collapse-chevron" />
           </button>
         )}
         {mobileOpen && (
@@ -672,7 +685,12 @@ export default function Sidebar({ collapsed, setCollapsed, mobileOpen, setMobile
       )}
 
       {/* Navigation Links */}
-      <nav className="sidebar-nav">
+      <nav ref={sidebarNavRef} className="sidebar-nav has-sliding-hl">
+        <SidebarNavHighlight
+          navRef={sidebarNavRef}
+          activeSignature={`${location.pathname}-${navScope}-${isSuperAdmin}-${Boolean(restaurant)}`}
+          isCollapsed={isCollapsed}
+        />
         {isSuperAdmin && !restaurant ? (
           <div className="sidebar-nav-group">
             {!isCollapsed && (
@@ -689,7 +707,7 @@ export default function Sidebar({ collapsed, setCollapsed, mobileOpen, setMobile
               style={{ position: 'relative' }}
             >
               <span className="nav-item-icon"><ShieldCheck size={20} strokeWidth={1.9} /></span>
-              {!isCollapsed && <span>Businesses & Branches</span>}
+              <span className="nav-item-label" style={{ '--nav-idx': 1 }}>Businesses &amp; Branches</span>
               {pendingApprovalsCount > 0 && !isCollapsed && (
                 <span
                   className="nav-badge"
@@ -729,56 +747,33 @@ export default function Sidebar({ collapsed, setCollapsed, mobileOpen, setMobile
             {/* Segmented [ Back-Office | Terminals ] Switcher for Admins/Managers */}
             {!isCollapsed && isAdmin && (!isSuperAdmin || restaurant) && filteredAdminNav.length > 0 && (
               <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: '1fr 1fr',
-                  gap: 4,
-                  padding: 3,
-                  margin: '4px 12px 8px',
-                  borderRadius: 10,
-                  background: 'var(--color-bg-secondary)',
-                  border: '1px solid var(--color-separator)',
-                }}
+                ref={navScopeTabsRef}
+                className="sidebar-scope-tabs"
                 role="tablist"
                 aria-label="Navigation mode"
               >
+                <SlidingTabPill
+                  containerRef={navScopeTabsRef}
+                  activeKey={navScope}
+                  className="sliding-tab-pill sliding-tab-pill--sidebar-scope"
+                />
                 <button
                   type="button"
                   role="tab"
+                  data-tab-key="manage"
                   aria-selected={navScope === 'manage'}
+                  className={`sidebar-scope-tab ${navScope === 'manage' ? 'is-active' : ''}`}
                   onClick={() => setNavScope('manage')}
-                  style={{
-                    height: 30,
-                    borderRadius: 7,
-                    border: 'none',
-                    cursor: 'pointer',
-                    fontSize: 12,
-                    fontWeight: 700,
-                    transition: 'all 0.15s ease',
-                    background: navScope === 'manage' ? 'var(--color-bg-elevated)' : 'transparent',
-                    color: navScope === 'manage' ? 'var(--color-label)' : 'var(--color-label-tertiary)',
-                    boxShadow: navScope === 'manage' ? '0 1px 4px rgba(0,0,0,0.22)' : 'none',
-                  }}
                 >
                   Back-Office
                 </button>
                 <button
                   type="button"
                   role="tab"
+                  data-tab-key="service"
                   aria-selected={navScope === 'service'}
+                  className={`sidebar-scope-tab ${navScope === 'service' ? 'is-active' : ''}`}
                   onClick={() => setNavScope('service')}
-                  style={{
-                    height: 30,
-                    borderRadius: 7,
-                    border: 'none',
-                    cursor: 'pointer',
-                    fontSize: 12,
-                    fontWeight: 700,
-                    transition: 'all 0.15s ease',
-                    background: navScope === 'service' ? 'var(--color-bg-elevated)' : 'transparent',
-                    color: navScope === 'service' ? 'var(--color-label)' : 'var(--color-label-tertiary)',
-                    boxShadow: navScope === 'service' ? '0 1px 4px rgba(0,0,0,0.22)' : 'none',
-                  }}
                 >
                   Terminals
                 </button>
@@ -820,7 +815,7 @@ export default function Sidebar({ collapsed, setCollapsed, mobileOpen, setMobile
                 return hasMode(n.requiredMode);
               }
               return true;
-            }).map(n => {
+            }).map((n, idx) => {
               const badgeCount = n.badgeType === 'onlineOrders'
                 ? (unreadOnlineCount > 0 ? unreadOnlineCount : onlineOrders.filter(o => o.status === 'pending').length)
                 : n.badgeType === 'activeOrders'
@@ -837,7 +832,7 @@ export default function Sidebar({ collapsed, setCollapsed, mobileOpen, setMobile
                   style={{ position: 'relative' }}
                 >
                   <span className="nav-item-icon"><n.icon size={20} strokeWidth={1.9} /></span>
-                  {!isCollapsed && <span style={{ flex: 1 }}>{t(n.label)}</span>}
+                  <span className="nav-item-label" style={{ '--nav-idx': idx + 1 }}>{t(n.label)}</span>
 
                   {/* Badges for counts */}
                   {!isCollapsed && badgeCount > 0 && (
@@ -904,7 +899,7 @@ export default function Sidebar({ collapsed, setCollapsed, mobileOpen, setMobile
                   { key: 'dashboard', path: '/dashboard', icon: LayoutDashboard, label: 'dashboard' },
                   { key: 'reports', path: '/reports', icon: BarChart3, label: 'reports' },
                   ...(!isBillOnly && hasMode('delivery_hub') ? [{ key: 'delivery_hub', path: '/admin/delivery-hub', icon: Bike, label: 'deliveryHub' }] : []),
-                ].map(item => (
+                ].map((item, idx) => (
                   <NavLink
                     key={item.key}
                     to={item.path}
@@ -914,7 +909,7 @@ export default function Sidebar({ collapsed, setCollapsed, mobileOpen, setMobile
                     style={{ position: 'relative' }}
                   >
                     <span className="nav-item-icon"><item.icon size={20} strokeWidth={1.9} /></span>
-                    {!isCollapsed && <span style={{ flex: 1 }}>{t(item.label)}</span>}
+                    <span className="nav-item-label" style={{ '--nav-idx': idx + 1 }}>{t(item.label)}</span>
                     {item.key === 'delivery_hub' && anyPlatformPaused && !isCollapsed && (
                       <span style={{
                         fontSize: 9.5, fontWeight: 700, padding: '2px 5px', borderRadius: 4,
@@ -925,7 +920,7 @@ export default function Sidebar({ collapsed, setCollapsed, mobileOpen, setMobile
                     )}
                   </NavLink>
                 ))}
-                {filteredAdminNav.map(n => {
+                {filteredAdminNav.map((n, idx) => {
                   const isAccountNav = n.key === 'restaurants';
                   const NavIcon = (isAccountNav && isSuperAdmin) ? ShieldCheck : n.icon;
                   const navLabel = isAccountNav
@@ -942,7 +937,7 @@ export default function Sidebar({ collapsed, setCollapsed, mobileOpen, setMobile
                       style={{ position: 'relative' }}
                     >
                       <span className="nav-item-icon"><NavIcon size={20} strokeWidth={1.9} /></span>
-                      {!isCollapsed && <span>{navLabel}</span>}
+                      <span className="nav-item-label" style={{ '--nav-idx': idx + 4 }}>{navLabel}</span>
                       {isAccountNav && isSuperAdmin && pendingApprovalsCount > 0 && !isCollapsed && (
                         <span
                           className="nav-badge"
