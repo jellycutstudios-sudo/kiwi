@@ -5478,6 +5478,7 @@ export default function POS() {
                     <button
                       type="button"
                       id="checkout-btn"
+                      className="cart-pay-only-btn"
                       onClick={() => {
                         if (settledTotal > 0) {
                           handleCheckout();
@@ -5498,9 +5499,6 @@ export default function POS() {
                         lineHeight: 1.05,
                         padding: '0 6px',
                         cursor: items.length ? 'pointer' : 'not-allowed',
-                        background: 'rgba(22, 163, 74, 0.12)',
-                        border: '1px solid rgba(22, 163, 74, 0.42)',
-                        color: 'var(--pay, #16a34a)',
                         fontSize: 'clamp(11.5px, 2.7vw, 13px)',
                         fontWeight: 800,
                         whiteSpace: 'nowrap',
@@ -5509,7 +5507,7 @@ export default function POS() {
                       title={`Settle with ${quickPayMethod.toUpperCase()} (No Receipt)`}
                     >
                       <span>Pay</span>
-                      <span style={{ fontSize: 9.5, fontWeight: 750, opacity: 0.85, letterSpacing: '0.03em' }}>
+                      <span style={{ fontSize: 9.5, fontWeight: 750, opacity: 0.92, letterSpacing: '0.03em' }}>
                         {quickPayMethod.toUpperCase()}
                       </span>
                     </button>
@@ -5643,6 +5641,7 @@ export default function POS() {
                   <button
                     type="button"
                     id="checkout-btn"
+                    className="cart-pay-only-btn"
                     onClick={() => handleQuickSettleWithMethod(quickPayMethod, { shouldPrintReceipt: false })}
                     disabled={!items.length}
                     style={{
@@ -5657,9 +5656,6 @@ export default function POS() {
                       lineHeight: 1.05,
                       padding: '0 8px',
                       cursor: items.length ? 'pointer' : 'not-allowed',
-                      background: 'rgba(22, 163, 74, 0.12)',
-                      border: '1px solid rgba(22, 163, 74, 0.42)',
-                      color: 'var(--pay, #16a34a)',
                       fontSize: 13,
                       fontWeight: 800,
                       whiteSpace: 'nowrap',
@@ -5668,7 +5664,7 @@ export default function POS() {
                     title={`Settle with ${quickPayMethod.toUpperCase()} (No Receipt)`}
                   >
                     <span>Pay</span>
-                    <span style={{ fontSize: 9.5, fontWeight: 750, opacity: 0.85, letterSpacing: '0.03em' }}>
+                    <span style={{ fontSize: 9.5, fontWeight: 750, opacity: 0.92, letterSpacing: '0.03em' }}>
                       {quickPayMethod.toUpperCase()}
                     </span>
                   </button>
