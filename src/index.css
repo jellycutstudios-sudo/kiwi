@@ -7056,8 +7056,10 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator:hover {
   user-select: none;
 }
 
-.cart-mode-tabs.has-sliding-pill .cart-mode-tab.is-active {
+.cart-mode-tabs.has-sliding-pill .cart-mode-tab.is-active,
+[data-theme="dark"] .cart-mode-tabs.has-sliding-pill .cart-mode-tab.is-active {
   background: transparent !important;
+  color: #ffffff !important;
   box-shadow: none !important;
 }
 
@@ -32779,7 +32781,7 @@ html.dark .login-page .login-back-btn:hover,
 
 .cart-quick-pay-bar.has-sliding-pill .cart-quick-pay-btn.is-active,
 [data-theme="dark"] .cart-quick-pay-bar.has-sliding-pill .cart-quick-pay-btn.is-active {
-  color: #ffffff;
+  color: #ffffff !important;
 }
 
 .sliding-tab-pill--quick-pay {
@@ -36718,6 +36720,36 @@ html.dark #pos-spotlight-search-input:focus-visible,
   background: color-mix(in srgb, var(--accent) 14%, transparent) !important;
   color: var(--accent-text) !important;
   border: none !important;
+  box-shadow: none !important;
+}
+
+.orders-topbar-row1 .orders-segmented-tabs.has-sliding-pill .orders-seg-tab.active,
+[data-theme="dark"] .orders-topbar-row1 .orders-segmented-tabs.has-sliding-pill .orders-seg-tab.active {
+  background: transparent !important;
+  color: #ffffff !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+.orders-topbar-row1 .orders-segmented-tabs.has-sliding-pill .orders-seg-tab.active .orders-tab-badge:not(.danger),
+[data-theme="dark"] .orders-topbar-row1 .orders-segmented-tabs.has-sliding-pill .orders-seg-tab.active .orders-tab-badge:not(.danger) {
+  background: rgba(255, 255, 255, 0.24) !important;
+  color: #ffffff !important;
+}
+
+.orders-topbar-row1 .orders-filter-pills.has-sliding-pill .orders-filter-chip,
+[data-theme="dark"] .orders-topbar-row1 .orders-filter-pills.has-sliding-pill .orders-filter-chip {
+  background: transparent !important;
+  border-color: transparent !important;
+  color: var(--text-2) !important;
+  box-shadow: none !important;
+}
+
+.orders-topbar-row1 .orders-filter-pills.has-sliding-pill .orders-filter-chip.is-active,
+[data-theme="dark"] .orders-topbar-row1 .orders-filter-pills.has-sliding-pill .orders-filter-chip.is-active {
+  background: transparent !important;
+  border-color: transparent !important;
+  color: var(--surface, #ffffff) !important;
   box-shadow: none !important;
 }
 
