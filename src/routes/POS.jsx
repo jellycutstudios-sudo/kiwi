@@ -692,6 +692,8 @@ export default function POS() {
   const searchModalOpen = useMenuStore(s => s.searchModalOpen);
   const setSearchModalOpen = useMenuStore(s => s.setSearchModalOpen);
   const [activeAddon, setActiveAddon] = useState(null); // null | 'discount' | 'tip' | 'note' | 'split'
+  const [tipInputMode, setTipInputMode] = useState('fixed'); // 'fixed' | 'percent'
+  const [customTipPct, setCustomTipPct] = useState('');
   const [quickPayMethod, setQuickPayMethod] = useState('cash'); // 'cash' | 'card' | 'upi' | 'split'
   const cartModeTabsRef = useRef(null);
   const quickPayBarRef = useRef(null);
@@ -705,6 +707,7 @@ export default function POS() {
 
   const resetInlineCheckoutTools = () => {
     setActiveAddon(null);
+    setCustomTipPct('');
     setQuickPayMethod('cash');
     setCartSplitSubMode('mixed');
     setCartSplitActiveLeg('cash');
@@ -4849,48 +4852,149 @@ export default function POS() {
                 </div>
               )}
 
-              {activeAddon === 'tip' && !isComplimentary && (
+              {activeAddon === 'tip' && !isComplimentary && (() => {
+                const tipBase = Math.max(0, total - (Number(tipAmount) || 0));
+                const currSym = formatCurrency(0, currency).replace(/[0-9.,\s-]/g, '') || currency;
+                return (
                 <div className="cart-inline-addon-drawer" style={{ padding: '10px', gap: 8 }}>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' }}>
-                    <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-2)' }}>Add Tip</span>
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                      <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-2)' }}>Add Tip</span>
+                      <div style={{ display: 'inline-flex', background: 'var(--surface-2)', border: '1px solid var(--border)', borderRadius: 8, padding: 2 }}>
+                        {[
+                          { id: 'fixed', label: currSym },
+                          { id: 'percent', label: '%' },
+                        ].map(m => (
+                          <button
+                            key={m.id}
+                            type="button"
+                            onClick={() => setTipInputMode(m.id)}
+                            style={{
+                              height: 26,
+                              minWidth: 28,
+                              padding: '0 8px',
+                              borderRadius: 6,
+                              border: 'none',
+                              fontSize: 11.5,
+                              fontWeight: 800,
+                              cursor: 'pointer',
+                              background: tipInputMode === m.id ? 'var(--accent)' : 'transparent',
+                              color: tipInputMode === m.id ? '#fff' : 'var(--text-2)',
+                              touchAction: 'manipulation'
+                            }}
+                          >
+                            {m.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
                     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                      {[20, 50, 100, 200].map(amt => (
-                        <button
-                          key={amt}
-                          type="button"
-                          onClick={() => { setTipAmount(amt); setActiveAddon(null); }}
-                          style={{
-                            height: 36,
-                            padding: '0 10px',
-                            borderRadius: 8,
-                            fontSize: 12,
-                            fontWeight: 750,
-                            border: '1px solid var(--border)',
-                            background: Number(tipAmount) === amt ? '#0284c7' : 'var(--surface)',
-                            color: Number(tipAmount) === amt ? '#fff' : 'var(--text)',
-                            cursor: 'pointer',
-                            touchAction: 'manipulation'
-                          }}
-                        >
-                          +{formatCurrency(amt, currency).replace(/\.00$/, '')}
-                        </button>
-                      ))}
+                      {tipInputMode === 'percent' ? (
+                        [5, 10, 15, 20].map(pct => {
+                          const computedTip = Math.round(tipBase * pct) / 100;
+                          const isActive = tipBase > 0 && Math.abs((Number(tipAmount) || 0) - computedTip) < 0.01 && computedTip > 0;
+                          return (
+                            <button
+                              key={pct}
+                              type="button"
+                              onClick={() => {
+                                setTipAmount(computedTip);
+                                setCustomTipPct(String(pct));
+                                setActiveAddon(null);
+                              }}
+                              style={{
+                                height: 38,
+                                padding: '0 9px',
+                                borderRadius: 8,
+                                fontSize: 12,
+                                fontWeight: 750,
+                                border: '1px solid var(--border)',
+                                background: isActive ? '#0284c7' : 'var(--surface)',
+                                color: isActive ? '#fff' : 'var(--text)',
+                                cursor: 'pointer',
+                                display: 'inline-flex',
+                                flexDirection: 'column',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                lineHeight: 1.05,
+                                touchAction: 'manipulation'
+                              }}
+                            >
+                              <span>{pct}%</span>
+                              <span style={{ fontSize: 10, opacity: 0.8 }}>
+                                {formatCurrency(computedTip, currency).replace(/\.00$/, '')}
+                              </span>
+                            </button>
+                          );
+                        })
+                      ) : (
+                        [20, 50, 100, 200].map(amt => (
+                          <button
+                            key={amt}
+                            type="button"
+                            onClick={() => {
+                              setTipAmount(amt);
+                              setCustomTipPct('');
+                              setActiveAddon(null);
+                            }}
+                            style={{
+                              height: 36,
+                              padding: '0 10px',
+                              borderRadius: 8,
+                              fontSize: 12,
+                              fontWeight: 750,
+                              border: '1px solid var(--border)',
+                              background: Number(tipAmount) === amt ? '#0284c7' : 'var(--surface)',
+                              color: Number(tipAmount) === amt ? '#fff' : 'var(--text)',
+                              cursor: 'pointer',
+                              touchAction: 'manipulation'
+                            }}
+                          >
+                            +{formatCurrency(amt, currency).replace(/\.00$/, '')}
+                          </button>
+                        ))
+                      )}
                     </div>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <input
-                      type="number"
-                      min="0"
-                      className="form-input"
-                      placeholder="Custom tip..."
-                      value={tipAmount || ''}
-                      onChange={e => setTipAmount(Math.max(0, Number(e.target.value) || 0))}
-                      style={{ height: 40, fontSize: 13.5, flex: 1, padding: '0 10px' }}
-                    />
+                    {tipInputMode === 'percent' ? (
+                      <input
+                        type="number"
+                        min="0"
+                        step="any"
+                        className="form-input"
+                        placeholder="Custom tip %..."
+                        value={customTipPct}
+                        onChange={e => {
+                          const raw = e.target.value;
+                          setCustomTipPct(raw);
+                          const pctVal = Math.max(0, Number(raw) || 0);
+                          setTipAmount(Math.round(tipBase * pctVal) / 100);
+                        }}
+                        style={{ height: 40, fontSize: 13.5, flex: 1, padding: '0 10px' }}
+                      />
+                    ) : (
+                      <input
+                        type="number"
+                        min="0"
+                        className="form-input"
+                        placeholder="Custom tip..."
+                        value={tipAmount || ''}
+                        onChange={e => {
+                          setCustomTipPct('');
+                          setTipAmount(Math.max(0, Number(e.target.value) || 0));
+                        }}
+                        style={{ height: 40, fontSize: 13.5, flex: 1, padding: '0 10px' }}
+                      />
+                    )}
                     {tipAmount > 0 && (
                       <button
                         type="button"
-                        onClick={() => { setTipAmount(0); setActiveAddon(null); }}
+                        onClick={() => {
+                          setTipAmount(0);
+                          setCustomTipPct('');
+                          setActiveAddon(null);
+                        }}
                         style={{
                           height: 40,
                           padding: '0 10px',
@@ -4927,7 +5031,8 @@ export default function POS() {
                     </button>
                   </div>
                 </div>
-              )}
+                );
+              })()}
 
               {activeAddon === 'split' && !isComplimentary && (() => {
                 const splitDue = settledTotal > 0 ? remainingTotal : total;
@@ -5363,31 +5468,28 @@ export default function POS() {
                     : (editingOrderId
                       ? 'minmax(0, 0.78fr) minmax(0, 1.02fr) minmax(0, 0.78fr) minmax(0, 1.22fr)'
                       : 'minmax(0, 0.78fr) minmax(0, 1.22fr) minmax(0, 0.78fr) minmax(0, 1.22fr)')),
-                gap: 8,
-                padding: '10px 12px 14px',
+                gap: 0,
+                padding: 0,
                 boxSizing: 'border-box',
                 width: '100%'
               }}
             >
               {editingOrderId && (
                 <button
-                  className="btn btn-secondary btn-sm cart-hold-action-btn"
+                  className={`btn btn-secondary btn-sm cart-hold-action-btn ${billPrinted ? 'is-printed' : ''}`}
                   id="print-prebill-btn"
                   onClick={handlePrintPreBill}
                   disabled={!items.length}
                   type="button"
                   style={{
                     minWidth: 0,
-                    height: 50,
-                    padding: '0 12px',
-                    borderRadius: 12,
+                    height: 58,
+                    padding: '0 10px',
+                    borderRadius: 0,
                     position: 'relative',
                     display: 'inline-flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    color: billPrinted ? '#38bdf8' : undefined,
-                    borderColor: billPrinted ? 'rgba(56, 189, 248, 0.45)' : undefined,
-                    background: billPrinted ? 'rgba(56, 189, 248, 0.12)' : undefined
                   }}
                   title={billPrinted ? 'Pre-bill already printed. Tap to reprint.' : 'Print Customer Bill / Pre-Bill Check (F8)'}
                   aria-label="Print Customer Bill"
@@ -5404,8 +5506,8 @@ export default function POS() {
                 aria-label={kitchenMode === 'printer_only' ? 'Print KOT' : 'Send Order to Kitchen (KOT)'}
                 style={{
                   minWidth: 0,
-                  height: 50,
-                  borderRadius: 12,
+                  height: 58,
+                  borderRadius: 0,
                   opacity: items.length ? 1 : 0.4,
                   display: 'flex',
                   alignItems: 'center',
@@ -5434,8 +5536,8 @@ export default function POS() {
                   aria-label="Send KOT and Print Customer Bill"
                   style={{
                     minWidth: 0,
-                    height: 50,
-                    borderRadius: 12,
+                    height: 58,
+                    borderRadius: 0,
                     opacity: items.length ? 1 : 0.4,
                     display: 'inline-flex',
                     alignItems: 'center',
@@ -5460,8 +5562,8 @@ export default function POS() {
                     type="button"
                     style={{
                       minWidth: 0,
-                      height: 50,
-                      borderRadius: 12,
+                      height: 58,
+                      borderRadius: 0,
                       opacity: items.length ? 1 : 0.4,
                       display: 'flex',
                       alignItems: 'center',
@@ -5489,8 +5591,8 @@ export default function POS() {
                       disabled={!items.length}
                       style={{
                         minWidth: 0,
-                        height: 50,
-                        borderRadius: 12,
+                        height: 58,
+                        borderRadius: 0,
                         opacity: items.length ? 1 : 0.4,
                         display: 'flex',
                         flexDirection: 'column',
@@ -5507,7 +5609,7 @@ export default function POS() {
                       title={`Settle with ${quickPayMethod.toUpperCase()} (No Receipt)`}
                     >
                       <span>Pay</span>
-                      <span style={{ fontSize: 9.5, fontWeight: 750, opacity: 0.92, letterSpacing: '0.03em' }}>
+                      <span className="cart-pay-method-sub" style={{ fontSize: 10, fontWeight: 750, letterSpacing: '0.03em' }}>
                         {quickPayMethod.toUpperCase()}
                       </span>
                     </button>
@@ -5525,15 +5627,13 @@ export default function POS() {
                       type="button"
                       style={{
                         minWidth: 0,
-                        height: 50,
-                        borderRadius: 12,
+                        height: 58,
+                        borderRadius: 0,
                         opacity: items.length ? 1 : 0.4,
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
                         padding: '0 6px',
-                        background: 'var(--pay, #16a34a)',
-                        borderColor: 'var(--pay, #16a34a)',
                         color: '#ffffff'
                       }}
                       title={`Settle with ${quickPayMethod.toUpperCase()} & Print Receipt`}
@@ -5552,33 +5652,30 @@ export default function POS() {
               style={{
                 display: 'grid',
                 gridTemplateColumns: isComplimentary ? 'minmax(70px, 0.7fr) 1fr' : 'minmax(0, 0.78fr) minmax(0, 0.78fr) minmax(0, 1.22fr)',
-                gap: 8,
-                padding: '10px 12px 14px',
+                gap: 0,
+                padding: 0,
                 boxSizing: 'border-box',
                 width: '100%'
               }}
             >
               {editingOrderId ? (
                 <button
-                  className="btn btn-secondary"
+                  className={`btn btn-secondary ${billPrinted ? 'is-printed' : ''}`}
                   id="print-prebill-btn"
                   onClick={handlePrintPreBill}
                   disabled={!items.length}
                   type="button"
                   style={{
                     minWidth: 0,
-                    height: 44,
+                    height: 58,
                     padding: '0 8px',
-                    borderRadius: 12,
+                    borderRadius: 0,
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
                     gap: 4,
                     fontSize: 12.5,
                     fontWeight: 750,
-                    color: billPrinted ? '#38bdf8' : undefined,
-                    borderColor: billPrinted ? 'rgba(56, 189, 248, 0.45)' : undefined,
-                    background: billPrinted ? 'rgba(56, 189, 248, 0.12)' : undefined
                   }}
                   title={billPrinted ? 'Pre-bill already printed. Tap to reprint.' : 'Print Customer Bill / Pre-Bill Check (F8)'}
                   aria-label="Print Customer Bill"
@@ -5595,18 +5692,15 @@ export default function POS() {
                   type="button"
                   style={{
                     minWidth: 0,
-                    height: 44,
+                    height: 58,
                     padding: '0 8px',
-                    borderRadius: 12,
+                    borderRadius: 0,
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
                     gap: 4,
                     fontSize: 12.5,
                     fontWeight: 750,
-                    color: '#f59e0b',
-                    background: 'rgba(245, 158, 11, 0.12)',
-                    border: '1px solid rgba(245, 158, 11, 0.35)'
                   }}
                   title="Hold / Park Order (Resume anytime)"
                   aria-label="Hold Order"
@@ -5624,8 +5718,8 @@ export default function POS() {
                   type="button"
                   style={{
                     minWidth: 0,
-                    height: 50,
-                    borderRadius: 12,
+                    height: 58,
+                    borderRadius: 0,
                     opacity: items.length ? 1 : 0.4,
                     display: 'flex',
                     alignItems: 'center',
@@ -5646,8 +5740,8 @@ export default function POS() {
                     disabled={!items.length}
                     style={{
                       minWidth: 0,
-                      height: 50,
-                      borderRadius: 12,
+                      height: 58,
+                      borderRadius: 0,
                       opacity: items.length ? 1 : 0.4,
                       display: 'flex',
                       flexDirection: 'column',
@@ -5664,7 +5758,7 @@ export default function POS() {
                     title={`Settle with ${quickPayMethod.toUpperCase()} (No Receipt)`}
                   >
                     <span>Pay</span>
-                    <span style={{ fontSize: 9.5, fontWeight: 750, opacity: 0.92, letterSpacing: '0.03em' }}>
+                    <span className="cart-pay-method-sub" style={{ fontSize: 10, fontWeight: 750, letterSpacing: '0.03em' }}>
                       {quickPayMethod.toUpperCase()}
                     </span>
                   </button>
@@ -5676,15 +5770,13 @@ export default function POS() {
                     type="button"
                     style={{
                       minWidth: 0,
-                      height: 50,
-                      borderRadius: 12,
+                      height: 58,
+                      borderRadius: 0,
                       opacity: items.length ? 1 : 0.4,
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
                       padding: '0 6px',
-                      background: 'var(--pay, #16a34a)',
-                      borderColor: 'var(--pay, #16a34a)',
                       color: '#ffffff'
                     }}
                     title={`Settle with ${quickPayMethod.toUpperCase()} & Print Receipt`}

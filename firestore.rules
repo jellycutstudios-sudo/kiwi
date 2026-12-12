@@ -234,7 +234,9 @@ service cloud.firestore {
         allow create: if isStaffMember(restaurantId) || (isRestaurantOperational(restaurantId) &&
           request.resource.data.status == 'pending' &&
           request.resource.data.total is number && request.resource.data.total >= 0 &&
-          request.resource.data.items is list && request.resource.data.items.size() > 0
+          request.resource.data.items is list && request.resource.data.items.size() > 0 &&
+          (!('paid' in request.resource.data) || request.resource.data.paid == false) &&
+          (!('paymentMethod' in request.resource.data) || request.resource.data.paymentMethod == 'unpaid')
         );
         allow update: if isStaffMember(restaurantId);
         allow delete: if false;                       // orders cannot be deleted; cancellation is status update

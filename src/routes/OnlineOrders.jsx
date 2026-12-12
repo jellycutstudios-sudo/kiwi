@@ -134,7 +134,9 @@ export default function OnlineOrders() {
     const queryStr = search.toLowerCase().trim();
     return baseOrders.filter(order => {
       // Status filter
-      if (statusFilter !== 'all' && order.status !== statusFilter) {
+      if (statusFilter === 'preparing') {
+        if (!['preparing', 'accepted'].includes(order.status)) return false;
+      } else if (statusFilter !== 'all' && order.status !== statusFilter) {
         return false;
       }
       // Search
@@ -153,19 +155,15 @@ export default function OnlineOrders() {
     });
   }, [baseOrders, statusFilter, search]);
 
-  // Metrics for counters
+  // Metrics for counters (derived from active channel view)
   const counts = useMemo(() => {
-    const currentBase = channelFilter === 'online'
-      ? activeOrders.filter(o => o.type === 'online' || o.source || o.orderType === 'delivery')
-      : activeOrders;
-
     return {
-      total: currentBase.length,
-      pending: currentBase.filter(o => o.status === 'pending').length,
-      preparing: currentBase.filter(o => o.status === 'preparing').length,
-      ready: currentBase.filter(o => o.status === 'ready').length,
+      total: baseOrders.length,
+      pending: baseOrders.filter(o => o.status === 'pending').length,
+      preparing: baseOrders.filter(o => ['preparing', 'accepted'].includes(o.status)).length,
+      ready: baseOrders.filter(o => o.status === 'ready').length,
     };
-  }, [activeOrders, channelFilter]);
+  }, [baseOrders]);
 
   // Customer tracking URL builder
   const getCustomerTrackingUrl = (order) => {
@@ -256,7 +254,7 @@ export default function OnlineOrders() {
     setProcessingId(order.id);
     try {
       await updateOrderStatus(restaurant.id, order.id, 'ready');
-      const isDelivery = order.orderType === 'delivery' || order.source !== undefined;
+      const isDelivery = order.orderType === 'delivery' || (Boolean(order.source) && order.orderType !== 'takeaway' && order.orderType !== 'pickup');
       const stepText = isDelivery ? 'Out for Delivery 🛵' : 'Ready for Pickup 🛍️';
       toast.success(`Order is now ${stepText}! Live tracking updated for customer.`, { icon: '🔔' });
     } catch (err) {
@@ -419,7 +417,7 @@ export default function OnlineOrders() {
 
   // Helper to determine customer tracker description
   const getCustomerTrackerPreview = (order) => {
-    const isDelivery = order.orderType === 'delivery' || order.source !== undefined;
+    const isDelivery = order.orderType === 'delivery' || (Boolean(order.source) && order.orderType !== 'takeaway' && order.orderType !== 'pickup');
     switch (order.status) {
       case 'pending':
         return {
@@ -429,6 +427,7 @@ export default function OnlineOrders() {
           color: 'var(--color-yellow)',
           badgeClass: 'badge-yellow',
         };
+      case 'accepted':
       case 'preparing':
         return {
           step: 2,
@@ -446,6 +445,7 @@ export default function OnlineOrders() {
           badgeClass: 'badge-teal',
         };
       case 'served':
+      case 'completed':
       case 'billed':
         return {
           step: 4,
@@ -801,29 +801,31 @@ export default function OnlineOrders() {
 
           {/* Right status updater buttons */}
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-            {/* Quick Settle */}
-            <button
-              className="btn btn-sm"
-              onClick={() => setQuickSettleOrder(order)}
-              title="Settle Payment with Cash, Card, or UPI"
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 5,
-                fontSize: '12px',
-                fontWeight: 700,
-                padding: '0 12px',
-                minHeight: 38,
-                background: 'var(--color-green)',
-                color: '#fff',
-                border: 'none',
-                borderRadius: 'var(--radius-md)',
-                cursor: 'pointer'
-              }}
-            >
-              <Zap size={13} fill="#fff" />
-              <span>Settle</span>
-            </button>
+            {/* Quick Settle (shown only when unpaid) */}
+            {!(order.paid === true || (order.paid !== false && Boolean(order.paymentMethod) && !String(order.paymentMethod).toLowerCase().includes('unpaid'))) && (
+              <button
+                className="btn btn-sm"
+                onClick={() => setQuickSettleOrder(order)}
+                title="Settle Payment with Cash, Card, or UPI"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 5,
+                  fontSize: '12px',
+                  fontWeight: 700,
+                  padding: '0 12px',
+                  minHeight: 38,
+                  background: 'var(--color-green)',
+                  color: '#fff',
+                  border: 'none',
+                  borderRadius: 'var(--radius-md)',
+                  cursor: 'pointer'
+                }}
+              >
+                <Zap size={13} fill="#fff" />
+                <span>Settle</span>
+              </button>
+            )}
 
             {/* PENDING: Accept & Reject */}
             {order.status === 'pending' && (
@@ -851,8 +853,8 @@ export default function OnlineOrders() {
               </>
             )}
 
-            {/* PREPARING: Advance to Ready / Out for Delivery */}
-            {order.status === 'preparing' && (
+            {/* ACCEPTED / PREPARING: Advance to Ready / Out for Delivery */}
+            {['preparing', 'accepted'].includes(order.status) && (
               <button
                 className="btn btn-primary btn-sm"
                 id={`ready-order-${order.id}`}
@@ -870,8 +872,8 @@ export default function OnlineOrders() {
                   borderColor: 'var(--color-teal)'
                 }}
               >
-                {order.orderType === 'delivery' || order.source ? <Truck size={14} /> : <Check size={14} />}
-                <span>{order.orderType === 'delivery' || order.source ? 'Out for Delivery' : 'Mark Ready'}</span>
+                {order.orderType === 'delivery' || (Boolean(order.source) && order.orderType !== 'takeaway' && order.orderType !== 'pickup') ? <Truck size={14} /> : <Check size={14} />}
+                <span>{order.orderType === 'delivery' || (Boolean(order.source) && order.orderType !== 'takeaway' && order.orderType !== 'pickup') ? 'Out for Delivery' : 'Mark Ready'}</span>
               </button>
             )}
 
@@ -895,7 +897,7 @@ export default function OnlineOrders() {
                 }}
               >
                 <CheckCircle2 size={14} />
-                <span>{order.orderType === 'delivery' || order.source ? 'Delivered' : 'Completed'}</span>
+                <span>{order.orderType === 'delivery' || (Boolean(order.source) && order.orderType !== 'takeaway' && order.orderType !== 'pickup') ? 'Delivered' : 'Completed'}</span>
               </button>
             )}
           </div>
@@ -1036,7 +1038,7 @@ export default function OnlineOrders() {
               type="button"
               className="oo-rush-btn"
               onClick={() => {
-                const preparing = baseOrders.filter(o => o.status === 'preparing');
+                const preparing = baseOrders.filter(o => ['preparing', 'accepted'].includes(o.status));
                 toast((tItem) => (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                     <span style={{ fontWeight: 600, fontSize: '13px' }}>Mark all {preparing.length} cooking orders as Ready?</span>
@@ -1071,7 +1073,14 @@ export default function OnlineOrders() {
                       <button className="btn btn-secondary btn-xs" onClick={() => toast.dismiss(tItem.id)}>Cancel</button>
                       <button className="btn btn-success btn-xs" onClick={async () => {
                         toast.dismiss(tItem.id);
-                        await Promise.all(ready.map(o => settleOrder(restaurant.id, o.id, 'cash', o.total)));
+                        await Promise.all(ready.map(o => {
+                          const isPaid = o.paid === true || (o.paid !== false && Boolean(o.paymentMethod) && !String(o.paymentMethod).toLowerCase().includes('unpaid'));
+                          if (isPaid) {
+                            return updateOrderStatus(restaurant.id, o.id, o.type === 'dine-in' ? 'served' : 'billed');
+                          }
+                          const fallbackMethod = o.paymentMethod && !String(o.paymentMethod).toLowerCase().includes('unpaid') ? o.paymentMethod : 'cash';
+                          return settleOrder(restaurant.id, o.id, fallbackMethod, o.total);
+                        }));
                         toast.success(`Completed ${ready.length} orders!`, { icon: '🎉' });
                       }}>Confirm</button>
                     </div>
@@ -1286,11 +1295,11 @@ export default function OnlineOrders() {
                 <span>Cooking in Kitchen</span>
               </div>
               <span className="badge badge-blue" style={{ fontSize: '11px', fontWeight: 700 }}>
-                {filteredOrders.filter(o => o.status === 'preparing').length}
+                {filteredOrders.filter(o => ['preparing', 'accepted'].includes(o.status)).length}
               </span>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
-              {filteredOrders.filter(o => o.status === 'preparing').map(order => renderOrderCard(order))}
+              {filteredOrders.filter(o => ['preparing', 'accepted'].includes(o.status)).map(order => renderOrderCard(order))}
             </div>
           </div>
 
@@ -1465,7 +1474,7 @@ export default function OnlineOrders() {
 
                 const currentStepIndex = 
                   trackingPreviewOrder.status === 'pending' ? 1 :
-                  trackingPreviewOrder.status === 'preparing' ? 2 :
+                  ['preparing', 'accepted'].includes(trackingPreviewOrder.status) ? 2 :
                   trackingPreviewOrder.status === 'ready' ? 3 : 4;
 
                 return (

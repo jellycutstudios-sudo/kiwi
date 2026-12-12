@@ -108,6 +108,13 @@
   --color-separator-hover: var(--border-strong);
   --color-border: var(--border);
 
+  --upi-color: #6d28d9;
+  --upi-bg: rgba(139, 92, 246, 0.12);
+  --upi-border: rgba(139, 92, 246, 0.28);
+  --card-pay-color: #0369a1;
+  --card-pay-bg: rgba(2, 132, 199, 0.12);
+  --card-pay-border: rgba(2, 132, 199, 0.28);
+
   --color-fill: var(--surface-2);
   --color-fill-secondary: var(--border);
   --color-fill-tertiary: var(--surface-2);
@@ -226,6 +233,13 @@ html.dark {
   --color-blue: var(--accent-text);
   --color-orange: var(--warning);
   --status-occupied: var(--accent-text);
+
+  --upi-color: #d8b4fe;
+  --upi-bg: rgba(167, 139, 250, 0.16);
+  --upi-border: rgba(192, 132, 252, 0.36);
+  --card-pay-color: #7dd3fc;
+  --card-pay-bg: rgba(56, 189, 248, 0.16);
+  --card-pay-border: rgba(56, 189, 248, 0.36);
 
   --shadow-xs: none;
   --shadow-card: none;

@@ -782,7 +782,7 @@ export default function KDS() {
     void expiryTick; // Re-evaluates on low-frequency expiryTick
     const now = Date.now();
     const list = activeOrders
-      .filter(o => ['pending', 'preparing'].includes(o.status))
+      .filter(o => ['pending', 'accepted', 'preparing'].includes(o.status))
       .filter(o => !dismissedKdsMap[o.id])
       .filter(o => {
         const orderTime = getOrderTimestampMs(o);
@@ -822,7 +822,7 @@ export default function KDS() {
     void expiryTick;
     const now = Date.now();
     return activeOrders
-      .filter(o => ['pending', 'preparing'].includes(o.status))
+      .filter(o => ['pending', 'accepted', 'preparing'].includes(o.status))
       .filter(o => !dismissedKdsMap[o.id])
       .filter(o => {
         const orderTime = getOrderTimestampMs(o);
@@ -872,12 +872,12 @@ export default function KDS() {
   }, [restaurant?.id, updateKDSStationStatus]);
 
   const totalActiveKitchenCount = useMemo(() => {
-    return activeOrders.filter(o => ['pending', 'preparing'].includes(o.status)).length;
+    return activeOrders.filter(o => ['pending', 'accepted', 'preparing'].includes(o.status)).length;
   }, [activeOrders]);
 
   const latestAddonKey = useMemo(() => {
     return activeOrders
-      .filter(o => ['pending', 'preparing'].includes(o.status) && o.lastAddonAt)
+      .filter(o => ['pending', 'accepted', 'preparing'].includes(o.status) && o.lastAddonAt)
       .map(o => `${o.id}:${o.lastAddonAt}`)
       .sort()
       .join('|');
@@ -910,7 +910,7 @@ export default function KDS() {
     const counts = { All: 0 };
     for (const s of stationsList) counts[s] = 0;
     for (const o of activeOrders) {
-      if (!['pending', 'preparing'].includes(o.status)) continue;
+      if (!['pending', 'accepted', 'preparing'].includes(o.status)) continue;
       const unreadyItems = (o.items || []).filter(
         i => i.status !== 'ready' && i.status !== 'served' && i.status !== 'cancelled' && i.status !== 'void' && i.prepState !== 'hold'
       );

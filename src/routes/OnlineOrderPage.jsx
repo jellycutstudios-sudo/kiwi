@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo } from 'react';
+import { useEffect, useState, useMemo, useRef } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { collection, onSnapshot, serverTimestamp, getDoc, doc, writeBatch, query, where, getDocs } from 'firebase/firestore';
 import { db, functions } from '../firebase';
@@ -7,9 +7,10 @@ import { formatCurrency } from '../utils/formatCurrency';
 import { computeTax } from '../utils/taxUtils';
 import { 
   Plus, Minus, Check, Clock, ChefHat, CheckSquare, Search, X, AlertCircle, 
-  Sparkles, Star, ChevronDown, ChevronUp, Utensils, Share2 
+  Sparkles, Star, ChevronDown, ChevronUp, Share2, Truck, ShoppingBag, ListFilter, ArrowLeft, ArrowRight 
 } from 'lucide-react';
 import ModifierModal from '../components/pos/ModifierModal';
+import SlidingTabPill from '../components/shared/SlidingTabPill';
 import toast from 'react-hot-toast';
 import LoadingScreen from '../components/shared/LoadingScreen';
 import { triggerHaptic, triggerHapticSuccess } from '../utils/haptics';
@@ -45,10 +46,9 @@ export default function OnlineOrderPage() {
   const [phone, setPhone] = useState('');
   const [address, setAddress] = useState('');
   const [note, setNote] = useState('');
-  const [step, setStep] = useState('menu'); // 'menu' | 'details' | 'done'
+  const [step, setStep] = useState('menu'); // 'menu' | 'checkout' | 'done'
   const [activeModifierItem, setActiveModifierItem] = useState(null);
   const [loading, setLoading] = useState(false);
-  const [sevenDayAvg, setSevenDayAvg] = useState(0);
   const [searchQuery, setSearchQuery] = useState('');
   const [vegOnly, setVegOnly] = useState(false);
   const [nonVegOnly, setNonVegOnly] = useState(false);
@@ -56,6 +56,8 @@ export default function OnlineOrderPage() {
   const [collapsedCats, setCollapsedCats] = useState({});
   const [expandedDescriptions, setExpandedDescriptions] = useState({});
   const [showMenuDrawer, setShowMenuDrawer] = useState(false);
+  const [showPromoBox, setShowPromoBox] = useState(false);
+  const modeSegmentedRef = useRef(null);
 
   // Active order tracking states
   const [activeOrderId, setActiveOrderId] = useState(() => {
@@ -134,13 +136,6 @@ export default function OnlineOrderPage() {
       if (unsubMenu) unsubMenu();
     };
   }, [restaurantId]);
-
-  // Use restaurant config or average ticket threshold for upsell nudge (no unauthorized orders query needed)
-  useEffect(() => {
-    if (restaurant) {
-      setSevenDayAvg(restaurant.averageOrderValue || restaurant.upsellThreshold || 0);
-    }
-  }, [restaurant]);
 
   // Real-time listener for customer active order details
   useEffect(() => {
@@ -225,9 +220,7 @@ export default function OnlineOrderPage() {
     setShowMenuDrawer(false);
     const el = document.getElementById(`swiggy-cat-section-${catId}`);
     if (el) {
-      const yOffset = -70; // offset for sticky app bar
-      const y = el.getBoundingClientRect().top + window.pageYOffset + yOffset;
-      window.scrollTo({ top: y, behavior: 'smooth' });
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   };
 
@@ -319,6 +312,20 @@ export default function OnlineOrderPage() {
     return categories.flatMap(c => c.items || []);
   }, [categories]);
 
+  const hasAnyBestsellers = useMemo(() => {
+    return allMenuItems.some(item =>
+      item.available !== false && (
+        item.isBestseller ||
+        item.bestseller ||
+        item.featured ||
+        item.recommended ||
+        item.isSpecial ||
+        (Array.isArray(restaurant?.manualBestsellerItemIds) && restaurant.manualBestsellerItemIds.includes(item.id)) ||
+        (restaurant?.autoDetectBestsellers !== false && Array.isArray(restaurant?.autoBestsellerItemIds) && restaurant.autoBestsellerItemIds.includes(item.id))
+      )
+    );
+  }, [allMenuItems, restaurant?.manualBestsellerItemIds, restaurant?.autoDetectBestsellers, restaurant?.autoBestsellerItemIds]);
+
   // Evict sold-out items from cart if restaurant marks them unavailable
   useEffect(() => {
     if (!allMenuItems.length || !cart.length) return;
@@ -348,32 +355,28 @@ export default function OnlineOrderPage() {
   const [appliedOffer, setAppliedOffer] = useState(null);
   const [promoCodeInput, setPromoCodeInput] = useState('');
 
-  // Auto re-evaluate promo offer when cart items change
-  useEffect(() => {
-    if (appliedOffer) {
-      const reEval = evaluateSingleOffer(appliedOffer, cart, subtotal);
-      if (reEval.isEligible && reEval.discountAmount > 0) {
-        setAppliedOffer(prev => ({
-          ...prev,
-          discountAmount: reEval.discountAmount,
-          itemDiscounts: reEval.itemDiscounts || {}
-        }));
-      } else {
-        setAppliedOffer(null);
-      }
-    }
-  }, [cart, subtotal, appliedOffer]);
+  // Re-evaluate promo discount deterministically without state-update loops
+  const evaluatedOffer = useMemo(() => {
+    if (!appliedOffer || cart.length === 0) return null;
+    const reEval = evaluateSingleOffer(appliedOffer, cart, subtotal);
+    if (!reEval?.isEligible || !(reEval.discountAmount > 0)) return null;
+    return {
+      ...appliedOffer,
+      discountAmount: reEval.discountAmount,
+      itemDiscounts: reEval.itemDiscounts || {},
+    };
+  }, [appliedOffer, cart, subtotal]);
 
-  const promoDiscount = appliedOffer?.discountAmount || 0;
+  const promoDiscount = evaluatedOffer?.discountAmount || 0;
   const effectiveSubtotal = Math.max(0, subtotal - promoDiscount);
 
   const deliveryFee = useMemo(() => {
     if (orderType !== 'delivery') return 0;
     const baseFee = parseFloat(restaurant?.deliveryFee) || 0;
     const freeThreshold = parseFloat(restaurant?.freeDeliveryAbove) || 0;
-    if (freeThreshold > 0 && subtotal >= freeThreshold) return 0;
+    if (freeThreshold > 0 && effectiveSubtotal >= freeThreshold) return 0;
     return baseFee;
-  }, [orderType, restaurant?.deliveryFee, restaurant?.freeDeliveryAbove, subtotal]);
+  }, [orderType, restaurant?.deliveryFee, restaurant?.freeDeliveryAbove, effectiveSubtotal]);
 
   const taxResult = useMemo(() => {
     return computeTax(effectiveSubtotal, restaurant?.taxConfig ?? { type: 'none', rate: 0 }, {
@@ -423,7 +426,7 @@ export default function OnlineOrderPage() {
         return;
       }
       const minOrder = parseFloat(restaurant?.minDeliveryOrder) || 0;
-      if (minOrder > 0 && subtotal < minOrder) {
+      if (minOrder > 0 && effectiveSubtotal < minOrder) {
         toast.error(`Minimum order amount for delivery is ${formatCurrency(minOrder, currency)}`);
         return;
       }
@@ -463,7 +466,7 @@ export default function OnlineOrderPage() {
         subtotal: Math.max(0, Number(subtotal) || 0),
         discountAmount: promoDiscount,
         promoDiscount,
-        appliedOffer: appliedOffer ? { id: appliedOffer.id, name: appliedOffer.name, discountAmount: promoDiscount } : null,
+        appliedOffer: evaluatedOffer ? { id: evaluatedOffer.id, name: evaluatedOffer.name, discountAmount: promoDiscount } : null,
         deliveryFee: Math.max(0, Number(deliveryFee) || 0),
         taxAmount: Math.max(0, Number(taxResult.taxTotal) || 0),
         taxTotal: Math.max(0, Number(taxResult.taxTotal) || 0),
@@ -476,14 +479,15 @@ export default function OnlineOrderPage() {
         note: cleanNote,
         createdAt: serverTimestamp(),
         currency,
-        paymentMethod: tableId ? 'unpaid' : 'cash',
+        paymentMethod: 'unpaid',
+        paid: false,
       };
 
       if (tableId) {
         orderPayload.tableId = tableId;
         orderPayload.tableName = tableName || tableId;
       } else if (orderType === 'delivery') {
-        orderPayload.deliveryAddress = address.trim();
+        orderPayload.deliveryAddress = cleanAddress;
       }
 
       // Prepare batch write for atomic operations
@@ -509,6 +513,8 @@ export default function OnlineOrderPage() {
       safeStorage.setItem(`dineOS_${restaurantId}_active_order`, orderDocRef.id);
       setActiveOrderId(orderDocRef.id);
       setViewMode('tracker');
+      setStep('menu');
+      setAppliedOffer(null);
       toast.success('Order placed successfully!');
       setCart([]);
     } catch (e) {
@@ -523,11 +529,13 @@ export default function OnlineOrderPage() {
       switch (status) {
         case 'pending':
           return { percent: '15%', activeStep: 0, text: 'Order Received', desc: 'The restaurant has received your order and will start preparing it shortly.' };
+        case 'accepted':
         case 'preparing':
           return { percent: '50%', activeStep: 1, text: 'Preparing Food', desc: 'Our chefs are actively cooking and preparing your items.' };
         case 'ready':
           return { percent: '83%', activeStep: 2, text: 'Out for Delivery', desc: 'Your food is ready and our delivery partner is on the way to your address!' };
         case 'served':
+        case 'completed':
         case 'billed':
           return { percent: '100%', activeStep: 3, text: 'Delivered', desc: 'Enjoy your meal! Your order has been delivered.' };
         default:
@@ -537,11 +545,13 @@ export default function OnlineOrderPage() {
       switch (status) {
         case 'pending':
           return { percent: '15%', activeStep: 0, text: 'Order Received', desc: 'The restaurant has received your order and will start preparing it shortly.' };
+        case 'accepted':
         case 'preparing':
           return { percent: '50%', activeStep: 1, text: 'Preparing Food', desc: 'Our chefs are actively cooking and preparing your items.' };
         case 'ready':
           return { percent: '83%', activeStep: 2, text: 'Ready for Pickup', desc: 'Your food is ready! Please proceed to the counter to collect it.' };
         case 'served':
+        case 'completed':
         case 'billed':
           return { percent: '100%', activeStep: 3, text: 'Completed', desc: 'Your order is picked up. Thank you for dining with us!' };
         default:
@@ -552,11 +562,13 @@ export default function OnlineOrderPage() {
       switch (status) {
         case 'pending':
           return { percent: '15%', activeStep: 0, text: 'Sent to Kitchen', desc: 'The kitchen has received your order and will start preparing it shortly.' };
+        case 'accepted':
         case 'preparing':
           return { percent: '50%', activeStep: 1, text: 'Preparing Food', desc: 'Our chefs are actively cooking and preparing your items.' };
         case 'ready':
           return { percent: '83%', activeStep: 2, text: 'Ready for Service', desc: 'Your food is ready and a server is bringing it to your table!' };
         case 'served':
+        case 'completed':
         case 'billed':
           return { percent: '100%', activeStep: 3, text: 'Served', desc: 'Enjoy your meal! Let staff know if you need anything else.' };
         default:
@@ -722,10 +734,10 @@ export default function OnlineOrderPage() {
             />
           )}
           <h1 style={{ fontSize: 'var(--text-title2)', margin: 0, fontWeight: 'var(--weight-bold)', color: restaurant?.onlineCover ? 'var(--color-on-dark)' : 'var(--color-label)' }}>
-            {activeOrder.orderType === 'delivery' ? '🚚 Delivery Order' : (activeOrder.orderType === 'takeaway' ? '🛍️ Takeaway Pickup' : `Table ${activeOrder.tableName || 'Service'}`)}
+            {activeOrder.orderType === 'delivery' ? 'Delivery Order' : (activeOrder.orderType === 'takeaway' ? 'Takeaway Pickup' : `Table ${activeOrder.tableName || 'Service'}`)}
           </h1>
           <p style={{ color: restaurant?.onlineCover ? 'rgba(255,255,255,0.85)' : 'var(--color-label-secondary)', fontSize: 'var(--text-footnote)', margin: '4px 0 0 0' }}>
-            {restaurant?.name} · Live Order Tracking · #{activeOrder.id.slice(-6).toUpperCase()}
+            {restaurant?.name} · Order #{activeOrder.id.slice(-6).toUpperCase()}
           </p>
         </div>
 
@@ -733,8 +745,8 @@ export default function OnlineOrderPage() {
           <div className="card card-padded" style={{ textAlign: 'center', padding: 'var(--space-5)' }}>
             <span className={`badge ${
               activeOrder.status === 'ready' ? (activeOrder.orderType === 'delivery' ? 'badge-blue' : 'badge-teal') : 
-              activeOrder.status === 'served' || activeOrder.status === 'billed' ? 'badge-green' : 
-              activeOrder.status === 'preparing' ? 'badge-orange' : 'badge-gray'
+              ['served', 'completed', 'billed'].includes(activeOrder.status) ? 'badge-green' : 
+              ['preparing', 'accepted'].includes(activeOrder.status) ? 'badge-orange' : 'badge-gray'
             }`} style={{ textTransform: 'uppercase', padding: '4px 12px', fontSize: 11 }}>
               {text}
             </span>
@@ -764,7 +776,7 @@ export default function OnlineOrderPage() {
           {/* Items card */}
           <div className="card">
             <div className="card-header">
-              <span className="card-title">Items Ordered</span>
+              <span className="card-title">Order Summary</span>
               <span className="badge badge-gray">{activeOrder.items?.length ?? 0} Items</span>
             </div>
             <div style={{ padding: 'var(--space-4)', display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
@@ -773,26 +785,50 @@ export default function OnlineOrderPage() {
                   <div>
                     <strong>×{it.qty}</strong> {it.name}
                     {it.selectedModifiers?.length > 0 && (
-                      <div style={{ fontSize: 10, color: 'var(--color-label-secondary)', paddingLeft: 12, marginTop: 1 }}>
+                      <div style={{ fontSize: 11, color: 'var(--color-label-secondary)', paddingLeft: 12, marginTop: 1 }}>
                         + {it.selectedModifiers.map(m => m.name).join(', ')}
                       </div>
                     )}
                   </div>
                   <span style={{ fontWeight: 'var(--weight-semibold)' }}>
-                    {formatCurrency(it.price * it.qty, currency)}
+                    {formatCurrency((Number(it.price) || 0) * (Number(it.qty) || 1), currency)}
                   </span>
                 </div>
               ))}
-              <div style={{ borderTop: '1px solid var(--color-separator)', paddingTop: 'var(--space-3)', marginTop: 'var(--space-2)', display: 'flex', justifyContent: 'space-between', fontWeight: 'var(--weight-bold)' }}>
-                <span>Subtotal</span>
-                <span>{formatCurrency(activeOrder.subtotal, currency)}</span>
+              <div style={{ borderTop: '1px solid var(--color-separator)', paddingTop: 'var(--space-3)', marginTop: 'var(--space-2)', display: 'flex', flexDirection: 'column', gap: 6, fontSize: 'var(--text-footnote)' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--color-label-secondary)' }}>
+                  <span>Subtotal</span>
+                  <span>{formatCurrency(activeOrder.subtotal ?? 0, currency)}</span>
+                </div>
+                {Number(activeOrder.deliveryFee) > 0 && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--color-label-secondary)' }}>
+                    <span>Delivery Fee</span>
+                    <span>{formatCurrency(activeOrder.deliveryFee, currency)}</span>
+                  </div>
+                )}
+                {Number(activeOrder.discountAmount) > 0 && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--success)' }}>
+                    <span>Discount</span>
+                    <span>-{formatCurrency(activeOrder.discountAmount, currency)}</span>
+                  </div>
+                )}
+                {Number(activeOrder.taxTotal) > 0 && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--color-label-secondary)' }}>
+                    <span>Tax</span>
+                    <span>{formatCurrency(activeOrder.taxTotal, currency)}</span>
+                  </div>
+                )}
+                <div style={{ display: 'flex', justifyContent: 'space-between', paddingTop: 6, borderTop: '1px solid var(--color-separator)', fontWeight: 'var(--weight-bold)', fontSize: 'var(--text-subhead)', color: 'var(--color-label)' }}>
+                  <span>Total</span>
+                  <span>{formatCurrency(activeOrder.total ?? activeOrder.subtotal ?? 0, currency)}</span>
+                </div>
               </div>
             </div>
           </div>
 
           {/* Actions */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)', marginTop: 'var(--space-2)' }}>
-            {activeOrder.status === 'billed' ? (
+            {['billed', 'completed'].includes(activeOrder.status) ? (
               <button 
                 className="btn btn-primary" 
                 onClick={() => {
@@ -801,19 +837,23 @@ export default function OnlineOrderPage() {
                   setActiveOrder(null);
                   setCart([]);
                   setStep('menu');
+                  setViewMode('menu');
                 }}
-                style={{ width: '100%', height: 44, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
+                style={{ width: '100%', height: 46, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
               >
-                🔄 Order Again / Close
+                Place New Order
               </button>
             ) : (
               <>
                 <button 
                   className="btn btn-primary" 
-                  onClick={() => setViewMode('menu')}
-                  style={{ width: '100%', height: 44, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
+                  onClick={() => {
+                    setStep('menu');
+                    setViewMode('menu');
+                  }}
+                  style={{ width: '100%', height: 46, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
                 >
-                  ➕ Order More Items
+                  <Plus size={16} /> Order More Items
                 </button>
                 <div style={{ textAlign: 'center', fontSize: 11, color: 'var(--color-label-tertiary)', marginTop: 4 }}>
                   {activeOrder.orderType === 'dine-in' 
@@ -857,10 +897,10 @@ export default function OnlineOrderPage() {
       <div className="online-order-content" style={{ textAlign:'center', marginTop:'var(--space-8)' }}>
         <div className="card card-padded" style={{ display:'inline-block', padding:'var(--space-8)' }}>
           <div style={{ fontSize:'var(--text-headline)', color:'var(--color-label-secondary)', marginBottom:'var(--space-2)' }}>
-            {orderType === 'dine-in' ? '🍽️ Dine In' : (orderType === 'delivery' ? '🚚 Delivery' : '🛍️ Pickup')}
+            {orderType === 'dine-in' ? 'Dine In' : (orderType === 'delivery' ? 'Delivery' : 'Pickup')}
           </div>
           <div style={{ fontSize:'var(--text-title1)', fontWeight:'var(--weight-bold)' }}>
-            {formatCurrency(subtotal, currency)}
+            {formatCurrency(total, currency)}
           </div>
           <div style={{ marginTop:'var(--space-3)', color:'var(--color-label-secondary)', fontSize:'var(--text-subhead)' }}>
             Staff will confirm your order shortly
@@ -876,69 +916,76 @@ export default function OnlineOrderPage() {
   );
 
   if (step === 'checkout') {
+    const minDeliveryAmount = parseFloat(restaurant?.minDeliveryOrder) || 0;
+    const freeDeliveryThreshold = parseFloat(restaurant?.freeDeliveryAbove) || 0;
+    const belowMinDelivery = orderType === 'delivery' && minDeliveryAmount > 0 && effectiveSubtotal < minDeliveryAmount;
+
     return (
-      <div className="online-order-page" style={{ paddingBottom: 'var(--space-8)' }}>
-        <div className="online-order-hero" style={trackerHeroStyle}>
-          {restaurant?.onlineLogo && (
-            <img 
-              src={restaurant.onlineLogo} 
-              alt={`${restaurant.name} Logo`} 
-              style={{
-                width: 60,
-                height: 60,
-                borderRadius: '50%',
-                objectFit: 'cover',
-                border: '2px solid var(--color-bg)',
-                backgroundColor: 'var(--color-bg-secondary)',
-                marginBottom: 'var(--space-2)'
-              }}
-            />
-          )}
-          <h1 style={{ fontSize: 'var(--text-title2)', margin: 0, fontWeight: 'var(--weight-bold)', color: restaurant?.onlineCover ? 'var(--color-on-dark)' : 'var(--color-label)' }}>Checkout</h1>
-          <p style={{ color: restaurant?.onlineCover ? 'rgba(255,255,255,0.85)' : 'var(--color-label-secondary)', fontSize: 'var(--text-footnote)', margin: '4px 0 0 0' }}>{restaurant?.name}</p>
+      <div className="online-order-page" style={{ background: 'var(--bg)', paddingBottom: 'var(--space-8)' }}>
+        <div className="swiggy-app-bar">
+          <div className="swiggy-app-bar-inner">
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => setStep('menu')}
+              style={{ minHeight: 38, padding: '0 12px', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+            >
+              <ArrowLeft size={15} /> Menu
+            </button>
+            <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--text)' }}>
+              Checkout
+            </div>
+            <span style={{
+              fontSize: 12,
+              fontWeight: 600,
+              color: 'var(--accent-text)',
+              background: 'var(--accent-primary-tint)',
+              padding: '5px 10px',
+              borderRadius: 999
+            }}>
+              {orderType === 'dine-in' ? `Table ${tableName || tableId}` : (orderType === 'delivery' ? 'Delivery' : 'Takeaway')}
+            </span>
+          </div>
         </div>
 
-        <div className="online-order-content" style={{ maxWidth: 600, margin: '0 auto', padding: 'var(--space-4)' }}>
-          <button 
-            className="btn btn-secondary btn-sm" 
-            onClick={() => setStep('menu')}
-            style={{ marginBottom: 'var(--space-4)', display: 'flex', alignItems: 'center', gap: '4px' }}
-          >
-            ← Back to Menu
-          </button>
-
-          {/* Cart Card */}
-          <div className="card">
-            <div className="card-header">
-              <span className="card-title">Your Order ({cartCount} items)</span>
-              <span style={{ fontWeight:'var(--weight-bold)', color:'var(--color-accent)' }}>{formatCurrency(subtotal, currency)}</span>
+        <div className="online-order-content" style={{ maxWidth: 600, margin: '0 auto', padding: '16px' }}>
+          {/* Cart Summary */}
+          <div className="card" style={{ borderRadius: 14, border: '1px solid var(--border)' }}>
+            <div className="card-header" style={{ padding: '14px 16px' }}>
+              <span className="card-title" style={{ fontSize: 15 }}>Your Order ({cartCount})</span>
+              <button
+                type="button"
+                onClick={() => setStep('menu')}
+                style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--accent-text)', background: 'none', border: 'none', cursor: 'pointer' }}
+              >
+                + Add items
+              </button>
             </div>
-            
-            <div style={{ padding:'var(--space-4) var(--space-5)' }}>
-              {/* Cart Items List */}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)', marginBottom: 'var(--space-4)', borderBottom: '1px solid var(--color-separator)', paddingBottom: 'var(--space-3)' }}>
+
+            <div style={{ padding: '14px 16px' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginBottom: 16, borderBottom: '1px solid var(--border)', paddingBottom: 14 }}>
                 {cart.map(cartItem => (
-                  <div key={cartItem.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', fontSize: 'var(--text-subhead)' }}>
-                    <div style={{ flex: 1, paddingRight: 'var(--space-2)' }}>
-                      <div style={{ color: 'var(--color-label)', fontWeight: 'var(--weight-semibold)' }}>
+                  <div key={cartItem.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ color: 'var(--text)', fontWeight: 600, fontSize: 14 }}>
                         {cartItem.name}
                       </div>
                       {cartItem.selectedModifiers?.length > 0 && (
-                        <div style={{ fontSize: 11, color: 'var(--color-label-secondary)', paddingLeft: 12, marginTop: 1 }}>
-                          + {cartItem.selectedModifiers.map(m => m.name).join(', ')}
+                        <div style={{ fontSize: 11.5, color: 'var(--text-3)', marginTop: 2 }}>
+                          {cartItem.selectedModifiers.map(m => m.name).join(', ')}
                         </div>
                       )}
-                      <div style={{ color: 'var(--color-accent)', fontWeight: 'var(--weight-bold)', fontSize: 'var(--text-footnote)', marginTop: 2 }}>
+                      <div style={{ color: 'var(--text-2)', fontSize: 12.5, marginTop: 2 }}>
                         {formatCurrency(cartItem.price, currency)}
                       </div>
                     </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)' }}>
-                      <div style={{ display:'flex', alignItems:'center', gap:'var(--space-2)' }}>
-                        <button className="qty-btn" aria-label="Decrease quantity" onClick={() => updateQty(cartItem.id, cartItem.qty - 1)}><Minus size={14}/></button>
-                        <span style={{ fontWeight:'var(--weight-bold)', minWidth:24, textAlign:'center', fontSize: 'var(--text-body)' }}>{cartItem.qty}</span>
-                        <button className="qty-btn" aria-label="Increase quantity" onClick={() => updateQty(cartItem.id, cartItem.qty + 1)}><Plus size={14}/></button>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <button className="qty-btn" aria-label="Decrease quantity" onClick={() => updateQty(cartItem.id, cartItem.qty - 1)}><Minus size={14} /></button>
+                        <span style={{ fontWeight: 700, minWidth: 20, textAlign: 'center', fontSize: 14 }}>{cartItem.qty}</span>
+                        <button className="qty-btn" aria-label="Increase quantity" onClick={() => updateQty(cartItem.id, cartItem.qty + 1)}><Plus size={14} /></button>
                       </div>
-                      <span style={{ fontWeight: 'var(--weight-semibold)', color: 'var(--color-label)', minWidth: 64, textAlign: 'right' }}>
+                      <span style={{ fontWeight: 700, color: 'var(--text)', minWidth: 62, textAlign: 'right', fontSize: 14, fontVariantNumeric: 'tabular-nums' }}>
                         {formatCurrency(cartItem.price * cartItem.qty, currency)}
                       </span>
                     </div>
@@ -946,260 +993,236 @@ export default function OnlineOrderPage() {
                 ))}
               </div>
 
-              {/* Promo Coupon Box */}
-              <div style={{ margin: '0 0 var(--space-4) 0', padding: '10px 12px', background: 'var(--color-bg-secondary)', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-separator)' }}>
-                {appliedOffer ? (
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#10b981', fontSize: '13px', fontWeight: 700 }}>
-                      <Sparkles size={14} /> {appliedOffer.name} (-{formatCurrency(appliedOffer.discountAmount, currency)})
-                    </div>
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-xs"
-                      onClick={() => setAppliedOffer(null)}
-                      style={{ color: '#ef4444', padding: '2px 6px' }}
-                    >
-                      Remove
-                    </button>
-                  </div>
-                ) : (
-                  <div style={{ display: 'flex', gap: 6 }}>
-                    <input
-                      type="text"
-                      className="form-input"
-                      placeholder="Have a coupon or promo code?"
-                      value={promoCodeInput}
-                      onChange={e => setPromoCodeInput(e.target.value.toUpperCase())}
-                      style={{ flex: 1, height: 34, fontSize: 12 }}
-                    />
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      onClick={() => {
-                        const clean = promoCodeInput.trim().toUpperCase();
-                        if (!clean) return;
-                        const available = getAvailableOffers(restaurant, cart, subtotal);
-                        const matched = available.find(o => o.id.toUpperCase() === clean || o.tag.toUpperCase() === clean || o.name.toUpperCase().includes(clean));
-                        if (matched) {
-                          if (matched.isEligible) {
-                            setAppliedOffer(matched);
-                            toast.success(`Coupon applied: ${matched.name}!`, { icon: '🎉' });
-                            setPromoCodeInput('');
-                          } else {
-                            toast.error(matched.statusText || 'Order does not qualify for this coupon');
-                          }
-                        } else {
-                          toast.error('Invalid coupon code');
-                        }
-                      }}
-                    >
-                      Apply
-                    </button>
-                  </div>
-                )}
-              </div>
-
-              {/* Upsell Nudge */}
-              {sevenDayAvg > 0 && subtotal > 0 && subtotal < sevenDayAvg && (
+              {/* Minimal Promo Toggle / Applied Tag */}
+              {evaluatedOffer ? (
                 <div style={{
-                  background: 'var(--color-orange-light)',
-                  color: 'var(--color-orange)',
-                  padding: 'var(--space-3)',
-                  borderRadius: 'var(--radius-sm)',
-                  fontSize: '12px',
-                  fontWeight: 'var(--weight-semibold)',
                   display: 'flex',
-                  alignItems: 'flex-start',
-                  gap: '8px',
-                  marginBottom: 'var(--space-4)',
-                  border: '1px solid var(--color-orange)'
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  padding: '10px 12px',
+                  marginBottom: 16,
+                  background: 'var(--status-success-tint)',
+                  borderRadius: 10,
                 }}>
-                  <span style={{ fontSize: '16px' }}>💡</span>
-                  <div style={{ lineHeight: '1.4' }}>
-                    This order is below the {formatCurrency(sevenDayAvg, currency)} average. Consider adding a side, dessert, or drink to complete your meal!
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--success)', fontSize: 13, fontWeight: 600 }}>
+                    <Sparkles size={14} /> {evaluatedOffer.name} (-{formatCurrency(evaluatedOffer.discountAmount, currency)})
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAppliedOffer(null);
+                      setShowPromoBox(false);
+                    }}
+                    style={{ color: 'var(--danger)', fontSize: 12, fontWeight: 600, padding: '4px 8px', background: 'none', border: 'none', cursor: 'pointer' }}
+                  >
+                    Remove
+                  </button>
                 </div>
+              ) : showPromoBox ? (
+                <div style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
+                  <input
+                    type="text"
+                    className="form-input"
+                    placeholder="Enter promo code"
+                    value={promoCodeInput}
+                    onChange={e => setPromoCodeInput(e.target.value.toUpperCase())}
+                    style={{ flex: 1, minHeight: 42, fontSize: 13, padding: '8px 12px' }}
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    style={{ minHeight: 42, padding: '0 14px' }}
+                    onClick={() => {
+                      const clean = promoCodeInput.trim().toUpperCase();
+                      if (!clean) return;
+                      const available = getAvailableOffers(restaurant, cart, subtotal);
+                      const matched = available.find(o => o.id.toUpperCase() === clean || o.tag.toUpperCase() === clean || o.name.toUpperCase().includes(clean));
+                      if (matched) {
+                        if (matched.isEligible) {
+                          setAppliedOffer(matched);
+                          toast.success(`Coupon applied: ${matched.name}`);
+                          setPromoCodeInput('');
+                          setShowPromoBox(false);
+                        } else {
+                          toast.error(matched.statusText || 'Order does not qualify for this coupon');
+                        }
+                      } else {
+                        toast.error('Invalid promo code');
+                      }
+                    }}
+                  >
+                    Apply
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setShowPromoBox(true)}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    fontSize: 12.5,
+                    fontWeight: 600,
+                    color: 'var(--accent-text)',
+                    background: 'none',
+                    border: 'none',
+                    padding: '4px 0',
+                    marginBottom: 14,
+                    cursor: 'pointer'
+                  }}
+                >
+                  <Sparkles size={13} /> Have a promo code?
+                </button>
               )}
 
-              {/* Order Mode Toggle */}
-              {!tableId && (
-                <div style={{ marginBottom: 'var(--space-4)' }}>
-                  <label className="form-label" style={{ marginBottom: 'var(--space-2)' }}>Order Mode</label>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                    {[['delivery', '🚚 Delivery'], ['takeaway', '🛍️ Pickup']].map(([k, l]) => (
-                      <button
-                        key={k}
-                        type="button"
-                        onClick={() => setOrderType(k)}
-                        style={{
-                          padding: '9px 12px',
-                          borderRadius: 'var(--radius-lg)',
-                          border: orderType === k ? '1px solid var(--color-accent)' : '1px solid var(--color-separator-opaque)',
-                          background: orderType === k ? 'var(--color-accent)' : 'var(--color-bg-elevated)',
-                          color: orderType === k ? '#ffffff' : 'var(--color-label-secondary)',
-                          fontWeight: orderType === k ? 700 : 500,
-                          fontSize: '13px',
-                          cursor: 'pointer',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          gap: 6,
-                          boxShadow: orderType === k ? '0 2px 8px rgba(16, 185, 129, 0.25)' : 'none',
-                          transition: 'all 0.15s ease',
-                          outline: 'none'
-                        }}
-                      >{l}</button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              <div className="form-group" style={{ marginBottom:'var(--space-3)' }}>
-                <label className="form-label">Your Name *</label>
-                <input 
-                  id="online-name-input" 
-                  className="form-input" 
-                  placeholder="Enter your name" 
-                  value={name} 
+              {/* Customer Details Form */}
+              <div className="form-group" style={{ marginBottom: 12 }}>
+                <label className="form-label" htmlFor="online-name-input">Your Name *</label>
+                <input
+                  id="online-name-input"
+                  className="form-input"
+                  placeholder="Full name"
+                  value={name}
                   autoComplete="name"
                   enterKeyHint="next"
-                  onChange={e => setName(e.target.value)} 
+                  onChange={e => setName(e.target.value)}
+                  style={{ minHeight: 44 }}
                 />
               </div>
 
-              <div className="form-group" style={{ marginBottom:'var(--space-3)' }}>
-                <label className="form-label">Mobile Number *</label>
-                <input 
-                  id="online-phone-input" 
-                  className="form-input" 
-                  type="tel" 
+              <div className="form-group" style={{ marginBottom: 12 }}>
+                <label className="form-label" htmlFor="online-phone-input">Mobile Number *</label>
+                <input
+                  id="online-phone-input"
+                  className="form-input"
+                  type="tel"
                   inputMode="tel"
                   autoComplete="tel"
                   enterKeyHint="next"
-                  placeholder="Enter mobile number" 
-                  value={phone} 
-                  onChange={e => setPhone(e.target.value)} 
+                  placeholder="Phone number"
+                  value={phone}
+                  onChange={e => setPhone(e.target.value)}
+                  style={{ minHeight: 44 }}
                 />
               </div>
 
               {orderType === 'delivery' && (
-                <div className="form-group" style={{ marginBottom:'var(--space-3)' }}>
-                  <label className="form-label">Delivery Address *</label>
-                  <textarea 
-                    id="online-address-input" 
-                    className="form-input" 
-                    placeholder="Enter complete delivery address" 
-                    value={address} 
-                    onChange={e => setAddress(e.target.value)} 
-                    style={{ minHeight: 70, resize: 'vertical' }}
+                <div className="form-group" style={{ marginBottom: 12 }}>
+                  <label className="form-label" htmlFor="online-address-input">Delivery Address *</label>
+                  <textarea
+                    id="online-address-input"
+                    className="form-input"
+                    placeholder="House / Flat no., building, street, landmark"
+                    value={address}
+                    onChange={e => setAddress(e.target.value)}
+                    style={{ minHeight: 74, resize: 'vertical' }}
                   />
                 </div>
               )}
 
-              <div className="form-group" style={{ marginBottom:'var(--space-4)' }}>
-                <label className="form-label">Special Instructions</label>
-                <input 
-                  id="online-note-input" 
-                  className="form-input" 
-                  placeholder="Allergies, preferences..." 
-                  value={note} 
-                  onChange={e => setNote(e.target.value)} 
+              <div className="form-group" style={{ marginBottom: 16 }}>
+                <label className="form-label" htmlFor="online-note-input">Note (optional)</label>
+                <input
+                  id="online-note-input"
+                  className="form-input"
+                  placeholder="Allergies, gate code, cutlery..."
+                  value={note}
+                  onChange={e => setNote(e.target.value)}
+                  style={{ minHeight: 44 }}
                 />
               </div>
 
-              {/* Order Bill Summary */}
+              {/* Clean Bill Summary */}
               <div style={{
-                background: 'var(--color-bg-secondary)',
-                borderRadius: 'var(--radius-md)',
-                padding: 'var(--space-3) var(--space-4)',
-                marginBottom: 'var(--space-4)',
-                fontSize: 'var(--text-subhead)'
+                background: 'var(--surface-2)',
+                borderRadius: 12,
+                padding: '12px 14px',
+                marginBottom: 14,
+                fontSize: 13.5
               }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 'var(--space-1)', color: 'var(--color-label-secondary)' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4, color: 'var(--text-2)' }}>
                   <span>Subtotal</span>
                   <span>{formatCurrency(subtotal, currency)}</span>
                 </div>
-                {orderType === 'delivery' && (parseFloat(restaurant?.deliveryFee) > 0 || parseFloat(restaurant?.freeDeliveryAbove) > 0) && (
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 'var(--space-1)', color: 'var(--color-label-secondary)' }}>
+                {orderType === 'delivery' && (parseFloat(restaurant?.deliveryFee) > 0 || freeDeliveryThreshold > 0) && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4, color: 'var(--text-2)' }}>
                     <span>Delivery Fee</span>
                     <span>
                       {deliveryFee === 0 ? (
-                        <span style={{ color: 'var(--color-accent)', fontWeight: 700 }}>FREE</span>
+                        <span style={{ color: 'var(--success)', fontWeight: 700 }}>FREE</span>
                       ) : (
                         formatCurrency(deliveryFee, currency)
                       )}
                     </span>
                   </div>
                 )}
-                {appliedOffer && (
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 'var(--space-1)', color: '#10b981', fontWeight: 600 }}>
-                    <span>Offer ({appliedOffer.name})</span>
-                    <span>-{formatCurrency(appliedOffer.discountAmount, currency)}</span>
+                {evaluatedOffer && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4, color: 'var(--success)', fontWeight: 600 }}>
+                    <span>Promo ({evaluatedOffer.name})</span>
+                    <span>-{formatCurrency(evaluatedOffer.discountAmount, currency)}</span>
                   </div>
                 )}
                 {taxResult.lines.map((line, idx) => (
-                  <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 'var(--space-1)', color: 'var(--color-label-secondary)' }}>
+                  <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4, color: 'var(--text-2)' }}>
                     <span>{line.label} {taxResult.mode === 'inclusive' ? '(incl.)' : ''}</span>
                     <span>{formatCurrency(line.amount, currency)}</span>
                   </div>
                 ))}
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 'var(--space-2)', paddingTop: 'var(--space-2)', borderTop: '1px solid var(--color-separator-opaque)', fontWeight: 'var(--weight-bold)', fontSize: 'var(--text-headline)', color: 'var(--color-label)' }}>
-                  <span>Total Payable</span>
-                  <span>{formatCurrency(total, currency)}</span>
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 8, paddingTop: 8, borderTop: '1px solid var(--border)', fontWeight: 700, fontSize: 15.5, color: 'var(--text)' }}>
+                  <span>Total</span>
+                  <span style={{ fontVariantNumeric: 'tabular-nums' }}>{formatCurrency(total, currency)}</span>
                 </div>
               </div>
 
-              {/* Delivery Incentive Tip or Minimum Warning */}
-              {orderType === 'delivery' && parseFloat(restaurant?.freeDeliveryAbove) > 0 && subtotal < parseFloat(restaurant.freeDeliveryAbove) && (
+              {orderType === 'delivery' && freeDeliveryThreshold > 0 && effectiveSubtotal < freeDeliveryThreshold && (
                 <div style={{
-                  fontSize: '12px',
-                  color: 'var(--color-accent)',
-                  background: 'var(--color-accent-light)',
-                  border: '1px solid var(--color-accent)',
-                  borderRadius: 'var(--radius-md)',
+                  fontSize: 12,
+                  color: 'var(--accent-text)',
+                  background: 'var(--accent-primary-tint)',
+                  borderRadius: 10,
                   padding: '8px 12px',
-                  marginBottom: 'var(--space-3)',
+                  marginBottom: 12,
                   textAlign: 'center',
                   fontWeight: 600
                 }}>
-                  🎉 Add {formatCurrency(parseFloat(restaurant.freeDeliveryAbove) - subtotal, currency)} more for FREE Delivery!
+                  Add {formatCurrency(freeDeliveryThreshold - effectiveSubtotal, currency)} more for free delivery
                 </div>
               )}
 
-              {orderType === 'delivery' && parseFloat(restaurant?.minDeliveryOrder) > 0 && subtotal < parseFloat(restaurant.minDeliveryOrder) && (
+              {belowMinDelivery && (
                 <div style={{
-                  fontSize: '12px',
-                  color: '#ef4444',
-                  background: 'rgba(239, 68, 68, 0.1)',
-                  border: '1px solid rgba(239, 68, 68, 0.3)',
-                  borderRadius: 'var(--radius-md)',
+                  fontSize: 12,
+                  color: 'var(--danger)',
+                  background: 'var(--status-danger-tint)',
+                  borderRadius: 10,
                   padding: '8px 12px',
-                  marginBottom: 'var(--space-3)',
+                  marginBottom: 12,
                   textAlign: 'center',
                   fontWeight: 600
                 }}>
-                  ⚠️ Minimum order for delivery is {formatCurrency(parseFloat(restaurant.minDeliveryOrder), currency)}. Please add {formatCurrency(parseFloat(restaurant.minDeliveryOrder) - subtotal, currency)} more to proceed.
+                  Minimum delivery order is {formatCurrency(minDeliveryAmount, currency)}. Add {formatCurrency(minDeliveryAmount - effectiveSubtotal, currency)} more.
                 </div>
               )}
 
               <button
                 id="online-place-order-btn"
                 className="btn btn-primary btn-lg"
-                style={{ width:'100%' }}
+                style={{ width: '100%', minHeight: 48, fontSize: 15, fontWeight: 700, borderRadius: 12 }}
                 onClick={submitOrder}
                 disabled={
-                  loading || 
+                  loading ||
                   restaurant?.onlineOrderingPaused ||
-                  !name.trim() || 
-                  !phone.trim() || 
-                  (orderType === 'delivery' && (!address.trim() || (parseFloat(restaurant?.minDeliveryOrder) > 0 && subtotal < parseFloat(restaurant.minDeliveryOrder))))
+                  !name.trim() ||
+                  !phone.trim() ||
+                  (orderType === 'delivery' && (!address.trim() || belowMinDelivery))
                 }
               >
-                {loading ? '...' : (restaurant?.onlineOrderingPaused ? 'Online Ordering Paused' : `Place Order · ${formatCurrency(total, currency)}`)}
+                {loading ? 'Placing order…' : (restaurant?.onlineOrderingPaused ? 'Ordering Paused' : `Place Order · ${formatCurrency(total, currency)}`)}
               </button>
-              
-              <div style={{ textAlign:'center', fontSize:'var(--text-caption1)', color:'var(--color-label-tertiary)', marginTop:'var(--space-2)' }}>
-                Pay at {orderType === 'dine-in' ? 'table' : (orderType === 'delivery' ? 'delivery' : 'counter')} — no online payment required
+
+              <div style={{ textAlign: 'center', fontSize: 12, color: 'var(--text-3)', marginTop: 8 }}>
+                Pay on {orderType === 'dine-in' ? 'table' : (orderType === 'delivery' ? 'delivery' : 'pickup')}
               </div>
             </div>
           </div>
@@ -1209,433 +1232,308 @@ export default function OnlineOrderPage() {
   }
 
   return (
-    <div className="online-order-page" style={{ paddingBottom: cart.length > 0 ? 100 : 'var(--space-8)' }}>
-      {/* Dynamic pulse-glow keyframe registration */}
-      <style>{`
-        @keyframes pulse-glow {
-          0% { box-shadow: 0 0 0 0 rgba(0, 122, 255, 0.4); }
-          70% { box-shadow: 0 0 0 10px rgba(0, 122, 255, 0); }
-          100% { box-shadow: 0 0 0 0 rgba(0, 122, 255, 0); }
-        }
-        @keyframes fadeIn {
-          from { opacity: 0; transform: translateY(6px); }
-          to { opacity: 1; transform: translateY(0); }
-        }
-      `}</style>
-
-      {/* ── Sticky Top App Bar (Swiggy / Zomato Style) ── */}
-      <div className="swiggy-app-bar">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-          {restaurant?.onlineLogo ? (
-            <img 
-              src={restaurant.onlineLogo} 
-              alt={restaurant.name} 
-              style={{
-                width: 36,
-                height: 36,
-                borderRadius: 'var(--radius-md)',
-                objectFit: 'cover',
-                border: '1px solid var(--color-separator-opaque)',
+    <div className="online-order-page" style={{ background: 'var(--bg)', paddingBottom: cart.length > 0 ? 96 : 'var(--space-8)' }}>
+      {/* ── Single Compact Sticky Storefront Bar ── */}
+      <header className="swiggy-app-bar">
+        <div className="swiggy-app-bar-inner">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+            {restaurant?.onlineLogo ? (
+              <img
+                src={restaurant.onlineLogo}
+                alt={restaurant.name}
+                style={{
+                  width: 38,
+                  height: 38,
+                  borderRadius: 10,
+                  objectFit: 'cover',
+                  border: '1px solid var(--border)',
+                  flexShrink: 0
+                }}
+              />
+            ) : (
+              <div style={{
+                width: 38,
+                height: 38,
+                borderRadius: 10,
+                background: 'var(--surface-2)',
+                border: '1px solid var(--border)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontWeight: 700,
+                fontSize: 15,
+                color: 'var(--text)',
                 flexShrink: 0
-              }}
-            />
-          ) : (
-            <div style={{
-              width: 36,
-              height: 36,
-              borderRadius: 'var(--radius-md)',
-              background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.12), rgba(59, 130, 246, 0.12))',
-              border: '1px solid var(--color-separator-opaque)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontSize: 20,
-              flexShrink: 0
-            }}>
-              {restaurant?.emoji || '🍽️'}
-            </div>
-          )}
-          <div style={{ minWidth: 0 }}>
-            <div style={{
-              fontSize: '15px',
-              fontWeight: 800,
-              color: 'var(--color-label)',
-              whiteSpace: 'nowrap',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis'
-            }}>
-              {restaurant?.name || 'Restaurant Menu'}
-            </div>
-            <div style={{
-              fontSize: '11.5px',
-              color: 'var(--color-label-secondary)',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6
-            }}>
-              <span style={{ color: 'var(--color-accent)', fontWeight: 600 }}>⚡ {restaurant?.estimatedDeliveryTime || '30-40 mins'}</span>
-              <span>•</span>
-              <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{restaurant?.address || 'Main Outlet'}</span>
+              }}>
+                {(restaurant?.name || 'R').slice(0, 1).toUpperCase()}
+              </div>
+            )}
+            <div style={{ minWidth: 0 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                <h1 style={{
+                  fontSize: 16,
+                  fontWeight: 700,
+                  color: 'var(--text)',
+                  margin: 0,
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis'
+                }}>
+                  {restaurant?.name || 'Menu'}
+                </h1>
+                {!restaurant?.onlineOrderingPaused && (
+                  <span style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 4,
+                    fontSize: 11,
+                    fontWeight: 600,
+                    color: 'var(--success)',
+                    flexShrink: 0
+                  }}>
+                    <span style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--success)' }} />
+                    Open
+                  </span>
+                )}
+              </div>
+              <div style={{
+                fontSize: 12,
+                color: 'var(--text-3)',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 6,
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis'
+              }}>
+                <span>{orderType === 'takeaway' ? 'Pickup 15–20 mins' : (restaurant?.estimatedDeliveryTime || '30–40 mins')}</span>
+                {restaurant?.address && (
+                  <>
+                    <span>·</span>
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{restaurant.address}</span>
+                  </>
+                )}
+              </div>
             </div>
           </div>
-        </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
           <button
             type="button"
             onClick={handleShareStore}
             aria-label="Share Store"
             style={{
-              width: 36,
-              height: 36,
-              borderRadius: '50%',
-              border: '1px solid var(--color-separator-opaque)',
-              background: 'var(--color-bg-elevated)',
-              color: 'var(--color-label)',
-              display: 'flex',
+              width: 40,
+              height: 40,
+              borderRadius: 10,
+              border: '1px solid var(--border)',
+              background: 'var(--surface)',
+              color: 'var(--text-2)',
+              display: 'inline-flex',
               alignItems: 'center',
               justifyContent: 'center',
-              cursor: 'pointer'
+              cursor: 'pointer',
+              flexShrink: 0,
+              touchAction: 'manipulation'
             }}
           >
             <Share2 size={16} />
           </button>
         </div>
-      </div>
+      </header>
 
-      {/* ── Full-Bleed Restaurant Cover Banner ── */}
-      <div style={{
-        height: 150,
-        width: '100%',
-        position: 'relative',
-        background: restaurant?.onlineCover
-          ? `linear-gradient(rgba(0, 0, 0, 0.25), rgba(0, 0, 0, 0.65)), url(${restaurant.onlineCover}) center/cover no-repeat`
-          : 'linear-gradient(135deg, #0f172a 0%, #1e293b 50%, #334155 100%)',
-        display: 'flex',
-        alignItems: 'flex-start',
-        padding: '16px'
-      }}>
-        {/* Subtle decorative culinary watermark when no cover */}
-        {!restaurant?.onlineCover && (
+      {/* ── Main Centered Column ── */}
+      <div style={{ maxWidth: 680, margin: '0 auto', padding: '14px 16px 0' }}>
+        {/* Custom restaurant cover only when actually uploaded */}
+        {restaurant?.onlineCover && (
           <div style={{
-            position: 'absolute',
-            right: 20,
-            bottom: 12,
-            opacity: 0.15,
-            fontSize: 72,
-            userSelect: 'none',
-            pointerEvents: 'none'
+            height: 120,
+            borderRadius: 14,
+            overflow: 'hidden',
+            marginBottom: 14,
+            border: '1px solid var(--border)'
           }}>
-            🍕
+            <img
+              src={restaurant.onlineCover}
+              alt={`${restaurant.name} cover`}
+              style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+            />
           </div>
         )}
-      </div>
 
-      {/* ── Main Container ── */}
-      <div style={{ maxWidth: 680, margin: '0 auto', padding: '0 16px' }}>
-
-        {/* ── Overlapping Restaurant Information Card ── */}
-        <div className="swiggy-rest-card" style={{ marginTop: -48, marginBottom: 16 }}>
-          {/* Top Line: Name & Rating */}
-          <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
-            <div style={{ minWidth: 0, flex: 1 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <h1 style={{
-                  fontSize: '19px',
-                  fontWeight: 800,
-                  color: 'var(--color-label)',
-                  margin: 0,
-                  lineHeight: 1.2
-                }}>
-                  {restaurant?.name || 'Restaurant'}
-                </h1>
-                <span style={{
-                  fontSize: '11px',
-                  fontWeight: 700,
-                  padding: '2px 8px',
-                  borderRadius: '12px',
-                  background: 'rgba(22, 163, 74, 0.14)',
-                  color: '#16a34a',
-                  border: '1px solid rgba(22, 163, 74, 0.3)',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 4
-                }}>
-                  <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#16a34a' }} />
-                  Open
-                </span>
-              </div>
-
-              {/* Cuisines & Cost For Two */}
-              <div style={{
-                fontSize: '13px',
-                color: 'var(--color-label-secondary)',
-                marginTop: 4,
-                lineHeight: 1.4
-              }}>
-                {restaurant?.onlineDescription || 'Delicious Meals, Snacks & Refreshments'}
-                {restaurant?.costForTwo && ` • ₹${restaurant.costForTwo} for two`}
-              </div>
-            </div>
-
-            {/* Optional restaurant rating if explicitly configured */}
-            {restaurant?.rating && (
-              <div style={{
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-                padding: '6px 10px',
-                borderRadius: '12px',
-                background: 'var(--color-bg-secondary)',
-                border: '1px solid var(--color-separator-opaque)',
-                boxShadow: 'var(--shadow-xs)',
-                flexShrink: 0
-              }}>
-                <div style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 4,
-                  fontSize: '13px',
-                  fontWeight: 800,
-                  color: '#15803d'
-                }}>
-                  <Star size={13} fill="#15803d" stroke="#15803d" />
-                  <span>{restaurant.rating}</span>
-                </div>
-                {restaurant?.ratingCount && (
-                  <div style={{
-                    fontSize: '10px',
-                    color: 'var(--color-label-tertiary)',
-                    fontWeight: 600,
-                    marginTop: 2
-                  }}>
-                    {restaurant.ratingCount}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-
-          {/* Stepper / Timeline: Outlet & Delivery Timeline */}
-          <div style={{
-            marginTop: 14,
-            paddingTop: 12,
-            borderTop: '1px dashed var(--color-separator-opaque)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 8,
-            fontSize: '12.5px'
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <div style={{
-                width: 8,
-                height: 8,
-                borderRadius: '50%',
-                background: 'var(--color-accent)',
-                flexShrink: 0
-              }} />
-              <div style={{ color: 'var(--color-label)', fontWeight: 600 }}>
-                Outlet <span style={{ fontWeight: 400, color: 'var(--color-label-secondary)' }}>• {restaurant?.address || 'Main Branch'}</span>
-              </div>
-            </div>
-
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <div style={{
-                width: 8,
-                height: 8,
-                borderRadius: '50%',
-                background: '#f59e0b',
-                flexShrink: 0
-              }} />
-              <div style={{ color: 'var(--color-label)', fontWeight: 600 }}>
-                {restaurant?.estimatedDeliveryTime || '30-40 mins'}
-                <span style={{ fontWeight: 400, color: 'var(--color-label-secondary)' }}>
-                  {' '}• {orderType === 'delivery' 
-                    ? (parseFloat(deliveryFee) === 0 ? 'Free Delivery' : `${formatCurrency(deliveryFee, currency)} delivery fee`) 
-                    : 'Self Pickup ready in 15-20 mins'}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          {/* Table lock badge if scanned via table QR */}
+        {/* Single Concise Mode + Delivery Info Strip */}
+        <div style={{ marginBottom: 14 }}>
           {tableId ? (
             <div style={{
-              marginTop: 14,
-              background: 'var(--color-green-light)',
-              color: 'var(--color-green)',
-              padding: '8px 12px',
-              borderRadius: 'var(--radius-md)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 6,
+              background: 'var(--status-success-tint)',
+              color: 'var(--success)',
+              padding: '10px 14px',
+              borderRadius: 12,
+              textAlign: 'center',
               fontWeight: 700,
-              fontSize: '13px',
-              border: '1px solid var(--color-green-opaque)'
+              fontSize: 13.5
             }}>
-              🍽️ Table {tableName || tableId} · Dine-In Service
+              Table {tableName || tableId} · Dine-In Order
             </div>
           ) : (
-            /* Clear Delivery / Pickup Switcher */
-            <div style={{
-              marginTop: 14,
-              display: 'grid',
-              gridTemplateColumns: '1fr 1fr',
-              gap: 8,
-              background: 'var(--color-bg-secondary)',
-              padding: 4,
-              borderRadius: '12px',
-              border: '1px solid var(--color-separator-opaque)'
-            }}>
+            <div ref={modeSegmentedRef} className="oo-mode-segmented">
+              <SlidingTabPill containerRef={modeSegmentedRef} activeKey={orderType} />
               <button
                 type="button"
                 id="online-type-delivery"
+                data-tab-key="delivery"
+                data-tab-active={orderType === 'delivery'}
                 onClick={() => setOrderType('delivery')}
-                style={{
-                  padding: '8px 12px',
-                  borderRadius: '9px',
-                  border: 'none',
-                  background: orderType === 'delivery' ? 'var(--color-bg-elevated)' : 'transparent',
-                  color: orderType === 'delivery' ? 'var(--color-label)' : 'var(--color-label-secondary)',
-                  fontWeight: orderType === 'delivery' ? 800 : 500,
-                  fontSize: '13px',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 6,
-                  boxShadow: orderType === 'delivery' ? '0 2px 6px rgba(0,0,0,0.08)' : 'none',
-                  transition: 'all 0.15s ease'
-                }}
+                className={`oo-mode-tab ${orderType === 'delivery' ? 'active' : ''}`}
               >
-                🛵 Delivery
+                <Truck size={15} />
+                <span>Delivery</span>
               </button>
               <button
                 type="button"
                 id="online-type-takeaway"
+                data-tab-key="takeaway"
+                data-tab-active={orderType === 'takeaway'}
                 onClick={() => setOrderType('takeaway')}
-                style={{
-                  padding: '8px 12px',
-                  borderRadius: '9px',
-                  border: 'none',
-                  background: orderType === 'takeaway' ? 'var(--color-bg-elevated)' : 'transparent',
-                  color: orderType === 'takeaway' ? 'var(--color-label)' : 'var(--color-label-secondary)',
-                  fontWeight: orderType === 'takeaway' ? 800 : 500,
-                  fontSize: '13px',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 6,
-                  boxShadow: orderType === 'takeaway' ? '0 2px 6px rgba(0,0,0,0.08)' : 'none',
-                  transition: 'all 0.15s ease'
-                }}
+                className={`oo-mode-tab ${orderType === 'takeaway' ? 'active' : ''}`}
               >
-                🛍️ Takeaway
+                <ShoppingBag size={15} />
+                <span>Takeaway</span>
               </button>
             </div>
           )}
 
-          {/* Promotional Offer Ribbon */}
-          {restaurant?.onlineOfferActive && restaurant?.onlineOfferText && (
-            <div style={{
-              marginTop: 12,
-              background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.15), rgba(59, 130, 246, 0.12))',
-              border: '1px solid rgba(16, 185, 129, 0.3)',
-              borderRadius: '10px',
-              padding: '8px 12px',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 8,
-              color: 'var(--color-accent)',
-              fontSize: '12px',
-              fontWeight: 700
-            }}>
-              <Sparkles size={14} style={{ flexShrink: 0 }} />
-              <span>{restaurant.onlineOfferText}</span>
-            </div>
-          )}
-
-          {/* Paused Banner if restaurant paused online ordering */}
-          {restaurant?.onlineOrderingPaused && (
-            <div style={{
-              marginTop: 12,
-              background: 'rgba(239, 68, 68, 0.12)',
-              border: '1px solid rgba(239, 68, 68, 0.3)',
-              borderRadius: '10px',
-              padding: '8px 12px',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 8,
-              color: '#ef4444',
-              fontSize: '12px',
-              fontWeight: 700
-            }}>
-              <AlertCircle size={15} style={{ flexShrink: 0 }} />
-              <span>Online ordering is currently paused by the restaurant. You can browse the menu.</span>
+          {/* Concise 1-line delivery / promo notice */}
+          {(orderType === 'delivery' || restaurant?.onlineOfferActive || restaurant?.onlineOrderingPaused) && (
+            <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 6 }}>
+              {orderType === 'delivery' && (
+                <div style={{ fontSize: 12.5, color: 'var(--text-3)', paddingLeft: 2 }}>
+                  {parseFloat(deliveryFee) === 0
+                    ? 'Free delivery on this order'
+                    : `${formatCurrency(deliveryFee, currency)} delivery fee${parseFloat(restaurant?.freeDeliveryAbove) > 0 ? ` · Free over ${formatCurrency(restaurant.freeDeliveryAbove, currency)}` : ''}`}
+                </div>
+              )}
+              {restaurant?.onlineOfferActive && restaurant?.onlineOfferText && (
+                <div style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  color: 'var(--accent-text)',
+                  background: 'var(--accent-primary-tint)',
+                  borderRadius: 10,
+                  padding: '8px 12px',
+                  fontSize: 12.5,
+                  fontWeight: 600
+                }}>
+                  <Sparkles size={14} style={{ flexShrink: 0 }} />
+                  <span>{restaurant.onlineOfferText}</span>
+                </div>
+              )}
+              {restaurant?.onlineOrderingPaused && (
+                <div style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  color: 'var(--danger)',
+                  background: 'var(--status-danger-tint)',
+                  borderRadius: 10,
+                  padding: '8px 12px',
+                  fontSize: 12.5,
+                  fontWeight: 600
+                }}>
+                  <AlertCircle size={15} style={{ flexShrink: 0 }} />
+                  <span>Ordering is currently paused. You can browse the menu.</span>
+                </div>
+              )}
             </div>
           )}
         </div>
 
-        {/* ── Search Bar & Dietary Filter Pills ── */}
+        {/* ── Sticky Search + Single Horizontal Filter Strip ── */}
         <div style={{
           position: 'sticky',
-          top: 56,
+          top: 59,
           zIndex: 35,
-          background: 'transparent',
-          padding: '8px 0',
-          marginBottom: 16
+          background: 'var(--bg)',
+          paddingTop: 8,
+          paddingBottom: 10,
+          marginBottom: 8
         }}>
-          {/* Swiggy Rounded Pill Search Bar */}
-          <div className="swiggy-search-pill" style={{ marginBottom: 10 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1 }}>
-              <Search size={16} style={{ color: 'var(--color-label-tertiary)', flexShrink: 0 }} />
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
+            <div className="swiggy-search-pill">
+              <Search size={16} style={{ color: 'var(--text-3)', flexShrink: 0 }} />
               <input
                 type="text"
-                placeholder="Search for dishes..."
+                className="oo-bare-input"
+                placeholder="Search dishes..."
                 value={searchQuery}
                 onChange={e => setSearchQuery(e.target.value)}
-                style={{
-                  width: '100%',
-                  background: 'transparent',
-                  border: 'none',
-                  outline: 'none',
-                  fontSize: '13px',
-                  color: 'var(--color-label)',
-                  padding: 0
-                }}
               />
+              {searchQuery && (
+                <button
+                  type="button"
+                  aria-label="Clear search"
+                  onClick={() => setSearchQuery('')}
+                  style={{
+                    background: 'var(--surface-2)',
+                    border: 'none',
+                    borderRadius: '50%',
+                    width: 24,
+                    height: 24,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    color: 'var(--text-2)',
+                    cursor: 'pointer',
+                    flexShrink: 0
+                  }}
+                >
+                  <X size={13} />
+                </button>
+              )}
             </div>
-            {searchQuery && (
+
+            {categories.length > 1 && (
               <button
                 type="button"
-                onClick={() => setSearchQuery('')}
+                aria-label="Browse categories"
+                onClick={() => setShowMenuDrawer(true)}
                 style={{
-                  background: 'none',
-                  border: 'none',
-                  color: 'var(--color-label-tertiary)',
+                  height: 44,
+                  padding: '0 14px',
+                  borderRadius: 12,
+                  border: '1px solid var(--border-strong)',
+                  background: 'var(--surface)',
+                  color: 'var(--text)',
+                  fontSize: 13,
+                  fontWeight: 600,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
                   cursor: 'pointer',
-                  padding: 4
+                  flexShrink: 0,
+                  touchAction: 'manipulation'
                 }}
               >
-                <X size={15} />
+                <ListFilter size={15} />
+                <span>Menu</span>
               </button>
             )}
           </div>
 
-          {/* Dietary Filter Switches Row: [🟢 Veg] [🔺 Non-Veg] [⭐ Bestseller] */}
-          <div style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 8,
-            overflowX: 'auto',
-            scrollbarWidth: 'none',
-            WebkitOverflowScrolling: 'touch',
-            paddingBottom: 4
-          }}>
-            {/* Veg Switch */}
+          {/* Single Clean Horizontal Touch Filter + Category Strip */}
+          <div
+            className="no-scrollbar touch-scroll-x"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              overflowX: 'auto',
+              touchAction: 'pan-x pan-y',
+              scrollbarWidth: 'none',
+              WebkitOverflowScrolling: 'touch',
+              paddingBottom: 2
+            }}
+          >
             <button
               type="button"
               className={`swiggy-filter-btn ${vegOnly ? 'active' : ''}`}
@@ -1644,11 +1542,10 @@ export default function OnlineOrderPage() {
                 if (!vegOnly) setNonVegOnly(false);
               }}
             >
-              <span className="food-badge-veg" style={{ width: 12, height: 12 }} />
+              <span className="food-badge-veg" style={{ width: 11, height: 11 }} />
               <span>Veg</span>
             </button>
 
-            {/* Non-Veg Switch */}
             <button
               type="button"
               className={`swiggy-filter-btn ${nonVegOnly ? 'active' : ''}`}
@@ -1657,21 +1554,36 @@ export default function OnlineOrderPage() {
                 if (!nonVegOnly) setVegOnly(false);
               }}
             >
-              <span className="food-badge-nonveg" style={{ width: 12, height: 12 }} />
+              <span className="food-badge-nonveg" style={{ width: 11, height: 11 }} />
               <span>Non-Veg</span>
             </button>
 
-            {/* Bestseller Filter */}
-            <button
-              type="button"
-              className={`swiggy-filter-btn ${bestsellerOnly ? 'active' : ''}`}
-              onClick={() => setBestsellerOnly(b => !b)}
-            >
-              <Star size={12} fill={bestsellerOnly ? 'currentColor' : '#f59e0b'} stroke="#f59e0b" />
-              <span>Bestseller</span>
-            </button>
+            {hasAnyBestsellers && (
+              <button
+                type="button"
+                className={`swiggy-filter-btn ${bestsellerOnly ? 'active' : ''}`}
+                onClick={() => setBestsellerOnly(b => !b)}
+              >
+                <Star size={12} fill={bestsellerOnly ? 'currentColor' : '#f59e0b'} stroke="#f59e0b" />
+                <span>Bestseller</span>
+              </button>
+            )}
 
-            {/* Clear All Filters button when any filter active */}
+            {!searchQuery && categories.length > 1 && (
+              <span style={{ width: 1, height: 20, background: 'var(--border)', flexShrink: 0 }} />
+            )}
+
+            {!searchQuery && categories.length > 1 && categories.map(c => (
+              <button
+                key={c.id}
+                type="button"
+                className="swiggy-filter-btn"
+                onClick={() => scrollToCategory(c.id)}
+              >
+                {c.name}
+              </button>
+            ))}
+
             {(vegOnly || nonVegOnly || bestsellerOnly || searchQuery) && (
               <button
                 type="button"
@@ -1684,77 +1596,40 @@ export default function OnlineOrderPage() {
                 style={{
                   background: 'none',
                   border: 'none',
-                  color: 'var(--color-accent)',
-                  fontSize: '12px',
+                  color: 'var(--accent-text)',
+                  fontSize: 13,
                   fontWeight: 600,
                   cursor: 'pointer',
-                  padding: '4px 8px',
-                  whiteSpace: 'nowrap'
+                  padding: '0 8px',
+                  minHeight: 38,
+                  whiteSpace: 'nowrap',
+                  flexShrink: 0
                 }}
               >
                 Reset
               </button>
             )}
           </div>
-
-          {/* Quick Category Jump Pills */}
-          {!searchQuery && categories.length > 1 && (
-            <div style={{
-              display: 'flex',
-              gap: 8,
-              overflowX: 'auto',
-              scrollbarWidth: 'none',
-              WebkitOverflowScrolling: 'touch',
-              paddingTop: 6,
-              paddingBottom: 2
-            }}>
-              {categories.map(c => {
-                return (
-                  <button
-                    key={c.id}
-                    type="button"
-                    onClick={() => scrollToCategory(c.id)}
-                    style={{
-                      flexShrink: 0,
-                      padding: '4px 10px',
-                      borderRadius: '16px',
-                      border: '1px solid var(--color-separator-opaque)',
-                      background: 'var(--color-bg-elevated)',
-                      color: 'var(--color-label-secondary)',
-                      fontSize: '11.5px',
-                      fontWeight: 600,
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 4
-                    }}
-                  >
-                    <span>{c.emoji || '🍽️'}</span>
-                    <span>{c.name}</span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
         </div>
 
-        {/* ── Grouped Category Sections with Accordion ── */}
+        {/* ── Flat Clean Menu Sections ── */}
         {groupedCategories.length === 0 ? (
           <div style={{
             textAlign: 'center',
-            padding: '48px 16px',
-            background: 'var(--color-bg-elevated)',
-            borderRadius: '16px',
-            border: '1px solid var(--color-separator-opaque)'
+            padding: '44px 16px',
+            background: 'var(--surface)',
+            borderRadius: 14,
+            border: '1px solid var(--border)',
+            marginTop: 8
           }}>
-            <div style={{ fontSize: 36, marginBottom: 8 }}>🔍</div>
-            <div style={{ fontWeight: 800, fontSize: '16px', color: 'var(--color-label)' }}>No dishes found</div>
-            <p style={{ fontSize: '13px', color: 'var(--color-label-secondary)', margin: '6px 0 16px 0' }}>
-              {searchQuery ? `No menu items match "${searchQuery}".` : 'Try relaxing the filters to see more dishes.'}
+            <div style={{ fontWeight: 700, fontSize: 16, color: 'var(--text)' }}>No dishes found</div>
+            <p style={{ fontSize: 13.5, color: 'var(--text-2)', margin: '6px 0 16px 0' }}>
+              {searchQuery ? `No menu items match "${searchQuery}".` : 'Try clearing filters to see more dishes.'}
             </p>
             <button
               type="button"
               className="btn btn-secondary btn-sm"
+              style={{ minHeight: 40, padding: '0 16px' }}
               onClick={() => {
                 setSearchQuery('');
                 setVegOnly(false);
@@ -1769,115 +1644,124 @@ export default function OnlineOrderPage() {
           groupedCategories.map(cat => {
             const isCollapsed = Boolean(collapsedCats[cat.id]);
             return (
-              <section 
-                key={cat.id} 
+              <section
+                key={cat.id}
                 id={`swiggy-cat-section-${cat.id}`}
                 style={{
-                  background: 'var(--color-bg-elevated)',
-                  borderRadius: '18px',
-                  border: '1px solid var(--color-separator-opaque)',
-                  padding: '16px 18px',
-                  marginBottom: 16,
-                  boxShadow: 'var(--shadow-xs)',
-                  animation: 'fadeIn 0.2s ease-out'
+                  marginBottom: 20,
+                  paddingTop: 4,
+                  scrollMarginTop: 158
                 }}
               >
-                {/* Category Header with Item Count & Chevron */}
-                <div 
+                <button
+                  type="button"
                   onClick={() => setCollapsedCats(prev => ({ ...prev, [cat.id]: !prev[cat.id] }))}
                   style={{
+                    width: '100%',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
+                    background: 'none',
+                    border: 'none',
+                    borderBottom: '1px solid var(--border)',
+                    padding: '10px 2px',
                     cursor: 'pointer',
-                    userSelect: 'none',
-                    paddingBottom: isCollapsed ? 0 : 12,
-                    borderBottom: isCollapsed ? 'none' : '1px solid var(--color-separator-opaque)'
+                    textAlign: 'left'
                   }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <span style={{ fontSize: '18px' }}>{cat.emoji || '🍽️'}</span>
-                    <h2 style={{
-                      fontSize: '17px',
-                      fontWeight: 800,
-                      color: 'var(--color-label)',
-                      margin: 0
-                    }}>
-                      {cat.name} ({cat.items.length})
-                    </h2>
-                  </div>
-
-                  <div style={{ color: 'var(--color-label-secondary)', padding: 4 }}>
+                  <h2 style={{
+                    fontSize: 16,
+                    fontWeight: 700,
+                    color: 'var(--text)',
+                    margin: 0
+                  }}>
+                    {cat.name} <span style={{ color: 'var(--text-3)', fontWeight: 500, fontSize: 14 }}>({cat.items.length})</span>
+                  </h2>
+                  <span style={{ color: 'var(--text-3)', display: 'inline-flex', alignItems: 'center' }}>
                     {isCollapsed ? <ChevronDown size={18} /> : <ChevronUp size={18} />}
-                  </div>
-                </div>
+                  </span>
+                </button>
 
-                {/* Dish Rows */}
                 {!isCollapsed && (
                   <div>
                     {cat.items.map(item => {
                       const isVeg = isVegetarianItem(item);
                       const isBestseller = Boolean(
-                        item.isBestseller || 
-                        item.bestseller || 
-                        item.featured || 
-                        item.recommended || 
+                        item.isBestseller ||
+                        item.bestseller ||
+                        item.featured ||
+                        item.recommended ||
                         item.isSpecial ||
                         (Array.isArray(restaurant?.manualBestsellerItemIds) && restaurant.manualBestsellerItemIds.includes(item.id)) ||
                         (restaurant?.autoDetectBestsellers !== false && Array.isArray(restaurant?.autoBestsellerItemIds) && restaurant.autoBestsellerItemIds.includes(item.id))
                       );
-                      const cartItem = cart.find(c => c.menuItemId === item.id || c.id === item.id);
+                      const matchingCartItems = cart.filter(c => (c.menuItemId || c.id) === item.id);
+                      const totalItemQty = matchingCartItems.reduce((sum, c) => sum + c.qty, 0);
                       const isExpanded = Boolean(expandedDescriptions[item.id]);
                       const hasDesc = Boolean(item.description?.trim());
-                      const isLongDesc = hasDesc && item.description.length > 75;
+                      const isLongDesc = hasDesc && item.description.length > 80;
+                      const hasModifiers = Boolean(item.modifierGroups && item.modifierGroups.length > 0);
 
                       const handleItemTap = () => {
-                        if (item.modifierGroups && item.modifierGroups.length > 0) {
+                        if (hasModifiers) {
                           setActiveModifierItem(item);
                         } else {
                           addToCart(item);
                         }
                       };
 
+                      const handleIncrement = () => {
+                        if (hasModifiers) {
+                          setActiveModifierItem(item);
+                        } else if (matchingCartItems[0]) {
+                          updateQty(matchingCartItems[0].id, matchingCartItems[0].qty + 1);
+                        }
+                      };
+
+                      const handleDecrement = () => {
+                        const target = matchingCartItems[matchingCartItems.length - 1];
+                        if (target) {
+                          updateQty(target.id, target.qty - 1);
+                        }
+                      };
+
                       return (
                         <div key={item.id} className="swiggy-dish-row">
-                          {/* Left Column: Details */}
-                          <div style={{ flex: 1, minWidth: 0, paddingRight: 6 }}>
-                            {/* FSSAI Badge & Bestseller Tag */}
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
+                          {/* Left Details */}
+                          <div style={{ flex: 1, minWidth: 0, paddingRight: 4 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 5 }}>
                               <span className={isVeg ? 'food-badge-veg' : 'food-badge-nonveg'} />
                               {isBestseller && (
                                 <span style={{
-                                  fontSize: '11px',
-                                  fontWeight: 700,
-                                  color: '#d97706',
+                                  fontSize: 11,
+                                  fontWeight: 600,
+                                  color: 'var(--warning)',
                                   display: 'inline-flex',
                                   alignItems: 'center',
-                                  gap: 2
+                                  gap: 3
                                 }}>
-                                  <Star size={10} fill="#d97706" stroke="#d97706" /> Bestseller
+                                  <Star size={10} fill="currentColor" stroke="currentColor" /> Bestseller
                                 </span>
                               )}
                             </div>
 
-                            {/* Dish Title */}
                             <div style={{
-                              fontWeight: 800,
-                              fontSize: '15px',
-                              color: 'var(--color-label)',
+                              fontWeight: 600,
+                              fontSize: 15.5,
+                              color: 'var(--text)',
                               lineHeight: 1.3
                             }}>
                               {item.name}
                             </div>
 
-                            {/* Price */}
                             <div style={{
                               marginTop: 4,
-                              fontWeight: 800,
-                              fontSize: '14.5px',
-                              color: 'var(--color-label)'
+                              fontWeight: 700,
+                              fontSize: 14.5,
+                              color: 'var(--text)',
+                              fontVariantNumeric: 'tabular-nums'
                             }}>
-                              {item.modifierGroups?.length > 0 && parseFloat(item.price) === 0 ? (
+                              {hasModifiers && parseFloat(item.price) === 0 ? (
                                 (() => {
                                   const allPrices = item.modifierGroups.flatMap(g => g.options?.map(o => o.priceAdd) || []).filter(p => p > 0);
                                   const minPrice = allPrices.length > 0 ? Math.min(...allPrices) : 0;
@@ -1888,17 +1772,16 @@ export default function OnlineOrderPage() {
                               )}
                             </div>
 
-                            {/* Description with More/Less Toggle */}
                             {hasDesc && (
                               <div style={{
-                                fontSize: '12px',
-                                color: 'var(--color-label-secondary)',
+                                fontSize: 12.5,
+                                color: 'var(--text-3)',
                                 marginTop: 6,
-                                lineHeight: 1.4
+                                lineHeight: 1.45
                               }}>
                                 <span>
-                                  {isLongDesc && !isExpanded 
-                                    ? `${item.description.slice(0, 75)}...` 
+                                  {isLongDesc && !isExpanded
+                                    ? `${item.description.slice(0, 80)}...`
                                     : item.description}
                                 </span>
                                 {isLongDesc && (
@@ -1912,9 +1795,9 @@ export default function OnlineOrderPage() {
                                       background: 'none',
                                       border: 'none',
                                       padding: '0 0 0 4px',
-                                      color: 'var(--color-label)',
-                                      fontWeight: 700,
-                                      fontSize: '11.5px',
+                                      color: 'var(--text-2)',
+                                      fontWeight: 600,
+                                      fontSize: 12,
                                       cursor: 'pointer'
                                     }}
                                   >
@@ -1925,17 +1808,16 @@ export default function OnlineOrderPage() {
                             )}
                           </div>
 
-                          {/* Right Column: Photo & Overlapping ADD button */}
+                          {/* Right Photo + Touch Action Control */}
                           <div style={{
-                            width: 118,
+                            width: 112,
                             display: 'flex',
                             flexDirection: 'column',
                             alignItems: 'center',
                             flexShrink: 0,
                             position: 'relative',
-                            paddingBottom: 16
+                            paddingBottom: 18
                           }}>
-                            {/* Food Photo */}
                             {(item.imageUrl || item.image) ? (
                               <img
                                 src={item.imageUrl || item.image}
@@ -1947,16 +1829,15 @@ export default function OnlineOrderPage() {
                                   }
                                 }}
                                 style={{
-                                  width: 118,
-                                  height: 96,
+                                  width: 112,
+                                  height: 92,
                                   objectFit: 'cover',
-                                  borderRadius: '14px',
-                                  border: '1px solid var(--color-separator-opaque)'
+                                  borderRadius: 12,
+                                  border: '1px solid var(--border)'
                                 }}
                               />
                             ) : null}
 
-                            {/* Fallback box if no photo */}
                             {(() => {
                               const visuals = getItemVisuals(item);
                               return (
@@ -1964,23 +1845,22 @@ export default function OnlineOrderPage() {
                                   className="dish-monogram-badge"
                                   data-palette={visuals.palette}
                                   style={{
-                                    width: 118,
-                                    height: 96,
-                                    borderRadius: '14px',
+                                    width: 112,
+                                    height: 92,
+                                    borderRadius: 12,
                                     background: visuals.bg,
                                     border: `1px solid ${visuals.border}`,
                                     display: (item.imageUrl || item.image) ? 'none' : 'flex',
                                     alignItems: 'center',
-                                    justifyContent: 'center',
-                                    boxShadow: `0 4px 14px ${visuals.glow}`
+                                    justifyContent: 'center'
                                   }}
                                 >
                                   <span
                                     className="dish-monogram-text"
                                     style={{
                                       color: visuals.color,
-                                      fontSize: 26,
-                                      fontWeight: 800,
+                                      fontSize: 24,
+                                      fontWeight: 700,
                                       letterSpacing: '-0.02em',
                                       lineHeight: 1
                                     }}
@@ -1991,7 +1871,6 @@ export default function OnlineOrderPage() {
                               );
                             })()}
 
-                            {/* Overlapping Floating Button */}
                             <div style={{
                               position: 'absolute',
                               bottom: 0,
@@ -1999,42 +1878,24 @@ export default function OnlineOrderPage() {
                               transform: 'translateX(-50%)',
                               zIndex: 10
                             }}>
-                              {cartItem ? (
+                              {totalItemQty > 0 ? (
                                 <div className="swiggy-stepper">
                                   <button
                                     type="button"
                                     aria-label="Decrease quantity"
-                                    onClick={() => updateQty(cartItem.id, cartItem.qty - 1)}
-                                    style={{
-                                      background: 'none',
-                                      border: 'none',
-                                      color: '#ffffff',
-                                      cursor: 'pointer',
-                                      padding: '4px 6px',
-                                      display: 'flex',
-                                      alignItems: 'center'
-                                    }}
+                                    onClick={handleDecrement}
                                   >
-                                    <Minus size={13} strokeWidth={3} />
+                                    <Minus size={14} strokeWidth={2.5} />
                                   </button>
-                                  <span style={{ fontSize: '13px', fontWeight: 800, minWidth: 16, textAlign: 'center' }}>
-                                    {cartItem.qty}
+                                  <span style={{ fontSize: 14, fontWeight: 700, minWidth: 18, textAlign: 'center' }}>
+                                    {totalItemQty}
                                   </span>
                                   <button
                                     type="button"
                                     aria-label="Increase quantity"
-                                    onClick={() => updateQty(cartItem.id, cartItem.qty + 1)}
-                                    style={{
-                                      background: 'none',
-                                      border: 'none',
-                                      color: '#ffffff',
-                                      cursor: 'pointer',
-                                      padding: '4px 6px',
-                                      display: 'flex',
-                                      alignItems: 'center'
-                                    }}
+                                    onClick={handleIncrement}
                                   >
-                                    <Plus size={13} strokeWidth={3} />
+                                    <Plus size={14} strokeWidth={2.5} />
                                   </button>
                                 </div>
                               ) : (
@@ -2044,18 +1905,17 @@ export default function OnlineOrderPage() {
                                   className="swiggy-add-btn"
                                   onClick={handleItemTap}
                                 >
-                                  ADD <Plus size={13} strokeWidth={3} style={{ marginLeft: 3 }} />
+                                  <Plus size={14} strokeWidth={2.5} /> Add
                                 </button>
                               )}
                             </div>
 
-                            {/* Customizable note */}
-                            {item.modifierGroups?.length > 0 && (
+                            {hasModifiers && (
                               <div style={{
-                                fontSize: '10px',
-                                color: 'var(--color-label-tertiary)',
+                                fontSize: 10.5,
+                                color: 'var(--text-3)',
                                 marginTop: 14,
-                                fontWeight: 600,
+                                fontWeight: 500,
                                 textAlign: 'center'
                               }}>
                                 Customisable
@@ -2071,69 +1931,54 @@ export default function OnlineOrderPage() {
             );
           })
         )}
-
       </div>
 
-      {/* ── Floating Black [ 🍽️ MENU ] Quick-Jump Button ── */}
-      <button
-        type="button"
-        className="swiggy-floating-menu-btn"
-        style={{
-          bottom: cart.length > 0 ? 82 : 'max(20px, env(safe-area-inset-bottom, 20px))'
-        }}
-        onClick={() => setShowMenuDrawer(true)}
-      >
-        <Utensils size={15} />
-        <span>MENU</span>
-      </button>
-
-      {/* ── Category Quick-Sheet Drawer ── */}
+      {/* ── Category Quick-Jump Bottom Sheet ── */}
       {showMenuDrawer && (
-        <div 
+        <div
           style={{
             position: 'fixed',
             inset: 0,
             zIndex: 1000,
-            background: 'rgba(0,0,0,0.5)',
-            backdropFilter: 'blur(4px)',
+            background: 'var(--scrim)',
             display: 'flex',
             alignItems: 'flex-end',
             justifyContent: 'center'
           }}
           onClick={() => setShowMenuDrawer(false)}
         >
-          <div 
+          <div
             style={{
               width: '100%',
               maxWidth: 520,
-              background: 'var(--color-bg-elevated)',
-              borderTopLeftRadius: '24px',
-              borderTopRightRadius: '24px',
-              padding: '20px',
-              maxHeight: '75vh',
-              overflowY: 'auto',
-              boxShadow: 'var(--shadow-xl)',
-              animation: 'slide-up 0.2s ease-out'
+              background: 'var(--surface)',
+              borderTopLeftRadius: 20,
+              borderTopRightRadius: 20,
+              borderTop: '1px solid var(--border)',
+              padding: '18px 16px max(20px, env(safe-area-inset-bottom, 20px))',
+              maxHeight: '72vh',
+              overflowY: 'auto'
             }}
             onClick={e => e.stopPropagation()}
           >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
-              <div style={{ fontSize: '17px', fontWeight: 800, color: 'var(--color-label)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
+              <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--text)' }}>
                 Menu Categories
               </div>
               <button
                 type="button"
+                aria-label="Close categories"
                 onClick={() => setShowMenuDrawer(false)}
                 style={{
-                  background: 'var(--color-bg-secondary)',
+                  background: 'var(--surface-2)',
                   border: 'none',
                   borderRadius: '50%',
-                  width: 32,
-                  height: 32,
-                  display: 'flex',
+                  width: 36,
+                  height: 36,
+                  display: 'inline-flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  color: 'var(--color-label)',
+                  color: 'var(--text)',
                   cursor: 'pointer'
                 }}
               >
@@ -2144,6 +1989,7 @@ export default function OnlineOrderPage() {
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
               {categories.map(c => {
                 const count = (c.items || []).filter(i => i.available !== false).length;
+                if (count === 0) return null;
                 return (
                   <button
                     key={c.id}
@@ -2153,22 +1999,21 @@ export default function OnlineOrderPage() {
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'space-between',
-                      padding: '12px 14px',
-                      borderRadius: '12px',
-                      border: '1px solid var(--color-separator-opaque)',
-                      background: 'var(--color-bg)',
-                      color: 'var(--color-label)',
-                      fontSize: '14px',
+                      minHeight: 44,
+                      padding: '10px 14px',
+                      borderRadius: 12,
+                      border: '1px solid var(--border)',
+                      background: 'var(--bg)',
+                      color: 'var(--text)',
+                      fontSize: 14,
                       fontWeight: 600,
                       cursor: 'pointer',
-                      textAlign: 'left'
+                      textAlign: 'left',
+                      touchAction: 'manipulation'
                     }}
                   >
-                    <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <span>{c.emoji || '🍽️'}</span>
-                      <span>{c.name}</span>
-                    </span>
-                    <span style={{ fontSize: '12px', color: 'var(--color-label-tertiary)', fontWeight: 700 }}>
+                    <span>{c.name}</span>
+                    <span style={{ fontSize: 12.5, color: 'var(--text-3)', fontWeight: 600 }}>
                       {count}
                     </span>
                   </button>
@@ -2179,69 +2024,93 @@ export default function OnlineOrderPage() {
         </div>
       )}
 
-      {/* Floating cart bar for menu browsing with Safe Area Inset */}
+      {/* Docked Cart Checkout Bar */}
       {cart.length > 0 && step === 'menu' && (
-        <div 
-          onClick={() => setStep('checkout')}
+        <div
           style={{
             position: 'fixed',
-            bottom: 'max(16px, env(safe-area-inset-bottom, 16px))',
-            left: '50%',
-            transform: 'translateX(-50%)',
-            width: 'calc(100% - 32px)',
-            maxWidth: '648px',
-            background: 'var(--color-accent)',
-            color: 'var(--color-on-dark)',
-            padding: '16px 22px',
-            minHeight: 52,
-            borderRadius: 'var(--radius-xl)',
-            boxShadow: '0 8px 24px rgba(0,0,0,0.22)',
+            bottom: 'max(14px, env(safe-area-inset-bottom, 14px))',
+            left: 0,
+            right: 0,
+            padding: '0 16px',
             display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            cursor: 'pointer',
-            zIndex: 990,
-            fontWeight: 'var(--weight-bold)',
-            fontSize: 'var(--text-subhead)',
-            animation: 'slide-up 0.2s ease-out',
-            touchAction: 'manipulation'
+            justifyContent: 'center',
+            pointerEvents: 'none',
+            zIndex: 990
           }}
         >
-          <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            🛒 View Order ({cartCount} {cartCount === 1 ? 'item' : 'items'})
-          </span>
-          <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            {formatCurrency(subtotal, currency)} →
-          </span>
+          <button
+            type="button"
+            id="online-checkout-bar-btn"
+            onClick={() => setStep('checkout')}
+            style={{
+              pointerEvents: 'auto',
+              width: '100%',
+              maxWidth: 648,
+              background: 'var(--accent)',
+              color: 'var(--on-accent)',
+              padding: '0 18px',
+              minHeight: 52,
+              borderRadius: 14,
+              border: 'none',
+              boxShadow: '0 8px 24px rgba(0,0,0,0.2)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              cursor: 'pointer',
+              fontWeight: 700,
+              fontSize: 14.5,
+              touchAction: 'manipulation'
+            }}
+          >
+            <span>{cartCount} {cartCount === 1 ? 'item' : 'items'} · {formatCurrency(subtotal, currency)}</span>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              Checkout <ArrowRight size={16} />
+            </span>
+          </button>
         </div>
       )}
 
-      {/* Floating tracker banner when active order exists but in menu browsing mode */}
+      {/* Floating tracker pill when returning to menu while an order is active */}
       {activeOrderId && activeOrder && viewMode === 'menu' && (
-        <div 
-          onClick={() => setViewMode('tracker')}
+        <div
           style={{
             position: 'fixed',
-            bottom: 'var(--space-4)',
-            left: '50%',
-            transform: 'translateX(-50%)',
-            background: 'var(--color-accent)',
-            color: 'var(--color-on-dark)',
-            padding: '12px 24px',
-            borderRadius: 'var(--radius-full)',
-            boxShadow: 'var(--shadow-lg)',
+            bottom: cart.length > 0 ? 78 : 'max(16px, env(safe-area-inset-bottom, 16px))',
+            left: 0,
+            right: 0,
+            padding: '0 16px',
             display: 'flex',
-            alignItems: 'center',
-            gap: 10,
-            cursor: 'pointer',
-            zIndex: 9999,
-            fontWeight: 'var(--weight-bold)',
-            fontSize: 'var(--text-subhead)',
-            animation: 'pulse-glow 2s infinite',
-            whiteSpace: 'nowrap'
+            justifyContent: 'center',
+            pointerEvents: 'none',
+            zIndex: 995
           }}
         >
-          <span>🍳 View Live Order Status ({activeOrder.status})</span>
+          <button
+            type="button"
+            onClick={() => setViewMode('tracker')}
+            style={{
+              pointerEvents: 'auto',
+              background: 'var(--surface)',
+              color: 'var(--text)',
+              border: '1px solid var(--border-strong)',
+              padding: '0 18px',
+              minHeight: 42,
+              borderRadius: 999,
+              boxShadow: '0 4px 16px rgba(0,0,0,0.16)',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 8,
+              cursor: 'pointer',
+              fontWeight: 600,
+              fontSize: 13,
+              whiteSpace: 'nowrap',
+              touchAction: 'manipulation'
+            }}
+          >
+            <span style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--accent)' }} />
+            <span>Track Order ({activeOrder.status})</span>
+          </button>
         </div>
       )}
 

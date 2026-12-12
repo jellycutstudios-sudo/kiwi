@@ -259,6 +259,7 @@ export default function ActiveOrdersModal({
   const [inlineTool, setInlineTool] = useState(null); // null | 'discount' | 'tip' | 'split'
   const [inlineDiscMode, setInlineDiscMode] = useState('percent');
   const [inlineDiscInput, setInlineDiscInput] = useState('');
+  const [inlineTipMode, setInlineTipMode] = useState('fixed');
   const [inlineTipInput, setInlineTipInput] = useState('');
   const [splitSubMode, setSplitSubMode] = useState('mixed'); // 'mixed' | 'equal'
   const [splitActiveLeg, setSplitActiveLeg] = useState('cash'); // 'cash' | 'upi' | 'card'
@@ -1616,8 +1617,8 @@ export default function ActiveOrdersModal({
                                       fontWeight: 750,
                                       padding: '2px 8px',
                                       borderRadius: 6,
-                                      background: 'rgba(2, 132, 199, 0.14)',
-                                      color: '#0284c7',
+                                      background: 'var(--card-pay-bg, rgba(2, 132, 199, 0.14))',
+                                      color: 'var(--card-pay-color, #0369a1)',
                                       display: 'inline-flex',
                                       alignItems: 'center',
                                       gap: 3,
@@ -1634,7 +1635,7 @@ export default function ActiveOrdersModal({
                                         <button
                                           type="button"
                                           onClick={() => handleAdvanceStatus(selectedOrder, 'preparing', 'Order accepted & sent to kitchen ✓')}
-                                          style={{ height: 42, padding: '0 12px', borderRadius: 10, background: 'rgba(139, 92, 246, 0.14)', border: '1px solid rgba(139, 92, 246, 0.3)', color: '#7c3aed', fontSize: 13, fontWeight: 750, display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer', touchAction: 'manipulation' }}
+                                          style={{ height: 42, padding: '0 12px', borderRadius: 10, background: 'var(--upi-bg, rgba(139, 92, 246, 0.14))', border: '1px solid var(--upi-border, rgba(139, 92, 246, 0.3))', color: 'var(--upi-color, #6d28d9)', fontSize: 13, fontWeight: 750, display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer', touchAction: 'manipulation' }}
                                         >
                                           <Check size={14} strokeWidth={2.5} /> Accept
                                         </button>
@@ -1649,7 +1650,7 @@ export default function ActiveOrdersModal({
                                               handleAdvanceStatus(selectedOrder, 'ready', 'Order marked Ready ✓');
                                             }
                                           }}
-                                          style={{ height: 42, padding: '0 12px', borderRadius: 10, background: 'rgba(16, 185, 129, 0.12)', border: '1px solid rgba(16, 185, 129, 0.3)', color: '#059669', fontSize: 13, fontWeight: 750, display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer', touchAction: 'manipulation' }}
+                                          style={{ height: 42, padding: '0 12px', borderRadius: 10, background: 'rgba(16, 185, 129, 0.14)', border: '1px solid rgba(16, 185, 129, 0.32)', color: 'var(--success, #059669)', fontSize: 13, fontWeight: 750, display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer', touchAction: 'manipulation' }}
                                         >
                                           <Bell size={14} /> Ready
                                         </button>
@@ -1657,7 +1658,7 @@ export default function ActiveOrdersModal({
                                         <button
                                           type="button"
                                           onClick={() => handleAdvanceStatus(selectedOrder, 'served', 'Order marked Served ✓')}
-                                          style={{ height: 42, padding: '0 12px', borderRadius: 10, background: 'rgba(16, 185, 129, 0.12)', border: '1px solid rgba(16, 185, 129, 0.3)', color: '#059669', fontSize: 13, fontWeight: 750, display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer', touchAction: 'manipulation' }}
+                                          style={{ height: 42, padding: '0 12px', borderRadius: 10, background: 'rgba(16, 185, 129, 0.14)', border: '1px solid rgba(16, 185, 129, 0.32)', color: 'var(--success, #059669)', fontSize: 13, fontWeight: 750, display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer', touchAction: 'manipulation' }}
                                         >
                                           <ChefHat size={14} /> Served
                                         </button>
@@ -2011,42 +2012,107 @@ export default function ActiveOrdersModal({
                                   )}
 
                                   {/* 2. DEDICATED TOUCH TIP PANEL */}
-                                  {inlineTool === 'tip' && (
+                                  {inlineTool === 'tip' && (() => {
+                                    const orderTipBase = Math.max(0, (Number(selectedOrder.total) || 0) - (Number(selectedOrder.tipAmount) || 0)) || (Number(selectedOrder.subtotal) || 0);
+                                    return (
                                     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 6 }}>
-                                        {[20, 50, 100, 200].map(tipVal => {
-                                          const active = Math.abs((Number(selectedOrder.tipAmount) || 0) - tipVal) < 0.01;
-                                          return (
+                                      <div style={{ display: 'grid', gridTemplateColumns: 'auto repeat(4, minmax(0, 1fr))', gap: 6 }}>
+                                        <div style={{ display: 'inline-flex', background: 'var(--color-fill)', borderRadius: 9, padding: 2 }}>
+                                          {['fixed', 'percent'].map(mode => (
                                             <button
-                                              key={tipVal}
+                                              key={mode}
                                               type="button"
                                               onClick={() => {
-                                                setInlineTipInput(String(tipVal));
-                                                handleApplyOrderAdjustment(selectedOrder, { nextTipAmount: tipVal });
+                                                setInlineTipMode(mode);
+                                                setInlineTipInput('');
                                               }}
                                               style={{
-                                                height: 40,
-                                                borderRadius: 9,
-                                                border: active ? '1.5px solid #0284c7' : '1px solid var(--border-default)',
-                                                background: active ? 'rgba(2, 132, 199, 0.14)' : 'var(--color-fill)',
-                                                color: active ? '#0284c7' : 'var(--color-label)',
+                                                height: 36,
+                                                minWidth: 36,
+                                                padding: '0 10px',
+                                                borderRadius: 7,
+                                                border: 'none',
                                                 fontSize: 13,
                                                 fontWeight: 800,
                                                 cursor: 'pointer',
+                                                background: inlineTipMode === mode ? '#0284c7' : 'transparent',
+                                                color: inlineTipMode === mode ? '#fff' : 'var(--color-label-secondary)',
                                                 touchAction: 'manipulation',
                                               }}
                                             >
-                                              +{currency}{tipVal}
+                                              {mode === 'percent' ? '%' : currency}
                                             </button>
-                                          );
-                                        })}
+                                          ))}
+                                        </div>
+                                        {inlineTipMode === 'percent' ? (
+                                          [5, 10, 15, 20].map(pct => {
+                                            const computedTip = Math.round(orderTipBase * pct) / 100;
+                                            const active = orderTipBase > 0 && Math.abs((Number(selectedOrder.tipAmount) || 0) - computedTip) < 0.01 && computedTip > 0;
+                                            return (
+                                              <button
+                                                key={pct}
+                                                type="button"
+                                                onClick={() => {
+                                                  setInlineTipInput(String(pct));
+                                                  handleApplyOrderAdjustment(selectedOrder, { nextTipAmount: computedTip });
+                                                }}
+                                                style={{
+                                                  height: 40,
+                                                  borderRadius: 9,
+                                                  border: active ? '1.5px solid var(--card-pay-color, #0284c7)' : '1px solid var(--border-default)',
+                                                  background: active ? 'var(--card-pay-bg, rgba(2, 132, 199, 0.14))' : 'var(--color-fill)',
+                                                  color: active ? 'var(--card-pay-color, #0284c7)' : 'var(--color-label)',
+                                                  fontSize: 12.5,
+                                                  fontWeight: 800,
+                                                  cursor: 'pointer',
+                                                  display: 'flex',
+                                                  flexDirection: 'column',
+                                                  alignItems: 'center',
+                                                  justifyContent: 'center',
+                                                  lineHeight: 1.05,
+                                                  touchAction: 'manipulation',
+                                                }}
+                                              >
+                                                <span>{pct}%</span>
+                                                <span style={{ fontSize: 10, opacity: 0.8 }}>{formatCurrency(computedTip, currency).replace(/\.00$/, '')}</span>
+                                              </button>
+                                            );
+                                          })
+                                        ) : (
+                                          [20, 50, 100, 200].map(tipVal => {
+                                            const active = Math.abs((Number(selectedOrder.tipAmount) || 0) - tipVal) < 0.01;
+                                            return (
+                                              <button
+                                                key={tipVal}
+                                                type="button"
+                                                onClick={() => {
+                                                  setInlineTipInput(String(tipVal));
+                                                  handleApplyOrderAdjustment(selectedOrder, { nextTipAmount: tipVal });
+                                                }}
+                                                style={{
+                                                  height: 40,
+                                                  borderRadius: 9,
+                                                  border: active ? '1.5px solid var(--card-pay-color, #0284c7)' : '1px solid var(--border-default)',
+                                                  background: active ? 'var(--card-pay-bg, rgba(2, 132, 199, 0.14))' : 'var(--color-fill)',
+                                                  color: active ? 'var(--card-pay-color, #0284c7)' : 'var(--color-label)',
+                                                  fontSize: 13,
+                                                  fontWeight: 800,
+                                                  cursor: 'pointer',
+                                                  touchAction: 'manipulation',
+                                                }}
+                                              >
+                                                +{currency}{tipVal}
+                                              </button>
+                                            );
+                                          })
+                                        )}
                                       </div>
                                       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                                         <input
                                           type="number"
                                           min="0"
                                           step="any"
-                                          placeholder={`Custom Tip (${currency})`}
+                                          placeholder={inlineTipMode === 'percent' ? 'Custom Tip (%)' : `Custom Tip (${currency})`}
                                           value={inlineTipInput}
                                           onChange={e => setInlineTipInput(e.target.value)}
                                           style={{
@@ -2063,7 +2129,13 @@ export default function ActiveOrdersModal({
                                         />
                                         <button
                                           type="button"
-                                          onClick={() => handleApplyOrderAdjustment(selectedOrder, { nextTipAmount: Math.max(0, parseFloat(inlineTipInput) || 0) })}
+                                          onClick={() => {
+                                            const rawVal = Math.max(0, parseFloat(inlineTipInput) || 0);
+                                            const nextTip = inlineTipMode === 'percent'
+                                              ? Math.round(orderTipBase * rawVal) / 100
+                                              : rawVal;
+                                            handleApplyOrderAdjustment(selectedOrder, { nextTipAmount: nextTip });
+                                          }}
                                           style={{
                                             height: 42,
                                             padding: '0 16px',
@@ -2104,7 +2176,8 @@ export default function ActiveOrdersModal({
                                         )}
                                       </div>
                                     </div>
-                                  )}
+                                    );
+                                  })()}
 
                                   {/* 3. TOUCH-FRIENDLY SPLIT PAYMENT PANEL */}
                                   {inlineTool === 'split' && splitSubMode === 'mixed' && (
@@ -2113,8 +2186,8 @@ export default function ActiveOrdersModal({
                                       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8 }}>
                                         {[
                                           { key: 'cash', label: 'Cash', val: splitCashInput, setter: setSplitCashInput, color: '#10b981', bg: 'rgba(16, 185, 129, 0.12)' },
-                                          { key: 'upi', label: 'UPI', val: splitUpiInput, setter: setSplitUpiInput, color: '#7c3aed', bg: 'rgba(139, 92, 246, 0.12)' },
-                                          { key: 'card', label: 'Card', val: splitCardInput, setter: setSplitCardInput, color: '#0284c7', bg: 'rgba(2, 132, 199, 0.12)' },
+                                          { key: 'upi', label: 'UPI', val: splitUpiInput, setter: setSplitUpiInput, color: 'var(--upi-color, #6d28d9)', bg: 'var(--upi-bg, rgba(139, 92, 246, 0.12))' },
+                                          { key: 'card', label: 'Card', val: splitCardInput, setter: setSplitCardInput, color: 'var(--card-pay-color, #0369a1)', bg: 'var(--card-pay-bg, rgba(2, 132, 199, 0.12))' },
                                         ].map(leg => {
                                           const isFocusedLeg = splitActiveLeg === leg.key;
                                           return (
@@ -2370,8 +2443,8 @@ export default function ActiveOrdersModal({
                                             <div style={{ display: 'inline-flex', gap: 4 }}>
                                               {[
                                                 { key: 'cash', label: 'Cash', color: '#10b981' },
-                                                { key: 'upi', label: 'UPI', color: '#7c3aed' },
-                                                { key: 'card', label: 'Card', color: '#0284c7' },
+                                                { key: 'upi', label: 'UPI', color: 'var(--upi-color, #6d28d9)' },
+                                                { key: 'card', label: 'Card', color: 'var(--card-pay-color, #0369a1)' },
                                               ].map(pm => {
                                                 const active = share.method === pm.key;
                                                 return (
@@ -2575,9 +2648,9 @@ export default function ActiveOrdersModal({
                                       justifyContent: 'center',
                                       gap: 5,
                                       cursor: 'pointer',
-                                      background: 'rgba(139, 92, 246, 0.14)',
-                                      border: '1px solid rgba(139, 92, 246, 0.28)',
-                                      color: '#7c3aed',
+                                      background: 'var(--upi-bg, rgba(139, 92, 246, 0.14))',
+                                      border: '1px solid var(--upi-border, rgba(139, 92, 246, 0.28))',
+                                      color: 'var(--upi-color, #6d28d9)',
                                       whiteSpace: 'nowrap',
                                       touchAction: 'manipulation'
                                     }}
@@ -2603,9 +2676,9 @@ export default function ActiveOrdersModal({
                                       justifyContent: 'center',
                                       gap: 5,
                                       cursor: 'pointer',
-                                      background: 'rgba(2, 132, 199, 0.14)',
-                                      border: '1px solid rgba(2, 132, 199, 0.28)',
-                                      color: '#0284c7',
+                                      background: 'var(--card-pay-bg, rgba(2, 132, 199, 0.14))',
+                                      border: '1px solid var(--card-pay-border, rgba(2, 132, 199, 0.28))',
+                                      color: 'var(--card-pay-color, #0369a1)',
                                       whiteSpace: 'nowrap',
                                       touchAction: 'manipulation'
                                     }}
@@ -2658,9 +2731,9 @@ export default function ActiveOrdersModal({
                                       justifyContent: 'center',
                                       gap: 5,
                                       cursor: 'pointer',
-                                      background: inlineTool === 'split' ? 'rgba(2, 132, 199, 0.14)' : 'var(--color-fill)',
-                                      border: inlineTool === 'split' ? '1px solid rgba(2, 132, 199, 0.35)' : '1px solid var(--border-default)',
-                                      color: inlineTool === 'split' ? '#0284c7' : 'var(--color-label)',
+                                      background: inlineTool === 'split' ? 'var(--card-pay-bg, rgba(2, 132, 199, 0.14))' : 'var(--color-fill)',
+                                      border: inlineTool === 'split' ? '1px solid var(--card-pay-border, rgba(2, 132, 199, 0.35))' : '1px solid var(--border-default)',
+                                      color: inlineTool === 'split' ? 'var(--card-pay-color, #0369a1)' : 'var(--color-label)',
                                       whiteSpace: 'nowrap',
                                       touchAction: 'manipulation'
                                     }}
@@ -2988,9 +3061,9 @@ export default function ActiveOrdersModal({
                                             height: 40,
                                             padding: '0 10px',
                                             borderRadius: 9,
-                                            background: 'rgba(139, 92, 246, 0.14)',
-                                            border: '1px solid rgba(139, 92, 246, 0.28)',
-                                            color: '#7c3aed',
+                                            background: 'var(--upi-bg, rgba(139, 92, 246, 0.14))',
+                                            border: '1px solid var(--upi-border, rgba(139, 92, 246, 0.28))',
+                                            color: 'var(--upi-color, #6d28d9)',
                                             fontSize: 12,
                                             fontWeight: 750,
                                             display: 'inline-flex',
@@ -3016,9 +3089,9 @@ export default function ActiveOrdersModal({
                                             height: 40,
                                             padding: '0 10px',
                                             borderRadius: 9,
-                                            background: 'rgba(2, 132, 199, 0.14)',
-                                            border: '1px solid rgba(2, 132, 199, 0.28)',
-                                            color: '#0284c7',
+                                            background: 'var(--card-pay-bg, rgba(2, 132, 199, 0.14))',
+                                            border: '1px solid var(--card-pay-border, rgba(2, 132, 199, 0.28))',
+                                            color: 'var(--card-pay-color, #0369a1)',
                                             fontSize: 12,
                                             fontWeight: 750,
                                             display: 'inline-flex',
@@ -3557,9 +3630,9 @@ export default function ActiveOrdersModal({
                                       height: 58,
                                       padding: '6px 4px',
                                       borderRadius: 12,
-                                      background: 'rgba(139, 92, 246, 0.14)',
-                                      border: '1px solid rgba(139, 92, 246, 0.25)',
-                                      color: '#7c3aed',
+                                      background: 'var(--upi-bg, rgba(139, 92, 246, 0.14))',
+                                      border: '1px solid var(--upi-border, rgba(139, 92, 246, 0.25))',
+                                      color: 'var(--upi-color, #6d28d9)',
                                       display: 'flex',
                                       flexDirection: 'column',
                                       alignItems: 'center',
@@ -3585,9 +3658,9 @@ export default function ActiveOrdersModal({
                                       height: 58,
                                       padding: '6px 4px',
                                       borderRadius: 12,
-                                      background: 'rgba(2, 132, 199, 0.14)',
-                                      border: '1px solid rgba(2, 132, 199, 0.25)',
-                                      color: '#0284c7',
+                                      background: 'var(--card-pay-bg, rgba(2, 132, 199, 0.14))',
+                                      border: '1px solid var(--card-pay-border, rgba(2, 132, 199, 0.25))',
+                                      color: 'var(--card-pay-color, #0369a1)',
                                       display: 'flex',
                                       flexDirection: 'column',
                                       alignItems: 'center',
@@ -3883,8 +3956,8 @@ export default function ActiveOrdersModal({
                                   fontWeight: 750,
                                   padding: '2px 8px',
                                   borderRadius: 6,
-                                  background: 'rgba(2, 132, 199, 0.14)',
-                                  color: '#0284c7',
+                                  background: 'var(--card-pay-bg, rgba(2, 132, 199, 0.14))',
+                                  color: 'var(--card-pay-color, #0369a1)',
                                   display: 'inline-flex',
                                   alignItems: 'center',
                                   gap: 3,

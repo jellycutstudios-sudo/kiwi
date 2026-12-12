@@ -114,6 +114,7 @@ const SETTLED_OVERRIDE_TTL_MS = 48 * 60 * 60 * 1000;
 const isOrderSettledPaid = (order) => {
   if (!order) return false;
   if (order.paid === true || order.isComplimentary === true || order.isPrivateSale === true || order.autoArchived === true) return true;
+  if (order.paid === false) return false;
   const pm = String(order.paymentMethod || '').toLowerCase().trim();
   return Boolean(pm && pm !== 'unpaid' && !pm.includes('unpaid'));
 };
@@ -2668,9 +2669,9 @@ export const useOrderStore = create((set, get) => ({
       const existingOverride = get().settledOrderOverrides?.[orderId];
       const wasAlreadyPaid =
         existingOrder?.paid === true ||
-        (existingOrder?.paymentMethod && existingOrder?.paymentMethod !== 'unpaid') ||
+        (existingOrder?.paid !== false && Boolean(existingOrder?.paymentMethod) && existingOrder?.paymentMethod !== 'unpaid') ||
         existingOverride?.paid === true ||
-        (existingOverride?.paymentMethod && existingOverride?.paymentMethod !== 'unpaid');
+        (existingOverride?.paid !== false && Boolean(existingOverride?.paymentMethod) && existingOverride?.paymentMethod !== 'unpaid');
       const activeShift = useShiftStore.getState().activeShift;
       if (activeShift?.id && !wasAlreadyPaid) {
         useShiftStore.getState().applySaleToActiveShift({

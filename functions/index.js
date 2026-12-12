@@ -9,17 +9,26 @@ function writePublicOrderTracking(trackingRef, order) {
     name: String(item?.name || 'Item').slice(0, 120),
     qty: Number.isFinite(Number(item?.qty)) ? Number(item.qty) : 1,
     price: Number.isFinite(Number(item?.price)) ? Number(item.price) : 0,
+    modifierTotal: Number.isFinite(Number(item?.modifierTotal)) ? Number(item.modifierTotal) : 0,
     selectedModifiers: (Array.isArray(item?.selectedModifiers) ? item.selectedModifiers : [])
       .map((modifier) => ({ name: String(modifier?.name || '').slice(0, 80) }))
       .filter((modifier) => modifier.name)
       .slice(0, 30),
   }));
 
+  const safeNum = (v, fallback = 0) => (Number.isFinite(Number(v)) ? Number(v) : fallback);
+  const subtotal = safeNum(order.subtotal, 0);
+
   return trackingRef.set({
     status: String(order.status || 'pending'),
     orderType: String(order.orderType || order.type || 'dine-in'),
     tableName: order.tableName ? String(order.tableName).slice(0, 80) : null,
-    subtotal: Number.isFinite(Number(order.subtotal)) ? Number(order.subtotal) : 0,
+    subtotal,
+    discountAmount: safeNum(order.discountAmount ?? order.promoDiscount, 0),
+    deliveryFee: safeNum(order.deliveryFee, 0),
+    taxTotal: safeNum(order.taxTotal ?? order.taxAmount, 0),
+    total: safeNum(order.total, subtotal),
+    paid: Boolean(order.paid),
     items: safeItems,
     updatedAt: admin.firestore.FieldValue.serverTimestamp(),
   });
