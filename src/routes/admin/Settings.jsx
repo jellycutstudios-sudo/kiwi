@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useAuthStore } from '../../stores/authStore';
 import { useMenuStore } from '../../stores/menuStore';
-import { doc, updateDoc, setDoc, getDoc, deleteField, collection, query, where, getDocs, limit, onSnapshot } from 'firebase/firestore';
+import { doc, updateDoc, setDoc, getDoc, deleteField, collection, query, where, getDocs, limit, onSnapshot, writeBatch, serverTimestamp } from 'firebase/firestore';
 import { db, functions } from '../../firebase';
 import { httpsCallable } from 'firebase/functions';
 import { CURRENCY_OPTIONS } from '../../utils/formatCurrency';
@@ -30,6 +30,9 @@ import { useOfflineQueueStore } from '../../stores/offlineQueueStore';
 import { useSandboxStore } from '../../stores/sandboxStore';
 import { useOrderStore } from '../../stores/orderStore';
 import { useTableStore } from '../../stores/tableStore';
+import { useShiftStore } from '../../stores/shiftStore';
+import { useExpenseStore } from '../../stores/expenseStore';
+import { getTodayKey } from '../../utils/timezoneUtils';
 import { saveLocalGroqApiKey } from '../../services/groqService';
 import { TERMINAL_PROVIDERS, getTerminalAdapter } from '../../services/terminal';
 import { sendWhatsAppTestMessage } from '../../services/whatsappService';
@@ -152,6 +155,11 @@ export default function Settings() {
   const sandboxOrdersByRest = useSandboxStore(s => s.ordersByRestaurant);
   const sandboxCount = (sandboxOrdersByRest[restaurant?.id] || []).length;
   const isSuperAdmin = staffDoc?.role === 'super_admin';
+  const isOwnerOrAdmin = ['admin', 'owner', 'super_admin'].includes(staffDoc?.role || '');
+  const [showFreshStartModal, setShowFreshStartModal] = useState(false);
+  const [freshStartConfirmText, setFreshStartConfirmText] = useState('');
+  const [freshStartClearExpenses, setFreshStartClearExpenses] = useState(true);
+  const [freshStartBusy, setFreshStartBusy] = useState(false);
   const effectiveType = restaurant?.businessType || restaurant?.accountType || 'restaurant';
   const isBillOnlyPlan = effectiveType === 'bill_only';
   const isLockedPlan = isBillOnlyPlan && !isSuperAdmin;
@@ -1485,6 +1493,45 @@ export default function Settings() {
                   </button>
                 </div>
               </div>
+
+              {/* Owner-Only Fresh Start (Clear Test Transactions) */}
+              {isOwnerOrAdmin && (
+                <div
+                  className="card card-padded"
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    flexWrap: 'wrap',
+                    gap: '12px',
+                    background: 'rgba(239, 68, 68, 0.04)',
+                    border: '1px solid rgba(239, 68, 68, 0.25)'
+                  }}
+                >
+                  <div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <h4 style={{ margin: 0, fontSize: '14px', fontWeight: 700, color: 'var(--color-red, #ef4444)' }}>
+                        Fresh Start (Clear Transactions)
+                      </h4>
+                      <span className="badge badge-red" style={{ fontSize: 10 }}>Admin Only</span>
+                    </div>
+                    <p style={{ margin: '2px 0 0', fontSize: '12px', color: 'var(--color-label-secondary)' }}>
+                      Clear test orders, shifts, void logs &amp; reset tokens to #1. Keeps Menu, Tables, Staff, Printers &amp; Inventory.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-danger btn-sm"
+                    onClick={() => {
+                      setFreshStartConfirmText('');
+                      setFreshStartClearExpenses(true);
+                      setShowFreshStartModal(true);
+                    }}
+                  >
+                    <Trash2 size={14} /> Reset Transactions...
+                  </button>
+                </div>
+              )}
 
               {/* Advanced Troubleshooting & Support Drawer (Collapsed by default) */}
               <div
@@ -5726,6 +5773,175 @@ export default function Settings() {
               </button>
               <button className="btn btn-primary" onClick={handleSavePrinter} type="button">
                 Save Printer
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Fresh Start (Clear Transactions) Modal */}
+      {showFreshStartModal && (
+        <div className="modal-overlay" style={{ zIndex: 1050 }} onClick={() => !freshStartBusy && setShowFreshStartModal(false)}>
+          <div className="modal" style={{ maxWidth: 460 }} onClick={e => e.stopPropagation()}>
+            <div className="modal-header">
+              <h2 className="modal-title" style={{ color: 'var(--color-red, #ef4444)', display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Trash2 size={18} /> Fresh Start (Clear Transactions)
+              </h2>
+              <button type="button" className="btn btn-secondary btn-icon" disabled={freshStartBusy} onClick={() => setShowFreshStartModal(false)}>
+                <X size={16} />
+              </button>
+            </div>
+            <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div style={{ padding: '12px 14px', borderRadius: 12, background: 'rgba(239, 68, 68, 0.08)', border: '1px solid rgba(239, 68, 68, 0.25)', fontSize: 13, lineHeight: 1.5 }}>
+                <strong style={{ color: 'var(--color-red, #ef4444)' }}>What resets to zero:</strong>
+                <div style={{ color: 'var(--color-label-secondary)', marginTop: 4 }}>
+                  Sales dashboard, Reports, Paid/Open/Void orders, Till drawer shifts, and QSR Token counter (#1). All tables become <strong>Free</strong>.
+                </div>
+                <div style={{ color: 'var(--color-label-secondary)', marginTop: 6 }}>
+                  <strong>Kept safe:</strong> Menu, Tables, Staff, Printers, Settings, Customers &amp; Inventory items.
+                </div>
+              </div>
+
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={freshStartClearExpenses}
+                  onChange={e => setFreshStartClearExpenses(e.target.checked)}
+                />
+                <span>Also clear Expenses log</span>
+              </label>
+
+              <div>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => {
+                    try {
+                      exportLocalStoreBackup(restaurant?.id);
+                      toast.success('Local backup downloaded!');
+                    } catch {
+                      toast.error('Backup export failed');
+                    }
+                  }}
+                >
+                  <Download size={14} /> Download Backup JSON First
+                </button>
+              </div>
+
+              <div>
+                <label className="form-label" style={{ display: 'block', marginBottom: 6, fontSize: 12, fontWeight: 700 }}>
+                  Type <strong>RESET</strong> to confirm
+                </label>
+                <input
+                  type="text"
+                  className="form-input"
+                  placeholder="RESET"
+                  value={freshStartConfirmText}
+                  onChange={e => setFreshStartConfirmText(e.target.value)}
+                  autoFocus
+                />
+              </div>
+            </div>
+            <div className="modal-footer">
+              <button type="button" className="btn btn-secondary" disabled={freshStartBusy} onClick={() => setShowFreshStartModal(false)}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-danger"
+                disabled={freshStartBusy || freshStartConfirmText.trim().toUpperCase() !== 'RESET'}
+                onClick={async () => {
+                  if (!restaurant?.id || freshStartConfirmText.trim().toUpperCase() !== 'RESET') return;
+                  setFreshStartBusy(true);
+                  try {
+                    const resetIso = new Date().toISOString();
+                    const restPatch = {
+                      transactionsResetAt: resetIso,
+                      ...(freshStartClearExpenses ? { expensesResetAt: resetIso } : {})
+                    };
+
+                    if (!restaurant?.localStorageOnly) {
+                      await useAuthStore.getState().ensureAnonymousAuth();
+                      const batch = writeBatch(db);
+                      batch.update(doc(db, 'restaurants', restaurant.id), restPatch);
+
+                      // Close open shifts so next shift starts fresh
+                      const openShiftsSnap = await getDocs(
+                        query(collection(db, 'restaurants', restaurant.id, 'shifts'), where('status', '==', 'open'), limit(50))
+                      );
+                      openShiftsSnap.forEach(s => {
+                        batch.update(s.ref, { status: 'closed', resetArchived: true, closedAt: serverTimestamp(), closedBy: staffDoc?.name || 'Admin (Fresh Start)' });
+                      });
+
+                      // Archive active orders so KDS/Orders screen is clean
+                      const activeOrdersSnap = await getDocs(
+                        query(collection(db, 'restaurants', restaurant.id, 'orders'), where('status', 'in', ['pending', 'preparing', 'ready', 'served']), limit(200))
+                      );
+                      activeOrdersSnap.forEach(o => {
+                        batch.update(o.ref, { status: 'cancelled', resetArchived: true, updatedAt: serverTimestamp() });
+                      });
+
+                      // Free occupied tables
+                      const tablesSnap = await getDocs(
+                        query(collection(db, 'restaurants', restaurant.id, 'tables'), where('status', '==', 'occupied'), limit(200))
+                      );
+                      tablesSnap.forEach(t => {
+                        batch.update(t.ref, { status: 'free', currentOrderId: null, activeOrderId: null });
+                      });
+
+                      // Reset today's token sequence
+                      const tKey = getTodayKey(restaurant);
+                      batch.set(doc(db, 'restaurants', restaurant.id, 'tokens', tKey), {
+                        latest: 0,
+                        currentServing: null,
+                        queue: [],
+                        resetAt: serverTimestamp()
+                      }, { merge: true });
+
+                      await batch.commit();
+                    }
+
+                    // Clear local state & caches
+                    useAuthStore.setState(s => ({
+                      restaurant: s.restaurant ? { ...s.restaurant, ...restPatch } : s.restaurant
+                    }));
+                    setSettings(prev => ({ ...prev, ...restPatch }));
+                    useOrderStore.setState({ activeOrders: [], settledOrderOverrides: {}, editingOrderId: null, items: [], tableId: null, tableName: null });
+                    useShiftStore.setState({ activeShift: null });
+                    useOfflineQueueStore.setState({ queue: [] });
+                    useSandboxStore.getState().clearSandbox(restaurant.id);
+                    if (freshStartClearExpenses) {
+                      useExpenseStore.setState({ expenses: [] });
+                    }
+                    useTableStore.setState(s => ({
+                      tables: (s.tables || []).map(t => ({ ...t, status: 'free', currentOrderId: null, activeOrderId: null }))
+                    }));
+
+                    if (typeof localStorage !== 'undefined') {
+                      const tKey = getTodayKey(restaurant);
+                      [
+                        'dineos_active_shift',
+                        `dineos_last_kept_float_${restaurant.id}`,
+                        'dineos_offline_order_queue',
+                        `dineos_cached_transactions_${restaurant.id}`,
+                        'dineos_settled_overrides_v1',
+                        `dineos_token_seq_${restaurant.id}_${tKey}`,
+                        ...(freshStartClearExpenses ? ['dineos_cached_expenses'] : [])
+                      ].forEach(k => { try { localStorage.removeItem(k); } catch {} });
+                    }
+
+                    toast.success('Fresh start complete! All transactions cleared.');
+                    setShowFreshStartModal(false);
+                    setFreshStartConfirmText('');
+                  } catch (err) {
+                    console.error('[Fresh Start] Failed:', err);
+                    toast.error('Reset failed: ' + (err?.message || 'Unknown error'));
+                  } finally {
+                    setFreshStartBusy(false);
+                  }
+                }}
+              >
+                {freshStartBusy ? 'Clearing...' : 'Clear & Restart Fresh'}
               </button>
             </div>
           </div>

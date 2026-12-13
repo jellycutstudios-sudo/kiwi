@@ -200,6 +200,32 @@ export function formatElapsedMinutes(totalMins) {
   return remHrs > 0 ? `${days}d ${remHrs}h` : `${days}d`;
 }
 
+export function getTransactionsResetMs(restaurant, field = 'transactionsResetAt') {
+  const raw = restaurant?.[field];
+  if (!raw) return 0;
+  if (typeof raw === 'number') return Number.isFinite(raw) ? raw : 0;
+  if (raw?.toDate) {
+    const ms = raw.toDate().getTime();
+    return Number.isFinite(ms) ? ms : 0;
+  }
+  if (typeof raw?.seconds === 'number') {
+    return raw.seconds * 1000;
+  }
+  const ms = new Date(raw).getTime();
+  return Number.isFinite(ms) ? ms : 0;
+}
+
+export function isAfterTransactionReset(record, restaurant, resetField = 'transactionsResetAt') {
+  if (!record) return false;
+  if (record.resetArchived) return false;
+  const resetMs = getTransactionsResetMs(restaurant, resetField);
+  if (!resetMs) return true;
+  const rawTs = record.createdAt || record.openedAt || record.date || record.timestamp || record.paidAt;
+  if (!rawTs) return true;
+  const recMs = getOrderTimestampMs(rawTs);
+  return !recMs || recMs >= resetMs;
+}
+
 function toLocalDateKey(d) {
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, '0');

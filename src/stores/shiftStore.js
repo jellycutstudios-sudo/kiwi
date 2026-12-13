@@ -4,6 +4,7 @@ import {
 } from 'firebase/firestore';
 import { db } from '../firebase';
 import { useAuthStore } from './authStore';
+import { isAfterTransactionReset } from '../utils/timezoneUtils';
 
 const getInitialShift = () => {
   if (typeof localStorage === 'undefined') return null;
@@ -141,10 +142,16 @@ export const useShiftStore = create((set, get) => ({
       limit(1)
     );
     return onSnapshot(q, snap => {
+      const latestRest = useAuthStore.getState().restaurant;
       if (!snap.empty) {
         const shiftDoc = { id: snap.docs[0].id, ...snap.docs[0].data() };
-        set({ activeShift: shiftDoc });
-        saveShiftLocally(shiftDoc);
+        if (isAfterTransactionReset(shiftDoc, latestRest)) {
+          set({ activeShift: shiftDoc });
+          saveShiftLocally(shiftDoc);
+        } else {
+          set({ activeShift: null });
+          saveShiftLocally(null);
+        }
       } else {
         set({ activeShift: null });
         saveShiftLocally(null);
@@ -172,16 +179,18 @@ export const useShiftStore = create((set, get) => ({
         limit(1)
       );
       const snap = await getDocs(q);
+      const latestRest = useAuthStore.getState().restaurant;
       if (!snap.empty) {
         const docData = { id: snap.docs[0].id, ...snap.docs[0].data() };
-        set({ activeShift: docData });
-        saveShiftLocally(docData);
-        return docData;
-      } else {
-        set({ activeShift: null });
-        saveShiftLocally(null);
-        return null;
+        if (isAfterTransactionReset(docData, latestRest)) {
+          set({ activeShift: docData });
+          saveShiftLocally(docData);
+          return docData;
+        }
       }
+      set({ activeShift: null });
+      saveShiftLocally(null);
+      return null;
     } catch (e) {
       console.warn("[ShiftStore] checkActiveShift error, falling back to local:", e?.message);
       return get().activeShift;

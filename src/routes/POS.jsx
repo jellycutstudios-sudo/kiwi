@@ -707,6 +707,7 @@ export default function POS() {
 
   const resetInlineCheckoutTools = () => {
     setActiveAddon(null);
+    setShowCustomerModal(false);
     setCustomTipPct('');
     setQuickPayMethod('cash');
     setCartSplitSubMode('mixed');
@@ -1067,6 +1068,8 @@ export default function POS() {
   const [tillTxReason, setTillTxReason] = useState('');
   const [closeCountedCash, setCloseCountedCash] = useState('');
   const [closeKeptFloat, setCloseKeptFloat] = useState('');
+  const [closeDepositCash, setCloseDepositCash] = useState('');
+  const [closeSplitTouched, setCloseSplitTouched] = useState(false);
   const [showDenomCounter, setShowDenomCounter] = useState(false);
   const [denominations, setDenominations] = useState({ 500: '', 200: '', 100: '', 50: '', 20: '', 10: '', coins: '' });
   const [zReportToShow, setZReportToShow] = useState(null);
@@ -1369,8 +1372,13 @@ export default function POS() {
       toast.error('No active shift found.');
       return;
     }
-    setClosingShift(true);
     const keptVal = Math.max(0, parseFloat(closeKeptFloat) || 0);
+    const depositVal = Math.max(0, parseFloat(closeDepositCash) || 0);
+    if (keptVal > parsedCounted + 0.01 || depositVal > parsedCounted + 0.01) {
+      toast.error('Keep in Drawer and Move to Safe / Bank cannot exceed Counted Cash.');
+      return;
+    }
+    setClosingShift(true);
     const res = await closeShift(
       restaurant.id,
       activeShift.id,
@@ -1386,6 +1394,8 @@ export default function POS() {
       setShowTillModal(false);
       setCloseCountedCash('');
       setCloseKeptFloat('');
+      setCloseDepositCash('');
+      setCloseSplitTouched(false);
       setDenominations({ 500: '', 200: '', 100: '', 50: '', 20: '', 10: '', coins: '' });
       setShowDenomCounter(false);
       setTillModalTab('summary');
@@ -2103,6 +2113,7 @@ export default function POS() {
         hapticTap('light');
         toast('Enter customer phone & address or tap Skip', { duration: 3500, icon: '🛵' });
         setPendingDeliveryAction(opts?.printBill ? 'kitchen-print' : 'kitchen');
+        setMobileCartOpen(true);
         setShowCustomerModal(true);
         return { needsDeliveryInfo: true };
       }
@@ -3602,23 +3613,57 @@ export default function POS() {
               </div>
             )}
 
-            {/* 1. Dine-In Table Pill (Always visible in Dine-In mode for 1-tap selection) */}
+            {/* 1. Dine-In Table Pill (1-tap selection + inline ✕ clear for draft orders) */}
             {orderType === 'dine-in' && modes.includes('table') && (
-              <button
-                type="button"
-                id="cart-table-pill-btn"
-                className={`cart-unified-chip cart-unified-chip--table ${tableName ? 'is-assigned' : (items.length > 0 ? 'is-empty' : '')}`}
-                onClick={() => {
-                  hapticTap('light');
-                  setTableSelAction('assign');
-                  setShowTableSel(true);
-                }}
-                title={tableName ? `Table ${tableName} — tap to change` : 'Tap to select a table'}
-              >
-                <span className={tableName ? 'cart-unified-table-num' : 'cart-unified-label'}>
-                  {tableName ? `Table ${tableName}` : 'Select Table'}
-                </span>
-              </button>
+              tableName && !editingOrderId ? (
+                <div
+                  className="cart-unified-chip cart-unified-chip--table is-assigned"
+                  title={`Table ${tableName} — tap to change or ✕ to remove`}
+                >
+                  <button
+                    type="button"
+                    id="cart-table-pill-btn"
+                    className="cart-unified-chip-main"
+                    onClick={() => {
+                      hapticTap('light');
+                      setTableSelAction('assign');
+                      setShowTableSel(true);
+                    }}
+                  >
+                    <span className="cart-unified-table-num">Table {tableName}</span>
+                  </button>
+                  <button
+                    type="button"
+                    id="cart-table-clear-btn"
+                    className="cart-unified-clear-btn"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      hapticTap('light');
+                      setTable(null, null);
+                    }}
+                    title="Remove selected table"
+                    aria-label="Remove selected table"
+                  >
+                    <X size={13} strokeWidth={2.4} />
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  id="cart-table-pill-btn"
+                  className={`cart-unified-chip cart-unified-chip--table ${tableName ? 'is-assigned' : (items.length > 0 ? 'is-empty' : '')}`}
+                  onClick={() => {
+                    hapticTap('light');
+                    setTableSelAction('assign');
+                    setShowTableSel(true);
+                  }}
+                  title={tableName ? `Table ${tableName} — tap to change` : 'Tap to select a table'}
+                >
+                  <span className={tableName ? 'cart-unified-table-num' : 'cart-unified-label'}>
+                    {tableName ? `Table ${tableName}` : 'Select Table'}
+                  </span>
+                </button>
+              )
             )}
 
             {/* 2b. Conditional Server / Waiter Pill (Only in Dine-In when >=2 active servers or already assigned) */}
@@ -3686,14 +3731,18 @@ export default function POS() {
               </div>
             )}
 
-            {/* 3. Customer Pill (Dynamic & Never Truncated / Broken) */}
+            {/* 3. Customer Pill (Dynamic & Inline Editor Toggle — Zero Popup) */}
             {(customer || customerName || customerPhone) ? (
               <div
-                className="cart-unified-chip cart-unified-chip--customer is-assigned"
+                className={`cart-unified-chip cart-unified-chip--customer is-assigned ${showCustomerModal ? 'is-drawer-open' : ''}`}
                 onClick={() => {
                   hapticTap('light');
-                  setModalInitialPhone(customer?.phone || customerPhone || '');
-                  setShowCustomerModal(true);
+                  if (showCustomerModal) {
+                    setShowCustomerModal(false);
+                  } else {
+                    setModalInitialPhone(customer?.phone || customerPhone || '');
+                    setShowCustomerModal(true);
+                  }
                 }}
                 title="Edit customer details"
               >
@@ -3730,19 +3779,21 @@ export default function POS() {
             ) : (
               <button
                 type="button"
-                className={`cart-unified-chip cart-unified-chip--customer is-empty ${orderType === 'dine-in' ? 'is-icon-only' : ''}`}
+                className={`cart-unified-chip cart-unified-chip--customer is-empty ${showCustomerModal ? 'is-drawer-open' : ''}`}
                 style={{
-                  marginLeft: orderType === 'dine-in' ? 'auto' : 0,
-                  marginRight: orderType === 'dine-in' ? 0 : 'auto',
                   minWidth: 42,
                   height: 42,
-                  padding: orderType === 'dine-in' ? undefined : '0 12px',
+                  padding: '0 11px',
                   gap: 6,
                 }}
                 onClick={() => {
                   hapticTap('light');
-                  setModalInitialPhone('');
-                  setShowCustomerModal(true);
+                  if (showCustomerModal) {
+                    setShowCustomerModal(false);
+                  } else {
+                    setModalInitialPhone('');
+                    setShowCustomerModal(true);
+                  }
                 }}
                 title={orderType === 'delivery' ? 'Add delivery customer & address' : 'Attach customer for loyalty & receipts'}
                 aria-label="Add customer"
@@ -3752,14 +3803,31 @@ export default function POS() {
                     <MapPin size={15} className="cart-unified-icon" style={{ color: '#f59e0b' }} />
                     <span className="cart-unified-label" style={{ color: '#f59e0b', fontWeight: 750 }}>Delivery Info</span>
                   </>
-                ) : orderType === 'takeaway' ? (
+                ) : (
                   <>
                     <UserPlus size={15} className="cart-unified-icon" />
                     <span className="cart-unified-label">Customer</span>
                   </>
-                ) : (
-                  <UserPlus size={16} className="cart-unified-icon" />
                 )}
+              </button>
+            )}
+
+            {/* 3b. Quick 1-Tap Held Orders Pill (Visible only when parked orders exist) */}
+            {heldOrders?.length > 0 && (
+              <button
+                type="button"
+                id="cart-header-held-btn"
+                className="cart-unified-held-btn"
+                onClick={() => {
+                  hapticTap('light');
+                  setShowHeldOrdersModal(true);
+                }}
+                title={`Resume ${heldOrders.length} held order${heldOrders.length > 1 ? 's' : ''}`}
+                aria-label={`Open held orders (${heldOrders.length})`}
+                style={{ flexShrink: 0, height: 42, padding: '0 10px', borderRadius: 11 }}
+              >
+                <PauseCircle size={14} />
+                <span>Held ({heldOrders.length})</span>
               </button>
             )}
 
@@ -3924,6 +3992,61 @@ export default function POS() {
               </div>
             )}
           </div>
+
+          {/* Inline Customer & Loyalty Panel (No Modal Overlay) */}
+          {showCustomerModal && (
+            <CustomerModal
+              inline
+              orderType={orderType}
+              isOpen={showCustomerModal}
+              onClose={() => {
+                if (orderType === 'delivery') setDeliveryInfoSkipped(true);
+                setShowCustomerModal(false);
+                setPendingDeliveryAction(null);
+                setModalInitialPhone('');
+              }}
+              initialPhone={modalInitialPhone || custSearch || ''}
+              restaurant={restaurant}
+              customer={customer}
+              customerName={customerName}
+              customerPhone={customerPhone}
+              allowSkip={orderType === 'delivery' || Boolean(pendingDeliveryAction)}
+              onSkip={() => {
+                const action = pendingDeliveryAction;
+                setDeliveryInfoSkipped(true);
+                setShowCustomerModal(false);
+                setPendingDeliveryAction(null);
+                setModalInitialPhone('');
+                if (action === 'checkout') {
+                  handleCheckout({ skipDeliveryCheck: true });
+                } else if (action === 'kitchen' || action === 'kitchen-print') {
+                  handleSendToKitchen({ skipDeliveryCheck: true, printBill: action === 'kitchen-print' });
+                }
+              }}
+              onAttach={(profile) => {
+                const action = pendingDeliveryAction;
+                setDeliveryInfoSkipped(false);
+                setCustomerProfile(profile);
+                setCustomer(profile.name || 'Customer', profile.phone);
+                setCustomerGstin(profile.gstin || '');
+                setCustSearch('');
+                setModalInitialPhone('');
+                setPendingDeliveryAction(null);
+                if (action === 'checkout') {
+                  handleCheckout({ skipDeliveryCheck: true });
+                } else if (action === 'kitchen' || action === 'kitchen-print') {
+                  handleSendToKitchen({ skipDeliveryCheck: true, printBill: action === 'kitchen-print' });
+                }
+              }}
+              onDetach={() => {
+                setCustomerProfile(null);
+                setCustomer('', '');
+                setCustomerGstin('');
+                setCustSearch('');
+                setModalInitialPhone('');
+              }}
+            />
+          )}
 
           {/* Active Delivery Destination Strip (only shown once an address is attached to avoid duplicate empty prompt) */}
           {orderType === 'delivery' && (customer?.address || customer?.deliveryAddress) && (
@@ -5468,7 +5591,7 @@ export default function POS() {
                     : (editingOrderId
                       ? 'minmax(0, 0.78fr) minmax(0, 1.02fr) minmax(0, 0.78fr) minmax(0, 1.22fr)'
                       : 'minmax(0, 0.78fr) minmax(0, 1.22fr) minmax(0, 0.78fr) minmax(0, 1.22fr)')),
-                gap: 0,
+                gap: 2,
                 padding: 0,
                 boxSizing: 'border-box',
                 width: '100%'
@@ -5652,7 +5775,7 @@ export default function POS() {
               style={{
                 display: 'grid',
                 gridTemplateColumns: isComplimentary ? 'minmax(70px, 0.7fr) 1fr' : 'minmax(0, 0.78fr) minmax(0, 0.78fr) minmax(0, 1.22fr)',
-                gap: 0,
+                gap: 2,
                 padding: 0,
                 boxSizing: 'border-box',
                 width: '100%'
@@ -5798,6 +5921,12 @@ export default function POS() {
           restaurantId={restaurant?.id}
           currency={currency}
           tableOrders={tableOrders}
+          selectedTableName={!editingOrderId ? tableName : null}
+          onClearTable={() => {
+            hapticTap('light');
+            setTable(null, null);
+            setShowTableSel(false);
+          }}
           onOpenFloorMap={() => {
             setShowTableSel(false);
             navigate('/tables');
@@ -6053,59 +6182,6 @@ export default function POS() {
         />
       )}
 
-      {/* Customer & Loyalty Modal (Toast / Square style) */}
-      {showCustomerModal && (
-        <CustomerModal
-          isOpen={showCustomerModal}
-          onClose={() => {
-            if (orderType === 'delivery') setDeliveryInfoSkipped(true);
-            setShowCustomerModal(false);
-            setPendingDeliveryAction(null);
-            setModalInitialPhone('');
-          }}
-          initialPhone={modalInitialPhone || custSearch || ''}
-          restaurant={restaurant}
-          customer={customer}
-          customerName={customerName}
-          customerPhone={customerPhone}
-          allowSkip={orderType === 'delivery' || Boolean(pendingDeliveryAction)}
-          onSkip={() => {
-            const action = pendingDeliveryAction;
-            setDeliveryInfoSkipped(true);
-            setShowCustomerModal(false);
-            setPendingDeliveryAction(null);
-            setModalInitialPhone('');
-            if (action === 'checkout') {
-              handleCheckout({ skipDeliveryCheck: true });
-            } else if (action === 'kitchen' || action === 'kitchen-print') {
-              handleSendToKitchen({ skipDeliveryCheck: true, printBill: action === 'kitchen-print' });
-            }
-          }}
-          onAttach={(profile) => {
-            const action = pendingDeliveryAction;
-            setDeliveryInfoSkipped(false);
-            setCustomerProfile(profile);
-            setCustomer(profile.name || 'Customer', profile.phone);
-            setCustomerGstin(profile.gstin || '');
-            setCustSearch('');
-            setModalInitialPhone('');
-            setPendingDeliveryAction(null);
-            if (action === 'checkout') {
-              handleCheckout({ skipDeliveryCheck: true });
-            } else if (action === 'kitchen' || action === 'kitchen-print') {
-              handleSendToKitchen({ skipDeliveryCheck: true, printBill: action === 'kitchen-print' });
-            }
-          }}
-          onDetach={() => {
-            setCustomerProfile(null);
-            setCustomer('', '');
-            setCustomerGstin('');
-            setCustSearch('');
-            setModalInitialPhone('');
-          }}
-        />
-      )}
-
       {/* Offers & BOGO Drawer Modal */}
       {showOffersDrawer && (
         <OffersDrawerModal
@@ -6165,6 +6241,53 @@ export default function POS() {
         const hasCountedInput = closeCountedCash.toString().trim() !== '';
         const countedNum = hasCountedInput ? parseFloat(closeCountedCash) || 0 : null;
         const variance = countedNum !== null ? Math.round((countedNum - expectedCash) * 100) / 100 : null;
+        const keptInputNum = closeKeptFloat.toString().trim() !== '' ? (parseFloat(closeKeptFloat) || 0) : 0;
+        const depositInputNum = closeDepositCash.toString().trim() !== '' ? (parseFloat(closeDepositCash) || 0) : Math.max(0, Math.round(((countedNum || 0) - keptInputNum) * 100) / 100);
+        const closeSplitInvalid = countedNum !== null && (keptInputNum < 0 || depositInputNum < 0 || keptInputNum > countedNum + 0.01 || depositInputNum > countedNum + 0.01);
+
+        const applyCountedCash = (rawVal) => {
+          setCloseCountedCash(rawVal);
+          const trimmed = String(rawVal ?? '').trim();
+          if (!trimmed) {
+            setCloseKeptFloat('');
+            setCloseDepositCash('');
+            setCloseSplitTouched(false);
+            return;
+          }
+          const c = Math.max(0, parseFloat(trimmed) || 0);
+          if (!closeSplitTouched) {
+            const startFloat = Math.max(0, Number(activeShift?.startCash) || 0);
+            const defaultKeep = dropsAmt > 0
+              ? c
+              : (startFloat > 0 ? Math.min(c, startFloat) : 0);
+            const roundedKeep = Math.round(defaultKeep * 100) / 100;
+            const roundedDep = Math.max(0, Math.round((c - roundedKeep) * 100) / 100);
+            setCloseKeptFloat(String(roundedKeep));
+            setCloseDepositCash(String(roundedDep));
+          } else {
+            const k = Math.min(c, Math.max(0, parseFloat(closeKeptFloat) || 0));
+            const roundedKeep = Math.round(k * 100) / 100;
+            const roundedDep = Math.max(0, Math.round((c - roundedKeep) * 100) / 100);
+            setCloseKeptFloat(String(roundedKeep));
+            setCloseDepositCash(String(roundedDep));
+          }
+        };
+
+        const handleKeptFloatChange = (rawVal) => {
+          setCloseSplitTouched(true);
+          setCloseKeptFloat(rawVal);
+          const c = Math.max(0, countedNum || 0);
+          const k = Math.max(0, parseFloat(rawVal) || 0);
+          setCloseDepositCash(String(Math.max(0, Math.round((c - k) * 100) / 100)));
+        };
+
+        const handleDepositCashChange = (rawVal) => {
+          setCloseSplitTouched(true);
+          setCloseDepositCash(rawVal);
+          const c = Math.max(0, countedNum || 0);
+          const d = Math.max(0, parseFloat(rawVal) || 0);
+          setCloseKeptFloat(String(Math.max(0, Math.round((c - d) * 100) / 100)));
+        };
 
         const updateDenom = (denom, val) => {
           const next = { ...denominations, [denom]: val };
@@ -6179,7 +6302,7 @@ export default function POS() {
           if (String(next.coins ?? '').trim() !== '') hasAnyEntry = true;
           const coins = parseFloat(next.coins);
           if (!isNaN(coins) && coins > 0) sum += coins;
-          setCloseCountedCash(hasAnyEntry ? sum.toString() : '');
+          applyCountedCash(hasAnyEntry ? sum.toString() : '');
         };
 
         const printXReport = () => {
@@ -6729,7 +6852,7 @@ export default function POS() {
                                 min="0"
                                 placeholder="Enter physical cash (e.g. 22890.50)"
                                 value={closeCountedCash}
-                                onChange={e => setCloseCountedCash(e.target.value)}
+                                onChange={e => applyCountedCash(e.target.value)}
                                 style={{
                                   width: '100%', height: 48, borderRadius: 12,
                                   border: '1.5px solid var(--color-separator)', background: 'var(--color-card)',
@@ -6787,59 +6910,95 @@ export default function POS() {
                             )}
                           </div>
 
-                          {/* Cash Kept for Next Shift */}
+                          {/* Cash Kept for Next Shift vs Moved to Safe / Bank */}
                           {hasCountedInput && (
                             <div style={{
                               background: 'var(--color-bg-secondary)', padding: '12px 15px',
-                              borderRadius: 12, border: '1px solid var(--color-separator)',
-                              display: 'flex', flexDirection: 'column', gap: 8
+                              borderRadius: 12, border: `1px solid ${closeSplitInvalid ? 'var(--color-red, #ef4444)' : 'var(--color-separator)'}`,
+                              display: 'flex', flexDirection: 'column', gap: 10
                             }}>
-                              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                                <div>
-                                  <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: 'var(--color-label-secondary)' }}>
-                                    Cash Left for Next Shift (Optional)
-                                  </div>
-                                  <div style={{ fontSize: 11, color: 'var(--color-label-tertiary)' }}>
-                                    Shown on next open so the cashier knows what's inside
-                                  </div>
-                                </div>
-                                <input
-                                  type="number"
-                                  min="0"
-                                  step="0.01"
-                                  placeholder="0"
-                                  value={closeKeptFloat}
-                                  onChange={e => setCloseKeptFloat(e.target.value)}
-                                  style={{
-                                    width: 110, height: 36, padding: '0 10px', borderRadius: 8,
-                                    border: '1px solid var(--color-separator)', background: 'var(--color-card)',
-                                    fontSize: 14, fontWeight: 700, textAlign: 'right', color: 'var(--color-label)'
-                                  }}
-                                />
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                                <span style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: 'var(--color-label-secondary)' }}>
+                                  Where does the {formatCurrency(countedNum || 0, currency)} go?
+                                </span>
+                                {dropsAmt > 0 && (
+                                  <span style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--color-primary)' }}>
+                                    Already in Safe: {formatCurrency(dropsAmt, currency)}
+                                  </span>
+                                )}
                               </div>
-                              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
-                                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                                  {[0, 1000, 2000, 5000].map(amt => (
+
+                              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                                <div>
+                                  <label style={{ display: 'block', fontSize: 11, fontWeight: 600, color: 'var(--color-label-secondary)', marginBottom: 4 }}>
+                                    Keep in Drawer (Next Shift)
+                                  </label>
+                                  <input
+                                    type="number"
+                                    min="0"
+                                    max={countedNum || 0}
+                                    step="0.01"
+                                    placeholder="0"
+                                    value={closeKeptFloat}
+                                    onChange={e => handleKeptFloatChange(e.target.value)}
+                                    style={{
+                                      width: '100%', height: 38, padding: '0 10px', borderRadius: 8,
+                                      border: '1px solid var(--color-separator)', background: 'var(--color-card)',
+                                      fontSize: 14, fontWeight: 700, textAlign: 'right', color: 'var(--color-label)', boxSizing: 'border-box'
+                                    }}
+                                  />
+                                </div>
+                                <div>
+                                  <label style={{ display: 'block', fontSize: 11, fontWeight: 600, color: 'var(--color-label-secondary)', marginBottom: 4 }}>
+                                    Move to Safe / Bank Now
+                                  </label>
+                                  <input
+                                    type="number"
+                                    min="0"
+                                    max={countedNum || 0}
+                                    step="0.01"
+                                    placeholder="0"
+                                    value={closeDepositCash}
+                                    onChange={e => handleDepositCashChange(e.target.value)}
+                                    style={{
+                                      width: '100%', height: 38, padding: '0 10px', borderRadius: 8,
+                                      border: '1px solid var(--color-separator)', background: 'var(--color-card)',
+                                      fontSize: 14, fontWeight: 700, textAlign: 'right', color: 'var(--color-label)', boxSizing: 'border-box'
+                                    }}
+                                  />
+                                </div>
+                              </div>
+
+                              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                                {[0, 1000, 2000, 5000].map(amt => {
+                                  const disabled = amt > (countedNum || 0);
+                                  const isSelected = !disabled && closeKeptFloat.toString().trim() !== '' && Math.abs((parseFloat(closeKeptFloat) || 0) - amt) < 0.01;
+                                  return (
                                     <button
                                       key={amt}
                                       type="button"
-                                      onClick={() => setCloseKeptFloat(String(amt))}
+                                      disabled={disabled}
+                                      onClick={() => handleKeptFloatChange(String(amt))}
                                       style={{
-                                        padding: '3px 9px', borderRadius: 7, fontSize: 11, fontWeight: 600,
-                                        background: String(closeKeptFloat || '0') === String(amt) ? 'rgba(22,163,74,0.12)' : 'var(--color-card)',
-                                        border: `1px solid ${String(closeKeptFloat || '0') === String(amt) ? 'var(--color-green, #16a34a)' : 'var(--color-separator)'}`,
-                                        color: String(closeKeptFloat || '0') === String(amt) ? 'var(--color-green, #16a34a)' : 'var(--color-label-secondary)',
-                                        cursor: 'pointer'
+                                        padding: '4px 9px', borderRadius: 7, fontSize: 11, fontWeight: 600,
+                                        background: isSelected ? 'rgba(22,163,74,0.12)' : 'var(--color-card)',
+                                        border: `1px solid ${isSelected ? 'var(--color-green, #16a34a)' : 'var(--color-separator)'}`,
+                                        color: isSelected ? 'var(--color-green, #16a34a)' : 'var(--color-label-secondary)',
+                                        opacity: disabled ? 0.4 : 1,
+                                        cursor: disabled ? 'not-allowed' : 'pointer'
                                       }}
                                     >
-                                      {amt === 0 ? 'Empty (₹0)' : `Keep ${formatCurrency(amt, currency)}`}
+                                      {amt === 0 ? 'Take All (Keep ₹0)' : `Keep ${formatCurrency(amt, currency)}`}
                                     </button>
-                                  ))}
-                                </div>
-                                <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--color-label)' }}>
-                                  Take Out / Deposit: {formatCurrency(Math.max(0, (countedNum || 0) - Math.min(countedNum || 0, parseFloat(closeKeptFloat) || 0)), currency)}
-                                </div>
+                                  );
+                                })}
                               </div>
+
+                              {closeSplitInvalid && (
+                                <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--color-red, #ef4444)' }}>
+                                  Amount cannot be more than Counted Cash ({formatCurrency(countedNum || 0, currency)}).
+                                </div>
+                              )}
                             </div>
                           )}
 
@@ -6916,13 +7075,13 @@ export default function POS() {
                             <button
                               type="button"
                               onClick={handleCloseShiftSubmit}
-                              disabled={closingShift || !hasCountedInput}
+                              disabled={closingShift || !hasCountedInput || closeSplitInvalid}
                               style={{
                                 width: '100%', height: 48, borderRadius: 14,
-                                background: (!hasCountedInput || closingShift) ? 'rgba(148, 163, 184, 0.16)' : 'var(--color-red, #ef4444)',
-                                color: (!hasCountedInput || closingShift) ? 'var(--color-label-secondary)' : '#fff',
-                                border: (!hasCountedInput || closingShift) ? '1px solid var(--border-default)' : 'none',
-                                cursor: (!hasCountedInput || closingShift) ? 'not-allowed' : 'pointer',
+                                background: (!hasCountedInput || closingShift || closeSplitInvalid) ? 'rgba(148, 163, 184, 0.16)' : 'var(--color-red, #ef4444)',
+                                color: (!hasCountedInput || closingShift || closeSplitInvalid) ? 'var(--color-label-secondary)' : '#fff',
+                                border: (!hasCountedInput || closingShift || closeSplitInvalid) ? '1px solid var(--border-default)' : 'none',
+                                cursor: (!hasCountedInput || closingShift || closeSplitInvalid) ? 'not-allowed' : 'pointer',
                                 fontSize: 14, fontWeight: 800, letterSpacing: '-0.01em',
                                 boxShadow: (!hasCountedInput || closingShift) ? 'none' : '0 4px 12px rgba(255,59,48,0.35)',
                                 transition: 'all 0.2s ease',
@@ -6988,9 +7147,13 @@ export default function POS() {
         zReportText += formatMonospace('COUNTED CASH', formatCurrency(zReportToShow.actualCash || 0, currency));
         zReportText += formatMonospace('DRAWER VARIANCE', formatCurrency(zReportToShow.variance || 0, currency));
         if (zReportToShow.keptFloat != null || zReportToShow.removedForDeposit != null) {
+          const totalMovedSafeBank = Math.round((dropsAmt + (Number(zReportToShow.removedForDeposit) || 0)) * 100) / 100;
           zReportText += `--------------------------------------\n`;
-          zReportText += formatMonospace('KEPT FOR NEXT SHIFT', formatCurrency(zReportToShow.keptFloat || 0, currency));
-          zReportText += formatMonospace('DEPOSIT / REMOVED', formatCurrency(zReportToShow.removedForDeposit || 0, currency));
+          zReportText += formatMonospace('KEPT IN DRAWER', formatCurrency(zReportToShow.keptFloat || 0, currency));
+          zReportText += formatMonospace('MOVED AT CLOSE', formatCurrency(zReportToShow.removedForDeposit || 0, currency));
+          if (dropsAmt > 0) {
+            zReportText += formatMonospace('TOTAL TO SAFE/BANK', formatCurrency(totalMovedSafeBank, currency));
+          }
         }
         zReportText += `======================================\n\n`;
         zReportText += `Cashier Sign: ________________________\n\n`;

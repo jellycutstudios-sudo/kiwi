@@ -5,6 +5,7 @@ import {
 import { db } from '../firebase';
 import { useAuthStore } from './authStore';
 import { useShiftStore } from './shiftStore';
+import { isAfterTransactionReset } from '../utils/timezoneUtils';
 
 export const EXPENSE_CATEGORIES = [
   { id: 'supplies', label: 'Raw Materials & Food Supplies', icon: '🥬', color: '#10b981' },
@@ -64,11 +65,14 @@ export const useExpenseStore = create((set, get) => ({
     );
 
     return onSnapshot(q, snap => {
-      const list = snap.docs.map(d => ({
-        id: d.id,
-        ...d.data(),
-        date: d.data().date?.toDate ? d.data().date.toDate().toISOString() : (d.data().date || new Date().toISOString())
-      }));
+      const latestRest = useAuthStore.getState().restaurant;
+      const list = snap.docs
+        .map(d => ({
+          id: d.id,
+          ...d.data(),
+          date: d.data().date?.toDate ? d.data().date.toDate().toISOString() : (d.data().date || new Date().toISOString())
+        }))
+        .filter(e => isAfterTransactionReset(e, latestRest, 'expensesResetAt'));
       set({ expenses: list, loading: false });
       saveLocalExpenses(list);
     }, err => {
@@ -155,9 +159,31 @@ export const useExpenseStore = create((set, get) => ({
 
   deleteExpense: async (restaurantId, expenseId) => {
     const currentList = get().expenses;
+    const deletedExpense = currentList.find(e => e.id === expenseId);
     const nextList = currentList.filter(e => e.id !== expenseId);
     set({ expenses: nextList });
     saveLocalExpenses(nextList);
+
+    const activeShift = useShiftStore.getState().activeShift;
+    if (
+      deletedExpense &&
+      deletedExpense.paymentMethod === 'cash_drawer' &&
+      deletedExpense.shiftId &&
+      activeShift?.id === deletedExpense.shiftId &&
+      Number(deletedExpense.amount) > 0
+    ) {
+      try {
+        await useShiftStore.getState().recordCashTransaction(
+          restaurantId,
+          activeShift.id,
+          Number(deletedExpense.amount),
+          'cash_in',
+          `[Reversed Expense] ${deletedExpense.note || deletedExpense.categoryLabel || 'Deleted entry'}`
+        );
+      } catch (err) {
+        console.warn('[ExpenseStore] Could not restore deleted drawer expense:', err?.message);
+      }
+    }
 
     try {
       const rest = useAuthStore.getState().restaurant;

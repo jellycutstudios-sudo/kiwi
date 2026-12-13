@@ -14,7 +14,8 @@ import {
   getBusinessDayRangeForKey,
   getBusinessDayKey,
   getShiftOrderedHours,
-  formatCutoffHourLabel
+  formatCutoffHourLabel,
+  isAfterTransactionReset
 } from '../utils/timezoneUtils';
 import { formatCurrency } from '../utils/formatCurrency';
 import { convertRecipeAmount } from '../utils/inventoryUnits';
@@ -192,7 +193,8 @@ export default function Reports() {
       });
 
       const existingIds = new Set(docs.map(d => d.id));
-      const combined = [...docs, ...offlineOrders.filter(o => !existingIds.has(o.id))];
+      const combined = [...docs, ...offlineOrders.filter(o => !existingIds.has(o.id))]
+        .filter(d => isAfterTransactionReset(d, restaurant));
       setAllOrders(combined);
       setLoading(false);
     }).catch(err => {
@@ -251,7 +253,7 @@ export default function Reports() {
       limit(100)
     );
     const unsub = onSnapshot(q, snap => {
-      setShifts(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+      setShifts(snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(s => isAfterTransactionReset(s, restaurant)));
       setLoadingShifts(false);
     }, () => setLoadingShifts(false));
     return unsub;
@@ -266,7 +268,7 @@ export default function Reports() {
       limit(100)
     );
     const unsub = onSnapshot(q, snap => {
-      setVoidLogs(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+      setVoidLogs(snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(v => isAfterTransactionReset(v, restaurant)));
       setLoadingVoids(false);
     }, () => setLoadingVoids(false));
     return unsub;
@@ -1728,8 +1730,8 @@ export default function Reports() {
               <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                 <thead>
                   <tr style={{ borderBottom: '1px solid var(--color-separator)' }}>
-                    {['Opened At', 'Closed At', 'Cashier', 'Status', 'Start Cash', 'Expected Cash', 'Actual Cash', 'Variance', 'Actions'].map(h => (
-                      <th key={h} style={{ padding: 'var(--space-3) var(--space-4)', textAlign: 'left', fontSize: 'var(--text-caption1)', fontWeight: 'var(--weight-semibold)', color: 'var(--color-label-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                    {['Opened At', 'Closed At', 'Cashier', 'Status', 'Start Cash', 'Expected', 'Counted', 'Safe / Bank', 'Kept', 'Difference', 'Actions'].map(h => (
+                      <th key={h} style={{ padding: 'var(--space-3) var(--space-4)', textAlign: 'left', fontSize: 'var(--text-caption1)', fontWeight: 'var(--weight-semibold)', color: 'var(--color-label-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em', whiteSpace: 'nowrap' }}>
                         {h}
                       </th>
                     ))}
@@ -1740,6 +1742,8 @@ export default function Reports() {
                     const openedDate = s.openedAt ? new Date(s.openedAt.seconds ? s.openedAt.seconds * 1000 : s.openedAt).toLocaleString() : '—';
                     const closedDate = s.closedAt ? new Date(s.closedAt.seconds ? s.closedAt.seconds * 1000 : s.closedAt).toLocaleString() : '—';
                     const variance = s.variance ?? 0;
+                    const midDrops = (s.cashDrops || []).reduce((sum, d) => sum + (Number(d.amount) || 0), 0);
+                    const totalMovedSafeBank = Math.round((midDrops + (Number(s.removedForDeposit) || 0)) * 100) / 100;
                     return (
                       <tr key={s.id} style={{ borderBottom: '1px solid var(--color-separator)' }}>
                         <td style={{ padding: 'var(--space-3) var(--space-4)', fontSize: 'var(--text-footnote)', whiteSpace: 'nowrap' }}>{openedDate}</td>
@@ -1754,6 +1758,12 @@ export default function Reports() {
                         <td style={{ padding: 'var(--space-3) var(--space-4)', fontSize: 'var(--text-footnote)' }}>{formatCurrency(s.expectedCash || 0, currency)}</td>
                         <td style={{ padding: 'var(--space-3) var(--space-4)', fontSize: 'var(--text-footnote)' }}>
                           {s.status === 'closed' ? formatCurrency(s.actualCash || 0, currency) : '—'}
+                        </td>
+                        <td style={{ padding: 'var(--space-3) var(--space-4)', fontSize: 'var(--text-footnote)', fontWeight: 600, color: totalMovedSafeBank > 0 ? 'var(--color-accent)' : 'var(--color-label-secondary)' }}>
+                          {s.status === 'closed' || midDrops > 0 ? formatCurrency(totalMovedSafeBank, currency) : '—'}
+                        </td>
+                        <td style={{ padding: 'var(--space-3) var(--space-4)', fontSize: 'var(--text-footnote)' }}>
+                          {s.status === 'closed' ? formatCurrency(s.keptFloat || 0, currency) : '—'}
                         </td>
                         <td style={{
                           padding: 'var(--space-3) var(--space-4)',
@@ -1777,7 +1787,7 @@ export default function Reports() {
                   })}
                   {shifts.length === 0 && !loadingShifts && (
                     <tr>
-                      <td colSpan="9" style={{ textAlign: 'center', padding: 'var(--space-8)', color: 'var(--color-label-tertiary)' }}>
+                      <td colSpan="11" style={{ textAlign: 'center', padding: 'var(--space-8)', color: 'var(--color-label-tertiary)' }}>
                         No shifts recorded.
                       </td>
                     </tr>
@@ -1924,9 +1934,13 @@ export default function Reports() {
                     report += formatMonospace('COUNTED CASH', formatCurrency(z.actualCash || 0, currency));
                     report += formatMonospace('DRAWER VARIANCE', formatCurrency(z.variance || 0, currency));
                     if (z.keptFloat != null || z.removedForDeposit != null) {
+                      const totalMovedSafeBank = Math.round((dropsAmt + (Number(z.removedForDeposit) || 0)) * 100) / 100;
                       report += `--------------------------------------\n`;
-                      report += formatMonospace('KEPT FOR NEXT SHIFT', formatCurrency(z.keptFloat || 0, currency));
-                      report += formatMonospace('DEPOSIT / REMOVED', formatCurrency(z.removedForDeposit || 0, currency));
+                      report += formatMonospace('KEPT IN DRAWER', formatCurrency(z.keptFloat || 0, currency));
+                      report += formatMonospace('MOVED AT CLOSE', formatCurrency(z.removedForDeposit || 0, currency));
+                      if (dropsAmt > 0) {
+                        report += formatMonospace('TOTAL TO SAFE/BANK', formatCurrency(totalMovedSafeBank, currency));
+                      }
                     }
                   } else {
                     report += `DRAWER CURRENT EXPECTED: ${formatCurrency(z.expectedCash || 0, currency)}\n`;

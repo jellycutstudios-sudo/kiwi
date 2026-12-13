@@ -10,7 +10,7 @@ import SlidingTabPill from '../shared/SlidingTabPill';
 import { printReceipt } from '../../utils/print';
 import { splitItemModifiersForBill, calculateBillSummary } from '../../utils/taxUtils';
 import { sendWhatsAppReceipt } from '../../services/whatsappService';
-import { getOrderElapsedSeconds, getOrderTimestampMs, formatElapsedMinutes } from '../../utils/timezoneUtils';
+import { getOrderElapsedSeconds, getOrderTimestampMs, formatElapsedMinutes, isAfterTransactionReset } from '../../utils/timezoneUtils';
 import { collection, query, where, getDocs, orderBy, limit, doc, updateDoc } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { 
@@ -369,6 +369,7 @@ export default function ActiveOrdersModal({
     const byId = new Map();
     (historyOrders || []).forEach(o => {
       if (!o?.id) return;
+      if (!isAfterTransactionReset(o, restaurant)) return;
       const merged = overrides[o.id] ? { ...o, ...overrides[o.id] } : o;
       byId.set(o.id, merged);
     });

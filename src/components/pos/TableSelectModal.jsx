@@ -4,7 +4,7 @@ import { formatCurrency } from '../../utils/formatCurrency';
 import { compareTables, getTableFloor } from '../../utils/tableSort';
 import { X, Search, Armchair } from 'lucide-react';
 
-export default function TableSelectModal({ restaurantId, currency = 'INR', tableOrders = {}, onSelect, onClose, onOpenFloorMap }) {
+export default function TableSelectModal({ restaurantId, currency = 'INR', tableOrders = {}, selectedTableName = null, onClearTable, onSelect, onClose, onOpenFloorMap }) {
   const { tables, subscribe } = useTableStore();
   const [filterStatus, setFilterStatus] = useState('all');
   const [search, setSearch] = useState('');
@@ -188,6 +188,18 @@ export default function TableSelectModal({ restaurantId, currency = 'INR', table
             >
               Free ({counts.free})
             </button>
+
+            {selectedTableName && onClearTable && (
+              <button
+                type="button"
+                className="table-filter-pill"
+                style={{ color: '#ef4444', borderColor: 'rgba(239, 68, 68, 0.35)' }}
+                onClick={onClearTable}
+                title={`Remove Table ${selectedTableName} from cart`}
+              >
+                Clear ({selectedTableName})
+              </button>
+            )}
 
             {onOpenFloorMap && (
               <button

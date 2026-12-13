@@ -13,7 +13,7 @@ import { sendWhatsAppReceipt } from '../../services/whatsappService';
 import { useOrderStore } from '../../stores/orderStore';
 import { useOfflineQueueStore } from '../../stores/offlineQueueStore';
 import { useSandboxStore } from '../../stores/sandboxStore';
-import { getOrderTimestampMs } from '../../utils/timezoneUtils';
+import { getOrderTimestampMs, isAfterTransactionReset } from '../../utils/timezoneUtils';
 
 const isCompletedTransaction = (d) =>
   (d.status === 'billed' || (d.paymentMethod && d.paymentMethod !== 'unpaid')) &&
@@ -118,8 +118,8 @@ export default function Transactions() {
         const existingIds = new Set(docs.map(d => d.id));
         const combined = [...docs, ...offlineOrders.filter(o => !existingIds.has(o.id))];
         
-        // Filter out unpaid/cancelled/voided orders for completed transaction ledger
-        const completedOrders = combined.filter(isCompletedTransaction);
+        // Filter out unpaid/cancelled/voided orders and pre-reset orders for completed transaction ledger
+        const completedOrders = combined.filter(o => isCompletedTransaction(o) && isAfterTransactionReset(o, restaurant));
         
         setOrders(completedOrders);
         try {

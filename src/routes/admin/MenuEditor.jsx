@@ -73,7 +73,7 @@ export default function MenuEditor() {
   const [editItem, setEditItem] = useState(null);
   const [catForm, setCatForm] = useState({ name: '', emoji: '', color: '', taxRate: '', subCategories: [] });
   const [newSubCatInput, setNewSubCatInput] = useState('');
-  const [itemForm, setItemForm] = useState({ name: '', categoryId: '', subCategory: '', mlName: '', hiName: '', price: '', description: '', emoji: '', available: true, modifierGroups: [], recipe: [], station: 'Kitchen', imageUrl: '', highMargin: false, isBestseller: false, code: '', barcode: '', unit: 'pcs', taxRate: '', packagingCharge: '', isVeg: true, dietary: 'veg' });
+  const [itemForm, setItemForm] = useState({ name: '', categoryId: '', subCategory: '', mlName: '', hiName: '', price: '', costPrice: '', description: '', emoji: '', available: true, modifierGroups: [], recipe: [], station: 'Kitchen', imageUrl: '', highMargin: false, isBestseller: false, code: '', barcode: '', unit: 'pcs', taxRate: '', packagingCharge: '', isVeg: true, dietary: 'veg' });
   const [editingPriceItemId, setEditingPriceItemId] = useState(null);
   const [editingPriceVal, setEditingPriceVal] = useState('');
   const [isAiTranslating, setIsAiTranslating] = useState(false);
@@ -173,6 +173,7 @@ export default function MenuEditor() {
       mlName: '',
       hiName: '',
       price: '',
+      costPrice: '',
       description: '',
       emoji: '',
       available: true,
@@ -210,6 +211,7 @@ export default function MenuEditor() {
       mlName: item.mlName ?? item.name_ml ?? '',
       hiName: item.hiName ?? item.name_hi ?? '',
       price: item.price,
+      costPrice: item.costPrice != null ? String(item.costPrice) : '',
       description: item.description ?? '',
       emoji: item.emoji ?? '',
       available: item.available !== false,
@@ -824,6 +826,7 @@ export default function MenuEditor() {
       dietary: isVeg ? 'veg' : 'non-veg',
       subCategory: itemForm.subCategory?.trim() || '',
       ...(itemForm.packagingCharge !== '' && !isNaN(parseFloat(itemForm.packagingCharge)) ? { packagingCharge: parseFloat(itemForm.packagingCharge) } : {}),
+      ...(itemForm.costPrice !== '' && !isNaN(parseFloat(itemForm.costPrice)) ? { costPrice: parseFloat(itemForm.costPrice) } : {}),
       ...(parsedTaxRate !== null ? { taxRate: parsedTaxRate } : {})
     };
 
@@ -878,7 +881,7 @@ export default function MenuEditor() {
 
     setShowItemForm(false);
     setEditItem(null);
-    setItemForm({ name: '', categoryId: '', price: '', description: '', emoji: '', available: true, modifierGroups: [], recipe: [], station: 'Kitchen', imageUrl: '', highMargin: false, isBestseller: false, code: '', barcode: '', unit: 'pcs', taxRate: '', packagingCharge: '', isVeg: true, dietary: 'veg' });
+    setItemForm({ name: '', categoryId: '', price: '', costPrice: '', description: '', emoji: '', available: true, modifierGroups: [], recipe: [], station: 'Kitchen', imageUrl: '', highMargin: false, isBestseller: false, code: '', barcode: '', unit: 'pcs', taxRate: '', packagingCharge: '', isVeg: true, dietary: 'veg' });
     toast.success(editItem ? (origCat && origCat.id !== targetCatId ? `Moved to ${targetCat.name}!` : 'Item updated!') : 'Item added!');
   };
 
@@ -2693,6 +2696,32 @@ export default function MenuEditor() {
                   </div>
 
                   <div className="form-group" style={{ margin: 0 }}>
+                    <label className="form-label" style={{ fontWeight: 700, margin: '0 0 5px 0', fontSize: '11px', letterSpacing: '0.4px' }}>
+                      Direct Cost (Opt.)
+                    </label>
+                    <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+                      <span style={{ position: 'absolute', left: 12, fontSize: '14px', fontWeight: 700, color: 'var(--color-label-secondary)', pointerEvents: 'none' }}>
+                        {restaurant?.currency === 'INR' ? '₹' : (restaurant?.currency ?? '$')}
+                      </span>
+                      <input
+                        id="item-cost-price-input"
+                        className="form-input"
+                        type="number"
+                        min={0}
+                        step={0.01}
+                        placeholder="0.00"
+                        value={itemForm.costPrice}
+                        onChange={e => setItemForm(f => ({ ...f, costPrice: e.target.value }))}
+                        title="Optional direct cost (for drinks/packaged items without a recipe)"
+                        style={{ paddingLeft: 28, height: 40, fontSize: '14px', fontWeight: 600, borderRadius: '10px' }}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* 2b. Category */}
+                <div className="menu-editor-modal-grid-2" style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '12px', alignItems: 'start' }}>
+                  <div className="form-group" style={{ margin: 0 }}>
                     <label className="form-label" style={{ fontWeight: 700, margin: '0 0 5px 0', fontSize: '11px', letterSpacing: '0.4px' }}>Category</label>
                     <select
                       id="item-category-select"
@@ -3712,12 +3741,14 @@ export default function MenuEditor() {
                 {/* Calculations Card Dashboard */}
                 {(() => {
                   const itemPrice = parseFloat(itemForm.price) || 0;
-                  const recipeCost = (itemForm.recipe ?? []).reduce((sum, ri) => {
+                  const recipeList = itemForm.recipe ?? [];
+                  const recipeIngredientCost = recipeList.reduce((sum, ri) => {
                     const ing = inventory.find(i => i.id === ri.ingredientId);
                     if (!ing) return sum;
                     const stockAmt = convertRecipeAmount(ri.amount, ri.unit || ing.unit, ing.unit);
                     return sum + (ing.cost * stockAmt);
                   }, 0);
+                  const recipeCost = recipeList.length > 0 ? recipeIngredientCost : (parseFloat(itemForm.costPrice) || 0);
                   const profitVal = itemPrice - recipeCost;
                   const marginPct = itemPrice > 0 ? (profitVal / itemPrice) * 100 : 0;
 

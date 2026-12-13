@@ -17,6 +17,7 @@ import toast from 'react-hot-toast';
 import { localSyncChannel } from '../utils/localSyncChannel';
 import { evaluateSingleOffer } from '../utils/promoEngine';
 import { aggregateRecipeUsage } from '../utils/inventoryUnits';
+import { isAfterTransactionReset } from '../utils/timezoneUtils';
 
 let activeOrdersUnsub = null;
 let subscribedOrdersRestId = null;
@@ -1493,40 +1494,46 @@ export const useOrderStore = create((set, get) => ({
       let orderId = editingOrderId;
       let commitBatch = null;
       
-      // Calculate shift updates
+      // Calculate shift updates (resolve existing order first so editing a paid order never double-counts shift cash)
       const activeShift = useShiftStore.getState().activeShift;
+      const isOfflineEditing = Boolean(editingOrderId && typeof editingOrderId === 'string' && editingOrderId.startsWith('offline_'));
+      const cachedOldOrder = editingOrderId
+        ? ((get().activeOrders || []).find(o => o.id === editingOrderId)
+          || (useOfflineQueueStore.getState().queue || []).find(o => o.id === editingOrderId)
+          || null)
+        : null;
+      let oldData = cachedOldOrder || {};
+      let hasOldOrder = Boolean(cachedOldOrder);
+      if (editingOrderId && !hasOldOrder && !isOfflineEditing) {
+        const oldOrderSnap = await getDoc(doc(db, 'restaurants', restaurant.id, 'orders', editingOrderId));
+        hasOldOrder = oldOrderSnap.exists();
+        oldData = hasOldOrder ? (oldOrderSnap.data() || {}) : {};
+      }
+
       let shiftUpdate = null;
       if (activeShift?.id && paymentMethod !== 'unpaid') {
         const settledTotal = get().getSettledTotal();
-        const val = settledTotal > 0 ? Math.max(0, Math.round((total - settledTotal) * 100) / 100) : total;
-        shiftUpdate = buildShiftSaleIncrement({
-          total: val,
-          method: paymentMethod,
-          splitPayments: splitPayments ?? []
-        });
+        const oldWasPaid = hasOldOrder && (oldData.paid === true || (oldData.paymentMethod && oldData.paymentMethod !== 'unpaid' && oldData.paymentMethod !== 'khata'));
+        const prevPaidBaseline = settledTotal > 0 ? settledTotal : (oldWasPaid ? (Number(oldData.total) || 0) : 0);
+        const val = prevPaidBaseline > 0 ? Math.max(0, Math.round((total - prevPaidBaseline) * 100) / 100) : total;
+        if (val > 0) {
+          shiftUpdate = buildShiftSaleIncrement({
+            total: val,
+            method: paymentMethod,
+            splitPayments: splitPayments ?? []
+          });
 
-        // Apply immediately to local activeShift for instant X/Z report & till drawer accuracy
-        useShiftStore.getState().applySaleToActiveShift({
-          total: val,
-          method: paymentMethod,
-          splitPayments
-        });
+          // Apply immediately to local activeShift for instant X/Z report & till drawer accuracy
+          useShiftStore.getState().applySaleToActiveShift({
+            total: val,
+            method: paymentMethod,
+            splitPayments
+          });
+        }
       }
 
       if (editingOrderId) {
-        const isOfflineEditing = typeof editingOrderId === 'string' && editingOrderId.startsWith('offline_');
         const oldOrderRef = doc(db, 'restaurants', restaurant.id, 'orders', editingOrderId);
-        // Reuse in-memory activeOrders or offlineQueue snapshot when available
-        const cachedOldOrder = (get().activeOrders || []).find(o => o.id === editingOrderId)
-          || (useOfflineQueueStore.getState().queue || []).find(o => o.id === editingOrderId)
-          || null;
-        let oldData = cachedOldOrder || {};
-        let hasOldOrder = Boolean(cachedOldOrder);
-        if (!hasOldOrder && !isOfflineEditing) {
-          const oldOrderSnap = await getDoc(oldOrderRef);
-          hasOldOrder = oldOrderSnap.exists();
-          oldData = hasOldOrder ? (oldOrderSnap.data() || {}) : {};
-        }
         const oldItems = oldData.items || [];
 
         // Preserve original waiter assignment if cashier/admin edits order and had one
@@ -1971,7 +1978,9 @@ export const useOrderStore = create((set, get) => ({
       const staleOrders = [];
       const freshOrders = [];
 
+      const currentRest = useAuthStore.getState().restaurant;
       rawOrders.forEach(o => {
+        if (!isAfterTransactionReset(o, currentRest)) return;
         let createdMs = 0;
         if (o.createdAt) {
           if (o.createdAt.toDate) createdMs = o.createdAt.toDate().getTime();
@@ -2394,12 +2403,9 @@ export const useOrderStore = create((set, get) => ({
           console.warn('Failed to free table on status update:', tableErr);
         }
       }
-      if (shouldRefundShift) {
-        useShiftStore.getState().applyRefundToActiveShift(refundSalePayload);
-      }
     }
 
-    // Sandbox Mode: update strictly in local sandbox store
+    // Sandbox Mode: update strictly in local sandbox store (never affect live Till shift)
     if (useSandboxStore.getState().enabled || String(orderId).startsWith('sandbox_')) {
       useSandboxStore.getState().updateOrder(restaurantId, orderId, {
         ...localExtra,
@@ -2407,6 +2413,10 @@ export const useOrderStore = create((set, get) => ({
         updatedAt: nowIso
       });
       return;
+    }
+
+    if (shouldRefundShift) {
+      useShiftStore.getState().applyRefundToActiveShift(refundSalePayload);
     }
 
     try {

@@ -5,7 +5,7 @@ import { useOrderStore } from '../stores/orderStore';
 import { useMenuStore } from '../stores/menuStore';
 import { useTableStore } from '../stores/tableStore';
 import { useOfflineQueueStore } from '../stores/offlineQueueStore';
-import { getOrderTimestampMs, getBusinessDayStartMs, getBusinessDayRange, formatCutoffHourLabel } from '../utils/timezoneUtils';
+import { getOrderTimestampMs, getBusinessDayStartMs, getBusinessDayRange, formatCutoffHourLabel, isAfterTransactionReset } from '../utils/timezoneUtils';
 import { formatCurrency } from '../utils/formatCurrency';
 import { printReceipt } from '../utils/print';
 import { collection, query, where, orderBy, onSnapshot, getDoc, getDocs, limit, writeBatch, serverTimestamp, doc } from 'firebase/firestore';
@@ -343,7 +343,7 @@ export default function Dashboard() {
     );
 
     getDocs(q).then(snap => {
-      const docs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      const docs = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(d => isAfterTransactionReset(d, restaurant));
       const salesDocs = docs.filter(d => (d.status === 'billed' || (d.paymentMethod && d.paymentMethod !== 'unpaid')) && d.status !== 'cancelled');
       setAnalyticsOrders(salesDocs);
     }).catch(err => {
@@ -649,7 +649,7 @@ export default function Dashboard() {
         ...rawDocs,
         ...offlineOrders.filter(o => !existingIds.has(o.id)),
         ...activeMemOrders.filter(o => !existingIds.has(o.id))
-      ];
+      ].filter(d => isAfterTransactionReset(d, restaurant));
 
       // Settle timestamp check: order counts as current business day's sale if paidAt/updatedAt/createdAt is within shift
       const todayBilled = combined.filter(d => {
@@ -753,7 +753,7 @@ export default function Dashboard() {
     };
 
     const unsub = onSnapshot(q, snap => {
-      const docs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      const docs = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(d => isAfterTransactionReset(d, restaurant));
       computeTodayStats(docs);
       setLoading(false);
     }, err => {

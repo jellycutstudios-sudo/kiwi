@@ -17,7 +17,9 @@ export default function CustomerModal({
   onAttach,
   onDetach,
   allowSkip = false,
-  onSkip
+  onSkip,
+  inline = false,
+  orderType = 'dine-in'
 }) {
   const { t } = useTranslation();
   const { ensureAnonymousAuth } = useAuthStore();
@@ -25,6 +27,7 @@ export default function CustomerModal({
   const [name, setName] = useState('');
   const [address, setAddress] = useState('');
   const [gstin, setGstin] = useState('');
+  const [showAddress, setShowAddress] = useState(false);
   const [showGstin, setShowGstin] = useState(false);
   const [isExisting, setIsExisting] = useState(null);
   const [existingProfile, setExistingProfile] = useState(null);
@@ -83,6 +86,7 @@ export default function CustomerModal({
     setName(startName);
     setAddress(startAddress);
     setGstin(startGstin);
+    setShowAddress(orderType === 'delivery' || Boolean(startAddress));
     setShowGstin(Boolean(startGstin));
     setIsExisting(customer ? true : null);
     setExistingProfile(customer || null);
@@ -173,12 +177,317 @@ export default function CustomerModal({
     }
   };
 
+  useEffect(() => {
+    if (!isOpen || !inline) return;
+    const handleEsc = (e) => {
+      if (e.key === 'Escape') {
+        onClose?.();
+      }
+    };
+    window.addEventListener('keydown', handleEsc);
+    return () => window.removeEventListener('keydown', handleEsc);
+  }, [isOpen, inline, onClose]);
+
   if (!isOpen) return null;
 
   const isWaActive = Boolean(
     (restaurant?.whatsapp?.enabled || restaurant?.settings?.whatsapp?.enabled) &&
     (restaurant?.whatsapp?.phoneNumberId || restaurant?.settings?.whatsapp?.phoneNumberId)
   );
+
+  if (inline) {
+    const cleanDigits = phone.replace(/\D/g, '');
+    const isSaveDisabled = isSaving || (cleanDigits.length === 0 ? (!name.trim() && !address.trim()) : cleanDigits.length < 8);
+
+    return (
+      <div className="cart-inline-customer-panel" role="region" aria-label="Customer details">
+        <div className="cart-inline-customer-head">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
+            <User size={14} style={{ color: 'var(--accent, #3b82f6)', flexShrink: 0 }} />
+            <span style={{ fontSize: 12.5, fontWeight: 800, color: 'var(--text)' }}>
+              {customer ? 'Edit Customer' : (orderType === 'delivery' ? 'Delivery Customer' : 'Customer')}
+            </span>
+            {isSearching ? (
+              <span style={{ fontSize: 10.5, color: 'var(--text-3)' }}>Searching...</span>
+            ) : isExisting === true ? (
+              <span className="cart-inline-cust-badge is-returning">
+                <Check size={10} /> Returning
+              </span>
+            ) : isExisting === false ? (
+              <span className="cart-inline-cust-badge is-new">
+                <Sparkles size={10} /> New
+              </span>
+            ) : null}
+          </div>
+          <button
+            type="button"
+            id="customer-inline-close-btn"
+            className="cart-inline-customer-close"
+            onClick={onClose}
+            title="Close customer form"
+            aria-label="Close customer form"
+          >
+            <X size={15} strokeWidth={2.3} />
+          </button>
+        </div>
+
+        <form onSubmit={handleSave} className="cart-inline-customer-form">
+          <div className="cart-inline-customer-grid">
+            <div style={{ position: 'relative' }}>
+              <input
+                ref={phoneInputRef}
+                id="customer-inline-phone-input"
+                type="tel"
+                className="form-input customer-modal-input cart-inline-cust-input"
+                placeholder="10-digit mobile"
+                value={phone}
+                onChange={handlePhoneChange}
+                onKeyDown={e => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    if (!name.trim()) {
+                      nameInputRef.current?.focus();
+                    } else {
+                      handleSave(e);
+                    }
+                  }
+                }}
+                style={{
+                  paddingRight: phone ? 32 : 11,
+                  background: isExisting === false
+                    ? 'rgba(59, 130, 246, 0.12)'
+                    : isExisting === true
+                      ? 'rgba(16, 185, 129, 0.12)'
+                      : undefined
+                }}
+              />
+              {phone && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPhone('');
+                    setIsExisting(null);
+                    setExistingProfile(null);
+                    phoneInputRef.current?.focus();
+                  }}
+                  aria-label="Clear mobile"
+                  style={{
+                    position: 'absolute',
+                    right: 6,
+                    top: '50%',
+                    transform: 'translateY(-50%)',
+                    width: 24,
+                    height: 24,
+                    borderRadius: '50%',
+                    background: 'rgba(148, 163, 184, 0.2)',
+                    border: 'none',
+                    color: 'var(--text-2)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    cursor: 'pointer'
+                  }}
+                >
+                  <X size={12} />
+                </button>
+              )}
+            </div>
+
+            <input
+              ref={nameInputRef}
+              id="customer-inline-name-input"
+              type="text"
+              className="form-input customer-modal-input cart-inline-cust-input"
+              placeholder="Customer name"
+              value={name}
+              onChange={e => setName(e.target.value)}
+              onKeyDown={e => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  handleSave(e);
+                }
+              }}
+            />
+          </div>
+
+          {showAddress && (
+            <input
+              id="customer-inline-address-input"
+              type="text"
+              className="form-input customer-modal-input cart-inline-cust-input"
+              placeholder="Street, flat, landmark"
+              value={address}
+              onChange={e => setAddress(e.target.value)}
+              onKeyDown={e => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  handleSave(e);
+                }
+              }}
+            />
+          )}
+
+          {showGstin && (
+            <div style={{ position: 'relative' }}>
+              <input
+                id="customer-gstin-input"
+                type="text"
+                maxLength={15}
+                className="form-input customer-modal-input cart-inline-cust-input"
+                placeholder="GSTIN (e.g. 27AAAAA0000A1Z5)"
+                value={gstin}
+                onChange={e => setGstin(e.target.value.toUpperCase())}
+                style={{ fontFamily: 'var(--font-mono)', paddingRight: 44 }}
+              />
+              <button
+                type="button"
+                onClick={() => { setGstin(''); setShowGstin(false); }}
+                style={{
+                  position: 'absolute',
+                  right: 8,
+                  top: '50%',
+                  transform: 'translateY(-50%)',
+                  background: 'none',
+                  border: 'none',
+                  color: 'var(--text-3)',
+                  fontSize: 11,
+                  fontWeight: 700,
+                  cursor: 'pointer'
+                }}
+              >
+                Hide
+              </button>
+            </div>
+          )}
+
+          {(!showAddress || !showGstin) && (
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              {!showAddress && (
+                <button
+                  type="button"
+                  className="cart-inline-cust-toggle"
+                  onClick={() => setShowAddress(true)}
+                >
+                  + Address
+                </button>
+              )}
+              {!showGstin && (
+                <button
+                  type="button"
+                  id="customer-add-gstin-toggle"
+                  className="cart-inline-cust-toggle"
+                  onClick={() => setShowGstin(true)}
+                >
+                  + GSTIN
+                </button>
+              )}
+            </div>
+          )}
+
+          {(existingProfile || (isWaActive && cleanDigits.length >= 8)) && (
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', fontSize: 11.5 }}>
+              {existingProfile && (
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: '#10b981', fontWeight: 700 }}>
+                  <Award size={13} />
+                  {existingProfile.points || 0} pts
+                  {Number(existingProfile.khataBalance || 0) > 0 && (
+                    <span style={{ color: '#f59e0b', marginLeft: 4 }}>
+                      · Due ₹{Number(existingProfile.khataBalance).toFixed(0)}
+                    </span>
+                  )}
+                </span>
+              )}
+              {isWaActive && cleanDigits.length >= 8 && (
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: 'var(--text-2)', marginLeft: 'auto' }}>
+                  <MessageSquare size={12} style={{ color: '#25d366' }} /> WhatsApp → +{phone}
+                </span>
+              )}
+            </div>
+          )}
+
+          <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 2 }}>
+            {customer && onDetach && (
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => {
+                  onDetach();
+                  toast.success('Customer removed from order');
+                  onClose();
+                }}
+                style={{
+                  height: 38,
+                  width: 38,
+                  padding: 0,
+                  borderRadius: 10,
+                  border: 'none',
+                  color: '#ef4444',
+                  background: 'rgba(239, 68, 68, 0.14)',
+                  flexShrink: 0
+                }}
+                title="Remove customer"
+              >
+                <Trash2 size={15} />
+              </button>
+            )}
+
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={onClose}
+              style={{ flex: 1, height: 38, borderRadius: 10, fontWeight: 700, fontSize: 12.5 }}
+            >
+              {t('cancel') || 'Cancel'}
+            </button>
+
+            {allowSkip && onSkip && (
+              <button
+                type="button"
+                id="delivery-skip-customer-btn"
+                className="btn btn-secondary"
+                onClick={onSkip}
+                style={{
+                  flex: 1,
+                  height: 38,
+                  borderRadius: 10,
+                  border: 'none',
+                  fontWeight: 750,
+                  fontSize: 12.5,
+                  color: '#f59e0b',
+                  background: 'rgba(245, 158, 11, 0.14)'
+                }}
+                title="Proceed without entering customer or address"
+              >
+                Skip →
+              </button>
+            )}
+
+            <button
+              type="submit"
+              id="customer-inline-save-btn"
+              disabled={isSaveDisabled}
+              className="btn btn-primary"
+              style={{
+                flex: 1.4,
+                height: 38,
+                borderRadius: 10,
+                border: 'none',
+                fontWeight: 800,
+                fontSize: 13,
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 5
+              }}
+            >
+              <Check size={14} />
+              {isSaving ? 'Saving...' : 'Save'}
+            </button>
+          </div>
+        </form>
+      </div>
+    );
+  }
 
   return (
     <div

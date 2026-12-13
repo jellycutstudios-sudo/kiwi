@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { formatCurrency } from '../../utils/formatCurrency';
+import { useExpenseStore, PAYMENT_METHODS } from '../../stores/expenseStore';
 
 const UNITS = ['pcs', 'kg', 'g', 'l', 'ml'];
 
@@ -44,6 +45,10 @@ export default function Inventory() {
   const [showSupplierForm, setShowSupplierForm] = useState(false);
   const [showPoForm, setShowPoForm] = useState(false);
   const [viewPo, setViewPo] = useState(null); // PO detailed viewer
+  const [receivePoTarget, setReceivePoTarget] = useState(null);
+  const [receivePoPayMethod, setReceivePoPayMethod] = useState('upi');
+  const [receivePoLogExpense, setReceivePoLogExpense] = useState(true);
+  const [receivingPo, setReceivingPo] = useState(false);
 
   // Edit references
   const [editId, setEditId] = useState(null);
@@ -307,63 +312,93 @@ export default function Inventory() {
   const handleUpdatePoStatus = async (po, newStatus) => {
     try {
       if (newStatus === 'received') {
-        if (!confirm('Marking as RECEIVED will automatically increment ingredient stock levels. Continue?')) return;
-        
-        const batch = writeBatch(db);
-        const actorName = staffDoc?.name || user?.displayName || 'Admin';
-        
-        // 1. Loop through items, update quantities using Weighted Average Cost (WAC), and log receipt
-        for (const item of po.items) {
-          const existing = ingredients.find(i => i.id === item.ingredientId);
-          const oldQty = Math.max(0, Number(existing?.qty) || 0);
-          const oldCost = Number(existing?.cost) || 0;
-          const newQty = Number(item.qtyOrdered) || 0;
-          const unitCost = Number(item.unitCost) || 0;
-          const totalQty = oldQty + newQty;
-          const wacCost = totalQty > 0 && oldQty > 0
-            ? Math.round((((oldQty * oldCost) + (newQty * unitCost)) / totalQty) * 100) / 100
-            : unitCost;
-
-          const ingRef = doc(db, 'restaurants', restaurant.id, 'inventory', item.ingredientId);
-          batch.update(ingRef, {
-            qty: increment(newQty),
-            cost: wacCost
-          });
-
-          const logRef = doc(collection(db, 'restaurants', restaurant.id, 'inventory_logs'));
-          batch.set(logRef, {
-            ingredientId: item.ingredientId,
-            ingredientName: item.name,
-            unit: item.unit || existing?.unit || 'pcs',
-            type: 'po_received',
-            delta: newQty,
-            previousQty: Number(existing?.qty) || 0,
-            newQty: (Number(existing?.qty) || 0) + newQty,
-            reason: `PO #${po.id.slice(-6).toUpperCase()} (${po.supplierName || 'Vendor'})`,
-            staffName: actorName,
-            createdAt: serverTimestamp()
-          });
-        }
-
-        // 2. Set PO status to received
-        const poRef = doc(db, 'restaurants', restaurant.id, 'purchase_orders', po.id);
-        batch.update(poRef, {
-          status: 'received',
-          receivedAt: serverTimestamp(),
-          updatedAt: serverTimestamp()
-        });
-
-        await batch.commit();
-        toast.success('Stock levels updated successfully!', { icon: '📦' });
-      } else {
-        await updateDoc(doc(db, 'restaurants', restaurant.id, 'purchase_orders', po.id), {
-          status: newStatus,
-          updatedAt: serverTimestamp()
-        });
-        toast.success(`Purchase Order status updated to: ${newStatus}`);
+        setReceivePoPayMethod('upi');
+        setReceivePoLogExpense(true);
+        setReceivePoTarget(po);
+        return;
       }
+      await updateDoc(doc(db, 'restaurants', restaurant.id, 'purchase_orders', po.id), {
+        status: newStatus,
+        updatedAt: serverTimestamp()
+      });
+      toast.success(`Purchase Order status updated to: ${newStatus}`);
     } catch (e) {
       toast.error('PO status transition failed: ' + e.message);
+    }
+  };
+
+  const confirmReceivePo = async () => {
+    const po = receivePoTarget;
+    if (!po || !restaurant?.id || receivingPo) return;
+    setReceivingPo(true);
+    try {
+      const batch = writeBatch(db);
+      const actorName = staffDoc?.name || user?.displayName || 'Admin';
+      const shouldLogExpense = receivePoLogExpense && receivePoPayMethod !== 'credit' && (Number(po.totalCost) || 0) > 0 && !po.expenseSynced;
+
+      for (const item of (po.items || [])) {
+        const existing = ingredients.find(i => i.id === item.ingredientId);
+        const oldQty = Math.max(0, Number(existing?.qty) || 0);
+        const oldCost = Number(existing?.cost) || 0;
+        const newQty = Number(item.qtyOrdered) || 0;
+        const unitCost = Number(item.unitCost) || 0;
+        const totalQty = oldQty + newQty;
+        const wacCost = totalQty > 0 && oldQty > 0
+          ? Math.round((((oldQty * oldCost) + (newQty * unitCost)) / totalQty) * 100) / 100
+          : unitCost;
+
+        const ingRef = doc(db, 'restaurants', restaurant.id, 'inventory', item.ingredientId);
+        batch.update(ingRef, {
+          qty: increment(newQty),
+          cost: wacCost
+        });
+
+        const logRef = doc(collection(db, 'restaurants', restaurant.id, 'inventory_logs'));
+        batch.set(logRef, {
+          ingredientId: item.ingredientId,
+          ingredientName: item.name,
+          unit: item.unit || existing?.unit || 'pcs',
+          type: 'po_received',
+          delta: newQty,
+          previousQty: Number(existing?.qty) || 0,
+          newQty: (Number(existing?.qty) || 0) + newQty,
+          reason: `PO #${po.id.slice(-6).toUpperCase()} (${po.supplierName || 'Vendor'})`,
+          staffName: actorName,
+          createdAt: serverTimestamp()
+        });
+      }
+
+      const poRef = doc(db, 'restaurants', restaurant.id, 'purchase_orders', po.id);
+      batch.update(poRef, {
+        status: 'received',
+        paymentMethod: receivePoPayMethod,
+        expenseSynced: shouldLogExpense,
+        receivedAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+
+      await batch.commit();
+
+      if (shouldLogExpense) {
+        const itemSummary = (po.items || []).map(i => `${i.name} (${i.qtyOrdered} ${i.unit})`).slice(0, 4).join(', ');
+        useExpenseStore.getState().addExpense(restaurant.id, {
+          amount: Number(po.totalCost) || 0,
+          category: 'supplies',
+          paymentMethod: receivePoPayMethod,
+          payee: po.supplierName || '',
+          note: `PO #${po.id.slice(-6).toUpperCase()}${itemSummary ? ` · ${itemSummary}` : ''}`,
+          createdByName: actorName,
+          createdById: staffDoc?.id || null,
+        }).catch(() => {});
+        toast.success('Stock updated & logged to Expenses!', { icon: '📦' });
+      } else {
+        toast.success('Stock levels updated successfully!', { icon: '📦' });
+      }
+      setReceivePoTarget(null);
+    } catch (e) {
+      toast.error('Failed to receive PO: ' + e.message);
+    } finally {
+      setReceivingPo(false);
     }
   };
 
@@ -1477,6 +1512,82 @@ export default function Inventory() {
                 </button>
               )}
               <button className="btn btn-secondary" onClick={() => setViewPo(null)}>Close</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Receive Purchase Order Modal (Stock + Expense Sync) */}
+      {receivePoTarget && (
+        <div className="modal-overlay" style={{ zIndex: 1050 }} onClick={() => !receivingPo && setReceivePoTarget(null)}>
+          <div className="modal" style={{ maxWidth: 440 }} onClick={e => e.stopPropagation()}>
+            <div className="modal-header">
+              <h2 className="modal-title">Receive PO #{receivePoTarget.id.slice(-6).toUpperCase()}</h2>
+              <button type="button" className="btn btn-secondary btn-icon" onClick={() => !receivingPo && setReceivePoTarget(null)}>
+                <X size={16} />
+              </button>
+            </div>
+            <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div style={{ padding: '10px 12px', borderRadius: 10, background: 'var(--color-bg-secondary)', border: '1px solid var(--color-separator)', fontSize: 13 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span style={{ color: 'var(--color-label-secondary)' }}>Supplier</span>
+                  <strong>{receivePoTarget.supplierName || 'Vendor'}</strong>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 4 }}>
+                  <span style={{ color: 'var(--color-label-secondary)' }}>Total Bill</span>
+                  <strong style={{ color: 'var(--color-accent)' }}>{formatCurrency(receivePoTarget.totalCost || 0, currency)}</strong>
+                </div>
+              </div>
+
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={receivePoLogExpense}
+                  onChange={e => setReceivePoLogExpense(e.target.checked)}
+                />
+                <span>Also log this supplier bill in Expenses</span>
+              </label>
+
+              {receivePoLogExpense && (
+                <div>
+                  <label className="form-label" style={{ display: 'block', marginBottom: 6, fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase' }}>
+                    How was the supplier paid?
+                  </label>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+                    {[
+                      ...PAYMENT_METHODS.map(pm => ({ id: pm.id, label: pm.id === 'cash_drawer' ? 'Cash Drawer' : (pm.id === 'bank_transfer' ? 'Bank Transfer' : (pm.id === 'cash_personal' ? 'Owner Cash' : pm.label.split(' ')[0])) })),
+                      { id: 'credit', label: 'Credit (Pay Later)' }
+                    ].map(opt => {
+                      const active = receivePoPayMethod === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setReceivePoPayMethod(opt.id)}
+                          className="btn btn-secondary btn-sm"
+                          style={{
+                            justifyContent: 'center',
+                            height: 36,
+                            fontSize: 12,
+                            fontWeight: active ? 700 : 500,
+                            borderColor: active ? 'var(--color-accent)' : undefined,
+                            background: active ? 'var(--color-accent-light)' : undefined,
+                            color: active ? 'var(--color-accent)' : undefined
+                          }}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+            <div className="modal-footer">
+              <button type="button" className="btn btn-secondary" disabled={receivingPo} onClick={() => setReceivePoTarget(null)}>Cancel</button>
+              <button type="button" className="btn btn-success" disabled={receivingPo} onClick={confirmReceivePo}>
+                {receivingPo ? 'Updating...' : 'Confirm & Update Stock'}
+              </button>
             </div>
           </div>
         </div>
