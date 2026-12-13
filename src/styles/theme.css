@@ -8,14 +8,14 @@
   color-scheme: light;
 
   /* ── Core Tokens ── */
-  --bg: #E9EDF3;
+  --bg: #F1F5F9;
   --surface: #FFFFFF;
-  --surface-2: #E2E7EF;
-  --border: #D5DCE6;
-  --border-strong: #BFC9D8;
-  --text: #111827;
-  --text-2: #4B5563;
-  --text-3: #5B6472;
+  --surface-2: #E2E8F0;
+  --border: #CBD5E1;
+  --border-strong: #94A3B8;
+  --text: #0F172A;
+  --text-2: #334155;
+  --text-3: #475569;
   --accent: #2563EB;
   --accent-text: #1D4ED8;
   --on-accent: #FFFFFF;
@@ -208,13 +208,13 @@ html.dark {
   color-scheme: dark;
 
   --bg: #10131A;
-  --surface: #1C2230;
-  --surface-2: #283044;
-  --border: #3A4358;
-  --border-strong: #4B5670;
-  --text: #F2F4F8;
-  --text-2: #B4BCCB;
-  --text-3: #98A1B3;
+  --surface: #151A24;
+  --surface-2: #1F2635;
+  --border: #2D3648;
+  --border-strong: #424E66;
+  --text: #F8FAFC;
+  --text-2: #CBD5E1;
+  --text-3: #A3B0C2;
   --accent: #2563EB;
   --accent-text: #7AA2FF;
   --on-accent: #FFFFFF;

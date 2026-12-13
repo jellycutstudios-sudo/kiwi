@@ -393,8 +393,8 @@ export const useShiftStore = create((set, get) => ({
     if (!currentShift) return;
 
     const { total = 0, method = 'cash', splitPayments = [] } = saleData;
-    const numTotal = Number(total) || 0;
-    if (numTotal <= 0 && method !== 'unpaid') return;
+    const numTotal = Math.round((Number(total) || 0) * 100) / 100;
+    if (numTotal <= 0 || method === 'unpaid' || method === 'khata' || method === 'complimentary') return;
 
     let deltaCashAmt = 0;
     let deltaCashCount = 0;
@@ -415,7 +415,8 @@ export const useShiftStore = create((set, get) => ({
     } else if (method === 'split' && Array.isArray(splitPayments)) {
       splitPayments.forEach(p => {
         const m = p.method ?? 'cash';
-        const amt = Number(p.amount) || 0;
+        const amt = Math.round((Number(p.amount) || 0) * 100) / 100;
+        if (amt <= 0) return;
         if (m === 'cash') {
           deltaCashAmt += amt;
           deltaCashCount += 1;
@@ -427,12 +428,19 @@ export const useShiftStore = create((set, get) => ({
           deltaUpiCount += 1;
         }
       });
+    } else {
+      return;
     }
+
+    const effectiveTotal = method === 'split'
+      ? Math.round((deltaCashAmt + deltaCardAmt + deltaUpiAmt) * 100) / 100
+      : numTotal;
+    if (effectiveTotal <= 0) return;
 
     const currentExpected = currentShift.expectedCash ?? currentShift.startCash ?? 0;
     const updatedShift = {
       ...currentShift,
-      totalSalesAmount: Math.round(((Number(currentShift.totalSalesAmount) || 0) + numTotal) * 100) / 100,
+      totalSalesAmount: Math.round(((Number(currentShift.totalSalesAmount) || 0) + effectiveTotal) * 100) / 100,
       cashSalesCount: (Number(currentShift.cashSalesCount) || 0) + deltaCashCount,
       cashSalesAmount: Math.round(((Number(currentShift.cashSalesAmount) || 0) + deltaCashAmt) * 100) / 100,
       expectedCash: Math.round((currentExpected + deltaCashAmt) * 100) / 100,

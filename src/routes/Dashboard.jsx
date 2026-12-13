@@ -269,6 +269,7 @@ export default function Dashboard() {
   const [cancellations, setCancellations] = useState(0);
   const [reservationsToday, setReservationsToday] = useState({ count: 0, next: null });
   const [showAiAdvisor, setShowAiAdvisor] = useState(false);
+  const [showRecommendations, setShowRecommendations] = useState(false);
 
   // Table Occupancy & Capacity calculation
   const totalTablesCount = tables?.length || tablesCount || 0;
@@ -344,7 +345,7 @@ export default function Dashboard() {
 
     getDocs(q).then(snap => {
       const docs = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(d => isAfterTransactionReset(d, restaurant));
-      const salesDocs = docs.filter(d => (d.status === 'billed' || (d.paymentMethod && d.paymentMethod !== 'unpaid')) && d.status !== 'cancelled');
+      const salesDocs = docs.filter(d => (d.status === 'billed' || d.status === 'completed' || (d.paymentMethod && d.paymentMethod !== 'unpaid')) && d.status !== 'cancelled' && d.status !== 'void' && d.status !== 'refunded');
       setAnalyticsOrders(salesDocs);
     }).catch(err => {
       console.error("Dashboard analytics query failed:", err);
@@ -653,16 +654,16 @@ export default function Dashboard() {
 
       // Settle timestamp check: order counts as current business day's sale if paidAt/updatedAt/createdAt is within shift
       const todayBilled = combined.filter(d => {
-        if (d.status === 'cancelled' || d.status === 'void') return false;
-        const isBilled = d.status === 'billed' || (d.paymentMethod && d.paymentMethod !== 'unpaid') || d.paid === true;
+        if (d.status === 'cancelled' || d.status === 'void' || d.status === 'refunded') return false;
+        const isBilled = d.status === 'billed' || d.status === 'completed' || (d.paymentMethod && d.paymentMethod !== 'unpaid') || d.paid === true;
         if (!isBilled) return false;
         const settleTime = getOrderTimestampMs(d.paidAt) || getOrderTimestampMs(d.updatedAt) || getOrderTimestampMs(d.createdAt);
         return settleTime && settleTime >= todayStartMs && settleTime <= todayEndMs;
       });
 
-      // Open dining/kitchen orders: active in restaurant right now (unpaid and not cancelled/void/completed)
+      // Open dining/kitchen orders: active in restaurant right now (unpaid and not cancelled/void/completed/refunded)
       const todayOpen = combined.filter(d => {
-        if (d.status === 'cancelled' || d.status === 'void' || d.status === 'billed' || d.status === 'completed') return false;
+        if (d.status === 'cancelled' || d.status === 'void' || d.status === 'refunded' || d.status === 'billed' || d.status === 'completed') return false;
         if (d.paid === true || (d.paymentMethod && d.paymentMethod !== 'unpaid')) return false;
         const orderTime = getOrderTimestampMs(d);
         // Count if created in current shift or currently in active in-memory orders
@@ -697,21 +698,22 @@ export default function Dashboard() {
       const paymentSplit = { cash: 0, card: 0, upi: 0, split: 0 };
       const paymentAmountSplit = { cash: 0, card: 0, upi: 0 };
       todayBilled.forEach(d => {
-        const orderTotal = Number(d.total) || 0;
+        if (d.isComplimentary || d.paymentMethod === 'complimentary') return;
+        const orderTotal = Math.max(0, (Number(d.total) || 0) - (Number(d.refundAmount) || 0));
+        if (orderTotal <= 0) return;
         if (d.paymentMethod === 'split' && Array.isArray(d.splitPayments)) {
           paymentSplit.split = (paymentSplit.split || 0) + 1;
           d.splitPayments.forEach(p => {
             const m = (p.method === 'terminal') ? 'card' : (p.method || 'cash');
             const amt = Number(p.amount) || 0;
+            if (amt <= 0) return;
             paymentSplit[m] = (paymentSplit[m] || 0) + 1;
             if (paymentAmountSplit[m] !== undefined) paymentAmountSplit[m] += amt;
-            else paymentAmountSplit.cash += amt;
           });
         } else if (d.paymentMethod) {
           const methodKey = d.paymentMethod === 'terminal' ? 'card' : d.paymentMethod;
           paymentSplit[methodKey] = (paymentSplit[methodKey] || 0) + 1;
           if (paymentAmountSplit[methodKey] !== undefined) paymentAmountSplit[methodKey] += orderTotal;
-          else paymentAmountSplit.cash += orderTotal;
         } else {
           paymentSplit.cash = (paymentSplit.cash || 0) + 1;
           paymentAmountSplit.cash += orderTotal;
@@ -910,6 +912,13 @@ export default function Dashboard() {
           >
             <Zap size={15} color="#10b981" /> POS Register
           </button>
+          <button
+            type="button"
+            onClick={() => setShowAiAdvisor(true)}
+            className="btn btn-primary btn-sm sales-assistant-ask-btn"
+          >
+            <Sparkles size={14} /> Ask AI
+          </button>
         </div>
       </div>
 
@@ -977,38 +986,7 @@ export default function Dashboard() {
         </div>
       )}
 
-      {/* 1. Compact Executive Summary Strip */}
-      <div className="sales-assistant-hero animate-fade-in">
-        <div className="sales-assistant-main">
-          <div className="sales-assistant-header-row">
-            <div className="sales-assistant-avatar-wrap">
-              <img src="/ricon.svg" alt="DineOS" style={{ width: 11, height: 15, objectFit: 'contain', filter: 'brightness(0) invert(1)' }} />
-              <div className="sales-assistant-pulse-dot" />
-            </div>
-            <span className="sales-assistant-title">
-              Today&apos;s Pulse
-            </span>
-            <span className="sales-assistant-status-pill">
-              {salesAssistantSummary.headline}
-            </span>
-          </div>
-          <p className="sales-assistant-desc">
-            {salesAssistantSummary.message}
-          </p>
-        </div>
-
-        <div className="sales-assistant-actions">
-          <button
-            type="button"
-            onClick={() => setShowAiAdvisor(true)}
-            className="btn btn-primary btn-sm sales-assistant-ask-btn"
-          >
-            <Sparkles size={14} /> Ask Assistant
-          </button>
-        </div>
-      </div>
-
-      {/* 2. Core 4 Sales Vitals Grid (Click any card to focus) */}
+      {/* 1. Core 4 Sales Vitals Strip (Unified hairline-divided strip) */}
       <div className="sales-vitals-grid">
         {/* Vital 1: Today's Sales (Paid) */}
         <div
@@ -1020,36 +998,20 @@ export default function Dashboard() {
           title="Click to focus on Paid Sales"
         >
           <div className="sales-vital-head">
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-              <span className="sales-vital-label">
-                Today&apos;s Sales
-                <InfoTooltip text="Money collected from paid & closed bills in the current shift." size={11} />
-              </span>
-              <span className="sales-vital-tagline">
-                Paid &amp; Closed
-              </span>
-            </div>
-            <div className="sales-vital-icon" style={{ background: 'rgba(16, 185, 129, 0.1)', color: '#10b981', borderColor: 'rgba(16, 185, 129, 0.25)' }}>
-              <TrendingUp size={16} strokeWidth={2.5} />
-            </div>
+            <span className="sales-vital-label">Today&apos;s Sales</span>
           </div>
           <div className="sales-vital-value">
             {loading ? <div className="skeleton" style={{ height: 26, width: 90, borderRadius: 6 }} /> : formatCurrency(todayStats.settledSales, currency)}
           </div>
           <div className="sales-vital-sub">
             {salesDelta !== null ? (
-              <span style={{ color: salesDelta >= 0 ? '#10b981' : '#f43f5e', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
+              <span style={{ color: salesDelta >= 0 ? '#10b981' : '#f43f5e', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
                 {salesDelta >= 0 ? <ArrowUp size={12} strokeWidth={2.5} /> : <ArrowDown size={12} strokeWidth={2.5} />}
-                {formatCurrency(Math.abs(displayedSales - ydayBaseline), currency)} {salesDelta >= 0 ? 'more' : 'less'} than yesterday ({salesDelta >= 0 ? '+' : ''}{salesDelta}%) · {todayStats.settledOrders} paid
-                {lastWeekDelta !== null && (
-                  <span style={{ color: lastWeekDelta >= 0 ? '#10b981' : '#f43f5e', marginLeft: 4 }}>
-                    · {lastWeekDelta >= 0 ? '+' : ''}{lastWeekDelta}% vs last week
-                  </span>
-                )}
+                {salesDelta >= 0 ? '+' : ''}{salesDelta}% vs yesterday · {todayStats.settledOrders} paid
               </span>
             ) : (
               <span style={{ color: 'var(--color-label-tertiary)' }}>
-                {todayStats.settledOrders} paid check{todayStats.settledOrders !== 1 ? 's' : ''} finalized today
+                {todayStats.settledOrders} paid check{todayStats.settledOrders !== 1 ? 's' : ''}
               </span>
             )}
           </div>
@@ -1065,25 +1027,14 @@ export default function Dashboard() {
           title="Click to focus on Live Open Tabs"
         >
           <div className="sales-vital-head">
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-              <span className="sales-vital-label">
-                Open Tables
-                <InfoTooltip text="Unpaid bills currently open on dining tables or in kitchen." size={11} />
-              </span>
-              <span className="sales-vital-tagline">
-                Unpaid &amp; Active
-              </span>
-            </div>
-            <div className="sales-vital-icon" style={{ background: 'rgba(245, 158, 11, 0.1)', color: '#f59e0b', borderColor: 'rgba(245, 158, 11, 0.25)' }}>
-              <ShoppingCart size={16} strokeWidth={2.5} />
-            </div>
+            <span className="sales-vital-label">Open Tables</span>
           </div>
           <div className="sales-vital-value">
             {loading ? <div className="skeleton" style={{ height: 26, width: 80, borderRadius: 6 }} /> : formatCurrency(effectiveOpenSales, currency)}
           </div>
           <div className="sales-vital-sub">
             <span style={{ color: 'var(--color-label-tertiary)' }}>
-              {effectiveOpenOrders} active dining table{effectiveOpenOrders !== 1 ? 's' : ''} in service
+              {effectiveOpenOrders} active table{effectiveOpenOrders !== 1 ? 's' : ''}
             </span>
           </div>
         </div>
@@ -1098,25 +1049,14 @@ export default function Dashboard() {
           title="Click to focus on Combined Gross Shift"
         >
           <div className="sales-vital-head">
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-              <span className="sales-vital-label">
-                Total Today
-                <InfoTooltip text="Today's paid sales plus currently open unpaid tables." size={11} />
-              </span>
-              <span className="sales-vital-tagline">
-                Paid + Open Tables
-              </span>
-            </div>
-            <div className="sales-vital-icon" style={{ background: 'rgba(59, 130, 246, 0.1)', color: '#3b82f6', borderColor: 'rgba(59, 130, 246, 0.25)' }}>
-              <CheckCircle2 size={16} strokeWidth={2.5} />
-            </div>
+            <span className="sales-vital-label">Total Today</span>
           </div>
           <div className="sales-vital-value">
             {loading ? <div className="skeleton" style={{ height: 26, width: 90, borderRadius: 6 }} /> : formatCurrency(effectiveTotalSales, currency)}
           </div>
           <div className="sales-vital-sub">
             <span style={{ color: 'var(--color-label-tertiary)' }}>
-              Avg Check: {formatCurrency(effectiveAvgCheck, currency)} · {effectiveTotalOrders} total orders
+              Avg {formatCurrency(effectiveAvgCheck, currency)} · {effectiveTotalOrders} orders
             </span>
           </div>
         </div>
@@ -1124,40 +1064,17 @@ export default function Dashboard() {
         {/* Vital 4: Floor Capacity / Occupancy */}
         <div className="sales-vital-card animate-fade-in" style={{ animationDelay: '150ms' }}>
           <div className="sales-vital-head">
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-              <span className="sales-vital-label">
-                Tables Busy
-                <InfoTooltip text="Percentage of tables currently seated with active dine-in orders." size={11} />
-              </span>
-              <span className="sales-vital-tagline">
-                Seated Right Now
-              </span>
-            </div>
-            <div className="sales-vital-icon" style={{ background: 'rgba(139, 92, 246, 0.1)', color: '#8b5cf6', borderColor: 'rgba(139, 92, 246, 0.25)' }}>
-              <Armchair size={16} strokeWidth={2.5} />
-            </div>
+            <span className="sales-vital-label">Tables Busy</span>
           </div>
           <div className="sales-vital-value" style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
             <span>{occupancyPct}%</span>
-            <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--color-label-secondary)' }}>
-              ({occupiedTablesCount}/{totalTablesCount || '—'} tables)
+            <span style={{ fontSize: '13px', fontWeight: 500, color: 'var(--color-label-secondary)' }}>
+              ({occupiedTablesCount}/{totalTablesCount || '—'})
             </span>
-          </div>
-          {/* Visual Occupancy Progress Bar */}
-          <div style={{ width: '100%', height: 6, borderRadius: 999, background: 'var(--surface-subtle)', overflow: 'hidden', marginTop: 4, marginBottom: 4 }}>
-            <div
-              style={{
-                width: `${Math.min(100, occupancyPct)}%`,
-                height: '100%',
-                background: occupancyPct > 85 ? 'linear-gradient(90deg, #f59e0b, #ef4444)' : 'linear-gradient(90deg, #8b5cf6, #3b82f6)',
-                borderRadius: 999,
-                transition: 'width 0.4s ease'
-              }}
-            />
           </div>
           <div className="sales-vital-sub">
             <span style={{ color: 'var(--color-label-tertiary)' }}>
-              {totalTablesCount - occupiedTablesCount > 0 ? `${totalTablesCount - occupiedTablesCount} tables available` : 'Full dining capacity'}
+              {totalTablesCount - occupiedTablesCount > 0 ? `${totalTablesCount - occupiedTablesCount} available` : 'Full capacity'}
             </span>
           </div>
         </div>
@@ -1608,14 +1525,15 @@ export default function Dashboard() {
         </div>
       )}
 
-      {/* 5. Two Column Layout: Executive Operational Guidance & Menu Velocity */}
-      <div style={{
+      {/* 5. Menu Velocity + On-Demand Operational Recommendations */}
+      <div className="dashboard-bottom-grid" style={{
         display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))',
+        gridTemplateColumns: showRecommendations ? 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))' : 'minmax(0, 1fr)',
         gap: 'var(--space-5)',
         alignItems: 'start'
       }}>
-        {/* Left Column: Visual Operational Recommendations */}
+        {/* Left Column: Visual Operational Recommendations (Hidden by default for minimal view) */}
+        {showRecommendations && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
           <div className="card card-padded dashboard-insights-card">
             <h3 className="text-title3 dashboard-insights-title" style={{ marginBottom: '4px', display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700 }}>
@@ -1705,6 +1623,7 @@ export default function Dashboard() {
             </div>
           </div>
         </div>
+        )}
 
         {/* Right Column: Menu Velocity */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>

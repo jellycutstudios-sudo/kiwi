@@ -16,9 +16,10 @@ import { useSandboxStore } from '../../stores/sandboxStore';
 import { getOrderTimestampMs, isAfterTransactionReset } from '../../utils/timezoneUtils';
 
 const isCompletedTransaction = (d) =>
-  (d.status === 'billed' || (d.paymentMethod && d.paymentMethod !== 'unpaid')) &&
+  (d.status === 'billed' || d.status === 'completed' || (d.paymentMethod && d.paymentMethod !== 'unpaid')) &&
   d.status !== 'cancelled' &&
-  d.status !== 'void';
+  d.status !== 'void' &&
+  d.status !== 'refunded';
 
 const renderTransactionSplitBreakdown = (splitBreakdown, currency) => {
   if (!splitBreakdown?.legs?.length) return null;
@@ -177,7 +178,10 @@ export default function Transactions() {
   }, [orders, paymentFilter, typeFilter, staffFilter, searchQuery]);
 
   const stats = useMemo(() => {
-    const totalRevenue = filteredOrders.reduce((sum, o) => sum + (o.total || 0), 0);
+    const totalRevenue = filteredOrders.reduce((sum, o) => {
+      const net = Math.max(0, (Number(o.total) || 0) - (Number(o.refundAmount) || 0));
+      return sum + net;
+    }, 0);
     const avgTicket = filteredOrders.length ? totalRevenue / filteredOrders.length : 0;
     return { count: filteredOrders.length, totalRevenue, avgTicket };
   }, [filteredOrders]);
@@ -259,7 +263,8 @@ export default function Transactions() {
 
     const headers = ['Order ID', 'Date', 'Type', 'Table/Token', 'Customer', 'Staff', 'Payment Method', 'Subtotal', 'Discount', 'Tip', 'Total'];
     const rows = filteredOrders.map(o => {
-      const date = o.createdAt?.toDate ? o.createdAt.toDate().toLocaleString() : new Date(o.createdAt).toLocaleString();
+      const ts = getOrderTimestampMs(o.createdAt);
+      const date = ts ? new Date(ts).toLocaleString() : 'N/A';
       const staffName = staffMap[o.staffId] || (o.staffId ? `Staff (${o.staffId.slice(-4)})` : 'Self-ordered');
       const tableToken = o.tableName ? `Table ${o.tableName}` : (o.token ? `Token ${o.token}` : 'N/A');
       return [

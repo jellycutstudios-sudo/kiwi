@@ -431,15 +431,15 @@ export default function AppShell() {
     // On other pages we respect whatever state the user has set (or the screen-size default above).
   }, [isPOS, isTableMap]);
 
-  // Scope POS focus mode strictly to /pos so navigating to Dashboard or other pages never hides the sidebar.
+  // Always hide the far-left icon rail on /pos to free horizontal space (≡ in bottom dock opens it as a drawer).
   useEffect(() => {
     if (typeof document === 'undefined') return undefined;
-    const shouldHideSidebar = Boolean(isPOS && isFocusMode);
+    const shouldHideSidebar = Boolean(isPOS);
     document.body.classList.toggle('pos-focus-mode', shouldHideSidebar);
     return () => {
       document.body.classList.remove('pos-focus-mode');
     };
-  }, [isPOS, isFocusMode]);
+  }, [isPOS]);
 
   return (
     <div className={`app-shell ${isFullscreenTerminal ? 'kds-app-shell' : ''}`}>
@@ -1023,11 +1023,22 @@ export default function AppShell() {
                         type="button"
                         className="pos-more-item"
                         role="menuitem"
-                        onClick={() => { setIsFocusMode(!isFocusMode); setShowPosMoreMenu(false); }}
+                        onClick={() => {
+                          const next = !isFocusMode;
+                          setIsFocusMode(next);
+                          setShowPosMoreMenu(false);
+                          try {
+                            if (next && !document.fullscreenElement) {
+                              document.documentElement.requestFullscreen?.().catch?.(() => {});
+                            } else if (!next && document.fullscreenElement) {
+                              document.exitFullscreen?.().catch?.(() => {});
+                            }
+                          } catch { /* ignore fullscreen errors */ }
+                        }}
                       >
                         <span className="pos-more-item-left">
                           {isFocusMode ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
-                          <span>{isFocusMode ? 'Exit Fullscreen' : 'Fullscreen Mode'}</span>
+                          <span>Fullscreen</span>
                         </span>
                         <span className="pos-more-pill">{isFocusMode ? 'ON' : 'OFF'}</span>
                       </button>
@@ -1438,11 +1449,22 @@ export default function AppShell() {
                       type="button"
                       className="pos-more-item"
                       role="menuitem"
-                      onClick={() => { setIsFocusMode(!isFocusMode); setShowBottomMoreMenu(false); }}
+                      onClick={() => {
+                        const next = !isFocusMode;
+                        setIsFocusMode(next);
+                        setShowBottomMoreMenu(false);
+                        try {
+                          if (next && !document.fullscreenElement) {
+                            document.documentElement.requestFullscreen?.().catch?.(() => {});
+                          } else if (!next && document.fullscreenElement) {
+                            document.exitFullscreen?.().catch?.(() => {});
+                          }
+                        } catch { /* ignore fullscreen errors */ }
+                      }}
                     >
                       <span className="pos-more-item-left">
                         {isFocusMode ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
-                        <span>{isFocusMode ? 'Exit Fullscreen' : 'Fullscreen Mode'}</span>
+                        <span>Fullscreen</span>
                       </span>
                       <span className="pos-more-pill">{isFocusMode ? 'ON' : 'OFF'}</span>
                     </button>

@@ -21,19 +21,19 @@
   /* ===================================================
      BORDER RADIUS
      =================================================== */
-  --radius-xs: 4px;
-  --radius-sm: 8px;
-  --radius-md: 10px;
+  --radius-xs: 6px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
   /* buttons, inputs */
   --radius-lg: 12px;
   /* content cards, floating bars */
-  --radius-xl: 16px;
+  --radius-xl: 12px;
   /* feature cards, modals */
-  --radius-2xl: 20px;
+  --radius-2xl: 12px;
   --radius-full: 8px;
   /* Unified with standard interactive radius — no pill shapes */
-  --clay-radius-chip: var(--radius-md, 10px);
-  --clay-radius-card: 14px;
+  --clay-radius-chip: 8px;
+  --clay-radius-card: 8px;
 
   /* ===================================================
      TYPOGRAPHY
@@ -5009,9 +5009,9 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator:hover {
 }
 
 .pos-more-layout-btn.active {
-  background: rgba(56, 189, 248, 0.16);
-  border-color: rgba(56, 189, 248, 0.45);
-  color: #38bdf8;
+  background: color-mix(in srgb, var(--accent, #2563eb) 14%, transparent);
+  border-color: color-mix(in srgb, var(--accent, #2563eb) 45%, transparent);
+  color: var(--accent-text, #1d4ed8);
 }
 
 .pos-more-divider {
@@ -33078,9 +33078,8 @@ html.dark .login-page .login-back-btn:hover,
 
 /* Unified Semantic Touch Cart Dock (Grouped 2px/6px Gap across Light & Dark Mode) */
 .cart-action-buttons {
-  gap: 2px !important;
-  padding: 0 !important;
-  padding-bottom: env(safe-area-inset-bottom, 0px) !important;
+  gap: 6px !important;
+  padding: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px)) !important;
   border-top: 1px solid var(--border) !important;
 }
 
@@ -33092,74 +33091,89 @@ html.dark .login-page .login-back-btn:hover,
 .cart-action-buttons .cart-checkout-btn,
 .cart-action-buttons #hold-order-btn,
 .cart-action-buttons #print-prebill-btn {
-  height: 58px !important;
-  min-height: 58px !important;
-  border-radius: 0 !important;
-  border-top: none !important;
-  border-bottom: none !important;
-  border-left: none !important;
-  border-right: none !important;
-}
-
-.cart-action-buttons > :has(+ #checkout-btn) {
-  margin-right: 2px !important;
-}
-
-.cart-action-buttons > #checkout-btn:not(:first-child) {
-  margin-left: 2px !important;
+  height: 48px !important;
+  min-height: 48px !important;
+  border-radius: 10px !important;
+  border: 1px solid transparent !important;
+  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease !important;
 }
 
 .cart-action-buttons #hold-order-btn {
-  background: #b45309 !important;
-  color: #ffffff !important;
+  background: rgba(180, 83, 9, 0.16) !important;
+  color: #fbbf24 !important;
+  border-color: rgba(245, 158, 11, 0.35) !important;
+}
+
+:root:not([data-theme="dark"]) .cart-action-buttons #hold-order-btn,
+[data-theme="light"] .cart-action-buttons #hold-order-btn {
+  color: #b45309 !important;
 }
 
 .cart-action-buttons #hold-order-btn:hover:not(:disabled) {
-  background: #92400e !important;
+  background: rgba(180, 83, 9, 0.26) !important;
 }
 
 .cart-action-buttons #print-prebill-btn {
-  background: #334155 !important;
-  color: #ffffff !important;
+  background: rgba(100, 116, 139, 0.16) !important;
+  color: var(--color-label-primary, #e2e8f0) !important;
+  border-color: var(--border) !important;
 }
 
 .cart-action-buttons #print-prebill-btn.is-printed {
-  background: #0369a1 !important;
-  color: #ffffff !important;
+  background: rgba(3, 105, 161, 0.18) !important;
+  color: #38bdf8 !important;
+  border-color: rgba(56, 189, 248, 0.35) !important;
 }
 
+/* Secondary Kitchen Action (KOT) */
 .cart-action-buttons #send-to-kitchen-btn.cart-action-btn-kitchen {
+  background: rgba(37, 99, 235, 0.14) !important;
+  color: #60a5fa !important;
+  border-color: rgba(59, 130, 246, 0.35) !important;
+}
+
+:root:not([data-theme="dark"]) .cart-action-buttons #send-to-kitchen-btn.cart-action-btn-kitchen,
+[data-theme="light"] .cart-action-buttons #send-to-kitchen-btn.cart-action-btn-kitchen {
+  color: #1d4ed8 !important;
+}
+
+.cart-action-buttons #send-to-kitchen-btn.cart-action-btn-kitchen:hover:not(:disabled) {
+  background: rgba(37, 99, 235, 0.24) !important;
+}
+
+/* Primary Kitchen Action (KOT & Print) */
+.cart-action-buttons .cart-kot-print-btn {
   background: #2563eb !important;
   color: #ffffff !important;
 }
 
-.cart-action-buttons #send-to-kitchen-btn.cart-action-btn-kitchen:hover:not(:disabled) {
+.cart-action-buttons .cart-kot-print-btn:hover:not(:disabled) {
   background: #1d4ed8 !important;
 }
 
-.cart-action-buttons .cart-kot-print-btn {
-  background: #1e40af !important;
-  color: #ffffff !important;
-}
-
-.cart-action-buttons .cart-kot-print-btn:hover:not(:disabled) {
-  background: #1e3a8a !important;
-}
-
+/* Secondary Payment Action (Pay) */
 .cart-action-buttons .cart-pay-only-btn {
-  background: #166534 !important;
-  color: #ffffff !important;
+  background: rgba(22, 163, 74, 0.14) !important;
+  color: #4ade80 !important;
+  border-color: rgba(34, 197, 94, 0.35) !important;
+}
+
+:root:not([data-theme="dark"]) .cart-action-buttons .cart-pay-only-btn,
+[data-theme="light"] .cart-action-buttons .cart-pay-only-btn {
+  color: #15803d !important;
 }
 
 .cart-action-buttons .cart-pay-only-btn:hover:not(:disabled) {
-  background: #14532d !important;
+  background: rgba(22, 163, 74, 0.24) !important;
 }
 
 .cart-action-buttons .cart-pay-only-btn .cart-pay-method-sub {
-  color: #bbf7d0 !important;
-  opacity: 1 !important;
+  color: inherit !important;
+  opacity: 0.78 !important;
+  font-size: 10px !important;
 }
 
+/* Primary Payment Action (Pay & Print) */
 .cart-action-buttons #checkout-btn.cart-action-btn-checkout,
 .cart-action-buttons #checkout-btn.cart-checkout-btn,
 .cart-action-buttons #checkout-print-btn.cart-action-btn-checkout,
@@ -38623,7 +38637,11 @@ html.dark .form-input.customer-modal-input:focus {
 }
 
 .pos-menu-panel.categories-left .pos-category-scroll .category-chip,
-.pos-menu-panel.categories-left .pos-category-scroll .category-chip.active,
+.pos-menu-panel.categories-left .pos-category-scroll .category-chip.active {
+  font-weight: 600 !important;
+  height: auto !important;
+}
+
 .pos-menu-panel.categories-left .pos-category-scroll .category-chip .category-chip-name,
 .pos-menu-panel.categories-left .pos-category-scroll .category-chip.active .category-chip-name,
 [data-theme="dark"] .pos-menu-panel.categories-left .pos-category-scroll .category-chip .category-chip-name,
@@ -38631,7 +38649,11 @@ html.dark .form-input.customer-modal-input:focus {
 :root:not([data-theme="dark"]) .pos-menu-panel.categories-left .pos-category-scroll .category-chip.active .category-chip-name,
 [data-theme="light"] .pos-menu-panel.categories-left .pos-category-scroll .category-chip.active .category-chip-name {
   font-weight: 600 !important;
-  white-space: nowrap !important;
+  white-space: normal !important;
+  display: -webkit-box !important;
+  -webkit-line-clamp: 2 !important;
+  -webkit-box-orient: vertical !important;
+  line-height: 1.25 !important;
   overflow: hidden !important;
   text-overflow: ellipsis !important;
 }
@@ -39210,19 +39232,20 @@ html.dark .menu-editor-clean textarea.form-input:focus {
   transform: scale(0.97);
 }
 
-/* POS Bottom Navigation & Flush Cart Dock Exact Height Alignment (>= 769px) */
+/* POS Bottom Navigation & Rounded Cart Dock Exact Height Alignment (>= 769px) */
 @media (min-width: 769px) {
   .pos-global-bottom-nav.is-pos {
-    height: calc(77px + env(safe-area-inset-bottom, 0px)) !important;
+    height: calc(68px + env(safe-area-inset-bottom, 0px)) !important;
     box-sizing: border-box !important;
   }
 
   .cart-action-buttons {
-    gap: 2px !important;
-    padding: 0 !important;
-    padding-bottom: env(safe-area-inset-bottom, 0px) !important;
+    height: calc(68px + env(safe-area-inset-bottom, 0px)) !important;
+    gap: 6px !important;
+    padding: 9px 10px calc(9px + env(safe-area-inset-bottom, 0px)) !important;
     border-top: 1px solid var(--border) !important;
     box-sizing: border-box !important;
+    align-items: center !important;
   }
 
   .cart-action-buttons > button,
@@ -39233,9 +39256,9 @@ html.dark .menu-editor-clean textarea.form-input:focus {
   .cart-action-buttons .cart-checkout-btn,
   .cart-action-buttons #hold-order-btn,
   .cart-action-buttons #print-prebill-btn {
-    height: 76px !important;
-    min-height: 76px !important;
-    border-radius: 0 !important;
+    height: 48px !important;
+    min-height: 48px !important;
+    border-radius: 8px !important;
   }
 
   .cart-action-btn-kitchen span,
@@ -39243,6 +39266,387 @@ html.dark .menu-editor-clean textarea.form-input:focus {
   .cart-pay-only-btn > span:first-child,
   .cart-action-btn-checkout span,
   .cart-checkout-title {
-    font-size: 14px !important;
+    font-size: 13px !important;
   }
+
+  /* Terminal Breathing Space & Zone Separation */
+  .pos-menu-panel.categories-left .pos-category-bar {
+    width: 164px !important;
+    min-width: 164px !important;
+    max-width: 164px !important;
+    padding: 10px 8px !important;
+    border-right: 1px solid var(--border) !important;
+  }
+
+  .pos-menu-panel.categories-left .pos-category-scroll {
+    gap: 6px !important;
+    padding: 0 !important;
+  }
+
+  .pos-menu-panel.categories-left .category-chip {
+    min-height: 42px !important;
+    padding: 8px 10px 8px 14px !important;
+  }
+
+  .pos-menu-content-area {
+    padding: 12px 14px !important;
+  }
+
+  .pos-subcategory-bar,
+  [data-theme="dark"] .pos-subcategory-bar,
+  [data-theme="light"] .pos-subcategory-bar,
+  :root:not([data-theme="dark"]) .pos-subcategory-bar {
+    position: static !important;
+    top: auto !important;
+    z-index: auto !important;
+    background: transparent !important;
+    border-bottom: none !important;
+    padding: 0 0 10px !important;
+    margin-bottom: 4px !important;
+    min-height: auto !important;
+    gap: 8px !important;
+  }
+
+  .menu-grid:not(.toast-board),
+  .menu-grid.dense:not(.toast-board),
+  .pos-menu-panel.categories-left .menu-grid.dense:not(.toast-board) {
+    gap: 12px !important;
+    padding: 2px 0 8px !important;
+  }
+
+  .menu-item-card .menu-item-img-wrap {
+    height: 78px !important;
+    min-height: 78px !important;
+  }
+
+  .pos-cart-panel {
+    border-left: 1px solid var(--border) !important;
+  }
+
+  .cart-unified-header {
+    padding: 10px 14px !important;
+    gap: 10px !important;
+    border-bottom: 1px solid var(--border) !important;
+  }
+
+  .cart-items {
+    padding: 6px 10px !important;
+  }
+
+  .cart-totals {
+    padding: 10px 14px !important;
+  }
+}
+
+/* =====================================================================
+   Minimal Dashboard Redesign (Desktop & Mobile)
+   ===================================================================== */
+.sales-vitals-grid {
+  gap: 0 !important;
+  background: var(--surface, var(--color-surface)) !important;
+  border: 1px solid var(--border, var(--color-separator)) !important;
+  border-radius: 12px !important;
+  overflow: hidden !important;
+  box-shadow: none !important;
+}
+
+.sales-vitals-grid .sales-vital-card {
+  background: transparent !important;
+  border: none !important;
+  border-right: 1px solid var(--border, var(--color-separator)) !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  padding: 16px 18px !important;
+}
+
+.sales-vitals-grid .sales-vital-card:last-child {
+  border-right: none !important;
+}
+
+.sales-vitals-grid .sales-vital-card.sales-vital-active {
+  background: rgba(59, 130, 246, 0.06) !important;
+}
+
+.sales-vitals-grid .sales-vital-label {
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  text-transform: none !important;
+  letter-spacing: 0 !important;
+  color: var(--color-label-secondary) !important;
+}
+
+.sales-vitals-grid .sales-vital-value {
+  font-size: 24px !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.02em !important;
+  margin: 4px 0 2px !important;
+}
+
+.dashboard-chart-card,
+.dashboard-payment-card {
+  border-radius: 12px !important;
+  box-shadow: none !important;
+}
+
+.payment-tiles-grid {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 0 !important;
+}
+
+.payment-tiles-grid > * {
+  border: none !important;
+  border-bottom: 1px solid var(--border, var(--color-separator)) !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  padding: 10px 2px !important;
+  box-shadow: none !important;
+}
+
+.payment-tiles-grid > *:last-child {
+  border-bottom: none !important;
+}
+
+.dining-cards-grid {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 0 !important;
+}
+
+.dining-cards-grid .dining-order-card {
+  border: none !important;
+  border-bottom: 1px solid var(--border, var(--color-separator)) !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  padding: 12px 2px !important;
+  box-shadow: none !important;
+}
+
+.dining-cards-grid .dining-order-card:last-child {
+  border-bottom: none !important;
+}
+
+@media (max-width: 768px) {
+  .sales-vitals-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  .sales-vitals-grid .sales-vital-card {
+    padding: 12px 14px !important;
+    border-bottom: 1px solid var(--border, var(--color-separator)) !important;
+  }
+
+  .sales-vitals-grid .sales-vital-card:nth-child(2n) {
+    border-right: none !important;
+  }
+
+  .sales-vitals-grid .sales-vital-card:nth-last-child(-n+2) {
+    border-bottom: none !important;
+  }
+
+  .sales-vitals-grid .sales-vital-value {
+    font-size: 20px !important;
+  }
+
+  .dash-quick-nav {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+    width: 100% !important;
+  }
+
+  .dash-quick-nav .btn {
+    flex: 1 1 auto !important;
+    min-height: 38px !important;
+    justify-content: center !important;
+  }
+
+  .dashboard-analytics-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 14px !important;
+  }
+}
+
+/* =====================================================================
+   Unified 3-Tier Radius System (6px / 8px / 12px)
+   ===================================================================== */
+/* Tier 1 (6px): Small chips, badges, micro-controls & inner thumbnails */
+.pos-subcat-pill,
+.pos-subcat-count,
+.cart-addon-micro-btn,
+.cart-addon-micro-chip,
+.cart-total-item-count,
+.menu-item-card .menu-item-img-wrap,
+.cart-item-qty-badge,
+.badge {
+  border-radius: 6px !important;
+}
+
+/* Tier 2 (8px): Buttons, inputs, menu cards, category tabs & segmented bars */
+.btn,
+.pos-global-nav-btn,
+.pos-menu-panel.categories-left .pos-category-scroll .category-chip,
+.menu-item-card,
+.menu-key-card,
+.cart-unified-chip,
+.cart-unified-mode-switch,
+.cart-unified-mode-btn,
+.cart-quick-pay-bar,
+.cart-quick-pay-btn,
+.pos-search-input {
+  border-radius: 8px !important;
+}
+
+/* Tier 3 (12px): Panels, dashboard cards, dropdowns & modals */
+.sales-vitals-grid,
+.dashboard-chart-card,
+.dashboard-payment-card,
+.dashboard-insights-card,
+.pos-more-dropdown,
+.modal-content,
+.card {
+  border-radius: 12px !important;
+}
+
+/* =====================================================================
+   High-Contrast Category Pills (Keep Color Stripe Memory, Neutral Surface)
+   ===================================================================== */
+@media (min-width: 821px) {
+  .pos-menu-panel.categories-left .pos-category-scroll .category-chip,
+  [data-theme="dark"] .pos-menu-panel.categories-left .pos-category-scroll .category-chip {
+    background: var(--surface-2) !important;
+    border: 1px solid var(--border) !important;
+    color: var(--text) !important;
+  }
+
+  .pos-menu-panel.categories-left .pos-category-scroll .category-chip:hover,
+  [data-theme="dark"] .pos-menu-panel.categories-left .pos-category-scroll .category-chip:hover {
+    background: color-mix(in srgb, var(--cat-stripe, #3b82f6) 10%, var(--surface-2)) !important;
+    border-color: var(--border-strong) !important;
+  }
+
+  .pos-menu-panel.categories-left .pos-category-scroll .category-chip.active,
+  [data-theme="dark"] .pos-menu-panel.categories-left .pos-category-scroll .category-chip.active {
+    background: color-mix(in srgb, var(--cat-stripe, #3b82f6) 16%, var(--surface)) !important;
+    border-color: color-mix(in srgb, var(--cat-stripe, #3b82f6) 55%, var(--border)) !important;
+    color: var(--text) !important;
+  }
+
+  :root:not([data-theme="dark"]) .pos-menu-panel.categories-left .pos-category-scroll .category-chip,
+  [data-theme="light"] .pos-menu-panel.categories-left .pos-category-scroll .category-chip {
+    background: #FFFFFF !important;
+    border: 1px solid var(--border) !important;
+    color: var(--text) !important;
+  }
+
+  :root:not([data-theme="dark"]) .pos-menu-panel.categories-left .pos-category-scroll .category-chip.active,
+  [data-theme="light"] .pos-menu-panel.categories-left .pos-category-scroll .category-chip.active {
+    background: color-mix(in srgb, var(--cat-stripe, #2563eb) 14%, #FFFFFF) !important;
+    border-color: color-mix(in srgb, var(--cat-stripe, #2563eb) 55%, var(--border)) !important;
+    color: #0F172A !important;
+  }
+}
+
+/* Fix Light-Mode Low-Contrast Sky-Blue Badges & Live Pills */
+:root:not([data-theme="dark"]) .pos-empty-orders-btn.is-live,
+[data-theme="light"] .pos-empty-orders-btn.is-live {
+  background: color-mix(in srgb, var(--accent, #2563eb) 10%, #FFFFFF) !important;
+  border-color: color-mix(in srgb, var(--accent, #2563eb) 35%, var(--border)) !important;
+  color: #0F172A !important;
+}
+
+:root:not([data-theme="dark"]) .pos-empty-orders-badge.is-live,
+[data-theme="light"] .pos-empty-orders-badge.is-live {
+  background: color-mix(in srgb, var(--accent, #2563eb) 14%, transparent) !important;
+  color: var(--accent-text, #1D4ED8) !important;
+}
+
+:root:not([data-theme="dark"]) .pos-empty-orders-badge.is-live .pos-live-ping-dot,
+[data-theme="light"] .pos-empty-orders-badge.is-live .pos-live-ping-dot {
+  background: var(--accent, #2563EB) !important;
+}
+
+/* Dark Mode 3-Step Surface Ladder & Legibility Upgrade */
+[data-theme="dark"] .pos-menu-panel,
+[data-theme="dark"] .pos-menu-content-area {
+  background: #0B0E14 !important;
+}
+
+.menu-grid,
+.menu-grid.dense,
+[data-theme="dark"] .menu-grid,
+[data-theme="dark"] .menu-grid.dense,
+[data-theme="light"] .menu-grid,
+[data-theme="light"] .menu-grid.dense {
+  background: transparent !important;
+}
+
+[data-theme="dark"] .pos-menu-panel.categories-left .pos-category-bar,
+[data-theme="dark"] .pos-cart-panel,
+[data-theme="dark"] .cart-items,
+[data-theme="dark"] .cart-totals,
+[data-theme="dark"] .cart-action-buttons,
+[data-theme="dark"] .pos-global-bottom-nav.is-pos {
+  background: #141821 !important;
+}
+
+[data-theme="dark"] .menu-item-card,
+[data-theme="dark"] .menu-key-card,
+[data-theme="dark"] .pos-subcat-pill:not(.active) {
+  background: #272E3D !important;
+  border: none !important;
+}
+
+[data-theme="dark"] .menu-item-card .menu-item-body {
+  background: transparent !important;
+}
+
+[data-theme="dark"] .menu-item-card:hover,
+[data-theme="dark"] .menu-key-card:hover {
+  background: #313A4D !important;
+}
+
+/* Active vs Inactive Category Contrast in Dark Mode */
+@media (min-width: 821px) {
+  [data-theme="dark"] .pos-menu-panel.categories-left .pos-category-scroll .category-chip:not(.active) {
+    background: #1B2130 !important;
+    border-color: #2A3245 !important;
+    color: #CBD5E1 !important;
+  }
+
+  [data-theme="dark"] .pos-menu-panel.categories-left .pos-category-scroll .category-chip.active {
+    background: color-mix(in srgb, var(--cat-stripe, #3b82f6) 20%, #242C3D) !important;
+    border-color: color-mix(in srgb, var(--cat-stripe, #3b82f6) 65%, #3B465E) !important;
+    color: #FFFFFF !important;
+  }
+}
+
+/* Crisp Secondary Chips in Cart Header (Select Table / Server / Customer) */
+[data-theme="dark"] .cart-unified-chip {
+  background: #1E2534 !important;
+  border: 1px solid #30394D !important;
+  color: #E2E8F0 !important;
+}
+
+/* Legible Disabled Cart Action Buttons (KOT / Pay) */
+[data-theme="dark"] .cart-action-buttons button:disabled {
+  opacity: 0.58 !important;
+}
+
+[data-theme="dark"] .cart-action-buttons #send-to-kitchen-btn.cart-action-btn-kitchen {
+  color: #93C5FD !important;
+}
+
+[data-theme="dark"] .cart-action-buttons .cart-pay-only-btn {
+  color: #86EFAC !important;
+}
+
+/* Unify Dark Mode Live Badge (Clean Blue instead of Cyan) */
+[data-theme="dark"] .pos-empty-orders-badge.is-live {
+  background: rgba(59, 130, 246, 0.16) !important;
+  color: #60A5FA !important;
+}
+
+[data-theme="dark"] .pos-empty-orders-badge.is-live .pos-live-ping-dot {
+  background: #60A5FA !important;
 }

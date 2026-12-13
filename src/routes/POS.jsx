@@ -1511,10 +1511,12 @@ export default function POS() {
       } catch (err) {
         console.warn('[POS] Day End overview fetch deferred:', err?.message);
         if (!cancelled) {
+          const fallbackCount = (Number(activeShift?.cashSalesCount) || 0) + (Number(activeShift?.cardSalesCount) || 0) + (Number(activeShift?.upiSalesCount) || 0);
+          const fallbackTotal = Number(activeShift?.totalSalesAmount) || ((Number(activeShift?.cashSalesAmount) || 0) + (Number(activeShift?.cardSalesAmount) || 0) + (Number(activeShift?.upiSalesAmount) || 0));
           setDayEndOverview(prev => ({
             ...prev,
             loading: false,
-            success: { count: Number(activeShift?.totalOrders) || 0, total: Number(activeShift?.totalSales) || 0 },
+            success: { count: fallbackCount, total: Math.round(fallbackTotal * 100) / 100 },
           }));
         }
       }
@@ -4664,26 +4666,6 @@ export default function POS() {
                       </span>
                     </div>
                   )}
-                  {!isFloorStaff && !isComplimentary && (
-                    <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 12, paddingTop: 2 }}>
-                      {orderType === 'dine-in' && (
-                        <button
-                          type="button"
-                          onClick={() => { hapticTap('light'); setShowSplitBillModal(true); }}
-                          style={{ background: 'none', border: 'none', padding: 0, fontSize: 11, fontWeight: 700, color: 'var(--text-2)', textDecoration: 'underline', cursor: 'pointer' }}
-                        >
-                          Seat / Item Split →
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => { hapticTap('light'); handleCheckout(); }}
-                        style={{ background: 'none', border: 'none', padding: 0, fontSize: 11, fontWeight: 700, color: 'var(--accent-text)', textDecoration: 'underline', cursor: 'pointer' }}
-                      >
-                        Voucher / Credit / Change →
-                      </button>
-                    </div>
-                  )}
                 </div>
               )}
 
@@ -5481,27 +5463,40 @@ export default function POS() {
 
               {/* Grand Total Line */}
               <div className="cart-total-row grand-total" style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', padding: '6px 0 2px', borderTop: '1px solid var(--color-separator)' }}>
-                <button
-                  type="button"
-                  onClick={() => setShowTotalsBreakdown(!showTotalsBreakdown)}
-                  className="cart-breakdown-toggle-btn"
-                  style={{ display: 'flex', alignItems: 'center', gap: 5, background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: 'var(--color-label-primary)', fontWeight: 700, fontSize: 13 }}
-                  title="Click to toggle tax and discount breakdown details"
-                >
-                  <span>{t('total')}</span>
-                  <span className="cart-tax-indicator" style={{ fontSize: 9, opacity: 0.7 }}>
-                    {showTotalsBreakdown ? '▲' : '▼'}
-                  </span>
-                  {isComplimentary ? (
-                    <span style={{ fontSize: 9.5, color: '#10b981', background: 'rgba(16, 185, 129, 0.12)', padding: '1px 5px', borderRadius: 4, fontWeight: 750 }}>
-                      NC · ₹0
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <button
+                    type="button"
+                    onClick={() => setShowTotalsBreakdown(!showTotalsBreakdown)}
+                    className="cart-breakdown-toggle-btn"
+                    style={{ display: 'flex', alignItems: 'center', gap: 5, background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: 'var(--color-label-primary)', fontWeight: 700, fontSize: 13 }}
+                    title="Click to toggle tax and discount breakdown details"
+                  >
+                    <span>{t('total')}</span>
+                    <span className="cart-tax-indicator" style={{ fontSize: 9, opacity: 0.7 }}>
+                      {showTotalsBreakdown ? '▲' : '▼'}
                     </span>
-                  ) : (discount > 0 || appliedOffer) && (
-                    <span style={{ fontSize: 9.5, color: '#10b981', opacity: 0.85, fontWeight: 600 }}>
-                      (disc)
-                    </span>
-                  )}
-                </button>
+                    {isComplimentary ? (
+                      <span style={{ fontSize: 9.5, color: '#10b981', background: 'rgba(16, 185, 129, 0.12)', padding: '1px 5px', borderRadius: 4, fontWeight: 750 }}>
+                        NC · ₹0
+                      </span>
+                    ) : (discount > 0 || appliedOffer) && (
+                      <span style={{ fontSize: 9.5, color: '#10b981', opacity: 0.85, fontWeight: 600 }}>
+                        (disc)
+                      </span>
+                    )}
+                  </button>
+                  {(() => {
+                    const totalQty = items.reduce((sum, i) => sum + (Number(i.qty) || 1), 0);
+                    return (
+                      <span
+                        className="cart-total-item-count"
+                        style={{ fontSize: 10.5, fontWeight: 700, padding: '1px 6px', borderRadius: 6, background: 'color-mix(in srgb, var(--accent, #2563eb) 14%, transparent)', color: 'var(--accent-text, #1d4ed8)' }}
+                      >
+                        {totalQty} {totalQty === 1 ? 'item' : 'items'}
+                      </span>
+                    );
+                  })()}
+                </div>
 
                 {isComplimentary ? (
                   <div
@@ -5714,15 +5709,16 @@ export default function POS() {
                       disabled={!items.length}
                       style={{
                         minWidth: 0,
-                        height: 58,
-                        borderRadius: 0,
+                        height: 48,
+                        borderRadius: 10,
                         opacity: items.length ? 1 : 0.4,
                         display: 'flex',
-                        flexDirection: 'column',
+                        flexDirection: 'row',
                         alignItems: 'center',
                         justifyContent: 'center',
-                        lineHeight: 1.05,
-                        padding: '0 6px',
+                        gap: 4,
+                        lineHeight: 1.1,
+                        padding: '0 8px',
                         cursor: items.length ? 'pointer' : 'not-allowed',
                         fontSize: 'clamp(11.5px, 2.7vw, 13px)',
                         fontWeight: 800,
