@@ -1715,7 +1715,70 @@ export default function Reports() {
         )}
 
         {/* TAB 4: TILL SHIFTS */}
-        {activeTab === 'till_shifts' && (
+        {activeTab === 'till_shifts' && (() => {
+          const todayRange = getBusinessDayRange(businessDayCutoffHour, 0);
+          const todayShifts = shifts.filter(s => {
+            const openedMs = getOrderTimestampMs(s.openedAt);
+            return openedMs && openedMs >= todayRange.startMs && openedMs <= todayRange.endMs;
+          });
+          const consolidated = todayShifts.reduce((acc, s) => {
+            const cash = Number(s.cashSalesAmount) || 0;
+            const card = Number(s.cardSalesAmount) || 0;
+            const upi = Number(s.upiSalesAmount) || 0;
+            const midDrops = (s.cashDrops || []).reduce((sum, d) => sum + (Number(d.amount) || 0), 0);
+            acc.cash += cash;
+            acc.card += card;
+            acc.upi += upi;
+            acc.sales += cash + card + upi;
+            acc.safeDrops += midDrops + (Number(s.removedForDeposit) || 0);
+            acc.variance += s.status === 'closed' ? (Number(s.variance) || 0) : 0;
+            return acc;
+          }, { cash: 0, card: 0, upi: 0, sales: 0, safeDrops: 0, variance: 0 });
+
+          return (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
+            {todayShifts.length > 0 && (
+              <div className="card card-padded">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 'var(--space-3)' }}>
+                  <div>
+                    <span className="card-title" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      Today&apos;s Consolidated Shifts ({todayShifts.length} {todayShifts.length === 1 ? 'Shift' : 'Shifts'})
+                    </span>
+                    <span className="text-secondary text-caption1">
+                      Business Day: {formatCutoffHourLabel(businessDayCutoffHour)} – Present · Combines all cashiers &amp; shifts today
+                    </span>
+                  </div>
+                  <strong style={{ fontSize: 18, color: 'var(--color-label)' }}>
+                    {formatCurrency(consolidated.sales, currency)}
+                  </strong>
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 'var(--space-3)' }}>
+                  <div>
+                    <div className="text-secondary text-caption2" style={{ textTransform: 'uppercase', fontWeight: 600 }}>Cash Sales</div>
+                    <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--color-green)' }}>{formatCurrency(consolidated.cash, currency)}</div>
+                  </div>
+                  <div>
+                    <div className="text-secondary text-caption2" style={{ textTransform: 'uppercase', fontWeight: 600 }}>Card Sales</div>
+                    <div style={{ fontSize: 15, fontWeight: 700 }}>{formatCurrency(consolidated.card, currency)}</div>
+                  </div>
+                  <div>
+                    <div className="text-secondary text-caption2" style={{ textTransform: 'uppercase', fontWeight: 600 }}>UPI Sales</div>
+                    <div style={{ fontSize: 15, fontWeight: 700 }}>{formatCurrency(consolidated.upi, currency)}</div>
+                  </div>
+                  <div>
+                    <div className="text-secondary text-caption2" style={{ textTransform: 'uppercase', fontWeight: 600 }}>Total Safe / Bank</div>
+                    <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--color-accent)' }}>{formatCurrency(consolidated.safeDrops, currency)}</div>
+                  </div>
+                  <div>
+                    <div className="text-secondary text-caption2" style={{ textTransform: 'uppercase', fontWeight: 600 }}>Combined Diff</div>
+                    <div style={{ fontSize: 15, fontWeight: 700, color: consolidated.variance === 0 ? 'var(--color-green)' : 'var(--color-red)' }}>
+                      {formatCurrency(consolidated.variance, currency)}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
           <div className="card">
             <div className="card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div>
@@ -1796,7 +1859,9 @@ export default function Reports() {
               </table>
             </div>
           </div>
-        )}
+          </div>
+          );
+        })()}
 
         {/* TAB 5: VOID AUDITS */}
         {activeTab === 'void_audits' && (

@@ -17,7 +17,7 @@ import { db, functions } from '../firebase';
 import { httpsCallable } from 'firebase/functions';
 import { formatCurrency } from '../utils/formatCurrency';
 import { printReceipt, printReceiptSingle, printTokenTicket, printKitchenTickets, printKitchenVoidTicket, printInvoiceA4, computeDeltaKotItems, printDaySummaryReport, printTextReport } from '../utils/print';
-import { getBusinessDayRange, getOrderTimestampMs } from '../utils/timezoneUtils';
+import { getBusinessDayRange, getOrderTimestampMs, formatCutoffHourLabel, isAfterTransactionReset } from '../utils/timezoneUtils';
 import toast from 'react-hot-toast';
 import {
   ShoppingCart, ShoppingBag, UtensilsCrossed, Bike, Trash2, Plus, X, Search,
@@ -1062,6 +1062,7 @@ export default function POS() {
     cancelled: { count: 0, total: 0 },
     complimentary: { count: 0, total: 0 },
     refunded: { count: 0, total: 0 },
+    dayAllShifts: { count: 0, total: 0, cash: 0, card: 0, upi: 0, shiftCount: 1 },
   });
   const [tillTxType, setTillTxType] = useState('paidout'); // 'paidout' | 'cash_in' | 'drop'
   const [tillTxAmount, setTillTxAmount] = useState('');
@@ -1467,26 +1468,87 @@ export default function POS() {
         const openedMs = activeShift.openedAt?.seconds
           ? activeShift.openedAt.seconds * 1000
           : (activeShift.openedAt ? new Date(activeShift.openedAt).getTime() : Date.now() - 24 * 60 * 60 * 1000);
-        const shiftStartDate = new Date(openedMs);
-        const q = query(
-          collection(db, 'restaurants', restaurant.id, 'orders'),
-          where('createdAt', '>=', shiftStartDate),
-          limit(500)
-        );
-        const snap = await getDocs(q);
+        const cutoffHour = restaurant?.businessDayCutoffHour ?? restaurant?.settings?.businessDayCutoffHour ?? 4;
+        const dayRange = getBusinessDayRange(cutoffHour, 0);
+        const queryStartDate = new Date(Math.min(openedMs, dayRange.startMs));
+
+        const [snap, shiftsSnap] = await Promise.all([
+          getDocs(query(
+            collection(db, 'restaurants', restaurant.id, 'orders'),
+            where('createdAt', '>=', queryStartDate),
+            limit(500)
+          )),
+          getDocs(query(
+            collection(db, 'restaurants', restaurant.id, 'shifts'),
+            where('openedAt', '>=', new Date(dayRange.startMs)),
+            limit(30)
+          )).catch(() => null),
+        ]);
         if (cancelled) return;
+
+        const todayShiftIds = new Set([activeShift.id]);
+        if (shiftsSnap) {
+          shiftsSnap.docs.forEach(sDoc => {
+            const sd = { id: sDoc.id, ...sDoc.data() };
+            if (isAfterTransactionReset(sd, restaurant)) {
+              todayShiftIds.add(sDoc.id);
+            }
+          });
+        }
+
         const summary = {
           loading: false,
           success: { count: 0, total: 0 },
           cancelled: { count: 0, total: 0 },
           complimentary: { count: 0, total: 0 },
           refunded: { count: 0, total: 0 },
+          dayAllShifts: { count: 0, total: 0, cash: 0, card: 0, upi: 0, shiftCount: Math.max(1, todayShiftIds.size) },
         };
+
+        const combinedOrdersMap = new Map();
         snap.docs.forEach(docSnap => {
-          const o = docSnap.data() || {};
+          combinedOrdersMap.set(docSnap.id, { id: docSnap.id, ...docSnap.data() });
+        });
+        const offlineQueue = useOfflineQueueStore.getState()?.queue || [];
+        offlineQueue.forEach(o => {
+          if (o?.id && (!o.restaurantId || o.restaurantId === restaurant.id) && !combinedOrdersMap.has(o.id)) {
+            combinedOrdersMap.set(o.id, o);
+          }
+        });
+
+        combinedOrdersMap.forEach(o => {
+          if (!isAfterTransactionReset(o, restaurant)) return;
+          const ts = getOrderTimestampMs(o) || 0;
           const total = Number(o.total) || 0;
           const refundAmt = Number(o.refundAmount) || 0;
-          if (o.status === 'cancelled' || o.status === 'void') {
+          const isVoid = o.status === 'cancelled' || o.status === 'void';
+          const isComp = o.isComplimentary === true || o.paymentMethod === 'complimentary' || (total === 0 && (Number(o.discountAmount) || 0) > 0);
+          const isSettled = !isVoid && !isComp && (o.status === 'billed' || o.status === 'completed' || o.paid === true || (o.paymentMethod && o.paymentMethod !== 'unpaid'));
+
+          // Aggregate full business day across all shifts
+          if (ts >= dayRange.startMs && ts <= dayRange.endMs && isSettled) {
+            const net = Math.max(0, total - refundAmt);
+            summary.dayAllShifts.count += 1;
+            summary.dayAllShifts.total += net;
+            if (o.paymentMethod === 'split' && Array.isArray(o.splitPayments)) {
+              o.splitPayments.forEach(sp => {
+                const amt = Number(sp?.amount) || 0;
+                const m = String(sp?.method || 'cash').toLowerCase();
+                if (m === 'cash') summary.dayAllShifts.cash += amt;
+                else if (m === 'card' || m === 'terminal') summary.dayAllShifts.card += amt;
+                else if (m === 'upi') summary.dayAllShifts.upi += amt;
+              });
+            } else {
+              const m = String(o.paymentMethod || 'cash').toLowerCase();
+              if (m === 'cash') summary.dayAllShifts.cash += net;
+              else if (m === 'card' || m === 'terminal') summary.dayAllShifts.card += net;
+              else if (m === 'upi') summary.dayAllShifts.upi += net;
+            }
+          }
+
+          // Current shift summary (from activeShift.openedAt forward)
+          if (ts > 0 && ts < openedMs) return;
+          if (isVoid) {
             summary.cancelled.count += 1;
             summary.cancelled.total += total;
             return;
@@ -1495,13 +1557,11 @@ export default function POS() {
             summary.refunded.count += 1;
             summary.refunded.total += refundAmt > 0 ? refundAmt : total;
           }
-          const isComp = o.isComplimentary === true || o.paymentMethod === 'complimentary' || (total === 0 && (Number(o.discountAmount) || 0) > 0);
           if (isComp) {
             summary.complimentary.count += 1;
             summary.complimentary.total += Number(o.discountAmount) || Number(o.subtotal) || 0;
             return;
           }
-          const isSettled = o.status === 'billed' || o.status === 'completed' || o.paid === true || (o.paymentMethod && o.paymentMethod !== 'unpaid');
           if (isSettled) {
             summary.success.count += 1;
             summary.success.total += total;
@@ -6346,6 +6406,13 @@ export default function POS() {
           return tB - tA;
         });
 
+        const cutoffHour = restaurant?.businessDayCutoffHour ?? restaurant?.settings?.businessDayCutoffHour ?? 4;
+        const currentBusinessDayStartMs = getBusinessDayRange(cutoffHour, 0).startMs;
+        const activeShiftOpenedMs = activeShift.openedAt?.seconds
+          ? activeShift.openedAt.seconds * 1000
+          : (activeShift.openedAt ? new Date(activeShift.openedAt).getTime() : null);
+        const isPriorBusinessDayShift = Boolean(activeShiftOpenedMs && activeShiftOpenedMs < currentBusinessDayStartMs);
+
         return (
           <div
             onClick={e => e.target === e.currentTarget && setShowTillModal(false)}
@@ -6374,6 +6441,16 @@ export default function POS() {
                   </div>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <button
+                    type="button"
+                    onClick={handlePrintDaySummary}
+                    className="btn btn-secondary btn-sm"
+                    style={{ height: 38, padding: '0 10px', borderRadius: 10, fontSize: 12, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                    title="Print combined Business Day sales summary (all shifts)"
+                  >
+                    <Receipt size={14} />
+                    <span>Day Sales</span>
+                  </button>
                   <button
                     type="button"
                     onClick={printXReport}
@@ -6438,6 +6515,18 @@ export default function POS() {
               <div style={{ padding: '16px 20px 20px', overflowY: 'auto', flex: 1, display: 'flex', flexDirection: 'column', gap: 14 }}>
                 {tillModalTab === 'summary' && (
                   <>
+                    {isPriorBusinessDayShift && (
+                      <div className="dayend-warning-banner" style={{ padding: '10px 14px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                          <AlertTriangle size={16} style={{ color: '#f59e0b', flexShrink: 0 }} />
+                          <div style={{ fontSize: 12, color: 'var(--color-label-secondary)', lineHeight: 1.35 }}>
+                            <strong style={{ color: '#f59e0b' }}>Open from previous business day</strong>
+                            {' '}({new Date(activeShiftOpenedMs).toLocaleDateString([], { month: 'short', day: 'numeric' })} {new Date(activeShiftOpenedMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}) — close this drawer to start a fresh shift for today.
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
                     {/* Cash in Drawer Hero Banner */}
                     <div className="till-hero-banner">
                       <div className="till-hero-top">
@@ -6486,7 +6575,7 @@ export default function POS() {
                     {/* Single Clean Sales & Drawer Summary Card */}
                     <div className="till-card">
                       <div className="till-card-header">
-                        <span>All Sales Today</span>
+                        <span>This Shift</span>
                         <span style={{ fontSize: 11, opacity: 0.8 }}>{totalOrdersCount} Orders · {formatCurrency(totalSalesAmt, currency)}</span>
                       </div>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -6529,6 +6618,22 @@ export default function POS() {
                         )}
                       </div>
                     </div>
+
+                    {(dayEndOverview.dayAllShifts?.shiftCount > 1 || (dayEndOverview.dayAllShifts?.count || 0) > totalOrdersCount) && (
+                      <div className="till-card">
+                        <div className="till-card-header">
+                          <span>All Shifts Today ({dayEndOverview.dayAllShifts.shiftCount} Shifts)</span>
+                          <span style={{ fontSize: 11, opacity: 0.85, fontWeight: 700 }}>
+                            {dayEndOverview.dayAllShifts.count} Orders · {formatCurrency(dayEndOverview.dayAllShifts.total, currency)}
+                          </span>
+                        </div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: 12, color: 'var(--color-label-secondary)' }}>
+                          <span>Cash: <strong style={{ color: 'var(--color-green)' }}>{formatCurrency(dayEndOverview.dayAllShifts.cash, currency)}</strong></span>
+                          <span>Card: <strong style={{ color: 'var(--color-label)' }}>{formatCurrency(dayEndOverview.dayAllShifts.card, currency)}</strong></span>
+                          <span>UPI: <strong style={{ color: 'var(--color-label)' }}>{formatCurrency(dayEndOverview.dayAllShifts.upi, currency)}</strong></span>
+                        </div>
+                      </div>
+                    )}
 
                   </>
                 )}
@@ -6760,8 +6865,6 @@ export default function POS() {
                     return !(isPaid && (o.status === 'ready' || allReady));
                   });
                   const openTabsTotal = openTabsList.reduce((s, o) => s + (Number(o.total) || 0), 0);
-                  const effectiveSuccessCount = dayEndOverview.success.count > 0 ? dayEndOverview.success.count : totalOrdersCount;
-                  const effectiveSuccessTotal = dayEndOverview.success.total > 0 ? dayEndOverview.success.total : totalSalesAmt;
 
                   return (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -6794,6 +6897,34 @@ export default function POS() {
 
                       <>
 
+                          {(dayEndOverview.dayAllShifts?.shiftCount > 1 || (dayEndOverview.dayAllShifts?.count || 0) > totalOrdersCount) && (
+                            <div style={{
+                              display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10,
+                              background: 'rgba(59, 130, 246, 0.08)', padding: '10px 14px',
+                              borderRadius: 11, border: '1px solid rgba(59, 130, 246, 0.22)'
+                            }}>
+                              <div style={{ minWidth: 0 }}>
+                                <div style={{ fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', color: '#3b82f6', letterSpacing: '0.04em' }}>
+                                  Full Business Day ({dayEndOverview.dayAllShifts.shiftCount} Shifts · Since {formatCutoffHourLabel(restaurant?.businessDayCutoffHour ?? restaurant?.settings?.businessDayCutoffHour ?? 4)})
+                                </div>
+                                <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--color-label)', marginTop: 2 }}>
+                                  {dayEndOverview.dayAllShifts.count} Orders · {formatCurrency(dayEndOverview.dayAllShifts.total, currency)}
+                                  <span style={{ fontWeight: 500, color: 'var(--color-label-secondary)', marginLeft: 6 }}>
+                                    (Cash {formatCurrency(dayEndOverview.dayAllShifts.cash, currency)} · Card {formatCurrency(dayEndOverview.dayAllShifts.card, currency)} · UPI {formatCurrency(dayEndOverview.dayAllShifts.upi, currency)})
+                                  </span>
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                className="btn btn-secondary btn-xs"
+                                onClick={handlePrintDaySummary}
+                                style={{ flexShrink: 0, height: 30, fontSize: 11, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                              >
+                                <Printer size={12} /> Full Day
+                              </button>
+                            </div>
+                          )}
+
                           {/* Step 1: Expected Reference */}
                           <div style={{
                             display: 'flex', alignItems: 'center', justifyContent: 'space-between',
@@ -6802,7 +6933,7 @@ export default function POS() {
                           }}>
                             <div>
                               <div style={{ fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', color: 'var(--color-label-secondary)', letterSpacing: '0.04em' }}>
-                                Expected in Drawer
+                                Expected in Drawer (This Shift)
                               </div>
                               <div style={{ fontSize: 11, color: 'var(--color-label-tertiary)', marginTop: 1 }}>
                                 Started + Cash Sales + Added − Taken Out

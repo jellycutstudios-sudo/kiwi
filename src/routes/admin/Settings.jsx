@@ -4175,6 +4175,29 @@ export default function Settings() {
                     Determines whether shifts and cash drops are consolidated across the venue or balanced per staff member.
                   </span>
                 </div>
+
+                <div className="form-group" style={{ marginTop: 'var(--space-4)' }}>
+                  <label className="form-label">Business Day Cutoff (End-of-Day Hour)</label>
+                  <select
+                    id="settings-business-day-cutoff"
+                    className="form-select"
+                    value={settings.businessDayCutoffHour ?? 4}
+                    onChange={e => updateField('businessDayCutoffHour', Number(e.target.value))}
+                  >
+                    <option value={0}>12:00 AM (Midnight — standard calendar day)</option>
+                    <option value={1}>1:00 AM</option>
+                    <option value={2}>2:00 AM</option>
+                    <option value={3}>3:00 AM</option>
+                    <option value={4}>4:00 AM (Default — closes before 4 AM)</option>
+                    <option value={5}>5:00 AM (Late night — closes at 3–4 AM)</option>
+                    <option value={6}>6:00 AM (Late night — closes at 4–5 AM)</option>
+                    <option value={7}>7:00 AM</option>
+                    <option value={8}>8:00 AM</option>
+                  </select>
+                  <span className="text-secondary text-caption2" style={{ marginTop: '4px', display: 'block' }}>
+                    Orders between midnight and this hour stay grouped in the same evening&apos;s Business Day across Dashboard, Reports, Transactions, and Day Sales summaries.
+                  </span>
+                </div>
               </div>
 
               {/* Multi-Provider Smart Payment Terminal & EDC Hardware */}

@@ -13,7 +13,7 @@ import { sendWhatsAppReceipt } from '../../services/whatsappService';
 import { useOrderStore } from '../../stores/orderStore';
 import { useOfflineQueueStore } from '../../stores/offlineQueueStore';
 import { useSandboxStore } from '../../stores/sandboxStore';
-import { getOrderTimestampMs, isAfterTransactionReset } from '../../utils/timezoneUtils';
+import { getOrderTimestampMs, getBusinessDayRange, formatCutoffHourLabel, isAfterTransactionReset } from '../../utils/timezoneUtils';
 
 const isCompletedTransaction = (d) =>
   (d.status === 'billed' || d.status === 'completed' || (d.paymentMethod && d.paymentMethod !== 'unpaid')) &&
@@ -69,6 +69,7 @@ export default function Transactions() {
   const [expandedRows, setExpandedRows] = useState(new Set());
   
   const currency = restaurant?.currency ?? 'INR';
+  const businessDayCutoffHour = restaurant?.businessDayCutoffHour ?? restaurant?.settings?.businessDayCutoffHour ?? 4;
 
   const staffMap = useMemo(() => {
     return staff.reduce((acc, s) => {
@@ -81,17 +82,29 @@ export default function Transactions() {
     if (!restaurant?.id) return;
     const fetchOrders = async () => {
       setLoading(true);
-      const start = new Date();
-      if (dateRange === 'today') start.setHours(0, 0, 0, 0);
-      else if (dateRange === 'week') start.setDate(start.getDate() - 7);
-      else if (dateRange === 'month') start.setDate(start.getDate() - 30);
-      else start.setFullYear(2000); // effectively 'all'
+      let rangeStartMs = new Date(2000, 0, 1).getTime();
+      let rangeEndMs = Date.now() + 86400000;
+      if (dateRange === 'today') {
+        const todayRange = getBusinessDayRange(businessDayCutoffHour, 0);
+        rangeStartMs = todayRange.startMs;
+        rangeEndMs = todayRange.endMs;
+      } else if (dateRange === 'week') {
+        rangeStartMs = getBusinessDayRange(businessDayCutoffHour, -6).startMs;
+      } else if (dateRange === 'month') {
+        rangeStartMs = getBusinessDayRange(businessDayCutoffHour, -29).startMs;
+      }
+      const start = new Date(rangeStartMs);
+
+      const isWithinRange = (o) => {
+        const orderTime = getOrderTimestampMs(o);
+        if (!orderTime) return true;
+        return orderTime >= rangeStartMs && orderTime <= rangeEndMs;
+      };
 
       if (sandboxEnabled) {
-        const sbList = (sandboxOrdersByRest[restaurant.id] || []).filter(o => {
-          const orderTime = getOrderTimestampMs(o);
-          return (!orderTime || orderTime >= start.getTime()) && isCompletedTransaction(o);
-        });
+        const sbList = (sandboxOrdersByRest[restaurant.id] || []).filter(o => (
+          isWithinRange(o) && isCompletedTransaction(o)
+        ));
         setOrders(sbList);
         setLoading(false);
         return;
@@ -111,16 +124,15 @@ export default function Transactions() {
         const docs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
 
         // Merge local buffered & private sales orders
-        const offlineOrders = (useOfflineQueueStore.getState().queue || []).filter(o => {
-          const orderTime = getOrderTimestampMs(o);
-          return (!orderTime || orderTime >= start.getTime()) && (!restaurant?.id || o.restaurantId === restaurant.id);
-        });
+        const offlineOrders = (useOfflineQueueStore.getState().queue || []).filter(o => (
+          isWithinRange(o) && (!restaurant?.id || o.restaurantId === restaurant.id)
+        ));
 
         const existingIds = new Set(docs.map(d => d.id));
         const combined = [...docs, ...offlineOrders.filter(o => !existingIds.has(o.id))];
         
-        // Filter out unpaid/cancelled/voided orders and pre-reset orders for completed transaction ledger
-        const completedOrders = combined.filter(o => isCompletedTransaction(o) && isAfterTransactionReset(o, restaurant));
+        // Filter out unpaid/cancelled/voided orders, out-of-window orders, and pre-reset orders
+        const completedOrders = combined.filter(o => isWithinRange(o) && isCompletedTransaction(o) && isAfterTransactionReset(o, restaurant));
         
         setOrders(completedOrders);
         try {
@@ -128,11 +140,10 @@ export default function Transactions() {
         } catch {}
       } catch (error) {
         console.warn("Transactions cloud query deferred, loading from local buffer:", error);
-        const offlineOrders = (useOfflineQueueStore.getState().queue || []).filter(o => {
-          const orderTime = getOrderTimestampMs(o);
-          return (!orderTime || orderTime >= start.getTime()) && (!restaurant?.id || o.restaurantId === restaurant.id);
-        });
-        const completedOffline = offlineOrders.filter(isCompletedTransaction);
+        const offlineOrders = (useOfflineQueueStore.getState().queue || []).filter(o => (
+          isWithinRange(o) && (!restaurant?.id || o.restaurantId === restaurant.id)
+        ));
+        const completedOffline = offlineOrders.filter(o => isCompletedTransaction(o) && isAfterTransactionReset(o, restaurant));
         if (completedOffline.length > 0) {
           setOrders(completedOffline);
           return;
@@ -140,11 +151,12 @@ export default function Transactions() {
         try {
           const cached = localStorage.getItem(`dineos_cached_transactions_${restaurant.id}`);
           if (cached) {
-            setOrders(JSON.parse(cached));
+            const parsed = JSON.parse(cached).filter(o => isWithinRange(o) && isCompletedTransaction(o) && isAfterTransactionReset(o, restaurant));
+            setOrders(parsed);
             return;
           }
         } catch {}
-        const inMemOrders = useOrderStore.getState().orders.filter(isCompletedTransaction);
+        const inMemOrders = useOrderStore.getState().orders.filter(o => isWithinRange(o) && isCompletedTransaction(o) && isAfterTransactionReset(o, restaurant));
         if (inMemOrders.length > 0) {
           setOrders(inMemOrders);
         } else {
@@ -156,7 +168,7 @@ export default function Transactions() {
     };
 
     fetchOrders();
-  }, [restaurant?.id, dateRange, sandboxEnabled, sandboxOrdersByRest]);
+  }, [restaurant?.id, dateRange, businessDayCutoffHour, sandboxEnabled, sandboxOrdersByRest]);
 
   const filteredOrders = useMemo(() => {
     return orders.filter(order => {
@@ -347,7 +359,7 @@ export default function Transactions() {
           
           <div className="transactions-filter-grid" style={{ flex: '1 1 auto', display: 'flex', flexWrap: 'wrap', gap: 'var(--space-3)' }}>
             <select className="form-select" value={dateRange} onChange={e => setDateRange(e.target.value)} style={{ height: 38, fontSize: '13px', minWidth: 130 }}>
-              <option value="today">Today</option>
+              <option value="today">Today (Since {formatCutoffHourLabel(businessDayCutoffHour)})</option>
               <option value="week">Last 7 Days</option>
               <option value="month">Last 30 Days</option>
               <option value="all">All Time (Max 1000)</option>
