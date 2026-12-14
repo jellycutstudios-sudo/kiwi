@@ -12,12 +12,12 @@ import { useStaffStore } from '../stores/staffStore';
 import { useOfflineQueueStore } from '../stores/offlineQueueStore';
 import { useExpenseStore } from '../stores/expenseStore';
 import { useShallow } from 'zustand/react/shallow';
-import { collection, doc, getDoc, query, where, getDocs, addDoc, limit } from 'firebase/firestore';
+import { collection, doc, getDoc, query, where, getDocs, addDoc, limit, orderBy } from 'firebase/firestore';
 import { db, functions } from '../firebase';
 import { httpsCallable } from 'firebase/functions';
 import { formatCurrency } from '../utils/formatCurrency';
 import { printReceipt, printReceiptSingle, printTokenTicket, printKitchenTickets, printKitchenVoidTicket, printInvoiceA4, computeDeltaKotItems, printDaySummaryReport, printTextReport } from '../utils/print';
-import { getBusinessDayRange, getOrderTimestampMs, formatCutoffHourLabel, isAfterTransactionReset } from '../utils/timezoneUtils';
+import { getBusinessDayRange, getOrderTimestampMs, isAfterTransactionReset } from '../utils/timezoneUtils';
 import toast from 'react-hot-toast';
 import {
   ShoppingCart, ShoppingBag, UtensilsCrossed, Bike, Trash2, Plus, X, Search,
@@ -1480,7 +1480,7 @@ export default function POS() {
           )),
           getDocs(query(
             collection(db, 'restaurants', restaurant.id, 'shifts'),
-            where('openedAt', '>=', new Date(dayRange.startMs)),
+            orderBy('openedAt', 'desc'),
             limit(30)
           )).catch(() => null),
         ]);
@@ -1490,7 +1490,13 @@ export default function POS() {
         if (shiftsSnap) {
           shiftsSnap.docs.forEach(sDoc => {
             const sd = { id: sDoc.id, ...sDoc.data() };
-            if (isAfterTransactionReset(sd, restaurant)) {
+            if (!isAfterTransactionReset(sd, restaurant)) return;
+            const sOpenMs = getOrderTimestampMs(sd.openedAt) || 0;
+            const sCloseMs = getOrderTimestampMs(sd.closedAt) || 0;
+            if (
+              (sOpenMs >= dayRange.startMs && sOpenMs <= dayRange.endMs) ||
+              (sCloseMs >= dayRange.startMs && sCloseMs <= dayRange.endMs)
+            ) {
               todayShiftIds.add(sDoc.id);
             }
           });
@@ -6533,7 +6539,7 @@ export default function POS() {
                         <div>
                           <div className="till-hero-title">
                             <Coins size={14} />
-                            <span>Cash in Drawer</span>
+                            <span>Cash in This Drawer</span>
                           </div>
                           <div className="till-hero-value">
                             {formatCurrency(expectedCash, currency)}
@@ -6541,23 +6547,23 @@ export default function POS() {
                         </div>
                       </div>
 
-                      {/* Plain-English Breakdown */}
+                      {/* Plain-English Formula */}
                       <div className="till-hero-stats" style={cashInsAmt > 0 ? { gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' } : undefined}>
                         <div className="till-stat-item">
-                          <span className="till-stat-label">Started With</span>
+                          <span className="till-stat-label">Opening Cash</span>
                           <span className="till-stat-val">
                             {formatCurrency(activeShift?.startCash || 0, currency)}
                           </span>
                         </div>
                         <div className="till-stat-item">
-                          <span className="till-stat-label">Cash Sales</span>
+                          <span className="till-stat-label">Cash Paid</span>
                           <span className="till-stat-val positive">
                             +{formatCurrency(activeShift?.cashSalesAmount || 0, currency)}
                           </span>
                         </div>
                         {cashInsAmt > 0 && (
                           <div className="till-stat-item">
-                            <span className="till-stat-label">Added In</span>
+                            <span className="till-stat-label">Cash Added</span>
                             <span className="till-stat-val positive">
                               +{formatCurrency(cashInsAmt, currency)}
                             </span>
@@ -6572,23 +6578,23 @@ export default function POS() {
                       </div>
                     </div>
 
-                    {/* Single Clean Sales & Drawer Summary Card */}
+                    {/* Single Clean Sales Breakdown for This Shift */}
                     <div className="till-card">
                       <div className="till-card-header">
-                        <span>This Shift</span>
-                        <span style={{ fontSize: 11, opacity: 0.8 }}>{totalOrdersCount} Orders · {formatCurrency(totalSalesAmt, currency)}</span>
+                        <span>This Shift Sales</span>
+                        <span style={{ fontSize: 11, opacity: 0.8 }}>{totalOrdersCount} {totalOrdersCount === 1 ? 'Order' : 'Orders'} · {formatCurrency(totalSalesAmt, currency)}</span>
                       </div>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                         <div className="till-data-row">
-                          <span style={{ color: 'var(--color-label-secondary)' }}>Cash ({activeShift?.cashSalesCount || 0} {activeShift?.cashSalesCount === 1 ? 'order' : 'orders'})</span>
+                          <span style={{ color: 'var(--color-label-secondary)' }}>Cash · goes in drawer ({activeShift?.cashSalesCount || 0})</span>
                           <strong style={{ color: 'var(--color-green)' }}>{formatCurrency(activeShift?.cashSalesAmount || 0, currency)}</strong>
                         </div>
                         <div className="till-data-row">
-                          <span style={{ color: 'var(--color-label-secondary)' }}>Card ({activeShift?.cardSalesCount || 0} {activeShift?.cardSalesCount === 1 ? 'order' : 'orders'})</span>
+                          <span style={{ color: 'var(--color-label-secondary)' }}>Card · goes to bank ({activeShift?.cardSalesCount || 0})</span>
                           <span style={{ color: 'var(--color-label)' }}>{formatCurrency(activeShift?.cardSalesAmount || 0, currency)}</span>
                         </div>
                         <div className="till-data-row">
-                          <span style={{ color: 'var(--color-label-secondary)' }}>UPI / QR ({activeShift?.upiSalesCount || 0} {activeShift?.upiSalesCount === 1 ? 'order' : 'orders'})</span>
+                          <span style={{ color: 'var(--color-label-secondary)' }}>UPI / QR · goes to bank ({activeShift?.upiSalesCount || 0})</span>
                           <span style={{ color: 'var(--color-label)' }}>{formatCurrency(activeShift?.upiSalesAmount || 0, currency)}</span>
                         </div>
                         {(cashIns.length > 0 || drops.length > 0 || paidOuts.length > 0) && (
@@ -6619,21 +6625,34 @@ export default function POS() {
                       </div>
                     </div>
 
-                    {(dayEndOverview.dayAllShifts?.shiftCount > 1 || (dayEndOverview.dayAllShifts?.count || 0) > totalOrdersCount) && (
-                      <div className="till-card">
-                        <div className="till-card-header">
-                          <span>All Shifts Today ({dayEndOverview.dayAllShifts.shiftCount} Shifts)</span>
-                          <span style={{ fontSize: 11, opacity: 0.85, fontWeight: 700 }}>
-                            {dayEndOverview.dayAllShifts.count} Orders · {formatCurrency(dayEndOverview.dayAllShifts.total, currency)}
+                    {(dayEndOverview.dayAllShifts?.shiftCount > 1 || (dayEndOverview.dayAllShifts?.count || 0) > totalOrdersCount) && (() => {
+                      const extraCount = Math.max(0, (dayEndOverview.dayAllShifts?.count || 0) - totalOrdersCount);
+                      const extraTotal = Math.max(0, Math.round(((dayEndOverview.dayAllShifts?.total || 0) - totalSalesAmt) * 100) / 100);
+                      return (
+                        <div style={{
+                          display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10,
+                          padding: '9px 12px', borderRadius: 10,
+                          background: 'var(--color-bg-secondary)', border: '1px solid var(--color-separator)',
+                          fontSize: 12, color: 'var(--color-label-secondary)'
+                        }}>
+                          <span>
+                            {dayEndOverview.dayAllShifts.shiftCount > 1
+                              ? `${dayEndOverview.dayAllShifts.shiftCount} shifts ran today · Full day: ${formatCurrency(dayEndOverview.dayAllShifts.total, currency)}`
+                              : `${extraCount} earlier ${extraCount === 1 ? 'order' : 'orders'} (${formatCurrency(extraTotal, currency)}) before this drawer opened`}
                           </span>
+                          <button
+                            type="button"
+                            onClick={handlePrintDaySummary}
+                            style={{
+                              background: 'none', border: 'none', padding: 0, cursor: 'pointer',
+                              color: 'var(--accent, #3b82f6)', fontSize: 12, fontWeight: 700, flexShrink: 0
+                            }}
+                          >
+                            Day Report →
+                          </button>
                         </div>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: 12, color: 'var(--color-label-secondary)' }}>
-                          <span>Cash: <strong style={{ color: 'var(--color-green)' }}>{formatCurrency(dayEndOverview.dayAllShifts.cash, currency)}</strong></span>
-                          <span>Card: <strong style={{ color: 'var(--color-label)' }}>{formatCurrency(dayEndOverview.dayAllShifts.card, currency)}</strong></span>
-                          <span>UPI: <strong style={{ color: 'var(--color-label)' }}>{formatCurrency(dayEndOverview.dayAllShifts.upi, currency)}</strong></span>
-                        </div>
-                      </div>
-                    )}
+                      );
+                    })()}
 
                   </>
                 )}
@@ -6859,10 +6878,9 @@ export default function POS() {
 
                 {tillModalTab === 'close' && (() => {
                   const openTabsList = (activeOrders || []).filter(o => {
-                    if (['billed', 'cancelled', 'completed'].includes(o.status)) return false;
+                    if (['billed', 'cancelled', 'void', 'completed'].includes(o.status)) return false;
                     const isPaid = o.paid === true || (o.paymentMethod && o.paymentMethod !== 'unpaid');
-                    const allReady = (o.items || []).length > 0 && o.items.every(i => i.status === 'ready');
-                    return !(isPaid && (o.status === 'ready' || allReady));
+                    return !isPaid;
                   });
                   const openTabsTotal = openTabsList.reduce((s, o) => s + (Number(o.total) || 0), 0);
 
@@ -6896,66 +6914,38 @@ export default function POS() {
                       )}
 
                       <>
-
-                          {(dayEndOverview.dayAllShifts?.shiftCount > 1 || (dayEndOverview.dayAllShifts?.count || 0) > totalOrdersCount) && (
-                            <div style={{
-                              display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10,
-                              background: 'rgba(59, 130, 246, 0.08)', padding: '10px 14px',
-                              borderRadius: 11, border: '1px solid rgba(59, 130, 246, 0.22)'
-                            }}>
-                              <div style={{ minWidth: 0 }}>
-                                <div style={{ fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', color: '#3b82f6', letterSpacing: '0.04em' }}>
-                                  Full Business Day ({dayEndOverview.dayAllShifts.shiftCount} Shifts · Since {formatCutoffHourLabel(restaurant?.businessDayCutoffHour ?? restaurant?.settings?.businessDayCutoffHour ?? 4)})
-                                </div>
-                                <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--color-label)', marginTop: 2 }}>
-                                  {dayEndOverview.dayAllShifts.count} Orders · {formatCurrency(dayEndOverview.dayAllShifts.total, currency)}
-                                  <span style={{ fontWeight: 500, color: 'var(--color-label-secondary)', marginLeft: 6 }}>
-                                    (Cash {formatCurrency(dayEndOverview.dayAllShifts.cash, currency)} · Card {formatCurrency(dayEndOverview.dayAllShifts.card, currency)} · UPI {formatCurrency(dayEndOverview.dayAllShifts.upi, currency)})
-                                  </span>
-                                </div>
-                              </div>
-                              <button
-                                type="button"
-                                className="btn btn-secondary btn-xs"
-                                onClick={handlePrintDaySummary}
-                                style={{ flexShrink: 0, height: 30, fontSize: 11, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4 }}
-                              >
-                                <Printer size={12} /> Full Day
-                              </button>
-                            </div>
-                          )}
-
-                          {/* Step 1: Expected Reference */}
+                          {/* Step 1: Should be in drawer */}
                           <div style={{
                             display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                            background: 'var(--color-bg-secondary)', padding: '11px 15px',
-                            borderRadius: 11, border: '1px solid var(--color-separator)'
+                            background: 'var(--color-bg-secondary)', padding: '12px 16px',
+                            borderRadius: 12, border: '1px solid var(--color-separator)'
                           }}>
                             <div>
-                              <div style={{ fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', color: 'var(--color-label-secondary)', letterSpacing: '0.04em' }}>
-                                Expected in Drawer (This Shift)
+                              <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--color-label)' }}>
+                                Should be in drawer
                               </div>
                               <div style={{ fontSize: 11, color: 'var(--color-label-tertiary)', marginTop: 1 }}>
-                                Started + Cash Sales + Added − Taken Out
+                                Opening + Cash Paid + Added − Taken Out
                               </div>
                             </div>
-                            <div style={{ fontSize: 17, fontWeight: 800, color: 'var(--color-label)' }}>
+                            <div style={{ fontSize: 19, fontWeight: 800, color: 'var(--color-label)' }}>
                               {formatCurrency(expectedCash, currency)}
                             </div>
                           </div>
 
-                          {/* Step 2: Physical Counted Cash Input */}
+                          {/* Step 2: Count cash & instant match */}
                           <div style={{
                             background: 'var(--color-bg-secondary)', padding: '14px 16px',
-                            borderRadius: 14, border: '1px solid var(--color-separator)'
+                            borderRadius: 14, border: '1px solid var(--color-separator)',
+                            display: 'flex', flexDirection: 'column', gap: 10
                           }}>
-                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                               <div>
-                                <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: 'var(--color-label-secondary)' }}>
-                                  Counted Cash in Drawer
+                                <div style={{ fontSize: 12.5, fontWeight: 750, color: 'var(--color-label)' }}>
+                                  1. Count cash in drawer
                                 </div>
                                 <div style={{ fontSize: 11, color: 'var(--color-label-tertiary)' }}>
-                                  Enter total cash, or use the note counter
+                                  Type total cash you counted
                                 </div>
                               </div>
                               <button
@@ -6968,35 +6958,65 @@ export default function POS() {
                                   border: '1px solid var(--color-separator)', cursor: 'pointer'
                                 }}
                               >
-                                {showDenomCounter ? 'Hide Counter' : 'Denomination Helper'}
+                                {showDenomCounter ? 'Hide Notes' : 'Count Notes'}
                               </button>
                             </div>
 
-                            <div style={{ position: 'relative', marginTop: 10 }}>
-                              <input
-                                type="number"
-                                step="0.01"
-                                min="0"
-                                placeholder="Enter physical cash (e.g. 22890.50)"
-                                value={closeCountedCash}
-                                onChange={e => applyCountedCash(e.target.value)}
-                                style={{
-                                  width: '100%', height: 48, borderRadius: 12,
-                                  border: '1.5px solid var(--color-separator)', background: 'var(--color-card)',
-                                  fontSize: 20, fontWeight: 800, textAlign: 'center',
-                                  color: 'var(--color-label)', boxSizing: 'border-box'
-                                }}
-                              />
-                            </div>
+                            <input
+                              type="number"
+                              step="0.01"
+                              min="0"
+                              placeholder="0.00"
+                              value={closeCountedCash}
+                              onChange={e => applyCountedCash(e.target.value)}
+                              style={{
+                                width: '100%', height: 48, borderRadius: 12,
+                                border: '1.5px solid var(--color-separator)', background: 'var(--color-card)',
+                                fontSize: 21, fontWeight: 800, textAlign: 'center',
+                                color: 'var(--color-label)', boxSizing: 'border-box'
+                              }}
+                            />
+
+                            {/* Instant 1-line Match Check right under the input */}
+                            {hasCountedInput && (
+                              variance === 0 ? (
+                                <div style={{
+                                  padding: '8px 12px', borderRadius: 10,
+                                  background: 'rgba(52,199,89,0.12)', color: 'var(--color-green)',
+                                  fontSize: 12.5, fontWeight: 750, display: 'flex', alignItems: 'center', gap: 8
+                                }}>
+                                  <Check size={16} strokeWidth={3} />
+                                  <span>Exact Match — drawer cash is spot on!</span>
+                                </div>
+                              ) : variance < 0 ? (
+                                <div style={{
+                                  padding: '8px 12px', borderRadius: 10,
+                                  background: 'rgba(255,59,48,0.12)', color: 'var(--color-red)',
+                                  fontSize: 12.5, fontWeight: 750, display: 'flex', alignItems: 'center', gap: 8
+                                }}>
+                                  <AlertTriangle size={16} />
+                                  <span>Short by {formatCurrency(Math.abs(variance), currency)} (less than expected)</span>
+                                </div>
+                              ) : (
+                                <div style={{
+                                  padding: '8px 12px', borderRadius: 10,
+                                  background: 'rgba(255,149,0,0.12)', color: '#e68a00',
+                                  fontSize: 12.5, fontWeight: 750, display: 'flex', alignItems: 'center', gap: 8
+                                }}>
+                                  <Clock size={16} />
+                                  <span>Extra {formatCurrency(variance, currency)} (more than expected)</span>
+                                </div>
+                              )
+                            )}
 
                             {/* Interactive Denomination Calculator Grid */}
                             {showDenomCounter && (
                               <div style={{
-                                marginTop: 12, paddingTop: 12,
+                                marginTop: 4, paddingTop: 12,
                                 borderTop: '1px solid var(--color-separator)'
                               }}>
                                 <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--color-label-secondary)', marginBottom: 8 }}>
-                                  Count per denomination (auto-sums above):
+                                  Count notes &amp; coins (auto-totals above):
                                 </div>
                                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', gap: 8 }}>
                                   {[500, 200, 100, 50, 20, 10].map(d => (
@@ -7037,7 +7057,7 @@ export default function POS() {
                             )}
                           </div>
 
-                          {/* Cash Kept for Next Shift vs Moved to Safe / Bank */}
+                          {/* Step 3: Split cash kept vs safe/bank */}
                           {hasCountedInput && (
                             <div style={{
                               background: 'var(--color-bg-secondary)', padding: '12px 15px',
@@ -7045,8 +7065,8 @@ export default function POS() {
                               display: 'flex', flexDirection: 'column', gap: 10
                             }}>
                               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                                <span style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: 'var(--color-label-secondary)' }}>
-                                  Where does the {formatCurrency(countedNum || 0, currency)} go?
+                                <span style={{ fontSize: 12.5, fontWeight: 750, color: 'var(--color-label)' }}>
+                                  2. What happens to {formatCurrency(countedNum || 0, currency)}?
                                 </span>
                                 {dropsAmt > 0 && (
                                   <span style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--color-primary)' }}>
@@ -7058,7 +7078,7 @@ export default function POS() {
                               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                                 <div>
                                   <label style={{ display: 'block', fontSize: 11, fontWeight: 600, color: 'var(--color-label-secondary)', marginBottom: 4 }}>
-                                    Keep in Drawer (Next Shift)
+                                    Leave in Drawer (Next Shift)
                                   </label>
                                   <input
                                     type="number"
@@ -7077,7 +7097,7 @@ export default function POS() {
                                 </div>
                                 <div>
                                   <label style={{ display: 'block', fontSize: 11, fontWeight: 600, color: 'var(--color-label-secondary)', marginBottom: 4 }}>
-                                    Move to Safe / Bank Now
+                                    Take Out (Safe / Bank)
                                   </label>
                                   <input
                                     type="number"
@@ -7115,7 +7135,7 @@ export default function POS() {
                                         cursor: disabled ? 'not-allowed' : 'pointer'
                                       }}
                                     >
-                                      {amt === 0 ? 'Take All (Keep ₹0)' : `Keep ${formatCurrency(amt, currency)}`}
+                                      {amt === 0 ? 'Take All (Leave ₹0)' : `Leave ${formatCurrency(amt, currency)}`}
                                     </button>
                                   );
                                 })}
@@ -7129,76 +7149,8 @@ export default function POS() {
                             </div>
                           )}
 
-                          {/* Step 3: Match Check Banner */}
-                          <div>
-                            <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: 'var(--color-label-secondary)', marginBottom: 6 }}>
-                              Match Check
-                            </div>
-
-                            {!hasCountedInput ? (
-                              <div style={{
-                                padding: '12px 16px', borderRadius: 12,
-                                background: 'var(--color-bg-secondary)', border: '1px dashed var(--color-separator)',
-                                display: 'flex', alignItems: 'center', gap: 10
-                              }}>
-                                <span style={{ fontSize: 18 }}>ℹ️</span>
-                                <span style={{ fontSize: 12, color: 'var(--color-label-secondary)' }}>
-                                  Enter counted cash above to check the difference.
-                                </span>
-                              </div>
-                            ) : variance === 0 ? (
-                              <div style={{
-                                padding: '14px 16px', borderRadius: 12,
-                                background: 'rgba(52,199,89,0.1)', border: '1px solid rgba(52,199,89,0.3)',
-                                display: 'flex', alignItems: 'center', gap: 12
-                              }}>
-                                <Check size={22} color="var(--color-green)" strokeWidth={3} />
-                                <div>
-                                  <div style={{ fontSize: 13.5, fontWeight: 800, color: 'var(--color-green)' }}>
-                                    Exact Match (₹0.00 Difference)
-                                  </div>
-                                  <div style={{ fontSize: 11.5, color: 'var(--color-label-secondary)', marginTop: 2 }}>
-                                    Drawer cash matches all cash sales and movements.
-                                  </div>
-                                </div>
-                              </div>
-                            ) : variance < 0 ? (
-                              <div style={{
-                                padding: '14px 16px', borderRadius: 12,
-                                background: 'rgba(255,59,48,0.1)', border: '1px solid rgba(255,59,48,0.3)',
-                                display: 'flex', alignItems: 'center', gap: 12
-                              }}>
-                                <AlertTriangle size={22} color="var(--color-red)" />
-                                <div>
-                                  <div style={{ fontSize: 13.5, fontWeight: 800, color: 'var(--color-red)' }}>
-                                    Short by {formatCurrency(Math.abs(variance), currency)}
-                                  </div>
-                                  <div style={{ fontSize: 11.5, color: 'var(--color-label-secondary)', marginTop: 2 }}>
-                                    Drawer has {formatCurrency(Math.abs(variance), currency)} less than expected. Check if an expense or change wasn't logged.
-                                  </div>
-                                </div>
-                              </div>
-                            ) : (
-                              <div style={{
-                                padding: '14px 16px', borderRadius: 12,
-                                background: 'rgba(255,149,0,0.1)', border: '1px solid rgba(255,149,0,0.3)',
-                                display: 'flex', alignItems: 'center', gap: 12
-                              }}>
-                                <Clock size={22} color="#e68a00" />
-                                <div>
-                                  <div style={{ fontSize: 13.5, fontWeight: 800, color: '#e68a00' }}>
-                                    Extra {formatCurrency(variance, currency)}
-                                  </div>
-                                  <div style={{ fontSize: 11.5, color: 'var(--color-label-secondary)', marginTop: 2 }}>
-                                    Drawer has {formatCurrency(variance, currency)} more than expected. Check if added cash or tips weren't logged.
-                                  </div>
-                                </div>
-                              </div>
-                            )}
-                          </div>
-
                           {/* Destructive Shift Close Button */}
-                          <div style={{ marginTop: 6 }}>
+                          <div style={{ marginTop: 2 }}>
                             <button
                               type="button"
                               onClick={handleCloseShiftSubmit}
@@ -7216,12 +7168,12 @@ export default function POS() {
                               }}
                             >
                               <Lock size={15} />
-                              <span>{closingShift ? 'Finalizing & Printing Z-Report...' : 'Close Shift & Print Z-Report'}</span>
+                              <span>{closingShift ? 'Closing & Printing...' : 'Close Drawer & Print Report'}</span>
                             </button>
                             <p style={{ fontSize: 11, color: 'var(--color-label-tertiary)', textAlign: 'center', margin: '8px 0 0' }}>
                               {!hasCountedInput
-                                ? 'Enter counted cash above to unlock shift close & Z-Report.'
-                                : 'This permanently closes the active shift, prints the Z-Report audit, and resets the register for the next cashier.'}
+                                ? 'Step 1: Enter counted cash above to unlock closing.'
+                                : 'Saves your Z-Report and resets the drawer for the next shift.'}
                             </p>
                           </div>
                         </>
