@@ -4,7 +4,7 @@ import {
 } from 'firebase/firestore';
 import { db } from '../firebase';
 import { useAuthStore } from './authStore';
-import { isAfterTransactionReset } from '../utils/timezoneUtils';
+import { getOrderTimestampMs, isAfterTransactionReset } from '../utils/timezoneUtils';
 
 const getInitialShift = () => {
   if (typeof localStorage === 'undefined') return null;
@@ -139,19 +139,18 @@ export const useShiftStore = create((set, get) => ({
     const q = query(
       collection(db, 'restaurants', restaurantId, 'shifts'),
       ...constraints,
-      limit(1)
+      limit(10)
     );
     return onSnapshot(q, snap => {
       const latestRest = useAuthStore.getState().restaurant;
-      if (!snap.empty) {
-        const shiftDoc = { id: snap.docs[0].id, ...snap.docs[0].data() };
-        if (isAfterTransactionReset(shiftDoc, latestRest)) {
-          set({ activeShift: shiftDoc });
-          saveShiftLocally(shiftDoc);
-        } else {
-          set({ activeShift: null });
-          saveShiftLocally(null);
-        }
+      const validShifts = snap.docs
+        .map(d => ({ id: d.id, ...d.data() }))
+        .filter(s => isAfterTransactionReset(s, latestRest))
+        .sort((a, b) => (getOrderTimestampMs(b.openedAt) || 0) - (getOrderTimestampMs(a.openedAt) || 0));
+      if (validShifts.length > 0) {
+        const shiftDoc = validShifts[0];
+        set({ activeShift: shiftDoc });
+        saveShiftLocally(shiftDoc);
       } else {
         set({ activeShift: null });
         saveShiftLocally(null);
@@ -166,7 +165,9 @@ export const useShiftStore = create((set, get) => ({
   checkActiveShift: async (restaurantId, shiftMode, staffId) => {
     const rest = useAuthStore.getState().restaurant;
     if (rest?.localStorageOnly || rest?.privateSalesMode || (typeof navigator !== 'undefined' && !navigator.onLine)) {
-      return get().activeShift;
+      const cur = get().activeShift;
+      if (cur && cur.restaurantId && cur.restaurantId !== restaurantId) return null;
+      return cur;
     }
     try {
       let constraints = [where('status', '==', 'open')];
@@ -176,24 +177,28 @@ export const useShiftStore = create((set, get) => ({
       const q = query(
         collection(db, 'restaurants', restaurantId, 'shifts'),
         ...constraints,
-        limit(1)
+        limit(10)
       );
       const snap = await getDocs(q);
       const latestRest = useAuthStore.getState().restaurant;
-      if (!snap.empty) {
-        const docData = { id: snap.docs[0].id, ...snap.docs[0].data() };
-        if (isAfterTransactionReset(docData, latestRest)) {
-          set({ activeShift: docData });
-          saveShiftLocally(docData);
-          return docData;
-        }
+      const validShifts = snap.docs
+        .map(d => ({ id: d.id, ...d.data() }))
+        .filter(s => isAfterTransactionReset(s, latestRest))
+        .sort((a, b) => (getOrderTimestampMs(b.openedAt) || 0) - (getOrderTimestampMs(a.openedAt) || 0));
+      if (validShifts.length > 0) {
+        const docData = validShifts[0];
+        set({ activeShift: docData });
+        saveShiftLocally(docData);
+        return docData;
       }
       set({ activeShift: null });
       saveShiftLocally(null);
       return null;
     } catch (e) {
       console.warn("[ShiftStore] checkActiveShift error, falling back to local:", e?.message);
-      return get().activeShift;
+      const cur = get().activeShift;
+      if (cur && cur.restaurantId && cur.restaurantId !== restaurantId) return null;
+      return cur;
     }
   },
 
@@ -230,6 +235,7 @@ export const useShiftStore = create((set, get) => ({
       }
 
       const payload = {
+        restaurantId,
         status: 'open',
         openedAt: new Date().toISOString(),
         openedBy: staffName,
@@ -265,7 +271,12 @@ export const useShiftStore = create((set, get) => ({
           return { ok: true, shift: cloudData };
         }
       } catch (e) {
-        console.warn('[useShiftStore] openShift cloud sync deferred:', e?.message);
+        console.warn('[useShiftStore] openShift cloud sync error:', e?.message);
+        if (e?.code === 'permission-denied' || e?.code === 'failed-precondition' || e?.code === 'invalid-argument') {
+          set({ activeShift: null });
+          saveShiftLocally(null);
+          return { ok: false, error: e?.message || 'Permission denied while opening cash till' };
+        }
       }
       return { ok: true, shift: docData };
     })();
@@ -493,7 +504,8 @@ export const useShiftStore = create((set, get) => ({
 
     try {
       const rest = useAuthStore.getState().restaurant;
-      if (!rest?.localStorageOnly && !rest?.privateSalesMode && typeof navigator !== 'undefined' && navigator.onLine) {
+      const isLocalOnlyShift = typeof shiftId === 'string' && shiftId.startsWith('shift_');
+      if (!isLocalOnlyShift && !rest?.localStorageOnly && !rest?.privateSalesMode && typeof navigator !== 'undefined' && navigator.onLine) {
         await useAuthStore.getState().ensureAnonymousAuth();
         const docRef = doc(db, 'restaurants', restaurantId, 'shifts', shiftId);
         await updateDoc(docRef, {
@@ -502,7 +514,12 @@ export const useShiftStore = create((set, get) => ({
         });
       }
     } catch (e) {
-      console.warn('[useShiftStore] closeShift cloud sync deferred:', e?.message);
+      console.warn('[useShiftStore] closeShift cloud sync error:', e?.message);
+      if (e?.code === 'permission-denied' || e?.code === 'failed-precondition') {
+        set({ activeShift: currentShift || null });
+        saveShiftLocally(currentShift || null);
+        return { ok: false, error: e?.message || 'Permission denied while closing shift' };
+      }
     }
 
     return {

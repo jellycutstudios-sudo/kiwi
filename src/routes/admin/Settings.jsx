@@ -752,12 +752,14 @@ export default function Settings() {
       }
 
       // Isolate sensitive credentials (Gmail app password, Terminal API key) into protected secrets subcollection
+      const preservedGmailPass = settingsToSave.reportGmailAppPassword || '';
+      const preservedTerminalApiKey = settingsToSave.terminalConfig?.apiKey || '';
       const secretCredentials = {};
-      if (settingsToSave.reportGmailAppPassword) {
-        secretCredentials.reportGmailAppPassword = settingsToSave.reportGmailAppPassword;
+      if (preservedGmailPass) {
+        secretCredentials.reportGmailAppPassword = preservedGmailPass;
       }
-      if (settingsToSave.terminalConfig?.apiKey) {
-        secretCredentials.terminalApiKey = settingsToSave.terminalConfig.apiKey;
+      if (preservedTerminalApiKey) {
+        secretCredentials.terminalApiKey = preservedTerminalApiKey;
       }
 
       if (Object.keys(secretCredentials).length > 0) {
@@ -898,18 +900,46 @@ export default function Settings() {
         };
       }
 
-      await updateDoc(doc(db, 'restaurants', restaurant.id), settingsToSave);
-      setSettings(settingsToSave);
-      initialSettingsRef.current = JSON.stringify(settingsToSave);
+      // Never resend immutable/server-governed fields (which triggers diff/Timestamp permission errors for store admins)
+      const firestorePayload = { ...settingsToSave };
+      delete firestorePayload.id;
+      delete firestorePayload.ownerUid;
+      delete firestorePayload.businessGroupId;
+      delete firestorePayload.brandId;
+      delete firestorePayload.status;
+      delete firestorePayload.createdBy;
+      delete firestorePayload.createdAt;
+
+      await updateDoc(doc(db, 'restaurants', restaurant.id), firestorePayload);
+
+      const cleanLocalSettings = { ...restaurant, ...settingsToSave, id: restaurant.id };
+      delete cleanLocalSettings.reportGmailAppPassword;
+      if (cleanLocalSettings.terminalConfig) {
+        const cleanTC = { ...cleanLocalSettings.terminalConfig };
+        delete cleanTC.apiKey;
+        cleanLocalSettings.terminalConfig = cleanTC;
+      }
+      const nextUiSettings = {
+        ...cleanLocalSettings,
+        ...(preservedGmailPass ? { reportGmailAppPassword: preservedGmailPass } : {}),
+        ...(preservedTerminalApiKey
+          ? { terminalConfig: { ...(cleanLocalSettings.terminalConfig || {}), apiKey: preservedTerminalApiKey } }
+          : {}),
+      };
+      setSettings(nextUiSettings);
+      initialSettingsRef.current = JSON.stringify(nextUiSettings);
       setHasRestoredDraft(false);
       try {
         localStorage.removeItem(`dineos_settings_draft_${restaurant.id}`);
-        localStorage.setItem(`dineos_cached_settings_${restaurant.id}`, JSON.stringify(settingsToSave));
+        localStorage.setItem(`dineos_cached_settings_${restaurant.id}`, JSON.stringify(cleanLocalSettings));
       } catch {}
-      useAuthStore.setState({ restaurant: { id: restaurant.id, ...settingsToSave } });
+      useAuthStore.setState({ restaurant: cleanLocalSettings });
       toast.success('Settings saved!');
     } catch (e) {
-      toast.error('Failed to save settings: ' + e.message);
+      const msg = e?.code === 'permission-denied'
+        ? 'Permission denied. Sign in with your Admin email/password (not PIN fallback) or verify store ownership.'
+        : e.message;
+      toast.error('Failed to save settings: ' + msg);
     } finally {
       setSaving(false);
     }

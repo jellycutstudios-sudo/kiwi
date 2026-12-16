@@ -33,7 +33,8 @@ service cloud.firestore {
     }
 
     function validBusinessGroup() {
-      return !('businessGroupId' in request.resource.data) || (
+      return !('businessGroupId' in request.resource.data) ||
+        request.resource.data.businessGroupId == null || (
         request.resource.data.businessGroupId is string &&
         getAfter(/databases/$(database)/documents/businessGroups/$(request.resource.data.businessGroupId)).data.ownerUid == request.resource.data.ownerUid
       );
@@ -42,8 +43,8 @@ service cloud.firestore {
     function isUserAdmin(restaurantId) {
       return isSignedIn() && (
         isSuperAdmin() || (isRestaurantOperational(restaurantId) && (
-        ('role' in request.auth.token && request.auth.token.role == 'admin' && 'restaurantId' in request.auth.token && request.auth.token.restaurantId == restaurantId) ||
-        (hasUserDoc() && getUserDoc().data.role == 'admin' && getUserDoc().data.restaurantId == restaurantId) ||
+        ('role' in request.auth.token && request.auth.token.role in ['admin', 'owner'] && 'restaurantId' in request.auth.token && request.auth.token.restaurantId == restaurantId) ||
+        (hasUserDoc() && getUserDoc().data.role in ['admin', 'owner'] && getUserDoc().data.restaurantId == restaurantId) ||
         (get(/databases/$(database)/documents/restaurants/$(restaurantId)).data.ownerUid == uid())
         ))
       );

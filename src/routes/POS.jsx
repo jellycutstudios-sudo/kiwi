@@ -3900,7 +3900,7 @@ export default function POS() {
             )}
 
             {/* 4. Compact More Menu (Till, Offline Outbox, Held Orders, Clear Cart) */}
-            {((!isBillOnly && activeShift) || offlineQueueCount > 0 || heldOrders?.length > 0 || items.length > 0) && (
+            {(!isFloorStaff || offlineQueueCount > 0 || heldOrders?.length > 0 || items.length > 0) && (
               <div ref={cartMoreMenuRef} style={{ position: 'relative', flexShrink: 0 }}>
                 <button
                   type="button"
@@ -3949,21 +3949,38 @@ export default function POS() {
                       gap: 6
                     }}
                   >
-                    {!isBillOnly && activeShift && (
-                      <button
-                        type="button"
-                        className="btn btn-ghost"
-                        style={{ justifyContent: 'space-between', padding: '0 14px', borderRadius: 12, minHeight: 48, fontSize: 14, fontWeight: 700 }}
-                        onClick={() => {
-                          setShowCartMoreMenu(false);
-                          setShowTillModal(true);
-                        }}
-                      >
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
-                          <Banknote size={18} color="#34d399" /> Cash Till
-                        </span>
-                        <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#10b981' }} />
-                      </button>
+                    {!isFloorStaff && (
+                      activeShift ? (
+                        <button
+                          type="button"
+                          className="btn btn-ghost"
+                          style={{ justifyContent: 'space-between', padding: '0 14px', borderRadius: 12, minHeight: 48, fontSize: 14, fontWeight: 700 }}
+                          onClick={() => {
+                            setShowCartMoreMenu(false);
+                            setShowTillModal(true);
+                          }}
+                        >
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+                            <Banknote size={18} color="#34d399" /> Cash Till
+                          </span>
+                          <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#10b981' }} />
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="btn btn-ghost"
+                          style={{ justifyContent: 'space-between', padding: '0 14px', borderRadius: 12, minHeight: 48, fontSize: 14, fontWeight: 700 }}
+                          onClick={() => {
+                            setShowCartMoreMenu(false);
+                            setAdminBypassShift(false);
+                          }}
+                        >
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+                            <Banknote size={18} color="#f59e0b" /> Open Cash Till
+                          </span>
+                          <span style={{ fontSize: 11, fontWeight: 700, color: '#f59e0b' }}>Closed</span>
+                        </button>
+                      )
                     )}
 
                     {offlineQueueCount > 0 && (
@@ -4018,7 +4035,7 @@ export default function POS() {
 
                     {items.length > 0 && (
                       <>
-                        {((!isBillOnly && activeShift) || offlineQueueCount > 0 || heldOrders?.length > 0 || (!editingOrderId && !isComplimentary)) && (
+                        {(!isFloorStaff || offlineQueueCount > 0 || heldOrders?.length > 0 || (!editingOrderId && !isComplimentary)) && (
                           <div style={{ height: 1, background: 'var(--color-separator, rgba(255,255,255,0.08))', margin: '2px 4px' }} />
                         )}
                         <button
