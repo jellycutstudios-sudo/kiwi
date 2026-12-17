@@ -17,7 +17,7 @@ import {
   X, ArrowLeft, Printer, Check, ShoppingBag, Utensils, Clock, Zap, Search,
   Edit2, Bell, FileText, Globe, CreditCard, CheckCircle2, XCircle,
   ChevronDown, ChevronUp, LayoutList, LayoutGrid, Columns2, MessageCircle, AlertTriangle, AlertCircle, Armchair,
-  Bike, MapPin, Phone, ChefHat, Trash2, Plus, Smartphone, Split, Tag, HeartHandshake
+  Bike, MapPin, Phone, ChefHat, Trash2, Plus, Smartphone, Split, Tag, HeartHandshake, GitMerge, ArrowLeftRight
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 
@@ -63,7 +63,7 @@ const renderOrderItemRows = (items, currency, { compact = false } = {}) => {
   const consolidated = [];
   (items || []).forEach((item) => {
     const modKey = JSON.stringify(item.selectedModifiers ?? []);
-    const key = `${item.id || item.name}__${Number(item.price) || 0}__${modKey}__${item.itemNote || ''}__${Boolean(item.isTakeaway)}`;
+    const key = `${item.id || item.name}__${Number(item.price) || 0}__${modKey}__${item.itemNote || ''}__${Boolean(item.isTakeaway)}__${item.mergedFromLabel || ''}`;
     const existing = consolidated.find(c => c._key === key);
     const qty = Number(item.qty) || 1;
     if (existing) {
@@ -76,6 +76,7 @@ const renderOrderItemRows = (items, currency, { compact = false } = {}) => {
   return consolidated.map((item, idx) => {
     const { qtyNum, baseLineAmount, addons, displayName } = splitItemModifiersForBill(item);
     const label = displayName || item.name;
+    const parcelTag = item.mergedFromLabel || (item.isTakeaway ? 'Parcel' : '');
     return (
       <div
         key={idx}
@@ -91,13 +92,23 @@ const renderOrderItemRows = (items, currency, { compact = false } = {}) => {
           {compact ? (
             <span style={{ fontSize: 11.5, color: 'var(--color-label)' }}>
               <strong style={{ color: 'var(--color-label)' }}>{qtyNum}×</strong> {label}
+              {parcelTag && (
+                <span style={{ marginLeft: 5, fontSize: 9.5, fontWeight: 700, padding: '1px 5px', borderRadius: 4, background: 'rgba(245, 158, 11, 0.14)', color: '#d97706' }}>
+                  {parcelTag}
+                </span>
+              )}
             </span>
           ) : (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flexWrap: 'wrap' }}>
               <span style={{ minWidth: 22, height: 22, borderRadius: 6, background: 'var(--color-fill)', color: 'var(--color-label)', fontSize: 11.5, fontWeight: 800, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                 {qtyNum}
               </span>
               <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-label)' }}>{label}</span>
+              {parcelTag && (
+                <span style={{ fontSize: 10, fontWeight: 700, padding: '1px 6px', borderRadius: 999, background: 'rgba(245, 158, 11, 0.14)', color: '#d97706', border: '1px solid rgba(245, 158, 11, 0.3)' }}>
+                  {parcelTag}
+                </span>
+              )}
             </div>
           )}
           <span style={{ fontSize: compact ? 11.5 : 13, fontWeight: 750, color: compact ? 'var(--color-label-secondary)' : 'var(--color-label)', fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>
@@ -224,6 +235,8 @@ export default function ActiveOrdersModal({
   const tables = useTableStore(s => s.tables);
   const [activeTableMenuOrderId, setActiveTableMenuOrderId] = useState(null);
   const [movingTableId, setMovingTableId] = useState(null);
+  const [mergePickerState, setMergePickerState] = useState(null); // { sourceOrderId, primaryOrderId, targetOrderId }
+  const [mergingOrders, setMergingOrders] = useState(false);
 
   // Primary navigation: 'open' | 'cooking' | 'completed' | 'voids'
   const [activeTab, setActiveTab] = useState('open');
@@ -531,6 +544,75 @@ export default function ActiveOrdersModal({
     else if (filterType === 'needs_approval' && pendingOnlineCount === 0) setFilterType('all');
     else if (filterType === 'online' && onlineCount === 0) setFilterType('all');
   }, [filterType, readyCount, pendingOnlineCount, onlineCount]);
+
+  const openMergeableOrders = useMemo(() => {
+    return (runningOrders || []).filter(
+      o => o && isOrderUnpaid(o) && !['merged', 'cancelled', 'void', 'billed'].includes(o.status)
+    );
+  }, [runningOrders]);
+
+  const getMergeOrderDisplayLabel = (o) => {
+    if (!o) return 'Order';
+    const ticket = o.token ? `#${o.token}` : `#${String(o.id || '').slice(-4).toUpperCase()}`;
+    const ch = classifyOrderChannel(o);
+    if (o.tableName) return `Table ${o.tableName}`;
+    if (ch.isDelivery) return `Delivery ${ticket}`;
+    if (ch.isTakeaway) return `Takeaway ${ticket}`;
+    if (ch.isOnline) return `${o.source ? String(o.source).toUpperCase() : 'Online'} ${ticket}`;
+    return `Dine-In ${ticket}`;
+  };
+
+  const openMergePicker = (sourceOrder) => {
+    if (!sourceOrder?.id) return;
+    const candidates = openMergeableOrders.filter(o => o.id !== sourceOrder.id);
+    if (candidates.length === 0) {
+      toast('Need at least 2 open unpaid orders to merge', { icon: 'ℹ️' });
+      return;
+    }
+    const defaultPartner = candidates.length === 1 ? candidates[0] : null;
+    let primaryId = sourceOrder.id;
+    let targetId = defaultPartner ? defaultPartner.id : '';
+    // Smart default: if one is a Dine-In table and the other is Takeaway/Delivery, keep the Table as Primary
+    if (defaultPartner) {
+      const sourceIsTable = sourceOrder.type === 'dine-in' && Boolean(sourceOrder.tableId);
+      const partnerIsTable = defaultPartner.type === 'dine-in' && Boolean(defaultPartner.tableId);
+      if (!sourceIsTable && partnerIsTable) {
+        primaryId = defaultPartner.id;
+        targetId = sourceOrder.id;
+      }
+    }
+    setMergePickerState({
+      sourceOrderId: sourceOrder.id,
+      primaryOrderId: primaryId,
+      targetOrderId: targetId
+    });
+  };
+
+  const handleConfirmMerge = async () => {
+    if (!mergePickerState?.primaryOrderId || !mergePickerState?.targetOrderId || !restaurant?.id) return;
+    const secondaryId = mergePickerState.primaryOrderId === mergePickerState.sourceOrderId
+      ? mergePickerState.targetOrderId
+      : mergePickerState.sourceOrderId;
+    if (!secondaryId || secondaryId === mergePickerState.primaryOrderId) return;
+
+    setMergingOrders(true);
+    try {
+      const res = await useOrderStore.getState().mergeOrders(
+        restaurant.id,
+        mergePickerState.primaryOrderId,
+        secondaryId
+      );
+      if (res.ok) {
+        setSelectedOrderId(mergePickerState.primaryOrderId);
+        setMergePickerState(null);
+        toast.success('Orders merged — ready for single bill & print!', { icon: '🧾', duration: 3500 });
+      } else {
+        toast.error(res.error || 'Could not merge orders');
+      }
+    } finally {
+      setMergingOrders(false);
+    }
+  };
 
   // Filtered dataset according to active tab and search
   const displayedOrders = useMemo(() => {
@@ -1689,6 +1771,32 @@ export default function ActiveOrdersModal({
                                         <Printer size={14} />
                                         <span>{selectedOrder.billPrinted ? 'Reprint' : (isFloorStaff ? 'Print Pre-Bill' : 'Print Bill')}</span>
                                       </button>
+                                      {openMergeableOrders.length >= 2 && isUnpaid && (
+                                        <button
+                                          type="button"
+                                          id="orders-inspector-merge-btn"
+                                          onClick={() => openMergePicker(selectedOrder)}
+                                          title="Merge another Takeaway, Delivery, or Table order into one combined bill"
+                                          style={{
+                                            height: 42,
+                                            padding: '0 12px',
+                                            borderRadius: 10,
+                                            fontSize: 13,
+                                            fontWeight: 700,
+                                            display: 'inline-flex',
+                                            alignItems: 'center',
+                                            gap: 5,
+                                            cursor: 'pointer',
+                                            background: 'rgba(139, 92, 246, 0.12)',
+                                            border: '1px solid rgba(139, 92, 246, 0.32)',
+                                            color: '#7c3aed',
+                                            touchAction: 'manipulation'
+                                          }}
+                                        >
+                                          <GitMerge size={14} />
+                                          <span>Merge</span>
+                                        </button>
+                                      )}
                                       {onLoadOrderToCart && (
                                         <button
                                           type="button"
@@ -3049,6 +3157,31 @@ export default function ActiveOrdersModal({
                                       <Printer size={16} />
                                     </button>
 
+                                    {openMergeableOrders.length >= 2 && isUnpaid && (
+                                      <button
+                                        type="button"
+                                        onClick={() => openMergePicker(order)}
+                                        aria-label="Merge Order"
+                                        title="Merge with another open order"
+                                        style={{
+                                          width: 42,
+                                          height: 40,
+                                          padding: 0,
+                                          borderRadius: 9,
+                                          background: 'rgba(139, 92, 246, 0.12)',
+                                          border: '1px solid rgba(139, 92, 246, 0.3)',
+                                          color: '#7c3aed',
+                                          display: 'inline-flex',
+                                          alignItems: 'center',
+                                          justifyContent: 'center',
+                                          cursor: 'pointer',
+                                          touchAction: 'manipulation'
+                                        }}
+                                      >
+                                        <GitMerge size={15} />
+                                      </button>
+                                    )}
+
                                     {/* Settle (1-tap UPI / Card / Cash) */}
                                     {!isFloorStaff && (isUnpaid ? (
                                       <>
@@ -3387,7 +3520,33 @@ export default function ActiveOrdersModal({
                                           >
                                             <LayoutGrid size={15} /> Floor Map
                                           </button>
-                                          {onLoadOrderToCart && (
+                                          {openMergeableOrders.length >= 2 && isUnpaid && (
+                                        <button
+                                          type="button"
+                                          id="orders-inspector-merge-btn"
+                                          onClick={() => openMergePicker(selectedOrder)}
+                                          title="Merge another Takeaway, Delivery, or Table order into one combined bill"
+                                          style={{
+                                            height: 42,
+                                            padding: '0 12px',
+                                            borderRadius: 10,
+                                            fontSize: 13,
+                                            fontWeight: 700,
+                                            display: 'inline-flex',
+                                            alignItems: 'center',
+                                            gap: 5,
+                                            cursor: 'pointer',
+                                            background: 'rgba(139, 92, 246, 0.12)',
+                                            border: '1px solid rgba(139, 92, 246, 0.32)',
+                                            color: '#7c3aed',
+                                            touchAction: 'manipulation'
+                                          }}
+                                        >
+                                          <GitMerge size={14} />
+                                          <span>Merge</span>
+                                        </button>
+                                      )}
+                                      {onLoadOrderToCart && (
                                             <button
                                               type="button"
                                               className="btn btn-primary"
@@ -3468,6 +3627,32 @@ export default function ActiveOrdersModal({
                                     }}>
                                       <Printer size={10} /> Bill Printed
                                     </span>
+                                  )}
+                                  {openMergeableOrders.length >= 2 && isUnpaid && (
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        openMergePicker(order);
+                                      }}
+                                      style={{
+                                        background: 'rgba(139, 92, 246, 0.12)',
+                                        color: '#7c3aed',
+                                        border: '1px solid rgba(139, 92, 246, 0.3)',
+                                        padding: '2px 8px',
+                                        borderRadius: 6,
+                                        fontSize: 11,
+                                        fontWeight: 750,
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: 4,
+                                        cursor: 'pointer',
+                                        touchAction: 'manipulation'
+                                      }}
+                                      title="Merge with another open order"
+                                    >
+                                      <GitMerge size={11} /> Merge
+                                    </button>
                                   )}
                                 </div>
 
@@ -4173,6 +4358,194 @@ export default function ActiveOrdersModal({
             </>
           )}
         </div>
+
+        {/* Cross-Channel Merge Orders Picker Overlay */}
+        {mergePickerState && (() => {
+          const sourceOrder = openMergeableOrders.find(o => o.id === mergePickerState.sourceOrderId);
+          const partnerCandidates = openMergeableOrders.filter(o => o.id !== mergePickerState.sourceOrderId);
+          const partnerOrder = partnerCandidates.find(o => o.id === mergePickerState.targetOrderId) || null;
+          const primaryOrder = mergePickerState.primaryOrderId === mergePickerState.sourceOrderId ? sourceOrder : partnerOrder;
+          const secondaryOrder = mergePickerState.primaryOrderId === mergePickerState.sourceOrderId ? partnerOrder : sourceOrder;
+          const combinedPreviewTotal = (Number(sourceOrder?.total) || 0) + (Number(partnerOrder?.total) || 0);
+
+          return (
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Merge Orders"
+              style={{
+                position: 'fixed',
+                inset: 0,
+                zIndex: 100001,
+                backgroundColor: 'rgba(0, 0, 0, 0.55)',
+                backdropFilter: 'blur(4px)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                padding: 16
+              }}
+              onClick={(e) => {
+                if (e.target === e.currentTarget && !mergingOrders) setMergePickerState(null);
+              }}
+            >
+              <div
+                style={{
+                  width: '100%',
+                  maxWidth: 460,
+                  maxHeight: 'min(85vh, 620px)',
+                  backgroundColor: 'var(--surface, #fff)',
+                  border: '1px solid var(--border, rgba(148,163,184,0.25))',
+                  borderRadius: 18,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  overflow: 'hidden',
+                  boxShadow: '0 24px 56px rgba(0, 0, 0, 0.35)'
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 18px', borderBottom: '1px solid var(--color-separator)' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <GitMerge size={18} color="#7c3aed" />
+                    <div>
+                      <h4 style={{ margin: 0, fontSize: 15, fontWeight: 800, color: 'var(--color-label)' }}>
+                        Merge Into One Bill
+                      </h4>
+                      <div style={{ fontSize: 11.5, color: 'var(--color-label-secondary)' }}>
+                        Combine Dine-In, Takeaway &amp; Delivery tickets for a single print &amp; payment
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="modal-close-touch"
+                    onClick={() => !mergingOrders && setMergePickerState(null)}
+                    aria-label="Close merge dialog"
+                  >
+                    <X size={18} />
+                  </button>
+                </div>
+
+                <div style={{ padding: '14px 18px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <div style={{ fontSize: 11.5, fontWeight: 750, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--color-label-secondary)' }}>
+                    Select order to combine with {getMergeOrderDisplayLabel(sourceOrder)} ({formatCurrency(sourceOrder?.total ?? 0, currency)})
+                  </div>
+
+                  {partnerCandidates.map(cand => {
+                    const isPicked = cand.id === mergePickerState.targetOrderId;
+                    const itemCount = (cand.items || []).reduce((s, i) => s + (Number(i.qty) || 1), 0);
+                    return (
+                      <button
+                        key={cand.id}
+                        type="button"
+                        onClick={() => {
+                          const sourceIsTable = sourceOrder?.type === 'dine-in' && Boolean(sourceOrder?.tableId);
+                          const candIsTable = cand.type === 'dine-in' && Boolean(cand.tableId);
+                          const nextPrimary = (!sourceIsTable && candIsTable) ? cand.id : sourceOrder.id;
+                          setMergePickerState(prev => ({
+                            ...prev,
+                            targetOrderId: cand.id,
+                            primaryOrderId: nextPrimary
+                          }));
+                        }}
+                        style={{
+                          width: '100%',
+                          textAlign: 'left',
+                          padding: '11px 14px',
+                          borderRadius: 12,
+                          border: isPicked ? '2px solid #7c3aed' : '1px solid var(--color-separator)',
+                          background: isPicked ? 'rgba(139, 92, 246, 0.1)' : 'var(--color-bg-secondary)',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 10,
+                          cursor: 'pointer'
+                        }}
+                      >
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontSize: 13.5, fontWeight: 800, color: 'var(--color-label)' }}>
+                            {getMergeOrderDisplayLabel(cand)}
+                            {cand.customerName ? ` · ${cand.customerName}` : ''}
+                          </div>
+                          <div style={{ fontSize: 11.5, color: 'var(--color-label-secondary)', marginTop: 2 }}>
+                            {itemCount} {itemCount === 1 ? 'item' : 'items'} · Placed {formatOrderTime(cand)}
+                          </div>
+                        </div>
+                        <div style={{ fontSize: 14, fontWeight: 800, color: 'var(--color-label)', fontVariantNumeric: 'tabular-nums' }}>
+                          {formatCurrency(cand.total ?? 0, currency)}
+                        </div>
+                      </button>
+                    );
+                  })}
+
+                  {primaryOrder && secondaryOrder && (
+                    <div style={{
+                      marginTop: 4,
+                      padding: '11px 14px',
+                      borderRadius: 12,
+                      background: 'rgba(16, 185, 129, 0.08)',
+                      border: '1px solid rgba(16, 185, 129, 0.25)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 6
+                    }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                        <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--color-label)' }}>
+                          Primary Bill: <strong>{getMergeOrderDisplayLabel(primaryOrder)}</strong>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setMergePickerState(prev => ({
+                            ...prev,
+                            primaryOrderId: prev.primaryOrderId === prev.sourceOrderId ? prev.targetOrderId : prev.sourceOrderId
+                          }))}
+                          style={{
+                            border: '1px solid var(--color-separator)',
+                            background: 'var(--surface, #fff)',
+                            color: 'var(--color-label)',
+                            borderRadius: 8,
+                            padding: '4px 9px',
+                            fontSize: 11,
+                            fontWeight: 700,
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 4,
+                            cursor: 'pointer'
+                          }}
+                          title="Switch which order stays open as the main bill"
+                        >
+                          <ArrowLeftRight size={12} /> Swap
+                        </button>
+                      </div>
+                      <div style={{ fontSize: 12, color: 'var(--color-label-secondary)' }}>
+                        Merging <strong>{getMergeOrderDisplayLabel(secondaryOrder)}</strong> items into <strong>{getMergeOrderDisplayLabel(primaryOrder)}</strong> · Combined est. <strong>{formatCurrency(combinedPreviewTotal, currency)}</strong>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, padding: '12px 18px', borderTop: '1px solid var(--color-separator)' }}>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => setMergePickerState(null)}
+                    disabled={mergingOrders}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    id="confirm-merge-orders-btn"
+                    className="btn btn-primary"
+                    disabled={!primaryOrder || !secondaryOrder || mergingOrders}
+                    onClick={handleConfirmMerge}
+                    style={{ background: '#7c3aed', borderColor: '#7c3aed' }}
+                  >
+                    {mergingOrders ? 'Merging...' : 'Merge & Combine Bill'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
     </div>
   );
 }

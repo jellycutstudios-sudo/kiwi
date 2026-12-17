@@ -359,7 +359,9 @@ export function groupReceiptItems(items = []) {
       .map(m => `${String(m.modifierGroupName || '').trim().toLowerCase()}:${String(m.name || '').trim().toLowerCase()}:${Number(m.priceAdd ?? m.price ?? 0).toFixed(2)}:${Number(m.qty) || 1}`)
       .sort()
       .join('|');
-    const key = `${itemId}::${name}::${price}::${variant}::${mods}`;
+    const packTag = item.isTakeaway ? 'pack' : 'dine';
+    const mergeTag = item.mergedFromLabel ? String(item.mergedFromLabel).trim().toLowerCase() : '';
+    const key = `${itemId}::${name}::${price}::${variant}::${mods}::${packTag}::${mergeTag}`;
     const qtyToAdd = Number(item.qty) || 1;
 
     if (indexByKey.has(key)) {
@@ -541,6 +543,10 @@ export function compileEscPosReceipt({ restaurant, order, items, taxInfo, staffN
     writeBytes(BOLD_OFF);
 
     const freeMods = addons.filter(a => a.lineAmount <= 0).map(a => a.name);
+    const parcelTag = i.mergedFromLabel || (order?.type === 'dine-in' && i.isTakeaway ? 'Parcel' : '');
+    if (parcelTag) {
+      writeTextLine(`  [${parcelTag}]`);
+    }
     const pricedAddons = addons.filter(a => a.lineAmount > 0);
     pricedAddons.forEach(a => {
       const safeMod = toEscPosSafeText(`  + ${a.name}`);
@@ -1939,6 +1945,10 @@ export function printReceiptBrowser({ restaurant, order, items, taxInfo, staffNa
     const { qtyNum, baseLineAmount, addons, displayName } = splitItemModifiersForBill(i);
     totalItemQty += qtyNum;
     const freeMods = addons.filter(a => a.lineAmount <= 0).map(a => escapeHtml(a.name));
+    const parcelTag = i.mergedFromLabel || (order?.type === 'dine-in' && i.isTakeaway ? 'Parcel' : '');
+    const parcelBadgeHtml = parcelTag
+      ? `<span style="font-size:9px;font-weight:700;padding:0 4px;border:1px solid #000;border-radius:3px;margin-left:5px;text-transform:uppercase;">${escapeHtml(parcelTag)}</span>`
+      : '';
     const pricedAddons = addons.filter(a => a.lineAmount > 0);
     const freeModHtml = freeMods.length > 0
       ? `<div class="addon-sub">+ ${freeMods.join(', ')}</div>`
@@ -1951,7 +1961,7 @@ export function printReceiptBrowser({ restaurant, order, items, taxInfo, staffNa
       </tr>`).join('');
     return `<tr class="item-row">
       <td class="name-col">
-        <div class="item-name">${escapeHtml(displayName)}</div>
+        <div class="item-name">${escapeHtml(displayName)}${parcelBadgeHtml}</div>
         ${freeModHtml}
       </td>
       <td class="qty-col">${qtyNum}</td>
@@ -2207,7 +2217,7 @@ export function printInvoiceA4({ restaurant, order, items, taxInfo, staffName })
     <tr>
       <td style="text-align:center; padding: 8px 6px; border-bottom: 1px solid #e5e7eb;">${index + 1}</td>
       <td style="padding: 8px 10px; border-bottom: 1px solid #e5e7eb;">
-        <div style="font-weight: 600; color: #111827;">${escapeHtml(displayName)}</div>
+        <div style="font-weight: 600; color: #111827;">${escapeHtml(displayName)}${(i.mergedFromLabel || (order?.type === 'dine-in' && i.isTakeaway)) ? ` <span style="font-size:10px;font-weight:700;padding:1px 6px;border-radius:4px;background:#fef3c7;color:#92400e;">${escapeHtml(i.mergedFromLabel || 'Parcel')}</span>` : ''}</div>
         ${freeMods.length > 0
           ? `<div style="font-size: 11px; color: #6b7280; margin-top: 2px;">+ ${freeMods.join(', ')}</div>`
           : ''}

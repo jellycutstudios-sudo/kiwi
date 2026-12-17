@@ -943,8 +943,15 @@ export const useOrderStore = create((set, get) => ({
     }
   },
 
-  mergeTables: async (restaurantId, primaryTableId, secondaryTableId, primaryOrderId, secondaryOrderId) => {
+  mergeOrders: async (restaurantId, primaryOrderId, secondaryOrderId, options = {}) => {
     try {
+      if (!restaurantId || !primaryOrderId || !secondaryOrderId || primaryOrderId === secondaryOrderId) {
+        return { ok: false, error: 'Select two different orders to merge' };
+      }
+
+      const isSandbox = useSandboxStore.getState().enabled ||
+                        String(primaryOrderId).startsWith('sandbox_') ||
+                        String(secondaryOrderId).startsWith('sandbox_');
       const isOffline = (typeof primaryOrderId === 'string' && primaryOrderId.startsWith('offline_')) ||
                         (typeof secondaryOrderId === 'string' && secondaryOrderId.startsWith('offline_'));
       const isLocalOnly = Boolean(useAuthStore.getState().restaurant?.localStorageOnly);
@@ -953,13 +960,20 @@ export const useOrderStore = create((set, get) => ({
       let primaryOrder = null;
       let secondaryOrder = null;
 
-      // 1. Try resolving from active orders in memory first
-      const active = get().activeOrders || [];
-      primaryOrder = active.find(o => o.id === primaryOrderId) || null;
-      secondaryOrder = active.find(o => o.id === secondaryOrderId) || null;
+      // 1. Try Sandbox store first if active
+      if (isSandbox) {
+        const sbOrders = useSandboxStore.getState().getOrders(restaurantId);
+        primaryOrder = sbOrders.find(o => o.id === primaryOrderId) || null;
+        secondaryOrder = sbOrders.find(o => o.id === secondaryOrderId) || null;
+      }
 
-      // 2. If online and not local-only, fetch from Firestore if missing
-      if (!isOffline && !isLocalOnly && !isNetworkOffline) {
+      // 2. Try active orders in memory
+      const active = get().activeOrders || [];
+      if (!primaryOrder) primaryOrder = active.find(o => o.id === primaryOrderId) || null;
+      if (!secondaryOrder) secondaryOrder = active.find(o => o.id === secondaryOrderId) || null;
+
+      // 3. If online and not sandbox/offline/local-only, fetch latest from Firestore
+      if (!isSandbox && !isOffline && !isLocalOnly && !isNetworkOffline && (!primaryOrder || !secondaryOrder)) {
         try {
           await useAuthStore.getState().ensureAnonymousAuth();
           const primaryOrderRef = doc(db, 'restaurants', restaurantId, 'orders', primaryOrderId);
@@ -970,14 +984,14 @@ export const useOrderStore = create((set, get) => ({
             getDoc(secondaryOrderRef)
           ]);
 
-          if (primarySnap.exists()) primaryOrder = primarySnap.data();
-          if (secondarySnap.exists()) secondaryOrder = secondarySnap.data();
+          if (primarySnap.exists()) primaryOrder = { id: primarySnap.id, ...primarySnap.data() };
+          if (secondarySnap.exists()) secondaryOrder = { id: secondarySnap.id, ...secondarySnap.data() };
         } catch (cloudErr) {
-          console.warn('[mergeTables] Cloud fetch deferred, using local memory:', cloudErr?.message);
+          console.warn('[mergeOrders] Cloud fetch deferred, using local memory:', cloudErr?.message);
         }
       }
 
-      // Fallback: check offline queue
+      // 4. Fallback: check offline queue
       if (!primaryOrder || !secondaryOrder) {
         const queue = useOfflineQueueStore.getState().queue || [];
         if (!primaryOrder) primaryOrder = queue.find(o => o.id === primaryOrderId) || null;
@@ -988,48 +1002,108 @@ export const useOrderStore = create((set, get) => ({
         return { ok: false, error: 'One or both orders not found' };
       }
 
+      const isClosedOrSettled = (o) => {
+        if (!o) return true;
+        if (['cancelled', 'void', 'merged', 'billed'].includes(o.status)) return true;
+        if (o.paid === true || o.isComplimentary) return true;
+        const pm = String(o.paymentMethod || '').toLowerCase().trim();
+        return Boolean(pm && pm !== 'unpaid' && !pm.includes('unpaid'));
+      };
+      if (isClosedOrSettled(primaryOrder) || isClosedOrSettled(secondaryOrder)) {
+        return { ok: false, error: 'Only open unpaid orders can be merged' };
+      }
+
+      const secondaryIsParcel = ['takeaway', 'pickup', 'delivery', 'online'].includes(secondaryOrder.type);
+      const secondaryChannelTag = secondaryOrder.type === 'delivery'
+        ? 'Delivery'
+        : secondaryOrder.type === 'online'
+          ? (secondaryOrder.source ? String(secondaryOrder.source).toUpperCase() : 'Online')
+          : (secondaryOrder.type === 'takeaway' || secondaryOrder.type === 'pickup')
+            ? 'Takeaway'
+            : (secondaryOrder.tableName ? `Table ${secondaryOrder.tableName}` : '');
+
       const mergedItems = (primaryOrder.items || []).map(i => ({ ...i }));
 
       (secondaryOrder.items || []).forEach(secItem => {
+        const effectiveTakeaway = Boolean(secItem.isTakeaway || secondaryIsParcel);
+        const normalizedSecItem = {
+          ...secItem,
+          isTakeaway: effectiveTakeaway,
+          ...(secondaryChannelTag && !secItem.mergedFromLabel ? { mergedFromLabel: secondaryChannelTag } : {})
+        };
         const existing = mergedItems.find(pItem =>
-          pItem.id === secItem.id &&
-          (pItem.selectedVariant || '') === (secItem.selectedVariant || '') &&
-          (pItem.itemNote || '') === (secItem.itemNote || '') &&
-          Boolean(pItem.isTakeaway) === Boolean(secItem.isTakeaway) &&
-          JSON.stringify(pItem.selectedModifiers || null) === JSON.stringify(secItem.selectedModifiers || null)
+          pItem.id === normalizedSecItem.id &&
+          (pItem.selectedVariant || '') === (normalizedSecItem.selectedVariant || '') &&
+          (pItem.itemNote || '') === (normalizedSecItem.itemNote || '') &&
+          Boolean(pItem.isTakeaway) === Boolean(normalizedSecItem.isTakeaway) &&
+          JSON.stringify(pItem.selectedModifiers || null) === JSON.stringify(normalizedSecItem.selectedModifiers || null)
         );
         if (existing) {
-          existing.qty += secItem.qty;
+          existing.qty = (Number(existing.qty) || 1) + (Number(normalizedSecItem.qty) || 1);
         } else {
-          mergedItems.push({ ...secItem });
+          mergedItems.push(normalizedSecItem);
         }
       });
 
-      const subtotal = mergedItems.reduce((sum, i) => sum + i.price * i.qty, 0);
-      
       const rest = useAuthStore.getState().restaurant;
       const categories = useMenuStore.getState().categories || [];
       const categoriesMap = Object.fromEntries(categories.map(c => [c.id, c]));
+
+      // Preserve percent discount from primary, or sum fixed discounts across both orders cleanly
+      const primaryDiscType = primaryOrder.discountType || 'fixed';
+      const primaryDiscVal = Number(primaryOrder.discount) || 0;
+      const secondaryDiscVal = (!secondaryOrder.discountType || secondaryOrder.discountType === 'fixed')
+        ? (Number(secondaryOrder.discount) || 0)
+        : 0;
+      const combinedDiscount = primaryDiscType === 'fixed'
+        ? Math.round((primaryDiscVal + secondaryDiscVal) * 100) / 100
+        : primaryDiscVal;
+      const combinedPromoDiscount = Math.round(
+        ((Number(primaryOrder.promoDiscount ?? primaryOrder.appliedOffer?.discountAmount) || 0) +
+         (Number(secondaryOrder.promoDiscount ?? secondaryOrder.appliedOffer?.discountAmount) || 0)) * 100
+      ) / 100;
+      const combinedPointsDiscount = Math.round(
+        ((Number(primaryOrder.pointsDiscount) || 0) + (Number(secondaryOrder.pointsDiscount) || 0)) * 100
+      ) / 100;
+      const combinedTip = Math.round(
+        ((Number(primaryOrder.tipAmount) || 0) + (Number(secondaryOrder.tipAmount) || 0)) * 100
+      ) / 100;
+      const combinedSettledChecks = [
+        ...(Array.isArray(primaryOrder.settledChecks) ? primaryOrder.settledChecks : []),
+        ...(Array.isArray(secondaryOrder.settledChecks) ? secondaryOrder.settledChecks : [])
+      ];
+
       const bill = calculateBillSummary({
         items: mergedItems,
         categoriesMap,
         restaurant: rest,
         orderType: primaryOrder.type || 'dine-in',
-        discount: primaryOrder.discount || 0,
-        discountType: primaryOrder.discountType || 'fixed',
-        promoDiscount: Number(primaryOrder.promoDiscount ?? primaryOrder.appliedOffer?.discountAmount) || 0,
-        pointsDiscount: primaryOrder.pointsDiscount ?? 0,
+        discount: combinedDiscount,
+        discountType: primaryDiscType,
+        promoDiscount: combinedPromoDiscount,
+        pointsDiscount: combinedPointsDiscount,
         isComplimentary: Boolean(primaryOrder.isComplimentary),
-        packagingWaived: Boolean(primaryOrder.packagingWaived),
-        tipAmount: primaryOrder.tipAmount ?? 0,
-        giftCardDeduction: primaryOrder.giftCardDeduction ?? 0,
+        packagingWaived: Boolean(primaryOrder.packagingWaived && secondaryOrder.packagingWaived),
+        tipAmount: combinedTip,
+        giftCardDeduction: Number(primaryOrder.giftCardDeduction) || 0,
       });
+
+      const mergedFromIds = Array.from(new Set([
+        ...(Array.isArray(primaryOrder.mergedFromOrderIds) ? primaryOrder.mergedFromOrderIds : []),
+        secondaryOrderId
+      ]));
+      const nowIso = new Date().toISOString();
 
       const mergedUpdates = {
         items: mergedItems,
         subtotal: bill.subtotal,
+        discount: combinedDiscount,
+        discountType: primaryDiscType,
         discountAmount: bill.discountAmount,
         promoDiscount: bill.promoDiscountAmount,
+        pointsDiscount: combinedPointsDiscount,
+        tipAmount: combinedTip,
+        ...(combinedSettledChecks.length > 0 ? { settledChecks: combinedSettledChecks } : {}),
         ...(primaryOrder.appliedOffer ? { appliedOffer: primaryOrder.appliedOffer } : {}),
         serviceChargeRate: rest?.serviceChargeRate ?? 0,
         serviceChargeAmount: bill.serviceChargeAmount,
@@ -1039,22 +1113,28 @@ export const useOrderStore = create((set, get) => ({
         rawTotal: bill.rawTotal,
         roundOffAmount: bill.roundOffAmount,
         total: bill.total,
-        updatedAt: new Date().toISOString()
+        mergedFromOrderIds: mergedFromIds,
+        billPrinted: false,
+        updatedAt: nowIso
       };
 
-      // Cloud update if online and not an offline order
-      if (!isOffline && !isLocalOnly && !isNetworkOffline) {
+      const secondaryMergePatch = {
+        status: 'merged',
+        mergedIntoOrderId: primaryOrderId,
+        updatedAt: nowIso
+      };
+
+      if (isSandbox) {
+        useSandboxStore.getState().updateOrder(restaurantId, primaryOrderId, mergedUpdates);
+        useSandboxStore.getState().updateOrder(restaurantId, secondaryOrderId, secondaryMergePatch);
+      } else if (!isOffline && !isLocalOnly && !isNetworkOffline) {
         try {
           const primaryOrderRef = doc(db, 'restaurants', restaurantId, 'orders', primaryOrderId);
           const secondaryOrderRef = doc(db, 'restaurants', restaurantId, 'orders', secondaryOrderId);
           await updateDoc(primaryOrderRef, { ...mergedUpdates, updatedAt: serverTimestamp() });
-          await updateDoc(secondaryOrderRef, {
-            status: 'merged',
-            mergedIntoOrderId: primaryOrderId,
-            updatedAt: serverTimestamp()
-          });
+          await updateDoc(secondaryOrderRef, { ...secondaryMergePatch, updatedAt: serverTimestamp() });
         } catch (cloudErr) {
-          console.warn('[mergeTables] Cloud update deferred, merged locally:', cloudErr?.message);
+          console.warn('[mergeOrders] Cloud update deferred, merged locally:', cloudErr?.message);
         }
       }
 
@@ -1062,28 +1142,30 @@ export const useOrderStore = create((set, get) => ({
       set(s => ({
         activeOrders: (s.activeOrders || []).map(o => {
           if (o.id === primaryOrderId) return { ...o, ...mergedUpdates };
-          if (o.id === secondaryOrderId) return { ...o, status: 'merged', mergedIntoOrderId: primaryOrderId };
+          if (o.id === secondaryOrderId) return { ...o, ...secondaryMergePatch };
           return o;
         })
       }));
 
-      localSyncChannel.broadcast('LOCAL_ORDER_UPDATED', {
-        orderId: primaryOrderId,
-        partial: mergedUpdates,
-        restaurantId
-      });
-      localSyncChannel.broadcast('LOCAL_ORDER_STATUS_CHANGED', {
-        orderId: secondaryOrderId,
-        status: 'merged',
-        restaurantId
-      });
+      if (!isSandbox) {
+        localSyncChannel.broadcast('LOCAL_ORDER_UPDATED', {
+          orderId: primaryOrderId,
+          partial: mergedUpdates,
+          restaurantId
+        });
+        localSyncChannel.broadcast('LOCAL_ORDER_STATUS_CHANGED', {
+          orderId: secondaryOrderId,
+          status: 'merged',
+          restaurantId
+        });
+      }
 
       // Update in offline queue if present
       const queue = useOfflineQueueStore.getState().queue || [];
       if (queue.some(o => o.id === primaryOrderId || o.id === secondaryOrderId)) {
         const updatedQueue = queue.map(o => {
           if (o.id === primaryOrderId) return { ...o, ...mergedUpdates };
-          if (o.id === secondaryOrderId) return { ...o, status: 'merged', mergedIntoOrderId: primaryOrderId };
+          if (o.id === secondaryOrderId) return { ...o, ...secondaryMergePatch };
           return o;
         });
         useOfflineQueueStore.setState({ queue: updatedQueue });
@@ -1092,18 +1174,26 @@ export const useOrderStore = create((set, get) => ({
         } catch {}
       }
 
-      await useTableStore.getState().freeTable(restaurantId, secondaryTableId);
+      // Free the secondary order's table only if it actually occupied a different table
+      const secondaryTableId = options?.secondaryTableId ?? secondaryOrder.tableId;
+      if (secondaryTableId && secondaryTableId !== primaryOrder.tableId) {
+        await useTableStore.getState().freeTable(restaurantId, secondaryTableId);
+      }
 
       const currentEditingId = get().editingOrderId;
       if (currentEditingId === primaryOrderId || currentEditingId === secondaryOrderId) {
         get().clearCart();
       }
 
-      return { ok: true };
+      return { ok: true, mergedOrder: { ...primaryOrder, ...mergedUpdates } };
     } catch (e) {
       console.error(e);
       return { ok: false, error: e.message };
     }
+  },
+
+  mergeTables: async (restaurantId, primaryTableId, secondaryTableId, primaryOrderId, secondaryOrderId) => {
+    return get().mergeOrders(restaurantId, primaryOrderId, secondaryOrderId, { secondaryTableId });
   },
 
   // ── Totals ───────────────────────────────────────────────
