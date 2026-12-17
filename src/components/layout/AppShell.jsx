@@ -27,6 +27,7 @@ import { useUpdateStore } from '../../stores/updateStore';
 import ThemeToggle from '../shared/ThemeToggle';
 import { triggerMorningCheer } from '../../utils/morningCheer';
 import { playNotificationTone } from '../../utils/soundNotifications';
+import { reconnectAndPrintBuffer } from '../../utils/print';
 import { useOfflineQueueStore } from '../../stores/offlineQueueStore';
 import { useShiftStore } from '../../stores/shiftStore';
 import { useSandboxStore } from '../../stores/sandboxStore';
@@ -208,6 +209,47 @@ export default function AppShell() {
 
     return () => clearInterval(timer);
   }, [pendingOnlineOrdersCount, staffDoc?.role, location.pathname]);
+
+  // 1-tap Reconnect & Print toast when Bluetooth/Serial printer loses persistent OS link after update or sleep
+  useEffect(() => {
+    const handleReconnectNeeded = (e) => {
+      const { mode, printerConfig, buffer } = e?.detail || {};
+      if (!mode) return;
+      const printerName = printerConfig?.name || (mode === 'bluetooth' ? 'Bluetooth Printer' : 'USB Printer');
+      toast(
+        (tObj) => (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <span style={{ fontSize: 13, fontWeight: 600 }}>
+              🖨️ {printerName} {buffer ? 'needs reconnect' : 'disconnected'}
+            </span>
+            <button
+              type="button"
+              onClick={async () => {
+                toast.dismiss(tObj.id);
+                await reconnectAndPrintBuffer({ mode, printerConfig, buffer });
+              }}
+              style={{
+                padding: '5px 10px',
+                borderRadius: 8,
+                border: 'none',
+                background: 'var(--color-accent, #2563eb)',
+                color: '#fff',
+                fontSize: 12,
+                fontWeight: 700,
+                cursor: 'pointer',
+                whiteSpace: 'nowrap'
+              }}
+            >
+              {buffer ? 'Reconnect & Print' : 'Connect Printer'}
+            </button>
+          </div>
+        ),
+        { id: `printer-reconnect-${printerConfig?.id || mode}`, duration: 15000 }
+      );
+    };
+    window.addEventListener('kiwi:printer-reconnect-needed', handleReconnectNeeded);
+    return () => window.removeEventListener('kiwi:printer-reconnect-needed', handleReconnectNeeded);
+  }, []);
 
   // Subtle 1-time transition toast when entering or recovering from offline mode
   const isFirstRender = useRef(true);

@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { generateDiagnosticReport, runSystemDiagnostics, getRecentLogs } from '../../utils/logger';
 import { playNotificationTone, TONE_PRESETS } from '../../utils/soundNotifications';
-import { pairBluetoothPrinter, printReceiptSingle, printSingleKitchenTicket, detectPrinterPaperSize, getTerminalReceiptPrinterId, setTerminalReceiptPrinterId } from '../../utils/print';
+import { pairBluetoothPrinter, pairSerialPrinter, printReceiptSingle, printSingleKitchenTicket, detectPrinterPaperSize, getTerminalReceiptPrinterId, setTerminalReceiptPrinterId } from '../../utils/print';
 import { getKitchenStations } from '../../utils/stations';
 import { convertLogoForThermal } from '../../utils/thermalLogo';
 import { downloadTallyXML } from '../../utils/tallyExport';
@@ -516,6 +516,7 @@ export default function Settings() {
     mode: 'browser', // browser, bluetooth, serial, network
     paperSize: '80mm', // 80mm (3-inch) or 58mm (2-inch)
     ipAddress: '',
+    baudRate: 9600,
     drawerKick: false,
     soundAlerts: false,
     categories: [],
@@ -530,6 +531,7 @@ export default function Settings() {
       mode: 'browser',
       paperSize: '80mm',
       ipAddress: '',
+      baudRate: 9600,
       drawerKick: false,
       soundAlerts: false,
       categories: [],
@@ -547,6 +549,7 @@ export default function Settings() {
       mode: printer.mode || 'browser',
       paperSize: printer.paperSize || '80mm',
       ipAddress: printer.ipAddress || '',
+      baudRate: Number(printer.baudRate) || 9600,
       drawerKick: printer.drawerKick || false,
       soundAlerts: printer.soundAlerts || false,
       categories: printer.categories || [],
@@ -5576,7 +5579,7 @@ export default function Settings() {
                 </div>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: printerForm.mode === 'network' ? '1fr 1fr' : '1fr', gap: 'var(--space-3)' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: (printerForm.mode === 'network' || printerForm.mode === 'serial') ? '1fr 1fr' : '1fr', gap: 'var(--space-3)' }}>
                 <div className="form-group">
                   <label className="form-label">Connection</label>
                   <select
@@ -5593,16 +5596,63 @@ export default function Settings() {
 
                 {printerForm.mode === 'network' && (
                   <div className="form-group">
-                    <label className="form-label">IP Address / Port</label>
+                    <label className="form-label">Bridge / ePOS Host</label>
                     <input
                       className="form-input"
-                      placeholder="192.168.1.100:9100"
+                      placeholder="192.168.1.100 or localhost:8080"
                       value={printerForm.ipAddress}
                       onChange={e => setPrinterForm({ ...printerForm, ipAddress: e.target.value })}
                     />
+                    <span style={{ fontSize: 11, color: 'var(--color-label-secondary)', marginTop: 4, display: 'block' }}>
+                      Requires Epson ePOS HTTP or a local print bridge (browsers cannot dial raw TCP port 9100 directly).
+                    </span>
+                  </div>
+                )}
+
+                {printerForm.mode === 'serial' && (
+                  <div className="form-group">
+                    <label className="form-label">Baud Rate</label>
+                    <select
+                      className="form-select"
+                      value={printerForm.baudRate || 9600}
+                      onChange={e => setPrinterForm({ ...printerForm, baudRate: Number(e.target.value) || 9600 })}
+                    >
+                      <option value={9600}>9600 (Default)</option>
+                      <option value={19200}>19200</option>
+                      <option value={38400}>38400</option>
+                      <option value={115200}>115200 (High Speed)</option>
+                    </select>
                   </div>
                 )}
               </div>
+
+              {printerForm.mode === 'serial' && (
+                <div style={{
+                  padding: '10px 12px',
+                  background: 'rgba(16, 185, 129, 0.08)',
+                  borderRadius: 'var(--radius-md)',
+                  border: '1px solid rgba(16, 185, 129, 0.25)',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: 10
+                }}>
+                  <div>
+                    <div style={{ fontSize: 12.5, fontWeight: 600 }}>Authorize USB / Serial Printer</div>
+                    <div style={{ fontSize: 11, color: 'var(--color-label-secondary)' }}>
+                      Saved by USB hardware ID so updates &amp; reloads reconnect silently.
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={() => pairSerialPrinter(printerForm)}
+                    style={{ height: 30, fontSize: 11.5, padding: '0 10px', whiteSpace: 'nowrap' }}
+                  >
+                    Connect USB
+                  </button>
+                </div>
+              )}
 
               {printerForm.mode === 'bluetooth' && (
                 <div style={{
@@ -5622,7 +5672,7 @@ export default function Settings() {
                     type="button"
                     className="btn btn-primary btn-sm"
                     onClick={async () => {
-                      const dev = await pairBluetoothPrinter();
+                      const dev = await pairBluetoothPrinter(printerForm);
                       if (dev) {
                         const devName = dev.name || 'Bluetooth Thermal';
                         const detectedSize = detectPrinterPaperSize(devName);

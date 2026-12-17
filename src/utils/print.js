@@ -180,8 +180,8 @@ export function printTextReport(title, text) {
   return _openOrFallbackPrint(html, 480, 640);
 }
 
-// A robust helper to translate Unicode strings to ASCII bytes with best-effort transliteration fallback
-function unicodeToEscPosBytes(text) {
+// Translate Unicode text into printer-safe ASCII string before column measurement & ESC/POS encoding
+export function toEscPosSafeText(text) {
   const translitMap = {
     'é': 'e', 'è': 'e', 'à': 'a', 'ù': 'u', 'ç': 'c', 'â': 'a', 'ê': 'e', 'î': 'i', 'ô': 'o', 'û': 'u',
     'ë': 'e', 'ï': 'i', 'ü': 'u', 'ö': 'o', 'ä': 'a', 'ñ': 'n',
@@ -203,21 +203,52 @@ function unicodeToEscPosBytes(text) {
     '·': '-', '•': '-', '×': 'x', '₹': 'Rs.', '–': '-', '—': '-'
   };
 
-  const result = [];
-  for (let i = 0; i < text.length; i++) {
-    const char = text[i];
-    if (char.charCodeAt(0) < 128) {
-      result.push(char.charCodeAt(0));
-    } else if (translitMap[char]) {
-      const replacement = translitMap[char];
-      for (let j = 0; j < replacement.length; j++) {
-        result.push(replacement.charCodeAt(j));
-      }
+  const str = String(text ?? '');
+  let out = '';
+  for (let i = 0; i < str.length; i++) {
+    const ch = str[i];
+    const code = ch.charCodeAt(0);
+    if (ch === '\r' || ch === '\n') {
+      out += ' ';
+    } else if (code < 128) {
+      out += ch;
+    } else if (translitMap[ch] !== undefined) {
+      out += translitMap[ch];
     } else {
-      result.push(63); // ASCII '?'
+      out += '?';
     }
   }
-  return new Uint8Array(result);
+  return out;
+}
+
+// A robust helper to translate Unicode strings to ASCII bytes with best-effort transliteration fallback
+function unicodeToEscPosBytes(text) {
+  const safe = toEscPosSafeText(text);
+  const result = new Uint8Array(safe.length);
+  for (let i = 0; i < safe.length; i++) {
+    result[i] = safe.charCodeAt(i);
+  }
+  return result;
+}
+
+function wrapEscPosWords(text, maxLen, indent = '') {
+  const words = toEscPosSafeText(text).trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return [];
+  const lines = [];
+  let current = indent;
+  const limit = Math.max(8, maxLen);
+  for (const w of words) {
+    if (current === indent) {
+      current += w;
+    } else if (current.length + 1 + w.length <= limit) {
+      current += ' ' + w;
+    } else {
+      lines.push(current);
+      current = indent + w;
+    }
+  }
+  if (current.length > indent.length) lines.push(current);
+  return lines;
 }
 
 // Lookup Category ID for a menu item ID
@@ -384,26 +415,7 @@ export function compileEscPosReceipt({ restaurant, order, items, taxInfo, staffN
     writeBytes(unicodeToEscPosBytes(text));
     writeBytes([LF]);
   };
-
-  const wrapWords = (text, maxLen, indent = '') => {
-    const words = String(text || '').trim().split(/\s+/).filter(Boolean);
-    if (words.length === 0) return [];
-    const lines = [];
-    let current = indent;
-    const limit = Math.max(8, maxLen);
-    for (const w of words) {
-      if (current === indent) {
-        current += w;
-      } else if (current.length + 1 + w.length <= limit) {
-        current += ' ' + w;
-      } else {
-        lines.push(current);
-        current = indent + w;
-      }
-    }
-    if (current.length > indent.length) lines.push(current);
-    return lines;
-  };
+  const wrapWords = wrapEscPosWords;
 
   const divider = '-'.repeat(lineWidth);
   const doubleDivider = '='.repeat(lineWidth);
@@ -454,7 +466,9 @@ export function compileEscPosReceipt({ restaurant, order, items, taxInfo, staffN
   writeBytes(NORMAL_SIZE);
   writeBytes(BOLD_OFF);
   
-  if (address) writeTextLine(address);
+  if (address) {
+    wrapWords(address, lineWidth).forEach(writeTextLine);
+  }
   if (phone) writeTextLine(`Tel: ${phone}`);
   if (restaurant?.gstin) writeTextLine(`GSTIN: ${restaurant.gstin}`);
   if (restaurant?.fssai) writeTextLine(`FSSAI Lic: ${restaurant.fssai}`);
@@ -510,15 +524,16 @@ export function compileEscPosReceipt({ restaurant, order, items, taxInfo, staffN
   let totalItemQty = 0;
   items.forEach((i, idx) => {
     const { qtyNum, baseLineAmount, addons, displayName } = splitItemModifiersForBill(i);
+    const safeDisplayName = toEscPosSafeText(displayName);
     totalItemQty += qtyNum;
-    const itemLeft = displayName.slice(0, nameCol).padEnd(nameCol, ' ');
+    const itemLeft = safeDisplayName.slice(0, nameCol).padEnd(nameCol, ' ');
     const qtyMid = String(qtyNum).padStart(qtyCol, ' ');
     const amtRight = baseLineAmount.toFixed(2).padStart(amtCol, ' ');
     writeBytes(BOLD_ON);
     writeTextLine(`${itemLeft}${qtyMid}${amtRight}`);
 
-    if (displayName.length > nameCol) {
-      const restNamePart = displayName.slice(nameCol).trim();
+    if (safeDisplayName.length > nameCol) {
+      const restNamePart = safeDisplayName.slice(nameCol).trim();
       if (restNamePart) {
         wrapWords(restNamePart, lineWidth - 2, '  ').forEach(writeTextLine);
       }
@@ -528,7 +543,8 @@ export function compileEscPosReceipt({ restaurant, order, items, taxInfo, staffN
     const freeMods = addons.filter(a => a.lineAmount <= 0).map(a => a.name);
     const pricedAddons = addons.filter(a => a.lineAmount > 0);
     pricedAddons.forEach(a => {
-      const modLeft = `  + ${a.name}`.slice(0, nameCol + qtyCol - 1).padEnd(nameCol + qtyCol, ' ');
+      const safeMod = toEscPosSafeText(`  + ${a.name}`);
+      const modLeft = safeMod.slice(0, nameCol + qtyCol - 1).padEnd(nameCol + qtyCol, ' ');
       const modAmtRight = a.lineAmount.toFixed(2).padStart(amtCol, ' ');
       writeTextLine(`${modLeft}${modAmtRight}`);
     });
@@ -722,7 +738,7 @@ function compileEscPosKitchenTicket({ restaurant, order, items, staffName, print
     writeTextLine(`Buyer GSTIN: ${order.customerGstin || order.customer?.gstin}`);
   }
   if (order.deliveryAddress || order.customer?.address) {
-    writeTextLine(`Address: ${order.deliveryAddress || order.customer?.address}`);
+    wrapEscPosWords(`Address: ${order.deliveryAddress || order.customer?.address}`, lineWidth).forEach(writeTextLine);
   }
   if (order.assignedRiderName) writeTextLine(`Rider: ${order.assignedRiderName}`);
   if (staffName) writeTextLine(`Staff: ${staffName}`);
@@ -742,15 +758,21 @@ function compileEscPosKitchenTicket({ restaurant, order, items, staffName, print
   // Items — columns: 58mm: 26+6=32, 80mm: 40+8=48
   items.forEach(i => {
     const seatSuffix = (i.seatNumber && Number(i.seatNumber) > 0) ? ` [S${i.seatNumber}]` : '';
-    const rawName = `${i.name}${seatSuffix}`;
+    const rawName = toEscPosSafeText(`${i.name}${seatSuffix}`);
     if (is58mm) {
       const itemLeft = rawName.slice(0, 26).padEnd(26, ' ');
       const qtyRight = String(i.qty).padStart(6, ' ');
       writeTextLine(`${itemLeft}${qtyRight}`);
+      if (rawName.length > 26) {
+        wrapEscPosWords(rawName.slice(26), lineWidth - 2, '  ').forEach(writeTextLine);
+      }
     } else {
       const itemLeft = rawName.slice(0, 40).padEnd(40, ' ');
       const qtyRight = String(i.qty).padStart(8, ' ');
       writeTextLine(`${itemLeft}${qtyRight}`);
+      if (rawName.length > 40) {
+        wrapEscPosWords(rawName.slice(40), lineWidth - 2, '  ').forEach(writeTextLine);
+      }
     }
     if (i.prepState === 'hold') {
       writeBytes(BOLD_ON);
@@ -764,12 +786,12 @@ function compileEscPosKitchenTicket({ restaurant, order, items, staffName, print
     }
     if (i.allergies && i.allergies.length > 0) {
       writeBytes(BOLD_ON);
-      const allergyLabel = `  ⚠️ ALLERGY: ${i.allergies.map(a => a.replace(/_/g, ' ').toUpperCase()).join(', ')}`;
-      writeTextLine(allergyLabel.slice(0, lineWidth));
+      const allergyLabel = `  ! ALLERGY: ${i.allergies.map(a => a.replace(/_/g, ' ').toUpperCase()).join(', ')}`;
+      wrapEscPosWords(allergyLabel, lineWidth, '  ').forEach(writeTextLine);
       writeBytes(BOLD_OFF);
     }
     if (i.itemNote || i.notes) {
-      writeTextLine(`  Note: ${i.itemNote || i.notes}`.slice(0, lineWidth));
+      wrapEscPosWords(`  Note: ${i.itemNote || i.notes}`, lineWidth, '  ').forEach(writeTextLine);
     }
     // Variant axis modifiers — print on bold dedicated lines
     const variantMods = (i.selectedModifiers ?? []).filter(m => m.isVariantAxis);
@@ -777,19 +799,21 @@ function compileEscPosKitchenTicket({ restaurant, order, items, staffName, print
     if (variantMods.length > 0) {
       writeBytes(BOLD_ON);
       variantMods.forEach(m => {
-        const label = `  *** ${m.modifierGroupName.toUpperCase()}: ${m.name.toUpperCase()}`;
-        writeTextLine(label.slice(0, lineWidth));
+        const grp = m.modifierGroupName ? `${String(m.modifierGroupName).toUpperCase()}: ` : '';
+        const label = `  *** ${grp}${String(m.name || '').toUpperCase()}`;
+        writeTextLine(toEscPosSafeText(label).slice(0, lineWidth));
       });
       writeBytes(BOLD_OFF);
     }
     if (regularMods.length > 0) {
-      writeTextLine(`  ${regularMods.map(m => m.modifierGroupName ? `${m.modifierGroupName}: ${m.name}` : `+ ${m.name}`).join(', ')}`); 
+      const modsText = regularMods.map(m => m.modifierGroupName ? `${m.modifierGroupName}: ${m.name}` : `+ ${m.name}`).join(', ');
+      wrapEscPosWords(modsText, lineWidth, '  ').forEach(writeTextLine);
     }
   });
   
   writeTextLine(divider);
   if (order.note) {
-    writeTextLine(`Note: ${order.note}`);
+    wrapEscPosWords(`Note: ${order.note}`, lineWidth).forEach(writeTextLine);
     writeTextLine(divider);
   }
   writeTextLine(`Order ID: ${order.id?.slice(-8) ?? ''}`);
@@ -800,15 +824,178 @@ function compileEscPosKitchenTicket({ restaurant, order, items, staffName, print
   return new Uint8Array(buffer);
 }
 
-// Global cached Bluetooth printer connection
-let cachedBleDevice = null;
-let cachedBleCharacteristic = null;
+const PRINTER_HARDWARE_STORAGE_KEY = 'dineos_printer_hardware_v1';
 
-// Global cached Serial port connection
-let cachedSerialPort = null;
+// Per-printer RAM caches keyed by printerId (or '__default__') so multi-printer setups never overwrite each other
+const bleCacheMap = new Map();
+const serialCacheMap = new Map();
+
+function getPrinterCacheKey(printerConfig) {
+  return printerConfig?.id || '__default__';
+}
+
+function loadSavedPrinterHardwareMap() {
+  if (typeof localStorage === 'undefined') return {};
+  try {
+    const raw = localStorage.getItem(PRINTER_HARDWARE_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function savePrinterHardwareInfo(printerConfig, patch) {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    const key = getPrinterCacheKey(printerConfig);
+    const all = loadSavedPrinterHardwareMap();
+    all[key] = { ...(all[key] || {}), ...patch, updatedAt: Date.now() };
+    localStorage.setItem(PRINTER_HARDWARE_STORAGE_KEY, JSON.stringify(all));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function getSavedPrinterHardwareInfo(printerConfig) {
+  const key = getPrinterCacheKey(printerConfig);
+  const all = loadSavedPrinterHardwareMap();
+  return all[key] || null;
+}
+
+function notifyPrinterReconnectNeeded({ mode, printerConfig, buffer }) {
+  if (typeof window === 'undefined') return;
+  try {
+    window.dispatchEvent(new CustomEvent('kiwi:printer-reconnect-needed', {
+      detail: { mode, printerConfig, buffer }
+    }));
+  } catch {
+    // ignore
+  }
+}
+
+// Standard thermal printer service UUIDs (Chinese POS, ESC/POS, Star, Epson, Rongta, MPT, Sunmi, ISSC)
+const BLE_PRINTER_SERVICE_UUIDS = [
+  '000018f0-0000-1000-8000-00805f9b34fb', // Standard ESC/POS
+  '0000ffe0-0000-1000-8000-00805f9b34fb', // HMSoft / Common 58mm/80mm BLE
+  '0000ffe5-0000-1000-8000-00805f9b34fb',
+  '0000fff0-0000-1000-8000-00805f9b34fb', // Common POS-58 / Rongta / Chinese mini printers
+  '0000ff00-0000-1000-8000-00805f9b34fb',
+  '49535343-fe7d-4ae5-8fa9-9fafd205e455', // ISSC transparent UART
+  '49535343-1e4d-4bd9-ba61-23c647249616', // ISSC SPP
+  'e7810a71-73ae-499d-8c15-faa9aef0c3f2',
+  '0000fee7-0000-1000-8000-00805f9b34fb', // WeChat / Tencent BLE POS
+  '0000af30-0000-1000-8000-00805f9b34fb',
+  '0000ae30-0000-1000-8000-00805f9b34fb',
+  '0000ae00-0000-1000-8000-00805f9b34fb',
+  'bef8d6c9-9c21-4c9e-b632-bd58c1009f9f', // Star Micronics BLE
+  '0000180a-0000-1000-8000-00805f9b34fb'  // Device Info
+];
+
+async function findWritableBleCharacteristic(server) {
+  for (const serviceUuid of BLE_PRINTER_SERVICE_UUIDS) {
+    try {
+      const service = await server.getPrimaryService(serviceUuid);
+      const chars = await service.getCharacteristics();
+      for (const c of chars) {
+        if (c.properties.write || c.properties.writeWithoutResponse) return c;
+      }
+    } catch {
+      // Continue scanning declared printer services
+    }
+  }
+  try {
+    const services = await server.getPrimaryServices();
+    for (const s of services) {
+      try {
+        const chars = await s.getCharacteristics();
+        for (const c of chars) {
+          if (c.properties.write || c.properties.writeWithoutResponse) return c;
+        }
+      } catch {
+        // Ignore individual service scan error
+      }
+    }
+  } catch (scanErr) {
+    console.warn('[BLE Scan Fallback Error]', scanErr);
+  }
+  return null;
+}
+
+async function connectBleDeviceAndCache(device, printerConfig) {
+  const key = getPrinterCacheKey(printerConfig);
+  if (!device.__dineosDisconnectBound) {
+    device.__dineosDisconnectBound = true;
+    device.addEventListener('gattserverdisconnected', () => {
+      console.warn('[Web Bluetooth] Printer disconnected:', device.name);
+      const entry = bleCacheMap.get(key);
+      if (entry && entry.device === device) {
+        bleCacheMap.set(key, { device, characteristic: null });
+      }
+    });
+  }
+  let server;
+  if (device.gatt.connected) {
+    server = device.gatt;
+  } else {
+    let connectTimer = null;
+    try {
+      server = await Promise.race([
+        device.gatt.connect(),
+        new Promise((_, reject) => {
+          connectTimer = setTimeout(() => reject(new Error('Bluetooth connect timed out')), 6000);
+        })
+      ]);
+    } finally {
+      if (connectTimer) clearTimeout(connectTimer);
+    }
+  }
+  const writeChar = await findWritableBleCharacteristic(server);
+  if (!writeChar) {
+    throw new Error('Connected to Bluetooth device, but could not find a writable printer characteristic.');
+  }
+  bleCacheMap.set(key, { device, characteristic: writeChar });
+  savePrinterHardwareInfo(printerConfig, {
+    mode: 'bluetooth',
+    deviceId: device.id || null,
+    deviceName: device.name || null
+  });
+  return { device, characteristic: writeChar };
+}
+
+async function _tryConnectBleSilently(device, printerConfig) {
+  try {
+    return await connectBleDeviceAndCache(device, printerConfig);
+  } catch (firstErr) {
+    if (typeof device.watchAdvertisements !== 'function') {
+      throw firstErr;
+    }
+    // Chrome often needs a fresh BLE advertisement packet after reload before gatt.connect() succeeds
+    await new Promise((resolve, reject) => {
+      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = setTimeout(() => {
+        try { controller?.abort(); } catch {}
+        reject(firstErr);
+      }, 1800);
+      const onAdv = () => {
+        clearTimeout(timer);
+        try { controller?.abort(); } catch {}
+        resolve();
+      };
+      device.addEventListener('advertisementreceived', onAdv, { once: true });
+      Promise.resolve(
+        device.watchAdvertisements(controller ? { signal: controller.signal } : undefined)
+      ).catch((advErr) => {
+        clearTimeout(timer);
+        reject(advErr || firstErr);
+      });
+    });
+    return await connectBleDeviceAndCache(device, printerConfig);
+  }
+}
 
 // Universal Web Bluetooth Thermal ESC/POS Driver
-export async function pairBluetoothPrinter() {
+export async function pairBluetoothPrinter(printerConfig = null, { quietOnGestureBlock = false } = {}) {
   if (!navigator.bluetooth) {
     toast.error('Web Bluetooth is not supported on this browser. Please use Chrome or Edge.');
     return null;
@@ -816,90 +1003,20 @@ export async function pairBluetoothPrinter() {
 
   try {
     toast.loading('Searching for Bluetooth Thermal Printers...', { id: 'ble-pair' });
-    
-    // Standard thermal printer service UUIDs (Chinese POS, ESC/POS, Star, Epson, Rongta, MPT, Sunmi, ISSC)
-    const printerServices = [
-      '000018f0-0000-1000-8000-00805f9b34fb', // Standard ESC/POS
-      '0000ffe0-0000-1000-8000-00805f9b34fb', // HMSoft / Common 58mm/80mm BLE
-      '0000ffe5-0000-1000-8000-00805f9b34fb',
-      '0000fff0-0000-1000-8000-00805f9b34fb', // Common POS-58 / Rongta / Chinese mini printers
-      '0000ff00-0000-1000-8000-00805f9b34fb',
-      '49535343-fe7d-4ae5-8fa9-9fafd205e455', // ISSC transparent UART
-      '49535343-1e4d-4bd9-ba61-23c647249616', // ISSC SPP
-      'e7810a71-73ae-499d-8c15-faa9aef0c3f2',
-      '0000fee7-0000-1000-8000-00805f9b34fb', // WeChat / Tencent BLE POS
-      '0000af30-0000-1000-8000-00805f9b34fb',
-      '0000ae30-0000-1000-8000-00805f9b34fb',
-      '0000ae00-0000-1000-8000-00805f9b34fb',
-      'bef8d6c9-9c21-4c9e-b632-bd58c1009f9f', // Star Micronics BLE
-      '0000180a-0000-1000-8000-00805f9b34fb'  // Device Info
-    ];
 
     const device = await navigator.bluetooth.requestDevice({
       acceptAllDevices: true,
-      optionalServices: printerServices
+      optionalServices: BLE_PRINTER_SERVICE_UUIDS
     });
 
-    device.addEventListener('gattserverdisconnected', () => {
-      console.warn('[Web Bluetooth] Printer disconnected:', device.name);
-      cachedBleDevice = null;
-      cachedBleCharacteristic = null;
-    });
-
-    const server = await device.gatt.connect();
-    
-    // Scan declared services to find writable characteristic
-    let writeChar = null;
-    for (const serviceUuid of printerServices) {
-      try {
-        const service = await server.getPrimaryService(serviceUuid);
-        const chars = await service.getCharacteristics();
-        for (const c of chars) {
-          if (c.properties.write || c.properties.writeWithoutResponse) {
-            writeChar = c;
-            break;
-          }
-        }
-        if (writeChar) break;
-      } catch {
-        // Continue to next service
-      }
-    }
-
-    if (!writeChar) {
-      // Fallback: search all available services
-      try {
-        const services = await server.getPrimaryServices();
-        for (const s of services) {
-          try {
-            const chars = await s.getCharacteristics();
-            for (const c of chars) {
-              if (c.properties.write || c.properties.writeWithoutResponse) {
-                writeChar = c;
-                break;
-              }
-            }
-          } catch {
-            // Ignore individual service scan error
-          }
-          if (writeChar) break;
-        }
-      } catch (scanErr) {
-        console.warn('[BLE Scan Fallback Error]', scanErr);
-      }
-    }
-
-    if (!writeChar) {
-      throw new Error('Connected to Bluetooth device, but could not find a writable printer characteristic.');
-    }
-
-    cachedBleDevice = device;
-    cachedBleCharacteristic = writeChar;
+    await connectBleDeviceAndCache(device, printerConfig);
     toast.success(`Connected to ${device.name || 'Bluetooth Thermal Printer'}!`, { id: 'ble-pair' });
     return device;
   } catch (err) {
     console.error('[Web Bluetooth Pair Error]', err);
-    if (err.name !== 'NotFoundError') {
+    if (quietOnGestureBlock && (err?.name === 'SecurityError' || err?.name === 'NotAllowedError')) {
+      toast.dismiss('ble-pair');
+    } else if (err.name !== 'NotFoundError') {
       toast.error(err.message || 'Failed to pair Bluetooth printer', { id: 'ble-pair' });
     } else {
       toast.dismiss('ble-pair');
@@ -908,105 +1025,326 @@ export async function pairBluetoothPrinter() {
   }
 }
 
+export async function pairSerialPrinter(printerConfig = null) {
+  if (typeof navigator === 'undefined' || !navigator.serial) {
+    toast.error('Web Serial is not supported on this browser. Please use Chrome or Edge.');
+    return null;
+  }
+  try {
+    const port = await navigator.serial.requestPort();
+    const baudRate = Number(printerConfig?.baudRate) || getSavedPrinterHardwareInfo(printerConfig)?.baudRate || 9600;
+    if (!port.writable) {
+      try {
+        await port.open({ baudRate });
+      } catch (openErr) {
+        if (openErr?.name !== 'InvalidStateError') throw openErr;
+      }
+    }
+    const info = typeof port.getInfo === 'function' ? (port.getInfo() || {}) : {};
+    const key = getPrinterCacheKey(printerConfig);
+    serialCacheMap.set(key, { port });
+    savePrinterHardwareInfo(printerConfig, {
+      mode: 'serial',
+      usbVendorId: info.usbVendorId ?? null,
+      usbProductId: info.usbProductId ?? null,
+      baudRate
+    });
+    if (!port.__dineosDisconnectBound && typeof port.addEventListener === 'function') {
+      port.__dineosDisconnectBound = true;
+      port.addEventListener('disconnect', () => {
+        const entry = serialCacheMap.get(key);
+        if (entry && entry.port === port) serialCacheMap.delete(key);
+      });
+    }
+    toast.success(`Connected to ${printerConfig?.name || 'USB Serial Printer'}!`);
+    return port;
+  } catch (err) {
+    if (err?.name !== 'NotFoundError') {
+      toast.error(err?.message || 'Failed to connect USB Serial printer');
+    }
+    return null;
+  }
+}
+
 let _blePrintChain = Promise.resolve();
 let _serialPrintChain = Promise.resolve();
 
-function sendToBluetoothPrinter(buffer) {
-  const job = _blePrintChain.then(() => _sendToBluetoothPrinterImpl(buffer));
+function sendToBluetoothPrinter(buffer, printerConfig = null) {
+  const job = _blePrintChain.then(() => _sendToBluetoothPrinterImpl(buffer, printerConfig));
   _blePrintChain = job.catch(() => {});
   return job;
 }
 
-async function _sendToBluetoothPrinterImpl(buffer) {
+async function _resolveAuthorizedBleDevice(printerConfig) {
+  if (!navigator.bluetooth || typeof navigator.bluetooth.getDevices !== 'function') return null;
   try {
-    // Check if we have an active connected characteristic; if not, attempt silent reconnect first
-    if (!cachedBleDevice || !cachedBleDevice.gatt.connected || !cachedBleCharacteristic) {
-      if (cachedBleDevice && !cachedBleDevice.gatt.connected) {
+    const devices = await navigator.bluetooth.getDevices();
+    if (!Array.isArray(devices) || devices.length === 0) return null;
+    const saved = getSavedPrinterHardwareInfo(printerConfig);
+    if (saved?.deviceId) {
+      const byId = devices.find(d => d.id === saved.deviceId);
+      if (byId) return byId;
+    }
+    const nameTarget = saved?.deviceName || printerConfig?.name;
+    if (nameTarget) {
+      const byName = devices.find(d => d.name && d.name === nameTarget);
+      if (byName) return byName;
+    }
+    return devices.length === 1 ? devices[0] : null;
+  } catch {
+    return null;
+  }
+}
+
+async function _sendToBluetoothPrinterImpl(buffer, printerConfig = null, allowInteractivePair = true) {
+  const key = getPrinterCacheKey(printerConfig);
+  try {
+    let entry = bleCacheMap.get(key);
+    let device = entry?.device || null;
+    let writeChar = entry?.characteristic || null;
+
+    if (!device || !device.gatt?.connected || !writeChar) {
+      // 1. Try silent reconnect on RAM-cached device OR persisted authorized BLE devices (survives updates/reloads!)
+      if (!device) {
+        device = await _resolveAuthorizedBleDevice(printerConfig);
+      }
+      if (device) {
         try {
-          const server = await cachedBleDevice.gatt.connect();
-          const services = await server.getPrimaryServices();
-          let writeChar = null;
-          for (const s of services) {
-            try {
-              const chars = await s.getCharacteristics();
-              for (const c of chars) {
-                if (c.properties.write || c.properties.writeWithoutResponse) {
-                  writeChar = c;
-                  break;
-                }
-              }
-            } catch {
-              // Ignore
-            }
-            if (writeChar) break;
-          }
-          if (writeChar) {
-            cachedBleCharacteristic = writeChar;
-          }
+          const connected = await _tryConnectBleSilently(device, printerConfig);
+          device = connected.device;
+          writeChar = connected.characteristic;
         } catch (silentErr) {
           console.warn('[BLE Silent Reconnect Failed]', silentErr);
-          cachedBleDevice = null;
-          cachedBleCharacteristic = null;
+          device = null;
+          writeChar = null;
+          bleCacheMap.delete(key);
         }
       }
 
-      if (!cachedBleDevice || !cachedBleCharacteristic) {
-        const device = await pairBluetoothPrinter();
-        if (!device || !cachedBleCharacteristic) return;
+      // 2. Interactive pair fallback only when needed; if blocked outside gesture (e.g. post-checkout setTimeout), prompt 1-tap Reconnect
+      if ((!device || !writeChar) && allowInteractivePair) {
+        try {
+          const paired = await pairBluetoothPrinter(printerConfig, { quietOnGestureBlock: true });
+          entry = bleCacheMap.get(key);
+          device = paired || entry?.device || null;
+          writeChar = entry?.characteristic || null;
+        } catch {
+          writeChar = null;
+        }
+        if (!writeChar) {
+          notifyPrinterReconnectNeeded({ mode: 'bluetooth', printerConfig, buffer });
+          return;
+        }
       }
     }
+
+    if (!writeChar) return;
 
     // Packet chunking: default BLE ATT MTU is 23 (20-byte payload).
     // Sending in 20-byte chunks with 15ms throttle guarantees zero dropped packets on budget 58mm/80mm printers
     const CHUNK_SIZE = 20;
     for (let i = 0; i < buffer.length; i += CHUNK_SIZE) {
       const chunk = buffer.slice(i, i + CHUNK_SIZE);
-      if (cachedBleCharacteristic.properties.writeWithoutResponse) {
-        await cachedBleCharacteristic.writeValueWithoutResponse(chunk);
+      if (writeChar.properties.writeWithoutResponse) {
+        await writeChar.writeValueWithoutResponse(chunk);
       } else {
-        await cachedBleCharacteristic.writeValue(chunk);
+        await writeChar.writeValue(chunk);
       }
       await new Promise(r => setTimeout(r, 15));
     }
     toast.success('Printed via Bluetooth! 🖨️');
   } catch (e) {
     console.warn('[ESC/POS Bluetooth Error]', e);
-    toast.error('Bluetooth print failed: ' + (e.message || 'Disconnected'));
-    cachedBleDevice = null;
-    cachedBleCharacteristic = null;
+    bleCacheMap.delete(key);
+    notifyPrinterReconnectNeeded({ mode: 'bluetooth', printerConfig, buffer });
   }
 }
 
-function sendToSerialPrinter(buffer) {
-  const job = _serialPrintChain.then(() => _sendToSerialPrinterImpl(buffer));
+function sendToSerialPrinter(buffer, printerConfig = null) {
+  const job = _serialPrintChain.then(() => _sendToSerialPrinterImpl(buffer, printerConfig));
   _serialPrintChain = job.catch(() => {});
   return job;
 }
 
-async function _sendToSerialPrinterImpl(buffer) {
+async function _resolveAuthorizedSerialPort(printerConfig) {
+  if (!navigator.serial || typeof navigator.serial.getPorts !== 'function') return null;
+  try {
+    const ports = await navigator.serial.getPorts();
+    if (!Array.isArray(ports) || ports.length === 0) return null;
+    const saved = getSavedPrinterHardwareInfo(printerConfig);
+    if (saved?.usbVendorId != null && saved?.usbProductId != null) {
+      const matched = ports.find(p => {
+        const info = typeof p.getInfo === 'function' ? (p.getInfo() || {}) : {};
+        return info.usbVendorId === saved.usbVendorId && info.usbProductId === saved.usbProductId;
+      });
+      if (matched) return matched;
+    }
+    return ports.length === 1 ? ports[0] : null;
+  } catch {
+    return null;
+  }
+}
+
+async function _sendToSerialPrinterImpl(buffer, printerConfig = null) {
+  const key = getPrinterCacheKey(printerConfig);
   let writer = null;
   try {
     if (!navigator.serial) {
       throw new Error('Web Serial is not supported on this browser.');
     }
-    // Reuse cached port if still open, otherwise request a new one
-    if (!cachedSerialPort || !cachedSerialPort.readable) {
-      cachedSerialPort = await navigator.serial.requestPort();
+
+    let port = serialCacheMap.get(key)?.port || null;
+    if (!port) {
+      // Silently restore already-permitted USB port after app updates or reloads!
+      port = await _resolveAuthorizedSerialPort(printerConfig);
     }
-    if (!cachedSerialPort.readable) {
-      // Port not open yet — open it
-      await cachedSerialPort.open({ baudRate: 9600 });
+
+    if (!port) {
+      try {
+        port = await navigator.serial.requestPort();
+      } catch (reqErr) {
+        if (reqErr?.name === 'SecurityError' || reqErr?.name === 'NotAllowedError') {
+          notifyPrinterReconnectNeeded({ mode: 'serial', printerConfig, buffer });
+          return;
+        }
+        throw reqErr;
+      }
     }
-    writer = cachedSerialPort.writable.getWriter();
+
+    const saved = getSavedPrinterHardwareInfo(printerConfig);
+    const baudRate = Number(printerConfig?.baudRate) || saved?.baudRate || 9600;
+    if (!port.writable) {
+      try {
+        await port.open({ baudRate });
+      } catch (openErr) {
+        if (openErr?.name !== 'InvalidStateError') throw openErr;
+      }
+    }
+
+    const info = typeof port.getInfo === 'function' ? (port.getInfo() || {}) : {};
+    serialCacheMap.set(key, { port });
+    savePrinterHardwareInfo(printerConfig, {
+      mode: 'serial',
+      usbVendorId: info.usbVendorId ?? null,
+      usbProductId: info.usbProductId ?? null,
+      baudRate
+    });
+
+    if (!port.__dineosDisconnectBound && typeof port.addEventListener === 'function') {
+      port.__dineosDisconnectBound = true;
+      port.addEventListener('disconnect', () => {
+        const entry = serialCacheMap.get(key);
+        if (entry && entry.port === port) serialCacheMap.delete(key);
+      });
+    }
+
+    writer = port.writable.getWriter();
     await writer.write(buffer);
     toast.success('Printed via Serial! 🖨️');
   } catch (e) {
     console.warn('[ESC/POS Serial Error]', e.message);
-    cachedSerialPort = null; // Reset on error
-    toast.error('Serial print failed: ' + (e.message || 'Port error'));
+    serialCacheMap.delete(key);
+    notifyPrinterReconnectNeeded({ mode: 'serial', printerConfig, buffer });
   } finally {
     try { writer?.releaseLock?.(); } catch {}
   }
+}
+
+export async function reconnectAndPrintBuffer({ mode, printerConfig = null, buffer = null }) {
+  if (mode === 'bluetooth') {
+    const dev = await pairBluetoothPrinter(printerConfig);
+    if (dev && buffer) {
+      await _sendToBluetoothPrinterImpl(buffer, printerConfig, false);
+    }
+    return Boolean(dev);
+  }
+  if (mode === 'serial') {
+    const port = await pairSerialPrinter(printerConfig);
+    if (port && buffer) {
+      await _sendToSerialPrinterImpl(buffer, printerConfig);
+    }
+    return Boolean(port);
+  }
+  return false;
+}
+
+/**
+ * Silently pre-connects authorized Bluetooth and USB/Serial printers for this POS terminal on startup/reload.
+ * Never opens a browser picker popup unprompted; shows a 1-tap Reconnect banner only if saved hardware cannot silent-connect.
+ */
+export async function autoConnectCashierPrinters(restaurant) {
+  if (!restaurant || typeof navigator === 'undefined') return { connected: [], needsReconnect: [] };
+  const printers = restaurant?.peripheralConfig?.printers ?? [];
+  if (printers.length === 0) return { connected: [], needsReconnect: [] };
+
+  const terminalPrinterId = getTerminalReceiptPrinterId();
+  const receiptPrinters = printers.filter(p => p.type === 'receipt' && (p.mode === 'bluetooth' || p.mode === 'serial'));
+  let targetReceiptPrinters = [];
+  if (terminalPrinterId === 'none') {
+    targetReceiptPrinters = [];
+  } else if (terminalPrinterId) {
+    const pinned = receiptPrinters.find(p => p.id === terminalPrinterId);
+    if (pinned) targetReceiptPrinters = [pinned];
+  } else {
+    targetReceiptPrinters = receiptPrinters;
+  }
+
+  const kitchenMode = restaurant?.kitchenConfig?.mode;
+  const kitchenPrinters = (kitchenMode === 'display_only' || kitchenMode === 'disabled')
+    ? []
+    : printers.filter(p => p.type === 'kitchen' && (p.mode === 'bluetooth' || p.mode === 'serial'));
+
+  const candidates = [...targetReceiptPrinters, ...kitchenPrinters];
+  const connected = [];
+  const needsReconnect = [];
+
+  for (const printer of candidates) {
+    const key = getPrinterCacheKey(printer);
+    if (printer.mode === 'serial') {
+      if (serialCacheMap.get(key)?.port?.writable) {
+        connected.push(printer.id || printer.name);
+        continue;
+      }
+      const port = await _resolveAuthorizedSerialPort(printer);
+      if (port) {
+        try {
+          const saved = getSavedPrinterHardwareInfo(printer);
+          const baudRate = Number(printer?.baudRate) || saved?.baudRate || 9600;
+          if (!port.writable) {
+            try { await port.open({ baudRate }); } catch (e) { if (e?.name !== 'InvalidStateError') throw e; }
+          }
+          serialCacheMap.set(key, { port });
+          connected.push(printer.id || printer.name);
+          continue;
+        } catch {}
+      }
+      if (getSavedPrinterHardwareInfo(printer)) {
+        needsReconnect.push(printer);
+        notifyPrinterReconnectNeeded({ mode: 'serial', printerConfig: printer, buffer: null });
+      }
+    } else if (printer.mode === 'bluetooth') {
+      const existing = bleCacheMap.get(key);
+      if (existing?.device?.gatt?.connected && existing?.characteristic) {
+        connected.push(printer.id || printer.name);
+        continue;
+      }
+      const device = await _resolveAuthorizedBleDevice(printer);
+      if (device) {
+        try {
+          await _tryConnectBleSilently(device, printer);
+          connected.push(printer.id || printer.name);
+          continue;
+        } catch {}
+      }
+      // Notify only if previously paired on this terminal or explicitly pinned to this cashier terminal
+      if (getSavedPrinterHardwareInfo(printer) || (printer.type === 'receipt' && terminalPrinterId === printer.id)) {
+        needsReconnect.push(printer);
+        notifyPrinterReconnectNeeded({ mode: 'bluetooth', printerConfig: printer, buffer: null });
+      }
+    }
+  }
+
+  return { connected, needsReconnect };
 }
 
 async function sendToNetworkPrinter(ipAddress, buffer) {
@@ -1133,9 +1471,9 @@ function _sendReceiptToPrinter({ restaurant, order, items, taxInfo, staffName, p
   } else {
     const buffer = compileEscPosReceipt({ restaurant, order, items, taxInfo, staffName, printerConfig: printer });
     if (printer.mode === 'bluetooth') {
-      sendToBluetoothPrinter(buffer);
+      sendToBluetoothPrinter(buffer, printer);
     } else if (printer.mode === 'serial') {
-      sendToSerialPrinter(buffer);
+      sendToSerialPrinter(buffer, printer);
     } else if (printer.mode === 'network') {
       sendToNetworkPrinter(printer.ipAddress, buffer);
     }
@@ -1165,7 +1503,7 @@ function getKotItemKey(item) {
     .filter(Boolean)
     .sort()
     .join('|');
-  const note = (item?.note || '').trim();
+  const note = (item?.itemNote || item?.notes || item?.note || '').trim();
   const pack = item?.isTakeaway ? 'pack' : 'dine';
   return `${id}::${mods}::${note}::${pack}`;
 }
@@ -1297,9 +1635,9 @@ export function printKitchenTickets({ restaurant, order, items, staffName, ticke
         }
       });
       if (printer.mode === 'bluetooth') {
-        sendToBluetoothPrinter(buffer);
+        sendToBluetoothPrinter(buffer, printer);
       } else if (printer.mode === 'serial') {
-        sendToSerialPrinter(buffer);
+        sendToSerialPrinter(buffer, printer);
       } else if (printer.mode === 'network') {
         sendToNetworkPrinter(printer.ipAddress, buffer);
       }
@@ -1349,9 +1687,9 @@ export function printSingleKitchenTicket({ restaurant, order, items, staffName, 
   });
 
   if (targetPrinter.mode === 'bluetooth') {
-    sendToBluetoothPrinter(buffer);
+    sendToBluetoothPrinter(buffer, targetPrinter);
   } else if (targetPrinter.mode === 'serial') {
-    sendToSerialPrinter(buffer);
+    sendToSerialPrinter(buffer, targetPrinter);
   } else if (targetPrinter.mode === 'network') {
     sendToNetworkPrinter(targetPrinter.ipAddress, buffer);
   }
@@ -1360,7 +1698,6 @@ export function printSingleKitchenTicket({ restaurant, order, items, staffName, 
 // Compile kitchen VOID/cancel ticket for ESC/POS
 export function compileEscPosVoidTicket({ restaurant, order, items, reason, staffName, managerName, printerConfig }) {
   const lineWidth = getPrinterLineWidth(printerConfig);
-  const is58mm = lineWidth === 32;
 
   const ESC = 27;
   const GS = 29;
@@ -1406,9 +1743,7 @@ export function compileEscPosVoidTicket({ restaurant, order, items, reason, staf
   writeTextLine(`Station: ${printerConfig?.name || 'Kitchen'}`);
   writeTextLine(`Time: ${new Date().toLocaleTimeString()}`);
   
-  const orderTypeLabel = order?.type === 'dine-in'
-    ? (order?.tableName ? `Table: ${order.tableName}` : 'Dine-In')
-    : (order?.token ? `Token: #${order.token}` : 'Takeaway');
+  const orderTypeLabel = resolveOrderTypeLabel(order, restaurant, { variant: 'kot' });
   
   writeBytes(BOLD_ON);
   writeTextLine(orderTypeLabel);
@@ -1425,17 +1760,17 @@ export function compileEscPosVoidTicket({ restaurant, order, items, reason, staf
 
   (items || []).forEach(i => {
     writeBytes(BOLD_ON);
-    const maxLen = is58mm ? 22 : 36;
-    const itemLine = `CANCEL x${i.qty || 1} ${i.name.slice(0, maxLen)}`;
-    writeTextLine(itemLine.slice(0, lineWidth));
+    const itemLine = `CANCEL x${i.qty || 1} ${toEscPosSafeText(i.name || '')}`;
+    wrapEscPosWords(itemLine, lineWidth).forEach(writeTextLine);
     writeBytes(BOLD_OFF);
     if (i.selectedModifiers?.length) {
-      writeTextLine(`  ${i.selectedModifiers.map(m => (m.modifierGroupName ? `${m.modifierGroupName}: ${m.name}` : m.name)).join(', ')}`);
+      const modsText = i.selectedModifiers.map(m => (m.modifierGroupName ? `${m.modifierGroupName}: ${m.name}` : m.name)).join(', ');
+      wrapEscPosWords(modsText, lineWidth, '  ').forEach(writeTextLine);
     }
   });
 
   if (reason) {
-    writeTextLine(`Reason: ${reason}`);
+    wrapEscPosWords(`Reason: ${reason}`, lineWidth).forEach(writeTextLine);
   }
   
   writeTextLine(divider);
@@ -1485,6 +1820,18 @@ export function printKitchenVoidTicket({ restaurant, order, items, reason, staff
     if (routedItems.length === 0) return;
 
     const effectivePaperSize = printer.paperSize || kitchenConfig?.paperSize || '80mm';
+    if (printer.mode === 'browser') {
+      printKitchenBrowser({
+        restaurant,
+        order,
+        items: routedItems.map(i => ({ ...i, name: `[CANCEL] ${i.name}` })),
+        printerName: printer.name || 'Kitchen',
+        paperSize: effectivePaperSize,
+        title: '*** CANCEL / VOID ***'
+      });
+      return;
+    }
+
     const buffer = compileEscPosVoidTicket({
       restaurant,
       order,
@@ -1499,9 +1846,9 @@ export function printKitchenVoidTicket({ restaurant, order, items, reason, staff
     });
 
     if (printer.mode === 'bluetooth') {
-      sendToBluetoothPrinter(buffer);
+      sendToBluetoothPrinter(buffer, printer);
     } else if (printer.mode === 'serial') {
-      sendToSerialPrinter(buffer);
+      sendToSerialPrinter(buffer, printer);
     } else if (printer.mode === 'network') {
       sendToNetworkPrinter(printer.ipAddress, buffer);
     }
@@ -2206,9 +2553,9 @@ export function printTokenTicket({ token, orderType, customerName, restaurant, i
 
     const bytes = new Uint8Array(buffer);
     if (receiptPrinter.mode === 'bluetooth') {
-      sendToBluetoothPrinter(bytes);
+      sendToBluetoothPrinter(bytes, receiptPrinter);
     } else if (receiptPrinter.mode === 'serial') {
-      sendToSerialPrinter(bytes);
+      sendToSerialPrinter(bytes, receiptPrinter);
     } else if (receiptPrinter.mode === 'network') {
       sendToNetworkPrinter(receiptPrinter.ipAddress, bytes);
     }

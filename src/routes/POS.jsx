@@ -17,7 +17,7 @@ import { collection, doc, getDoc, query, where, getDocs, addDoc, limit, orderBy 
 import { db, functions } from '../firebase';
 import { httpsCallable } from 'firebase/functions';
 import { formatCurrency } from '../utils/formatCurrency';
-import { printReceipt, printReceiptSingle, printTokenTicket, printKitchenTickets, printKitchenVoidTicket, printInvoiceA4, computeDeltaKotItems, printDaySummaryReport, printTextReport } from '../utils/print';
+import { printReceipt, printReceiptSingle, printTokenTicket, printKitchenTickets, printKitchenVoidTicket, printInvoiceA4, computeDeltaKotItems, printDaySummaryReport, printTextReport, autoConnectCashierPrinters } from '../utils/print';
 import { getBusinessDayRange, getOrderTimestampMs, isAfterTransactionReset } from '../utils/timezoneUtils';
 import toast from 'react-hot-toast';
 import {
@@ -992,6 +992,18 @@ export default function POS() {
       window.removeEventListener('kiwi:open-payment', handleOpenPayment);
     };
   }, []);
+
+  // Silently reconnect authorized USB/Bluetooth printers after PWA update or reload
+  const printerAutoConnectKey = useMemo(() => {
+    const printers = restaurant?.peripheralConfig?.printers || [];
+    return `${restaurant?.id || ''}:${printers.map(p => `${p.id}:${p.mode}`).join(',')}`;
+  }, [restaurant]);
+  const lastAutoConnectKeyRef = useRef('');
+  useEffect(() => {
+    if (!restaurant?.id || lastAutoConnectKeyRef.current === printerAutoConnectKey) return;
+    lastAutoConnectKeyRef.current = printerAutoConnectKey;
+    autoConnectCashierPrinters(restaurant);
+  }, [restaurant, printerAutoConnectKey]);
 
   // Historical sales counts for calculating Bestsellers dynamically
   const [historicalSalesMap, setHistoricalSalesMap] = useState(() => {
