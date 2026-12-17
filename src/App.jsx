@@ -3,10 +3,8 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import PosToaster from './components/shared/PosToaster';
 import { useTranslation } from 'react-i18next';
 import './i18n';
-import './index.css';
 import { useAuthStore } from './stores/authStore';
 import { isDesktopOrStandalone } from './utils/deviceMode';
-import AppShell from './components/layout/AppShell';
 import LoadingScreen from './components/shared/LoadingScreen';
 import ProtectedRoute from './components/layout/ProtectedRoute';
 
@@ -14,22 +12,14 @@ import { isFirebaseConfigured } from './firebase';
 import FirebaseSetupWizard from './components/shared/FirebaseSetupWizard';
 import { lazyWithRetry } from './utils/lazyWithRetry';
 
-// Lazy-loaded routes with deployment-resilient auto-recovery
+// Lazy-loaded shell & routes with deployment-resilient auto-recovery
+const AppShell       = lazyWithRetry(() => import('./components/layout/AppShell'));
 const Login          = lazyWithRetry(() => import('./routes/Login'));
 const Dashboard      = lazyWithRetry(() => import('./routes/Dashboard'));
 const POS            = lazyWithRetry(() => import('./routes/POS'));
 const TableMap       = lazyWithRetry(() => import('./routes/TableMap'));
 const OnlineOrders   = lazyWithRetry(() => import('./routes/OnlineOrders'));
 const KDS            = lazyWithRetry(() => import('./routes/KDS'));
-
-if (typeof window !== 'undefined' && import.meta.env.MODE !== 'test') {
-  // Warm core cashier workspaces at module boot so switching POS <-> Tables <-> KDS never hits a Suspense spinner
-  Promise.resolve().then(() => {
-    import('./routes/POS').catch(() => {});
-    import('./routes/TableMap').catch(() => {});
-    import('./routes/KDS').catch(() => {});
-  });
-}
 const TokenDisplay   = lazyWithRetry(() => import('./routes/TokenDisplay'));
 const OnlineOrderPage= lazyWithRetry(() => import('./routes/OnlineOrderPage'));
 const Reports        = lazyWithRetry(() => import('./routes/Reports'));

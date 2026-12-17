@@ -1,7 +1,7 @@
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 import { useOrderStore } from './orderStore';
 import { useGiftCardStore } from './giftCardStore';
-import { useShiftStore, buildShiftSaleIncrement } from './shiftStore';
+import { useShiftStore, buildShiftSaleIncrement, reconcileShiftFromOrders } from './shiftStore';
 import { useMenuStore } from './menuStore';
 
 // Mock Firestore operations
@@ -470,5 +470,107 @@ describe('orderStore', () => {
     expect(neg.totalSalesAmount).toEqual({ __inc: -200 });
     expect(neg.cardSalesAmount).toEqual({ __inc: -200 });
     expect(neg.expectedCash).toBeUndefined();
+  });
+
+  it('reconciles missed orders from real settled orders since shift openedAt while excluding merged, voided, and other-shift orders', () => {
+    const openedAtMs = new Date('2026-12-17T01:17:00+05:30').getTime();
+    const shift = {
+      id: 'shift-main',
+      startCash: 500,
+      openedAt: openedAtMs,
+      cashSalesAmount: 3484, // stale stored counter
+      cashSalesCount: 6,
+      cashIns: [{ amount: 100 }],
+      cashDrops: [{ amount: 200 }],
+      paidOuts: [{ amount: 50 }],
+    };
+
+    const orders = [
+      // Before drawer opened -> excluded
+      { id: 'o-before', status: 'billed', paid: true, paymentMethod: 'cash', total: 999, createdAt: openedAtMs - 60000 },
+      // Merged secondary -> excluded
+      { id: 'o-merged', status: 'merged', paid: false, paymentMethod: 'unpaid', total: 500, createdAt: openedAtMs + 60000 },
+      // Voided -> excluded
+      { id: 'o-void', status: 'void', paid: true, paymentMethod: 'cash', total: 300, createdAt: openedAtMs + 120000 },
+      // Explicitly tagged to another shift -> excluded
+      { id: 'o-other-shift', shiftId: 'shift-old', status: 'billed', paid: true, paymentMethod: 'cash', total: 400, createdAt: openedAtMs + 180000 },
+      // Settled after drawer opened (missing shiftId, e.g. settled from /tables or /orders) -> included!
+      { id: 'o-cash-1', status: 'billed', paid: true, paymentMethod: 'cash', total: 50000, paidAt: openedAtMs + 3600000 },
+      // Partial refund reduces net card total
+      { id: 'o-card-1', status: 'billed', paid: true, paymentMethod: 'card', total: 1000, refundAmount: 200, paidAt: openedAtMs + 4000000 },
+      // Split payment Cash + UPI
+      {
+        id: 'o-split-1',
+        status: 'billed',
+        paid: true,
+        paymentMethod: 'split',
+        total: 1500,
+        splitPayments: [
+          { method: 'cash', amount: 500 },
+          { method: 'upi', amount: 1000 },
+        ],
+        paidAt: openedAtMs + 4500000,
+      },
+      // Aggregator order (Zomato) should not inflate physical Cash in Drawer
+      { id: 'o-zomato-1', status: 'completed', paid: true, paymentMethod: 'zomato', total: 800, paidAt: openedAtMs + 5000000 },
+      // Partially settled dine-in check before full bill payment
+      {
+        id: 'o-partial',
+        status: 'preparing',
+        paid: false,
+        paymentMethod: 'unpaid',
+        total: 900,
+        settledChecks: [{ total: 300, paymentMethod: 'upi', paidAt: openedAtMs + 5200000 }],
+        createdAt: openedAtMs + 5100000,
+      },
+    ];
+
+    const reconciled = reconcileShiftFromOrders(shift, orders, { shiftMode: 'global' });
+    expect(reconciled.cashSalesAmount).toBe(50500); // 50000 + 500
+    expect(reconciled.cashSalesCount).toBe(2);
+    expect(reconciled.cardSalesAmount).toBe(800); // 1000 - 200 refund
+    expect(reconciled.cardSalesCount).toBe(1);
+    expect(reconciled.upiSalesAmount).toBe(1300); // 1000 + 300 settledCheck
+    expect(reconciled.upiSalesCount).toBe(2);
+    expect(reconciled.onlineSalesAmount).toBe(800);
+    expect(reconciled.onlineSalesCount).toBe(1);
+    expect(reconciled.totalSalesAmount).toBe(52600); // 50500 + 800 + 1300
+    // expectedCash = startCash(500) + cash(50500) + cashIns(100) - drops(200) - paidOuts(50) = 50850
+    expect(reconciled.expectedCash).toBe(50850);
+  });
+
+  it('persists reconciled stats in closeShift Z-report when supplied', async () => {
+    useShiftStore.setState({
+      activeShift: {
+        id: 'shift-close-rec',
+        startCash: 500,
+        cashSalesAmount: 100, // stale
+        cashSalesCount: 1,
+        totalSalesAmount: 100,
+        cashDrops: [],
+        paidOuts: [],
+        cashIns: [],
+      }
+    });
+
+    const reconciled = {
+      cashSalesAmount: 12000,
+      cashSalesCount: 20,
+      cardSalesAmount: 3000,
+      cardSalesCount: 5,
+      upiSalesAmount: 5000,
+      upiSalesCount: 10,
+      onlineSalesAmount: 0,
+      onlineSalesCount: 0,
+      totalSalesAmount: 20000,
+      expectedCash: 12500,
+    };
+
+    const res = await useShiftStore.getState().closeShift('rest-1', 'shift-close-rec', 12500, 'st-1', 'Cashier', 500, reconciled);
+    expect(res.ok).toBe(true);
+    expect(res.zReport.cashSalesAmount).toBe(12000);
+    expect(res.zReport.totalSalesAmount).toBe(20000);
+    expect(res.zReport.expectedCash).toBe(12500);
+    expect(res.zReport.variance).toBe(0);
   });
 });

@@ -1,9 +1,9 @@
-import React, { useState, useEffect, useMemo, useRef, Fragment, memo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useRef, Fragment, memo, useCallback, lazy, Suspense } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuthStore } from '../stores/authStore';
 import { useOrderStore } from '../stores/orderStore';
-import { useShiftStore, getLastKeptFloat, isOnlineAggregatorMethod } from '../stores/shiftStore';
+import { useShiftStore, getLastKeptFloat, isOnlineAggregatorMethod, reconcileShiftFromOrders } from '../stores/shiftStore';
 import { PLATFORM_META, ALL_PLATFORMS, isPlatformRelevantToRestaurant } from '../constants/deliveryPlatforms';
 import { useTokenStore } from '../stores/tokenStore';
 import { useMenuStore } from '../stores/menuStore';
@@ -30,24 +30,24 @@ import {
 } from 'lucide-react';
 import PaymentModal from '../components/pos/PaymentModal';
 import SlidingTabPill from '../components/shared/SlidingTabPill';
-import SplitBillModal from '../components/pos/SplitBillModal';
 import TableSelectModal from '../components/pos/TableSelectModal';
 import ModifierModal from '../components/pos/ModifierModal';
-import OpenItemModal from '../components/pos/OpenItemModal';
-import DigitalReceiptModal from '../components/pos/DigitalReceiptModal';
-import CustomerModal from '../components/pos/CustomerModal';
-import OffersDrawerModal from '../components/pos/OffersDrawerModal';
-import HeldOrdersModal from '../components/pos/HeldOrdersModal';
-import TerminalPrinterModal from '../components/pos/TerminalPrinterModal';
 import { evaluateBogo, DEFAULT_OFFERS } from '../utils/promoEngine';
 import { sendWhatsAppReceipt } from '../services/whatsappService';
-import MobileWaiterHandheld from '../components/pos/MobileWaiterHandheld';
-import CategoryGridModal from '../components/pos/CategoryGridModal';
-import TouchQuantityPadModal from '../components/pos/TouchQuantityPadModal';
-import CartItemEditModal from '../components/pos/CartItemEditModal';
 import SwipeToDeleteRow from '../components/pos/SwipeToDeleteRow';
-import PosSearchModal from '../components/pos/PosSearchModal';
-import CartAddonModal from '../components/pos/CartAddonModal';
+
+const SplitBillModal = lazy(() => import('../components/pos/SplitBillModal'));
+const OpenItemModal = lazy(() => import('../components/pos/OpenItemModal'));
+const DigitalReceiptModal = lazy(() => import('../components/pos/DigitalReceiptModal'));
+const CustomerModal = lazy(() => import('../components/pos/CustomerModal'));
+const OffersDrawerModal = lazy(() => import('../components/pos/OffersDrawerModal'));
+const HeldOrdersModal = lazy(() => import('../components/pos/HeldOrdersModal'));
+const TerminalPrinterModal = lazy(() => import('../components/pos/TerminalPrinterModal'));
+const MobileWaiterHandheld = lazy(() => import('../components/pos/MobileWaiterHandheld'));
+const CategoryGridModal = lazy(() => import('../components/pos/CategoryGridModal'));
+const TouchQuantityPadModal = lazy(() => import('../components/pos/TouchQuantityPadModal'));
+const CartItemEditModal = lazy(() => import('../components/pos/CartItemEditModal'));
+const PosSearchModal = lazy(() => import('../components/pos/PosSearchModal'));
 import { usePosTemplate } from '../utils/posTemplate';
 import { useLongPress } from '../hooks/useLongPress';
 import { useBusinessConfig } from '../hooks/useBusinessConfig';
@@ -310,7 +310,7 @@ const VisualMenuItemCard = memo(function VisualMenuItemCard({
         ) : (
           <div className="menu-item-img-placeholder menu-item-img-placeholder--muted">
             <span className="menu-item-monogram">
-              {visuals.monogram}
+              {(visuals || getItemVisuals(item)).monogram}
             </span>
           </div>
         )}
@@ -1137,6 +1137,8 @@ export default function POS() {
     complimentary: { count: 0, total: 0 },
     refunded: { count: 0, total: 0 },
     dayAllShifts: { count: 0, total: 0, cash: 0, card: 0, upi: 0, shiftCount: 1 },
+    earlierBeforeShift: { count: 0, total: 0 },
+    reconciled: null,
   });
   const [tillTxType, setTillTxType] = useState('paidout'); // 'paidout' | 'cash_in' | 'drop'
   const [tillTxAmount, setTillTxAmount] = useState('');
@@ -1480,7 +1482,8 @@ export default function POS() {
       parsedCounted,
       staffDoc?.id || 'unknown',
       staffDoc?.name || 'Cashier',
-      keptVal
+      keptVal,
+      dayEndOverview.reconciled || null
     );
     setClosingShift(false);
     if (res.ok) {
@@ -1552,25 +1555,25 @@ export default function POS() {
     return () => window.removeEventListener('kiwi:print-day-summary', onPrintDay);
   }, [handlePrintDaySummary]);
 
-  // Load Day End Overview order breakdown when Till Modal opens
+  // Load Day End Overview & reconcile live shift totals when Till Modal opens
   useEffect(() => {
     if (!showTillModal || !restaurant?.id || !activeShift?.id) return;
     let cancelled = false;
     const loadDayEnd = async () => {
       setDayEndOverview(prev => ({ ...prev, loading: true }));
       try {
-        const openedMs = activeShift.openedAt?.seconds
-          ? activeShift.openedAt.seconds * 1000
-          : (activeShift.openedAt ? new Date(activeShift.openedAt).getTime() : Date.now() - 24 * 60 * 60 * 1000);
+        const openedMs = getOrderTimestampMs(activeShift.openedAt) || (Date.now() - 24 * 60 * 60 * 1000);
         const cutoffHour = restaurant?.businessDayCutoffHour ?? restaurant?.settings?.businessDayCutoffHour ?? 4;
+        const effectiveShiftMode = restaurant?.shiftMode ?? restaurant?.settings?.shiftMode ?? 'global';
         const dayRange = getBusinessDayRange(cutoffHour, 0);
-        const queryStartDate = new Date(Math.min(openedMs, dayRange.startMs));
+        // Look back 6h extra so late dine-in tables opened before drawer/cutoff and settled after are included
+        const queryStartDate = new Date(Math.min(openedMs, dayRange.startMs) - 6 * 60 * 60 * 1000);
 
         const [snap, shiftsSnap] = await Promise.all([
           getDocs(query(
             collection(db, 'restaurants', restaurant.id, 'orders'),
             where('createdAt', '>=', queryStartDate),
-            limit(500)
+            limit(1500)
           )),
           getDocs(query(
             collection(db, 'restaurants', restaurant.id, 'shifts'),
@@ -1603,11 +1606,19 @@ export default function POS() {
           complimentary: { count: 0, total: 0 },
           refunded: { count: 0, total: 0 },
           dayAllShifts: { count: 0, total: 0, cash: 0, card: 0, upi: 0, shiftCount: Math.max(1, todayShiftIds.size) },
+          earlierBeforeShift: { count: 0, total: 0 },
+          reconciled: null,
         };
 
         const combinedOrdersMap = new Map();
         snap.docs.forEach(docSnap => {
           combinedOrdersMap.set(docSnap.id, { id: docSnap.id, ...docSnap.data() });
+        });
+        const settledOverrides = useOrderStore.getState()?.settledOrderOverrides || {};
+        (useOrderStore.getState()?.activeOrders || []).forEach(o => {
+          if (o?.id && !combinedOrdersMap.has(o.id)) {
+            combinedOrdersMap.set(o.id, o);
+          }
         });
         const offlineQueue = useOfflineQueueStore.getState()?.queue || [];
         offlineQueue.forEach(o => {
@@ -1616,9 +1627,15 @@ export default function POS() {
           }
         });
 
-        combinedOrdersMap.forEach(o => {
+        const validOrders = [];
+        combinedOrdersMap.forEach((rawOrder, oid) => {
+          const override = settledOverrides[oid];
+          const o = override ? { ...rawOrder, ...override } : rawOrder;
           if (!isAfterTransactionReset(o, restaurant)) return;
-          const ts = getOrderTimestampMs(o) || 0;
+          if (o.status === 'merged') return;
+          validOrders.push(o);
+
+          const ts = getOrderTimestampMs(o.paidAt) || getOrderTimestampMs(o) || 0;
           const total = Number(o.total) || 0;
           const refundAmt = Number(o.refundAmount) || 0;
           const isVoid = o.status === 'cancelled' || o.status === 'void';
@@ -1627,7 +1644,7 @@ export default function POS() {
 
           // Aggregate full business day across all shifts
           if (ts >= dayRange.startMs && ts <= dayRange.endMs && isSettled) {
-            const net = Math.max(0, total - refundAmt);
+            const net = o.status === 'refunded' && refundAmt === 0 ? 0 : Math.max(0, total - refundAmt);
             summary.dayAllShifts.count += 1;
             summary.dayAllShifts.total += net;
             if (o.paymentMethod === 'split' && Array.isArray(o.splitPayments)) {
@@ -1644,10 +1661,14 @@ export default function POS() {
               else if (m === 'card' || m === 'terminal') summary.dayAllShifts.card += net;
               else if (m === 'upi') summary.dayAllShifts.upi += net;
             }
+            if (ts > 0 && ts < openedMs && (!o.shiftId || o.shiftId !== activeShift.id)) {
+              summary.earlierBeforeShift.count += 1;
+              summary.earlierBeforeShift.total = Math.round((summary.earlierBeforeShift.total + net) * 100) / 100;
+            }
           }
 
           // Current shift summary (from activeShift.openedAt forward)
-          if (ts > 0 && ts < openedMs) return;
+          if (ts > 0 && ts < openedMs && (!o.shiftId || o.shiftId !== activeShift.id)) return;
           if (isVoid) {
             summary.cancelled.count += 1;
             summary.cancelled.total += total;
@@ -1667,6 +1688,10 @@ export default function POS() {
             summary.success.total += total;
           }
         });
+
+        if (validOrders.length > 0) {
+          summary.reconciled = reconcileShiftFromOrders(activeShift, validOrders, { shiftMode: effectiveShiftMode });
+        }
         setDayEndOverview(summary);
       } catch (err) {
         console.warn('[POS] Day End overview fetch deferred:', err?.message);
@@ -1676,6 +1701,7 @@ export default function POS() {
           setDayEndOverview(prev => ({
             ...prev,
             loading: false,
+            reconciled: null,
             success: { count: fallbackCount, total: Math.round(fallbackTotal * 100) / 100 },
           }));
         }
@@ -1683,7 +1709,7 @@ export default function POS() {
     };
     loadDayEnd();
     return () => { cancelled = true; };
-  }, [showTillModal, restaurant?.id, activeShift?.id, activeShift?.openedAt, activeShift?.totalOrders, activeShift?.totalSales]);
+  }, [showTillModal, restaurant?.id, activeShift?.id, activeShift?.openedAt, activeShift?.totalOrders, activeShift?.totalSales, activeShift?.totalSalesAmount]);
 
   const handleCartDecrement = async (item) => {
     hapticTap('light');
@@ -3092,7 +3118,7 @@ export default function POS() {
 
   if (isEffectiveHandheld) {
     return (
-      <>
+      <Suspense fallback={null}>
         <MobileWaiterHandheld
           restaurant={restaurant}
           currency={currency}
@@ -3152,7 +3178,7 @@ export default function POS() {
             }}
           />
         )}
-      </>
+      </Suspense>
     );
   }
 
@@ -3634,7 +3660,7 @@ export default function POS() {
                                   formattedPrice={formattedPrice}
                                   isBogoItem={meta ? meta.isBogoItem : false}
                                   matchedOffer={meta ? meta.matchedOffer : null}
-                                  visuals={meta?.visuals || getItemVisuals(item)}
+                                  visuals={meta ? meta.visuals : null}
                                   onActivate={handleActivateCard}
                                   handleDecreaseItem={handleDecreaseItem}
                                   onLongPress={handleLongPressCard}
@@ -4378,7 +4404,8 @@ export default function POS() {
 
           {/* Inline Customer & Loyalty Panel (No Modal Overlay) */}
           {showCustomerModal && (
-            <CustomerModal
+            <Suspense fallback={null}>
+              <CustomerModal
               inline
               orderType={orderType}
               isOpen={showCustomerModal}
@@ -4429,6 +4456,7 @@ export default function POS() {
                 setModalInitialPhone('');
               }}
             />
+            </Suspense>
           )}
 
           {/* Active Delivery Destination Strip (only shown once an address is attached to avoid duplicate empty prompt) */}
@@ -6423,7 +6451,8 @@ export default function POS() {
         />
       )}
       {showSplitBillModal && (
-        <SplitBillModal
+        <Suspense fallback={null}>
+          <SplitBillModal
           isOpen={showSplitBillModal}
           onClose={() => setShowSplitBillModal(false)}
           items={items}
@@ -6453,7 +6482,8 @@ export default function POS() {
             }
             clearCart();
           }}
-        />
+          />
+        </Suspense>
       )}
       {activeModifierItem && (
         <ModifierModal
@@ -6528,93 +6558,97 @@ export default function POS() {
 
 
       {/* Open / Custom Item Modal */}
-      {showOpenItemModal && (
-        <OpenItemModal
-          isOpen={showOpenItemModal}
-          onClose={() => setShowOpenItemModal(false)}
-          onAdd={(customItem) => addItem(customItem)}
-          currency={currency}
-        />
-      )}
+      <Suspense fallback={null}>
+        {showOpenItemModal && (
+          <OpenItemModal
+            isOpen={showOpenItemModal}
+            onClose={() => setShowOpenItemModal(false)}
+            onAdd={(customItem) => addItem(customItem)}
+            currency={currency}
+          />
+        )}
 
-      {/* Digital Receipt Modal (QR & WhatsApp sharing) */}
-      {digitalReceiptOrder && (
-        <DigitalReceiptModal
-          order={digitalReceiptOrder}
-          restaurant={restaurant}
-          currency={currency}
-          onClose={() => setDigitalReceiptOrder(null)}
-          onPrint={() => {
-            printReceiptSingle({
-              restaurant,
-              order: digitalReceiptOrder,
-              items: digitalReceiptOrder.items || [],
-              staffName: staffDoc?.name || 'Cashier'
-            });
-          }}
-          onPrintA4={() => {
-            printInvoiceA4({
-              restaurant,
-              order: digitalReceiptOrder,
-              items: digitalReceiptOrder.items || [],
-              staffName: staffDoc?.name || 'Cashier'
-            });
-          }}
-        />
-      )}
+        {/* Digital Receipt Modal (QR & WhatsApp sharing) */}
+        {digitalReceiptOrder && (
+          <DigitalReceiptModal
+            order={digitalReceiptOrder}
+            restaurant={restaurant}
+            currency={currency}
+            onClose={() => setDigitalReceiptOrder(null)}
+            onPrint={() => {
+              printReceiptSingle({
+                restaurant,
+                order: digitalReceiptOrder,
+                items: digitalReceiptOrder.items || [],
+                staffName: staffDoc?.name || 'Cashier'
+              });
+            }}
+            onPrintA4={() => {
+              printInvoiceA4({
+                restaurant,
+                order: digitalReceiptOrder,
+                items: digitalReceiptOrder.items || [],
+                staffName: staffDoc?.name || 'Cashier'
+              });
+            }}
+          />
+        )}
 
-      {/* Offers & BOGO Drawer Modal */}
-      {showOffersDrawer && (
-        <OffersDrawerModal
-          isOpen={showOffersDrawer}
-          onClose={() => setShowOffersDrawer(false)}
-          items={items}
-          subtotal={subtotal}
-          currency={currency}
-          restaurant={restaurant}
-          appliedOffer={appliedOffer}
-          onApplyOffer={(offer) => setAppliedOffer(offer)}
-          onRemoveOffer={() => clearAppliedOffer()}
-          onQuickAddItem={(item) => addItem(item)}
-        />
-      )}
+        {/* Offers & BOGO Drawer Modal */}
+        {showOffersDrawer && (
+          <OffersDrawerModal
+            isOpen={showOffersDrawer}
+            onClose={() => setShowOffersDrawer(false)}
+            items={items}
+            subtotal={subtotal}
+            currency={currency}
+            restaurant={restaurant}
+            appliedOffer={appliedOffer}
+            onApplyOffer={(offer) => setAppliedOffer(offer)}
+            onRemoveOffer={() => clearAppliedOffer()}
+            onQuickAddItem={(item) => addItem(item)}
+          />
+        )}
 
-      {/* Held / Parked Orders Modal */}
-      {showHeldOrdersModal && (
-        <HeldOrdersModal
-          isOpen={showHeldOrdersModal}
-          onClose={() => setShowHeldOrdersModal(false)}
-          heldOrders={heldOrders}
-          onResume={(heldId) => handleResumeHeldOrder(heldId)}
-          onDiscard={(heldId) => discardHeldOrder(heldId)}
-          onClearAll={() => clearAllHeldOrders()}
-          currency={currency}
-        />
-      )}
+        {/* Held / Parked Orders Modal */}
+        {showHeldOrdersModal && (
+          <HeldOrdersModal
+            isOpen={showHeldOrdersModal}
+            onClose={() => setShowHeldOrdersModal(false)}
+            heldOrders={heldOrders}
+            onResume={(heldId) => handleResumeHeldOrder(heldId)}
+            onDiscard={(heldId) => discardHeldOrder(heldId)}
+            onClearAll={() => clearAllHeldOrders()}
+            currency={currency}
+          />
+        )}
 
-      {/* Cashier Device-Local Terminal Printers Modal */}
-      {showTerminalPrinterModal && (
-        <TerminalPrinterModal
-          isOpen={showTerminalPrinterModal}
-          onClose={() => setShowTerminalPrinterModal(false)}
-          restaurant={restaurant}
-          staffName={staffDoc?.name || 'Cashier'}
-        />
-      )}
+        {/* Cashier Device-Local Terminal Printers Modal */}
+        {showTerminalPrinterModal && (
+          <TerminalPrinterModal
+            isOpen={showTerminalPrinterModal}
+            onClose={() => setShowTerminalPrinterModal(false)}
+            restaurant={restaurant}
+            staffName={staffDoc?.name || 'Cashier'}
+          />
+        )}
 
-      {/* Instant All Categories Grid Modal (Desktop Template 1 + Mobile Popup for all templates) */}
-      <CategoryGridModal
-        isOpen={showCategoryModal}
-        onClose={() => setShowCategoryModal(false)}
-        categories={categories}
-        activeCat={activeCat}
-        onSelectCategory={(catId) => {
-          setActiveCat(catId);
-          setCatFirstOverview(false);
-          setSearch('');
-        }}
-        onOpenCustomItem={() => setShowOpenItemModal(true)}
-      />
+        {/* Instant All Categories Grid Modal (Desktop Template 1 + Mobile Popup for all templates) */}
+        {showCategoryModal && (
+          <CategoryGridModal
+            isOpen={showCategoryModal}
+            onClose={() => setShowCategoryModal(false)}
+            categories={categories}
+            activeCat={activeCat}
+            onSelectCategory={(catId) => {
+              setActiveCat(catId);
+              setCatFirstOverview(false);
+              setSearch('');
+            }}
+            onOpenCustomItem={() => setShowOpenItemModal(true)}
+          />
+        )}
+      </Suspense>
 
       {/* Till Drawer Modal */}
       {showTillModal && activeShift && (() => {
@@ -6624,9 +6658,16 @@ export default function POS() {
         const dropsAmt = drops.reduce((sum, d) => sum + (d.amount || 0), 0);
         const paidOutsAmt = paidOuts.reduce((sum, p) => sum + (p.amount || 0), 0);
         const cashInsAmt = cashIns.reduce((sum, c) => sum + (c.amount || 0), 0);
-        const totalSalesAmt = (activeShift?.cashSalesAmount || 0) + (activeShift?.cardSalesAmount || 0) + (activeShift?.upiSalesAmount || 0);
-        const totalOrdersCount = (activeShift?.cashSalesCount || 0) + (activeShift?.cardSalesCount || 0) + (activeShift?.upiSalesCount || 0);
-        const derivedExpected = activeShift ? Math.round(((Number(activeShift.startCash) || 0) + (Number(activeShift.cashSalesAmount) || 0) + cashInsAmt - dropsAmt - paidOutsAmt) * 100) / 100 : 0;
+        const reconciled = dayEndOverview.reconciled;
+        const shiftCashAmt = reconciled ? reconciled.cashSalesAmount : (activeShift?.cashSalesAmount || 0);
+        const shiftCashCount = reconciled ? reconciled.cashSalesCount : (activeShift?.cashSalesCount || 0);
+        const shiftCardAmt = reconciled ? reconciled.cardSalesAmount : (activeShift?.cardSalesAmount || 0);
+        const shiftCardCount = reconciled ? reconciled.cardSalesCount : (activeShift?.cardSalesCount || 0);
+        const shiftUpiAmt = reconciled ? reconciled.upiSalesAmount : (activeShift?.upiSalesAmount || 0);
+        const shiftUpiCount = reconciled ? reconciled.upiSalesCount : (activeShift?.upiSalesCount || 0);
+        const totalSalesAmt = reconciled ? reconciled.totalSalesAmount : (shiftCashAmt + shiftCardAmt + shiftUpiAmt);
+        const totalOrdersCount = reconciled ? reconciled.totalOrdersCount : (shiftCashCount + shiftCardCount + shiftUpiCount);
+        const derivedExpected = activeShift ? Math.round(((Number(activeShift.startCash) || 0) + shiftCashAmt + cashInsAmt - dropsAmt - paidOutsAmt) * 100) / 100 : 0;
         const expectedCash = isNaN(derivedExpected) ? (activeShift?.expectedCash ?? activeShift?.startCash ?? 0) : derivedExpected;
 
         const hasCountedInput = closeCountedCash.toString().trim() !== '';
@@ -6716,9 +6757,9 @@ export default function POS() {
           report += `--------------------------------------\n`;
           report += formatMonospace('STARTING FLOAT', formatCurrency(activeShift.startCash || 0, currency));
           report += `--------------------------------------\n`;
-          report += formatMonospace(`CASH SALES (${activeShift.cashSalesCount || 0})`, formatCurrency(activeShift.cashSalesAmount || 0, currency));
-          report += formatMonospace(`CARD SALES (${activeShift.cardSalesCount || 0})`, formatCurrency(activeShift.cardSalesAmount || 0, currency));
-          report += formatMonospace(`UPI SALES (${activeShift.upiSalesCount || 0})`, formatCurrency(activeShift.upiSalesAmount || 0, currency));
+          report += formatMonospace(`CASH SALES (${shiftCashCount})`, formatCurrency(shiftCashAmt, currency));
+          report += formatMonospace(`CARD SALES (${shiftCardCount})`, formatCurrency(shiftCardAmt, currency));
+          report += formatMonospace(`UPI SALES (${shiftUpiCount})`, formatCurrency(shiftUpiAmt, currency));
           report += `--------------------------------------\n`;
           report += formatMonospace('TOTAL SALES', formatCurrency(totalSalesAmt, currency));
           report += `--------------------------------------\n`;
@@ -6893,7 +6934,7 @@ export default function POS() {
                         <div className="till-stat-item">
                           <span className="till-stat-label">Cash Paid</span>
                           <span className="till-stat-val positive">
-                            {blindCloseActive ? '••••' : `+${formatCurrency(activeShift?.cashSalesAmount || 0, currency)}`}
+                            {blindCloseActive ? '••••' : `+${formatCurrency(shiftCashAmt, currency)}`}
                           </span>
                         </div>
                         {cashInsAmt > 0 && (
@@ -6923,16 +6964,16 @@ export default function POS() {
                       </div>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                         <div className="till-data-row">
-                          <span style={{ color: 'var(--color-label-secondary)' }}>Cash · goes in drawer ({activeShift?.cashSalesCount || 0})</span>
-                          <strong style={{ color: 'var(--color-green)' }}>{blindCloseActive ? 'Hidden (Blind Mode)' : formatCurrency(activeShift?.cashSalesAmount || 0, currency)}</strong>
+                          <span style={{ color: 'var(--color-label-secondary)' }}>Cash · goes in drawer ({shiftCashCount})</span>
+                          <strong style={{ color: 'var(--color-green)' }}>{blindCloseActive ? 'Hidden (Blind Mode)' : formatCurrency(shiftCashAmt, currency)}</strong>
                         </div>
                         <div className="till-data-row">
-                          <span style={{ color: 'var(--color-label-secondary)' }}>Card · goes to bank ({activeShift?.cardSalesCount || 0})</span>
-                          <span style={{ color: 'var(--color-label)' }}>{formatCurrency(activeShift?.cardSalesAmount || 0, currency)}</span>
+                          <span style={{ color: 'var(--color-label-secondary)' }}>Card · goes to bank ({shiftCardCount})</span>
+                          <span style={{ color: 'var(--color-label)' }}>{formatCurrency(shiftCardAmt, currency)}</span>
                         </div>
                         <div className="till-data-row">
-                          <span style={{ color: 'var(--color-label-secondary)' }}>UPI / QR · goes to bank ({activeShift?.upiSalesCount || 0})</span>
-                          <span style={{ color: 'var(--color-label)' }}>{formatCurrency(activeShift?.upiSalesAmount || 0, currency)}</span>
+                          <span style={{ color: 'var(--color-label-secondary)' }}>UPI / QR · goes to bank ({shiftUpiCount})</span>
+                          <span style={{ color: 'var(--color-label)' }}>{formatCurrency(shiftUpiAmt, currency)}</span>
                         </div>
                         {(cashIns.length > 0 || drops.length > 0 || paidOuts.length > 0) && (
                           <>
@@ -6962,9 +7003,9 @@ export default function POS() {
                       </div>
                     </div>
 
-                    {!blindCloseActive && (dayEndOverview.dayAllShifts?.shiftCount > 1 || (dayEndOverview.dayAllShifts?.count || 0) > totalOrdersCount) && (() => {
-                      const extraCount = Math.max(0, (dayEndOverview.dayAllShifts?.count || 0) - totalOrdersCount);
-                      const extraTotal = Math.max(0, Math.round(((dayEndOverview.dayAllShifts?.total || 0) - totalSalesAmt) * 100) / 100);
+                    {!blindCloseActive && (dayEndOverview.dayAllShifts?.shiftCount > 1 || (dayEndOverview.earlierBeforeShift?.count || 0) > 0) && (() => {
+                      const extraCount = dayEndOverview.earlierBeforeShift?.count || 0;
+                      const extraTotal = dayEndOverview.earlierBeforeShift?.total || 0;
                       return (
                         <div style={{
                           display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10,
@@ -7731,84 +7772,80 @@ export default function POS() {
       )}
 
       {/* POS Cart Item Customization Modal (Tap any cart card to edit qty, note, hold/course/seat) */}
-      <CartItemEditModal
-        item={editingCartItem}
-        currency={currency}
-        orderType={orderType}
-        onSave={handleSaveCartItemEdit}
-        onEditModifiers={resolveModifierMenuItem(editingCartItem) ? handleEditCartModifiers : null}
-        onRemove={() => {
-          if (editingCartItem) {
-            handleCartRemove(editingCartItem);
-          }
-          setEditingCartItem(null);
-        }}
-        onClose={() => setEditingCartItem(null)}
-      />
+      <Suspense fallback={null}>
+        {editingCartItem && (
+          <CartItemEditModal
+            item={editingCartItem}
+            currency={currency}
+            orderType={orderType}
+            onSave={handleSaveCartItemEdit}
+            onEditModifiers={resolveModifierMenuItem(editingCartItem) ? handleEditCartModifiers : null}
+            onRemove={() => {
+              if (editingCartItem) {
+                handleCartRemove(editingCartItem);
+              }
+              setEditingCartItem(null);
+            }}
+            onClose={() => setEditingCartItem(null)}
+          />
+        )}
 
-      {/* Pre-add popup — opened by long-pressing a menu card (non-modifier items only) */}
-      <CartItemEditModal
-        item={preAddItem}
-        currency={currency}
-        orderType={orderType}
-        mode="pre-add"
-        onSave={({ qty, itemNote, prepState, course, seatNumber, isTakeaway }) => {
-          if (!preAddItem) return;
-          hapticTap('medium');
-          addItem({ ...preAddItem, qty, itemNote, prepState, course, seatNumber, isTakeaway });
-          setPreAddItem(null);
-        }}
-        onRemove={() => setPreAddItem(null)}
-        onClose={() => setPreAddItem(null)}
-      />
+        {/* Pre-add popup — opened by long-pressing a menu card (non-modifier items only) */}
+        {preAddItem && (
+          <CartItemEditModal
+            item={preAddItem}
+            currency={currency}
+            orderType={orderType}
+            mode="pre-add"
+            onSave={({ qty, itemNote, prepState, course, seatNumber, isTakeaway }) => {
+              if (!preAddItem) return;
+              hapticTap('medium');
+              addItem({ ...preAddItem, qty, itemNote, prepState, course, seatNumber, isTakeaway });
+              setPreAddItem(null);
+            }}
+            onRemove={() => setPreAddItem(null)}
+            onClose={() => setPreAddItem(null)}
+          />
+        )}
 
-      {/* POS Touch Quantity Pad Modal */}
-      <TouchQuantityPadModal
-        isOpen={!!touchKeypadTarget}
-        itemName={touchKeypadTarget?.name}
-        initialQty={touchKeypadTarget?.qty || 1}
-        unitPrice={touchKeypadTarget?.unitPrice}
-        currency={currency}
-        onConfirm={(newQ) => touchKeypadTarget?.onConfirm?.(newQ)}
-        onClose={() => setTouchKeypadTarget(null)}
-      />
+        {/* POS Touch Quantity Pad Modal */}
+        {touchKeypadTarget && (
+          <TouchQuantityPadModal
+            isOpen={!!touchKeypadTarget}
+            itemName={touchKeypadTarget?.name}
+            initialQty={touchKeypadTarget?.qty || 1}
+            unitPrice={touchKeypadTarget?.unitPrice}
+            currency={currency}
+            onConfirm={(newQ) => touchKeypadTarget?.onConfirm?.(newQ)}
+            onClose={() => setTouchKeypadTarget(null)}
+          />
+        )}
 
-      {/* POS Spotlight Search & Most Ordered Popup */}
-      <PosSearchModal
-        isOpen={searchModalOpen}
-        onClose={() => setSearchModalOpen(false)}
-        categories={categories}
-        dietaryFilter={dietaryFilter}
-        onChangeDietaryFilter={setDietaryFilter}
-        itemSalesMap={itemSalesMap}
-        currency={currency}
-        waiterLang={waiterLang}
-        transliterateFn={transliterateFood}
-        onSelectItem={(selectedItem, hasMods) => {
-          handleActivateCard(selectedItem, hasMods);
-          if (!hasMods) {
-            const addedQty = selectedItem.qty || 1;
-            toast.success(addedQty > 1 ? `Added ${addedQty} × ${selectedItem.name}` : `Added ${selectedItem.name}`, {
-              id: 'pos-spotlight-add',
-              duration: 1200,
-            });
-          }
-        }}
-      />
-
-      {/* Spacious Touch Modal for Kitchen Special Note & Order Discount (handled inline in cart now) */}
-      <CartAddonModal
-        mode={null}
-        note={note}
-        setNote={setNote}
-        discount={discount}
-        discountType={discountType}
-        setDiscount={setDiscount}
-        isComplimentary={isComplimentary}
-        setComplimentary={setComplimentary}
-        currency={currency}
-        onClose={() => setActiveAddon(null)}
-      />
+        {/* POS Spotlight Search & Most Ordered Popup */}
+        {searchModalOpen && (
+          <PosSearchModal
+            isOpen={searchModalOpen}
+            onClose={() => setSearchModalOpen(false)}
+            categories={categories}
+            dietaryFilter={dietaryFilter}
+            onChangeDietaryFilter={setDietaryFilter}
+            itemSalesMap={itemSalesMap}
+            currency={currency}
+            waiterLang={waiterLang}
+            transliterateFn={transliterateFood}
+            onSelectItem={(selectedItem, hasMods) => {
+              handleActivateCard(selectedItem, hasMods);
+              if (!hasMods) {
+                const addedQty = selectedItem.qty || 1;
+                toast.success(addedQty > 1 ? `Added ${addedQty} × ${selectedItem.name}` : `Added ${selectedItem.name}`, {
+                  id: 'pos-spotlight-add',
+                  duration: 1200,
+                });
+              }
+            }}
+          />
+        )}
+      </Suspense>
     </>
   );
 }

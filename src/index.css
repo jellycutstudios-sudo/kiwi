@@ -17511,10 +17511,8 @@ button:active:not(:disabled),
   transition-duration: var(--duration-instant);
 }
 
-/* Modal dialog smooth entrance - Hardware accelerated (static blur, opacity animation only) */
+/* Modal dialog smooth entrance - Hardware accelerated (opacity animation only, no full-screen GPU blur) */
 .modal-overlay {
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
   animation: modalBackdropFadeIn 0.11s var(--ease-out) forwards;
 }
 
@@ -19081,18 +19079,16 @@ html.dark .settings-nav-item.active .settings-nav-icon {
 
 /* High-contrast frosted pills over bright food photography */
 .menu-editor-card-top-badges .badge-green {
-  background: rgba(6, 78, 59, 0.9) !important;
+  background: rgba(6, 78, 59, 0.94) !important;
   color: #6ee7b7 !important;
   border: 1px solid rgba(52, 211, 153, 0.45) !important;
-  backdrop-filter: blur(6px);
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
 }
 
 .menu-editor-card-top-badges .badge-red {
-  background: rgba(127, 29, 29, 0.92) !important;
+  background: rgba(127, 29, 29, 0.94) !important;
   color: #fca5a5 !important;
   border: 1px solid rgba(248, 113, 113, 0.45) !important;
-  backdrop-filter: blur(6px);
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
 }
 
@@ -39858,4 +39854,15 @@ html.dark .menu-editor-clean textarea.form-input:focus {
 
 [data-theme="dark"] .pos-empty-orders-badge.is-live .pos-live-ping-dot {
   background: #60A5FA !important;
+}
+
+/* Skip layout/paint for off-screen POS menu cards on large catalogs */
+.menu-item-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 180px;
+}
+
+.menu-key-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 92px;
 }

@@ -124,6 +124,133 @@ function classifySaleBuckets(saleData) {
 }
 
 /**
+ * Reconciles shift sales totals directly from settled/paid orders and partial settledChecks.
+ * Prevents drift when orders are settled on other terminals/routes or during brief offline windows.
+ */
+export function reconcileShiftFromOrders(shift, orders = [], options = {}) {
+  if (!shift) return null;
+  const { shiftMode = 'global' } = options;
+  const openedMs = getOrderTimestampMs(shift.openedAt) || 0;
+  const closedMs = shift.status === 'closed' ? (getOrderTimestampMs(shift.closedAt) || 0) : 0;
+
+  let cashSalesAmount = 0;
+  let cashSalesCount = 0;
+  let cardSalesAmount = 0;
+  let cardSalesCount = 0;
+  let upiSalesAmount = 0;
+  let upiSalesCount = 0;
+  let onlineSalesAmount = 0;
+  let onlineSalesCount = 0;
+  let totalSalesAmount = 0;
+
+  const accumulateLeg = (legTotal, legMethod, legSplits = []) => {
+    const buckets = classifySaleBuckets({
+      total: legTotal,
+      method: legMethod,
+      splitPayments: legSplits,
+    });
+    if (!buckets) return;
+    cashSalesAmount += buckets.cashAmt;
+    cashSalesCount += buckets.cashCount;
+    cardSalesAmount += buckets.cardAmt;
+    cardSalesCount += buckets.cardCount;
+    upiSalesAmount += buckets.upiAmt;
+    upiSalesCount += buckets.upiCount;
+    onlineSalesAmount += buckets.onlineAmt;
+    onlineSalesCount += buckets.onlineCount;
+    totalSalesAmount += buckets.cashAmt + buckets.cardAmt + buckets.upiAmt;
+  };
+
+  const orderBelongsToShift = (order, tsMs) => {
+    if (order.shiftId && shift.id) {
+      return order.shiftId === shift.id;
+    }
+    if (shiftMode === 'staff' && shift.openedById) {
+      const orderStaffId = order.settledById || order.staffId || order.cashierId || null;
+      if (orderStaffId && orderStaffId !== shift.openedById) return false;
+      if (!orderStaffId) return false;
+    }
+    if (openedMs > 0 && tsMs > 0 && tsMs < openedMs) return false;
+    if (closedMs > 0 && tsMs > 0 && tsMs > closedMs) return false;
+    return true;
+  };
+
+  (orders || []).forEach((o) => {
+    if (!o) return;
+    if (o.status === 'cancelled' || o.status === 'void' || o.status === 'merged') return;
+    const rawTotal = Number(o.total) || 0;
+    const refundAmt = Number(o.refundAmount) || 0;
+    const isComp = o.isComplimentary === true || o.paymentMethod === 'complimentary' || (rawTotal === 0 && (Number(o.discountAmount) || 0) > 0);
+    if (isComp) return;
+
+    const isPaidFlag = o.paid === true || (o.paid !== false && Boolean(o.paymentMethod) && o.paymentMethod !== 'unpaid' && o.paymentMethod !== 'khata');
+    const isSettled = !isComp && (o.status === 'billed' || o.status === 'completed' || isPaidFlag);
+
+    const checks = Array.isArray(o.settledChecks) ? o.settledChecks : [];
+    let checksSum = 0;
+    checks.forEach((chk) => {
+      const chkTotal = Number(chk?.total) || 0;
+      if (chkTotal <= 0) return;
+      checksSum += chkTotal;
+      const chkTs = getOrderTimestampMs(chk.paidAt) || getOrderTimestampMs(o.paidAt) || getOrderTimestampMs(o) || 0;
+      const chkOrderProxy = { ...o, shiftId: chk.shiftId || o.shiftId, settledById: chk.staffId || o.settledById };
+      if (!orderBelongsToShift(chkOrderProxy, chkTs)) return;
+      accumulateLeg(chkTotal, chk.paymentMethod || 'cash', chk.splitPayments || []);
+    });
+
+    if (!isSettled) return;
+
+    const netTotal = o.status === 'refunded' && refundAmt === 0
+      ? 0
+      : Math.max(0, Math.round((rawTotal - refundAmt) * 100) / 100);
+    const remainingTotal = checks.length > 0
+      ? Math.max(0, Math.round((netTotal - checksSum) * 100) / 100)
+      : netTotal;
+    if (remainingTotal <= 0) return;
+
+    const settlementTs = getOrderTimestampMs(o.paidAt) || getOrderTimestampMs(o) || 0;
+    if (!orderBelongsToShift(o, settlementTs)) return;
+
+    // For split orders with a partial refund, proportionally reduce legs so sum matches netTotal
+    if (o.paymentMethod === 'split' && Array.isArray(o.splitPayments) && refundAmt > 0 && rawTotal > 0) {
+      const ratio = Math.max(0, netTotal / rawTotal);
+      const adjustedSplits = o.splitPayments.map((sp) => ({
+        ...sp,
+        amount: Math.round((Number(sp?.amount) || 0) * ratio * 100) / 100,
+      }));
+      accumulateLeg(remainingTotal, 'split', adjustedSplits);
+    } else {
+      accumulateLeg(remainingTotal, o.paymentMethod || 'cash', o.splitPayments || []);
+    }
+  });
+
+  const dropsAmt = (shift.cashDrops || []).reduce((sum, d) => sum + (Number(d.amount) || 0), 0);
+  const paidOutsAmt = (shift.paidOuts || []).reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+  const cashInsAmt = (shift.cashIns || []).reduce((sum, c) => sum + (Number(c.amount) || 0), 0);
+
+  const roundedCash = Math.round(cashSalesAmount * 100) / 100;
+  const roundedCard = Math.round(cardSalesAmount * 100) / 100;
+  const roundedUpi = Math.round(upiSalesAmount * 100) / 100;
+  const roundedOnline = Math.round(onlineSalesAmount * 100) / 100;
+  const roundedTotal = Math.round(totalSalesAmount * 100) / 100;
+  const expectedCash = Math.round(((Number(shift.startCash) || 0) + roundedCash + cashInsAmt - dropsAmt - paidOutsAmt) * 100) / 100;
+
+  return {
+    cashSalesAmount: roundedCash,
+    cashSalesCount,
+    cardSalesAmount: roundedCard,
+    cardSalesCount,
+    upiSalesAmount: roundedUpi,
+    upiSalesCount,
+    onlineSalesAmount: roundedOnline,
+    onlineSalesCount,
+    totalSalesAmount: roundedTotal,
+    totalOrdersCount: cashSalesCount + cardSalesCount + upiSalesCount,
+    expectedCash,
+  };
+}
+
+/**
  * Build Firestore increment payload for a sale (+1) or void/refund (-1) on a shift doc.
  */
 export function buildShiftSaleIncrement(saleData, multiplier = 1) {
@@ -256,10 +383,15 @@ export const useShiftStore = create((set, get) => ({
           const existingSnap = await getDocs(query(
             collection(db, 'restaurants', restaurantId, 'shifts'),
             ...constraints,
-            limit(1)
+            limit(10)
           ));
-          if (!existingSnap.empty) {
-            const existingShift = { id: existingSnap.docs[0].id, ...existingSnap.docs[0].data() };
+          const latestRest = useAuthStore.getState().restaurant;
+          const validExisting = existingSnap.docs
+            .map(d => ({ id: d.id, ...d.data() }))
+            .filter(s => isAfterTransactionReset(s, latestRest))
+            .sort((a, b) => (getOrderTimestampMs(b.openedAt) || 0) - (getOrderTimestampMs(a.openedAt) || 0));
+          if (validExisting.length > 0) {
+            const existingShift = validExisting[0];
             set({ activeShift: existingShift });
             saveShiftLocally(existingShift);
             return { ok: true, shift: existingShift, reused: true };
@@ -460,9 +592,10 @@ export const useShiftStore = create((set, get) => ({
     saveShiftLocally(updatedShift);
   },
 
-  closeShift: async (restaurantId, shiftId, countedCash, staffId, staffName, keptFloat = 0) => {
+  closeShift: async (restaurantId, shiftId, countedCash, staffId, staffName, keptFloat = 0, reconciledStats = null) => {
     const currentShift = get().activeShift;
-    const data = currentShift || {};
+    const baseData = currentShift || {};
+    const data = reconciledStats ? { ...baseData, ...reconciledStats } : baseData;
     const numCounted = parseFloat(countedCash) || 0;
     const numKept = Math.max(0, Math.min(numCounted, parseFloat(keptFloat) || 0));
     const removedForDeposit = Math.max(0, Math.round((numCounted - numKept) * 100) / 100);
@@ -479,6 +612,17 @@ export const useShiftStore = create((set, get) => ({
       closedAt: closedAtDate.toISOString(),
       closedBy: staffName,
       closedById: staffId,
+      ...(reconciledStats ? {
+        cashSalesAmount: reconciledStats.cashSalesAmount,
+        cashSalesCount: reconciledStats.cashSalesCount,
+        cardSalesAmount: reconciledStats.cardSalesAmount,
+        cardSalesCount: reconciledStats.cardSalesCount,
+        upiSalesAmount: reconciledStats.upiSalesAmount,
+        upiSalesCount: reconciledStats.upiSalesCount,
+        onlineSalesAmount: reconciledStats.onlineSalesAmount ?? 0,
+        onlineSalesCount: reconciledStats.onlineSalesCount ?? 0,
+        totalSalesAmount: reconciledStats.totalSalesAmount,
+      } : {}),
       expectedCash: expected,
       actualCash: numCounted,
       keptFloat: numKept,

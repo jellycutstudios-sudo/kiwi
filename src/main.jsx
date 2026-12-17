@@ -53,24 +53,22 @@ if (typeof window !== 'undefined') {
     });
     window.__updateSW = updateSW;
 
-    // Check for updates when app tab regains focus or visibility
+    // Check for updates when app tab regains focus, visibility, or network (throttled to max once/60s)
+    let lastSwCheckAt = 0;
+    const checkSwUpdateThrottled = () => {
+      if (!window.__swRegistration) return;
+      const now = Date.now();
+      if (now - lastSwCheckAt < 60000) return;
+      lastSwCheckAt = now;
+      window.__swRegistration.update().catch(() => {});
+    };
+
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible' && window.__swRegistration) {
-        window.__swRegistration.update().catch(() => {});
-      }
+      if (document.visibilityState === 'visible') checkSwUpdateThrottled();
     });
 
-    window.addEventListener('focus', () => {
-      if (window.__swRegistration) {
-        window.__swRegistration.update().catch(() => {});
-      }
-    });
-
-    window.addEventListener('online', () => {
-      if (window.__swRegistration) {
-        window.__swRegistration.update().catch(() => {});
-      }
-    });
+    window.addEventListener('focus', checkSwUpdateThrottled);
+    window.addEventListener('online', checkSwUpdateThrottled);
 
     // Handle stale bundle chunks & stylesheets gracefully upon new deployments
     const triggerSafeReload = () => {

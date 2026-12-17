@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useMemo, lazy, Suspense } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { doc, onSnapshot } from 'firebase/firestore';
@@ -20,20 +20,151 @@ import { usePosTemplate } from '../../utils/posTemplate';
 import { useBusinessConfig } from '../../hooks/useBusinessConfig';
 import { computePosOrdersSummary } from '../../utils/posOrdersSummary';
 import toast from 'react-hot-toast';
-import WaiterReadySlidePopup from '../shared/WaiterReadySlidePopup';
 import ErrorBoundary from '../shared/ErrorBoundary';
 import { usePwaInstall } from '../../hooks/usePwaInstall';
 import { useUpdateStore } from '../../stores/updateStore';
 import ThemeToggle from '../shared/ThemeToggle';
 import { triggerMorningCheer } from '../../utils/morningCheer';
 import { playNotificationTone } from '../../utils/soundNotifications';
-import { reconnectAndPrintBuffer } from '../../utils/print';
 import { useOfflineQueueStore } from '../../stores/offlineQueueStore';
 import { useShiftStore } from '../../stores/shiftStore';
 import { useSandboxStore } from '../../stores/sandboxStore';
-import OfflineSyncModal from '../pos/OfflineSyncModal';
-import ActiveOrdersModal from '../pos/ActiveOrdersModal';
-import PwaInstallModal from '../shared/PwaInstallModal';
+
+const WaiterReadySlidePopup = lazy(() => import('../shared/WaiterReadySlidePopup'));
+const OfflineSyncModal = lazy(() => import('../pos/OfflineSyncModal'));
+const ActiveOrdersModal = lazy(() => import('../pos/ActiveOrdersModal'));
+const PwaInstallModal = lazy(() => import('../shared/PwaInstallModal'));
+
+function TopbarOrdersButton() {
+  const activeOrders = useOrderStore(s => s.activeOrders);
+  const settledOrderOverrides = useOrderStore(s => s.settledOrderOverrides);
+  const { runningOrders, readyOrdersCount, pendingOnlineOrdersCount, defaultFilter } = useMemo(
+    () => computePosOrdersSummary(activeOrders, settledOrderOverrides),
+    [activeOrders, settledOrderOverrides]
+  );
+
+  return (
+    <button
+      type="button"
+      id="pos-topbar-orders-btn"
+      className={`pos-topbar-nav-btn ${readyOrdersCount > 0 ? 'has-ready' : runningOrders.length > 0 ? 'has-live' : ''}`}
+      onClick={() => window.dispatchEvent(new CustomEvent('kiwi:open-active-orders', { detail: { filter: defaultFilter } }))}
+      title="Open Active Orders, Bills & Voids (F9)"
+    >
+      {readyOrdersCount > 0 ? (
+        <Bell size={15} strokeWidth={1.75} />
+      ) : (
+        <ClipboardList size={15} strokeWidth={1.75} />
+      )}
+      <span>
+        {readyOrdersCount > 0
+          ? `${readyOrdersCount} READY`
+          : pendingOnlineOrdersCount > 0
+            ? `${pendingOnlineOrdersCount} ONLINE`
+            : runningOrders.length > 0
+              ? `ORDERS · ${runningOrders.length}`
+              : 'ORDERS'}
+      </span>
+      {readyOrdersCount > 0 ? (
+        <span className="pos-op-pulse-dot" />
+      ) : runningOrders.length > 0 ? (
+        <span className="pos-op-live-dot" />
+      ) : null}
+    </button>
+  );
+}
+
+function BottomOrdersButton({ onOpenOrders }) {
+  const activeOrders = useOrderStore(s => s.activeOrders);
+  const settledOrderOverrides = useOrderStore(s => s.settledOrderOverrides);
+  const { runningOrders, readyOrdersCount, pendingOnlineOrdersCount, defaultFilter } = useMemo(
+    () => computePosOrdersSummary(activeOrders, settledOrderOverrides),
+    [activeOrders, settledOrderOverrides]
+  );
+
+  return (
+    <button
+      type="button"
+      id="pos-bottom-orders-btn"
+      className={`pos-global-nav-btn is-orders ${readyOrdersCount > 0 ? 'has-ready' : runningOrders.length > 0 ? 'has-live' : ''}`}
+      onClick={() => onOpenOrders(defaultFilter || 'all')}
+      title="Open Active Orders, Bills & Voids (F9)"
+    >
+      {readyOrdersCount > 0 ? <Bell size={16} strokeWidth={1.75} /> : <ClipboardList size={16} strokeWidth={1.75} />}
+      <span>
+        {readyOrdersCount > 0
+          ? `${readyOrdersCount} READY`
+          : pendingOnlineOrdersCount > 0
+            ? `${pendingOnlineOrdersCount} ONLINE`
+            : runningOrders.length > 0
+              ? `ORDERS · ${runningOrders.length}`
+              : 'ORDERS'}
+      </span>
+      {readyOrdersCount > 0 ? (
+        <span className="pos-op-pulse-dot" />
+      ) : runningOrders.length > 0 ? (
+        <span className="pos-op-live-dot" />
+      ) : null}
+    </button>
+  );
+}
+
+function PendingOnlineOrdersChime({ role, pathname }) {
+  const activeOrders = useOrderStore(s => s.activeOrders);
+  const settledOrderOverrides = useOrderStore(s => s.settledOrderOverrides);
+  const { pendingOnlineOrdersCount } = useMemo(
+    () => computePosOrdersSummary(activeOrders, settledOrderOverrides),
+    [activeOrders, settledOrderOverrides]
+  );
+
+  useEffect(() => {
+    if (pendingOnlineOrdersCount <= 0) return;
+    if (role === 'kitchen') return;
+    if (!['/pos', '/tables', '/online-orders', '/orders', '/dashboard'].includes(pathname)) return;
+
+    const timer = setInterval(() => {
+      const notifConfig = useAuthStore.getState().restaurant?.notifications ?? {};
+      const vol = notifConfig.soundVolume === 'soft' ? 0.6 : notifConfig.soundVolume === 'normal' ? 0.8 : 1.0;
+      playNotificationTone('alert', vol);
+      toast(`🔔 ${pendingOnlineOrdersCount} online ${pendingOnlineOrdersCount === 1 ? 'order' : 'orders'} waiting for approval`, {
+        id: 'online-order-pending-repeat',
+        duration: 3000,
+      });
+    }, 20000);
+
+    return () => clearInterval(timer);
+  }, [pendingOnlineOrdersCount, role, pathname]);
+
+  return null;
+}
+
+function BottomActiveCheckPill({ currency, onNavigatePos }) {
+  const cartItems = useOrderStore(s => s.items);
+  const cartTableName = useOrderStore(s => s.tableName);
+  const editingOrderId = useOrderStore(s => s.editingOrderId);
+
+  const cartItemCount = (cartItems || []).reduce((sum, item) => sum + (Number(item.qty) || 1), 0);
+  const cartSubtotal = (cartItems || []).reduce((sum, item) => sum + ((Number(item.price) || 0) * (Number(item.qty) || 1)), 0);
+
+  if (!(cartItemCount > 0 || cartTableName || editingOrderId)) return null;
+
+  return (
+    <button
+      type="button"
+      id="pos-active-check-pill"
+      className="pos-global-active-check-pill"
+      onClick={onNavigatePos}
+      title="Return to active check on POS"
+    >
+      <span className="pos-global-check-dot" />
+      <span>
+        {cartTableName ? `T·${cartTableName}` : 'Active Check'}
+        {cartItemCount > 0 ? ` · ${cartItemCount} item${cartItemCount === 1 ? '' : 's'} · ${currency}${Math.round(cartSubtotal)}` : ''}
+      </span>
+      <ArrowUpRight size={14} strokeWidth={2.5} />
+    </button>
+  );
+}
 
 const PAGE_TITLES = {
   '/dashboard': 'dashboard',
@@ -87,7 +218,6 @@ export default function AppShell() {
   const sandboxEnabled = useSandboxStore(s => s.enabled);
   const sandboxOrdersByRest = useSandboxStore(s => s.ordersByRestaurant);
   const sandboxOrderCount = (sandboxOrdersByRest[restaurant?.id] || []).length;
-  const activeOrders = useOrderStore(s => s.activeOrders);
 
   const [sandboxBannerDismissed, setSandboxBannerDismissed] = useState(false);
 
@@ -110,8 +240,6 @@ export default function AppShell() {
     useTableStore.getState().refreshSandboxView?.(restaurant?.id);
     toast.success('Sandbox orders cleared');
   };
-  const settledOrderOverrides = useOrderStore(s => s.settledOrderOverrides);
-  const cartItems = useOrderStore(s => s.items);
   const cartTableName = useOrderStore(s => s.tableName);
   const setTable = useOrderStore(s => s.setTable);
   const clearCart = useOrderStore(s => s.clearCart);
@@ -119,10 +247,7 @@ export default function AppShell() {
   const loadOrderToCart = useOrderStore(s => s.loadOrderToCart);
   const subscribeActiveOrders = useOrderStore(s => s.subscribeActiveOrders);
   const markOnlineOrdersRead = useOrderStore(s => s.markOnlineOrdersRead);
-  const { runningOrders, readyOrdersCount, pendingOnlineOrdersCount, defaultFilter: topbarOrdersFilter } = computePosOrdersSummary(activeOrders, settledOrderOverrides);
   const currency = restaurant?.currency || '₹';
-  const cartItemCount = (cartItems || []).reduce((sum, item) => sum + (Number(item.qty) || 1), 0);
-  const cartSubtotal = (cartItems || []).reduce((sum, item) => sum + ((Number(item.price) || 0) * (Number(item.qty) || 1)), 0);
   const [showActiveOrdersModal, setShowActiveOrdersModal] = useState(false);
   const [activeOrdersFilter, setActiveOrdersFilter] = useState('all');
 
@@ -168,6 +293,7 @@ export default function AppShell() {
   const subscribeStaff = useStaffStore(s => s.subscribeStaff);
   const subscribeTables = useTableStore(s => s.subscribe);
   const activeShift = useShiftStore(s => s.activeShift);
+  const subscribeActiveShift = useShiftStore(s => s.subscribeActiveShift);
   const isOnline = useOfflineQueueStore(s => s.isOnline);
   const offlineQueue = useOfflineQueueStore(s => s.queue);
   const isSyncingQueue = useOfflineQueueStore(s => s.isSyncing);
@@ -191,24 +317,7 @@ export default function AppShell() {
     return () => cleanup && cleanup();
   }, []);
 
-  // Repeat alert chime every 20s while unaccepted online orders are waiting for approval
-  useEffect(() => {
-    if (pendingOnlineOrdersCount <= 0) return;
-    if (staffDoc?.role === 'kitchen') return;
-    if (!['/pos', '/tables', '/online-orders', '/orders', '/dashboard'].includes(location.pathname)) return;
-
-    const timer = setInterval(() => {
-      const notifConfig = useAuthStore.getState().restaurant?.notifications ?? {};
-      const vol = notifConfig.soundVolume === 'soft' ? 0.6 : notifConfig.soundVolume === 'normal' ? 0.8 : 1.0;
-      playNotificationTone('alert', vol);
-      toast(`🔔 ${pendingOnlineOrdersCount} online ${pendingOnlineOrdersCount === 1 ? 'order' : 'orders'} waiting for approval`, {
-        id: 'online-order-pending-repeat',
-        duration: 3000,
-      });
-    }, 20000);
-
-    return () => clearInterval(timer);
-  }, [pendingOnlineOrdersCount, staffDoc?.role, location.pathname]);
+  // Repeat alert chime handled in isolated <PendingOnlineOrdersChime />
 
   // 1-tap Reconnect & Print toast when Bluetooth/Serial printer loses persistent OS link after update or sleep
   useEffect(() => {
@@ -226,6 +335,7 @@ export default function AppShell() {
               type="button"
               onClick={async () => {
                 toast.dismiss(tObj.id);
+                const { reconnectAndPrintBuffer } = await import('../../utils/print');
                 await reconnectAndPrintBuffer({ mode, printerConfig, buffer });
               }}
               style={{
@@ -449,6 +559,14 @@ export default function AppShell() {
       unsubRestaurant();
     };
   }, [restaurant?.id, subscribeActiveOrders, subscribeMenu, subscribeStaff, subscribeTables]);
+
+  // Keep active Cash Drawer shift synced across all routes (/tables, /orders, /pos, etc.)
+  // so payments settled outside /pos always increment the open drawer.
+  useEffect(() => {
+    if (!restaurant?.id || typeof subscribeActiveShift !== 'function') return;
+    const effectiveShiftMode = restaurant?.shiftMode ?? restaurant?.settings?.shiftMode ?? 'global';
+    return subscribeActiveShift(restaurant.id, effectiveShiftMode, staffDoc?.id);
+  }, [restaurant?.id, restaurant?.shiftMode, restaurant?.settings?.shiftMode, staffDoc?.id, subscribeActiveShift]);
 
 
   // On POS-sized screens (≤ 1366px) collapse the sidebar everywhere by default —
@@ -727,33 +845,7 @@ export default function AppShell() {
                     </button>
                   )}
 
-                  <button
-                    type="button"
-                    id="pos-topbar-orders-btn"
-                    className={`pos-topbar-nav-btn ${readyOrdersCount > 0 ? 'has-ready' : runningOrders.length > 0 ? 'has-live' : ''}`}
-                    onClick={() => window.dispatchEvent(new CustomEvent('kiwi:open-active-orders', { detail: { filter: topbarOrdersFilter } }))}
-                    title="Open Active Orders, Bills & Voids (F9)"
-                  >
-                    {readyOrdersCount > 0 ? (
-                      <Bell size={15} strokeWidth={1.75} />
-                    ) : (
-                      <ClipboardList size={15} strokeWidth={1.75} />
-                    )}
-                    <span>
-                      {readyOrdersCount > 0
-                        ? `${readyOrdersCount} READY`
-                        : pendingOnlineOrdersCount > 0
-                          ? `${pendingOnlineOrdersCount} ONLINE`
-                          : runningOrders.length > 0
-                            ? `ORDERS · ${runningOrders.length}`
-                            : 'ORDERS'}
-                    </span>
-                    {readyOrdersCount > 0 ? (
-                      <span className="pos-op-pulse-dot" />
-                    ) : runningOrders.length > 0 ? (
-                      <span className="pos-op-live-dot" />
-                    ) : null}
-                  </button>
+                  <TopbarOrdersButton />
                 </div>
                 )}
               </div>
@@ -1375,32 +1467,12 @@ export default function AppShell() {
             </div>
           )}
 
-          <button
-            type="button"
-            id="pos-bottom-orders-btn"
-            className={`pos-global-nav-btn is-orders ${readyOrdersCount > 0 ? 'has-ready' : runningOrders.length > 0 ? 'has-live' : ''}`}
-            onClick={() => {
-              setActiveOrdersFilter(topbarOrdersFilter || 'all');
+          <BottomOrdersButton
+            onOpenOrders={(filter) => {
+              setActiveOrdersFilter(filter);
               setShowActiveOrdersModal(true);
             }}
-            title="Open Active Orders, Bills & Voids (F9)"
-          >
-            {readyOrdersCount > 0 ? <Bell size={16} strokeWidth={1.75} /> : <ClipboardList size={16} strokeWidth={1.75} />}
-            <span>
-              {readyOrdersCount > 0
-                ? `${readyOrdersCount} READY`
-                : pendingOnlineOrdersCount > 0
-                  ? `${pendingOnlineOrdersCount} ONLINE`
-                  : runningOrders.length > 0
-                    ? `ORDERS · ${runningOrders.length}`
-                    : 'ORDERS'}
-            </span>
-            {readyOrdersCount > 0 ? (
-              <span className="pos-op-pulse-dot" />
-            ) : runningOrders.length > 0 ? (
-              <span className="pos-op-live-dot" />
-            ) : null}
-          </button>
+          />
 
           {isPOS && (
             <div className="pos-global-nav-search-wrap" style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
@@ -1602,25 +1674,14 @@ export default function AppShell() {
             </div>
           )}
 
-          {!isPOS && (cartItemCount > 0 || cartTableName || editingOrderId) && (
-            <button
-              type="button"
-              id="pos-active-check-pill"
-              className="pos-global-active-check-pill"
-              onClick={() => navigate('/pos')}
-              title="Return to active check on POS"
-            >
-              <span className="pos-global-check-dot" />
-              <span>
-                {cartTableName ? `T·${cartTableName}` : 'Active Check'}
-                {cartItemCount > 0 ? ` · ${cartItemCount} item${cartItemCount === 1 ? '' : 's'} · ${currency}${Math.round(cartSubtotal)}` : ''}
-              </span>
-              <ArrowUpRight size={14} strokeWidth={2.5} />
-            </button>
+          {!isPOS && (
+            <BottomActiveCheckPill currency={currency} onNavigatePos={() => navigate('/pos')} />
           )}
         </nav>
         )}
       </div>
+
+      <PendingOnlineOrdersChime role={staffDoc?.role} pathname={location.pathname} />
 
       {/* Mobile Search Modal Overlay */}
       {isSearchOpen && (
@@ -1664,64 +1725,78 @@ export default function AppShell() {
       )}
 
       {/* Unified PWA Install Modal */}
-      <PwaInstallModal
-        isOpen={showInstallModal}
-        onClose={() => setShowInstallModal(false)}
-        canInstall={canInstall}
-        promptInstall={promptInstall}
-        isIOS={isIOS}
-        isStandalone={isStandalone}
-      />
+      {showInstallModal && (
+        <Suspense fallback={null}>
+          <PwaInstallModal
+            isOpen={showInstallModal}
+            onClose={() => setShowInstallModal(false)}
+            canInstall={canInstall}
+            promptInstall={promptInstall}
+            isIOS={isIOS}
+            isStandalone={isStandalone}
+          />
+        </Suspense>
+      )}
 
       {/* Interactive Food Ready Alert Banner - shown on /tables and /pos for fast pass pickup */}
-      {(location.pathname === '/tables' || location.pathname === '/pos') && !location.search.includes('edit=true') && !showActiveOrdersModal && <WaiterReadySlidePopup />}
+      {(location.pathname === '/tables' || location.pathname === '/pos') && !location.search.includes('edit=true') && !showActiveOrdersModal && (
+        <Suspense fallback={null}>
+          <WaiterReadySlidePopup />
+        </Suspense>
+      )}
 
       {/* Zero-Downtime Offline Buffer & Cloud Sync Modal */}
-      <OfflineSyncModal isOpen={showOfflineModal} onClose={() => setShowOfflineModal(false)} />
+      {showOfflineModal && (
+        <Suspense fallback={null}>
+          <OfflineSyncModal isOpen={showOfflineModal} onClose={() => setShowOfflineModal(false)} />
+        </Suspense>
+      )}
 
       {/* Global Active Kitchen, Dine-in & Takeaway Orders Modal */}
       {showActiveOrdersModal && (
-        <ActiveOrdersModal
-          isOpen={showActiveOrdersModal}
-          onClose={() => setShowActiveOrdersModal(false)}
-          onOpenPOS={() => {
-            if (!isPOS) {
-              navigate('/pos');
-            } else {
-              setShowActiveOrdersModal(false);
-            }
-          }}
-          onOpenTables={() => {
-            if (!isTableMap) {
-              navigate('/tables');
-            } else {
-              setShowActiveOrdersModal(false);
-            }
-          }}
-          restaurant={restaurant}
-          currency={currency}
-          staffName={staffDoc?.name || 'Cashier'}
-          initialFilter={activeOrdersFilter}
-          onLoadOrderToCart={(order) => {
-            loadOrderToCart(order);
-            if (!isPOS) navigate('/pos');
-          }}
-          onOpenPayment={(opts = {}) => {
-            const detail = {
-              defaultMethod: opts?.defaultMethod || null,
-              returnTo: isPOS ? 'orders' : location.pathname,
-              returnToOrders: true,
-            };
-            if (!isPOS) {
-              navigate('/pos');
-              setTimeout(() => {
+        <Suspense fallback={null}>
+          <ActiveOrdersModal
+            isOpen={showActiveOrdersModal}
+            onClose={() => setShowActiveOrdersModal(false)}
+            onOpenPOS={() => {
+              if (!isPOS) {
+                navigate('/pos');
+              } else {
+                setShowActiveOrdersModal(false);
+              }
+            }}
+            onOpenTables={() => {
+              if (!isTableMap) {
+                navigate('/tables');
+              } else {
+                setShowActiveOrdersModal(false);
+              }
+            }}
+            restaurant={restaurant}
+            currency={currency}
+            staffName={staffDoc?.name || 'Cashier'}
+            initialFilter={activeOrdersFilter}
+            onLoadOrderToCart={(order) => {
+              loadOrderToCart(order);
+              if (!isPOS) navigate('/pos');
+            }}
+            onOpenPayment={(opts = {}) => {
+              const detail = {
+                defaultMethod: opts?.defaultMethod || null,
+                returnTo: isPOS ? 'orders' : location.pathname,
+                returnToOrders: true,
+              };
+              if (!isPOS) {
+                navigate('/pos');
+                setTimeout(() => {
+                  window.dispatchEvent(new CustomEvent('kiwi:open-payment', { detail }));
+                }, 80);
+              } else {
                 window.dispatchEvent(new CustomEvent('kiwi:open-payment', { detail }));
-              }, 80);
-            } else {
-              window.dispatchEvent(new CustomEvent('kiwi:open-payment', { detail }));
-            }
-          }}
-        />
+              }
+            }}
+          />
+        </Suspense>
       )}
     </div>
   );

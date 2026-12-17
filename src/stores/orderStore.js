@@ -630,6 +630,7 @@ export const useOrderStore = create((set, get) => ({
       paidAt: new Date().toISOString(),
       staffId: staffDoc?.id || null,
       staffName: staffDoc?.name || 'Staff',
+      shiftId: useShiftStore.getState().activeShift?.id || null,
       ...paymentDetails
     };
 
@@ -1443,6 +1444,8 @@ export const useOrderStore = create((set, get) => ({
       note: note ?? '',
       staffId: staffId ?? (currentStaffDoc?.id ?? null),
       staffName: currentStaffDoc?.name ?? null,
+      ...(isPaid && useShiftStore.getState().activeShift?.id ? { shiftId: useShiftStore.getState().activeShift.id } : {}),
+      ...(isPaid && currentStaffDoc?.id ? { settledById: currentStaffDoc.id } : {}),
       assignedWaiterId: effectiveWaiterId ?? null,
       assignedWaiterName: effectiveWaiterName ?? null,
       assignedRiderName: get().assignedRiderName || null,
@@ -2737,12 +2740,16 @@ export const useOrderStore = create((set, get) => ({
       );
       const nextStatus = keepInKitchen ? existingOrder.status : 'billed';
 
+      const activeShiftAtSettle = useShiftStore.getState().activeShift;
+      const settleStaffDoc = useAuthStore.getState().staffDoc;
       const settledPatch = {
         status: nextStatus,
         paymentMethod: method,
         paid: true,
         paidAt: nowIso,
         updatedAt: nowIso,
+        ...(activeShiftAtSettle?.id ? { shiftId: activeShiftAtSettle.id } : {}),
+        ...(settleStaffDoc?.id ? { settledById: settleStaffDoc.id } : {}),
         ...additionalFields
       };
 
@@ -2805,13 +2812,13 @@ export const useOrderStore = create((set, get) => ({
       }
 
       // 6. CLOUD PERSISTENCE (awaited so reopened Orders never refetch stale unpaid Firestore docs)
-      const enqueueSettlementRetry = () => {
+      const enqueueSettlementRetry = (didSyncShiftToCloud = false) => {
         if (!isOfflineOrder && !isLocalOnly && !isPrivateSales) {
           useOfflineQueueStore.getState().enqueueOrder({
             ...(existingOrder || { id: orderId, total: settlementTotal }),
             id: orderId,
             ...settledPatch,
-            skipShiftUpdate: true,
+            ...(didSyncShiftToCloud ? { skipShiftUpdate: true } : {}),
           }, useAuthStore.getState().restaurant);
         }
       };
@@ -2829,12 +2836,17 @@ export const useOrderStore = create((set, get) => ({
               updatedAt: serverTimestamp()
             });
           } else {
+            const cloudShiftFields = {
+              ...(settledPatch.shiftId ? { shiftId: settledPatch.shiftId } : {}),
+              ...(settledPatch.settledById ? { settledById: settledPatch.settledById } : {}),
+            };
             const cloudOrderPromise = updateDoc(orderRef, {
               status: nextStatus,
               paymentMethod: method,
               paid: true,
               paidAt: serverTimestamp(),
               updatedAt: serverTimestamp(),
+              ...cloudShiftFields,
               ...additionalFields
             });
 
@@ -2848,7 +2860,9 @@ export const useOrderStore = create((set, get) => ({
               });
               if (shiftUpdate) {
                 const shiftRef = doc(db, 'restaurants', restaurantId, 'shifts', activeShift.id);
-                cloudShiftPromise = updateDoc(shiftRef, shiftUpdate).catch(e => console.warn('[settleOrder] Shift sync deferred:', e?.message));
+                cloudShiftPromise = updateDoc(shiftRef, shiftUpdate).catch(e => {
+                  console.warn('[settleOrder] Shift sync deferred:', e?.message);
+                });
               }
             }
 
