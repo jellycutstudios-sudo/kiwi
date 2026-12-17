@@ -1,5 +1,8 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import React from 'react';
+import { render, screen, fireEvent } from '@testing-library/react';
+import TerminalPrinterModal from '../components/pos/TerminalPrinterModal';
 import {
   compileEscPosReceipt,
   compileEscPosVoidTicket,
@@ -10,7 +13,11 @@ import {
   pairBluetoothPrinter,
   printReceiptSingle,
   getSavedPrinterHardwareInfo,
-  autoConnectCashierPrinters
+  autoConnectCashierPrinters,
+  getHardwarePrinterStatus,
+  getTerminalBrowserFallback,
+  setTerminalBrowserFallback,
+  getTerminalReceiptPrinterId
 } from '../utils/print';
 
 describe('Thermal Print Reliability & Reconnect Persistence', () => {
@@ -57,9 +64,10 @@ describe('Thermal Print Reliability & Reconnect Persistence', () => {
     expect(decoded).not.toContain('Takeaway');
 
     const mockWrite = vi.fn();
+    let afterPrintCb = null;
     const mockOpen = vi.fn(() => ({
       document: { write: mockWrite, close: vi.fn() },
-      addEventListener: vi.fn(),
+      addEventListener: vi.fn((ev, cb) => { if (ev === 'afterprint') afterPrintCb = cb; }),
       focus: vi.fn(),
       print: vi.fn(),
       close: vi.fn()
@@ -78,6 +86,7 @@ describe('Thermal Print Reliability & Reconnect Persistence', () => {
     });
     expect(mockOpen).toHaveBeenCalled();
     expect(mockWrite.mock.calls[0][0]).toContain('[CANCEL] Biryani');
+    afterPrintCb?.();
   });
 
   it('differentiates identical items with distinct itemNote/notes in computeDeltaKotItems', () => {
@@ -266,5 +275,73 @@ describe('Thermal Print Reliability & Reconnect Persistence', () => {
     expect(res2.needsReconnect).toHaveLength(1);
     expect(dispatched).toHaveLength(1);
     expect(dispatched[0].mode).toBe('bluetooth');
+  });
+
+  it('supports cashier Temporary Browser Print Fallback without touching outlet printer config', () => {
+    expect(getTerminalBrowserFallback()).toBe(false);
+    setTerminalBrowserFallback(true);
+    expect(getTerminalBrowserFallback()).toBe(true);
+
+    const mockWrite = vi.fn();
+    let afterPrintCb = null;
+    const mockOpen = vi.fn(() => ({
+      document: { write: mockWrite, close: vi.fn() },
+      addEventListener: vi.fn((ev, cb) => { if (ev === 'afterprint') afterPrintCb = cb; }),
+      focus: vi.fn(),
+      print: vi.fn(),
+      close: vi.fn()
+    }));
+    vi.stubGlobal('open', mockOpen);
+
+    // Configured Bluetooth printer falls back cleanly to browser print when fallback is toggled on
+    printReceiptSingle({
+      restaurant: { name: 'Fallback Cafe' },
+      order: { id: 'ORD-FB', type: 'takeaway', total: 80, paymentMethod: 'cash' },
+      items: [{ name: 'Idli', price: 80, qty: 1 }],
+      printer: { id: 'ble-1', name: 'BT Counter', type: 'receipt', mode: 'bluetooth' }
+    });
+    expect(mockOpen).toHaveBeenCalledTimes(1);
+    expect(mockWrite.mock.calls[0][0]).toContain('Idli');
+    afterPrintCb?.();
+
+    setTerminalBrowserFallback(false);
+    expect(getHardwarePrinterStatus({ id: 'lan-1', mode: 'network', ipAddress: '192.168.1.50' })).toBe('network');
+    expect(getHardwarePrinterStatus({ id: 'br-1', mode: 'browser' })).toBe('browser');
+  });
+
+  it('renders TerminalPrinterModal for cashiers with local binding, browser fallback toggle, and connect/test controls', () => {
+    const restaurant = {
+      id: 'r-cashier',
+      name: 'Bistro',
+      peripheralConfig: {
+        printers: [
+          { id: 'rec-ble', name: 'Front BLE 58mm', type: 'receipt', mode: 'bluetooth', paperSize: '58mm' },
+          { id: 'kot-lan', name: 'Main Kitchen', type: 'kitchen', mode: 'network', ipAddress: '192.168.1.80', paperSize: '80mm' }
+        ]
+      }
+    };
+
+    render(
+      React.createElement(TerminalPrinterModal, {
+        isOpen: true,
+        onClose: () => {},
+        restaurant,
+        staffName: 'Ravi'
+      })
+    );
+
+    expect(screen.getByText("This Device's Printers")).toBeTruthy();
+    expect(screen.getAllByText('Front BLE 58mm').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText('Main Kitchen')).toBeTruthy();
+
+    // Cashier can bind receipt printer locally
+    const select = screen.getByLabelText('Cashier Receipt Printer (This Screen Only)');
+    fireEvent.change(select, { target: { value: 'rec-ble' } });
+    expect(getTerminalReceiptPrinterId()).toBe('rec-ble');
+
+    // Cashier can toggle temporary browser print fallback locally
+    const toggle = screen.getByLabelText(/Temporary Browser Print Fallback/i);
+    fireEvent.click(toggle);
+    expect(getTerminalBrowserFallback()).toBe(true);
   });
 });

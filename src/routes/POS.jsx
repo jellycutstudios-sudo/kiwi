@@ -17,7 +17,7 @@ import { collection, doc, getDoc, query, where, getDocs, addDoc, limit, orderBy 
 import { db, functions } from '../firebase';
 import { httpsCallable } from 'firebase/functions';
 import { formatCurrency } from '../utils/formatCurrency';
-import { printReceipt, printReceiptSingle, printTokenTicket, printKitchenTickets, printKitchenVoidTicket, printInvoiceA4, computeDeltaKotItems, printDaySummaryReport, printTextReport, autoConnectCashierPrinters } from '../utils/print';
+import { printReceipt, printReceiptSingle, printTokenTicket, printKitchenTickets, printKitchenVoidTicket, printInvoiceA4, computeDeltaKotItems, printDaySummaryReport, printTextReport, autoConnectCashierPrinters, getHardwarePrinterStatus, getTerminalBrowserFallback } from '../utils/print';
 import { getBusinessDayRange, getOrderTimestampMs, isAfterTransactionReset } from '../utils/timezoneUtils';
 import toast from 'react-hot-toast';
 import {
@@ -38,6 +38,7 @@ import DigitalReceiptModal from '../components/pos/DigitalReceiptModal';
 import CustomerModal from '../components/pos/CustomerModal';
 import OffersDrawerModal from '../components/pos/OffersDrawerModal';
 import HeldOrdersModal from '../components/pos/HeldOrdersModal';
+import TerminalPrinterModal from '../components/pos/TerminalPrinterModal';
 import { evaluateBogo, DEFAULT_OFFERS } from '../utils/promoEngine';
 import { sendWhatsAppReceipt } from '../services/whatsappService';
 import MobileWaiterHandheld from '../components/pos/MobileWaiterHandheld';
@@ -1217,6 +1218,25 @@ export default function POS() {
   const [showOpenItemModal, setShowOpenItemModal] = useState(false);
   const [digitalReceiptOrder, setDigitalReceiptOrder] = useState(null);
   const [showHeldOrdersModal, setShowHeldOrdersModal] = useState(false);
+  const [showTerminalPrinterModal, setShowTerminalPrinterModal] = useState(false);
+  const [printerStatusTick, setPrinterStatusTick] = useState(0);
+
+  useEffect(() => {
+    const onStatus = () => setPrinterStatusTick(t => t + 1);
+    window.addEventListener('kiwi:printer-status-changed', onStatus);
+    return () => window.removeEventListener('kiwi:printer-status-changed', onStatus);
+  }, []);
+
+  const hardwarePrinterSummary = useMemo(() => {
+    void printerStatusTick;
+    const hwPrinters = (restaurant?.peripheralConfig?.printers ?? []).filter(p => p.mode === 'bluetooth' || p.mode === 'serial');
+    const anyDisconnected = hwPrinters.some(p => getHardwarePrinterStatus(p) !== 'connected');
+    return {
+      hasHardware: hwPrinters.length > 0,
+      anyDisconnected,
+      browserFallback: getTerminalBrowserFallback()
+    };
+  }, [restaurant, printerStatusTick]);
 
   const handleHoldOrder = () => {
     if (!items.length) {
@@ -4231,6 +4251,36 @@ export default function POS() {
                       )
                     )}
 
+                    {!isFloorStaff && (
+                      <button
+                        type="button"
+                        id="pos-terminal-printers-btn"
+                        className="btn btn-ghost"
+                        style={{ justifyContent: 'space-between', padding: '0 14px', borderRadius: 12, minHeight: 48, fontSize: 14, fontWeight: 700 }}
+                        onClick={() => {
+                          setShowCartMoreMenu(false);
+                          setShowTerminalPrinterModal(true);
+                        }}
+                      >
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+                          <Printer size={18} color="#60a5fa" /> Printers
+                        </span>
+                        {hardwarePrinterSummary.browserFallback ? (
+                          <span style={{ fontSize: 10.5, fontWeight: 700, color: '#f59e0b' }}>Browser Fallback</span>
+                        ) : hardwarePrinterSummary.hasHardware ? (
+                          <span
+                            style={{
+                              width: 8,
+                              height: 8,
+                              borderRadius: '50%',
+                              background: hardwarePrinterSummary.anyDisconnected ? '#f59e0b' : '#10b981'
+                            }}
+                            title={hardwarePrinterSummary.anyDisconnected ? 'Hardware printer disconnected' : 'Hardware printers connected'}
+                          />
+                        ) : null}
+                      </button>
+                    )}
+
                     {offlineQueueCount > 0 && (
                       <button
                         type="button"
@@ -6539,6 +6589,16 @@ export default function POS() {
           onDiscard={(heldId) => discardHeldOrder(heldId)}
           onClearAll={() => clearAllHeldOrders()}
           currency={currency}
+        />
+      )}
+
+      {/* Cashier Device-Local Terminal Printers Modal */}
+      {showTerminalPrinterModal && (
+        <TerminalPrinterModal
+          isOpen={showTerminalPrinterModal}
+          onClose={() => setShowTerminalPrinterModal(false)}
+          restaurant={restaurant}
+          staffName={staffDoc?.name || 'Cashier'}
         />
       )}
 

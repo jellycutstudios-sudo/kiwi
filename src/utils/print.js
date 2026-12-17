@@ -874,6 +874,39 @@ function notifyPrinterReconnectNeeded({ mode, printerConfig, buffer }) {
   }
 }
 
+function emitPrinterStatusChanged(printerConfig = null) {
+  if (typeof window === 'undefined') return;
+  try {
+    window.dispatchEvent(new CustomEvent('kiwi:printer-status-changed', {
+      detail: { printerId: getPrinterCacheKey(printerConfig) }
+    }));
+  } catch {
+    // ignore
+  }
+}
+
+/**
+ * Returns connection status for a printer on this device:
+ * 'connected' | 'saved' | 'disconnected' | 'browser' | 'network'
+ */
+export function getHardwarePrinterStatus(printerConfig) {
+  if (!printerConfig) return 'disconnected';
+  if (printerConfig.mode === 'browser') return 'browser';
+  if (printerConfig.mode === 'network') return printerConfig.ipAddress ? 'network' : 'disconnected';
+  const key = getPrinterCacheKey(printerConfig);
+  if (printerConfig.mode === 'bluetooth') {
+    const entry = bleCacheMap.get(key);
+    if (entry?.device?.gatt?.connected && entry?.characteristic) return 'connected';
+    return getSavedPrinterHardwareInfo(printerConfig) ? 'saved' : 'disconnected';
+  }
+  if (printerConfig.mode === 'serial') {
+    const entry = serialCacheMap.get(key);
+    if (entry?.port?.writable) return 'connected';
+    return getSavedPrinterHardwareInfo(printerConfig) ? 'saved' : 'disconnected';
+  }
+  return 'disconnected';
+}
+
 // Standard thermal printer service UUIDs (Chinese POS, ESC/POS, Star, Epson, Rongta, MPT, Sunmi, ISSC)
 const BLE_PRINTER_SERVICE_UUIDS = [
   '000018f0-0000-1000-8000-00805f9b34fb', // Standard ESC/POS
@@ -931,6 +964,7 @@ async function connectBleDeviceAndCache(device, printerConfig) {
       const entry = bleCacheMap.get(key);
       if (entry && entry.device === device) {
         bleCacheMap.set(key, { device, characteristic: null });
+        emitPrinterStatusChanged(printerConfig);
       }
     });
   }
@@ -960,6 +994,7 @@ async function connectBleDeviceAndCache(device, printerConfig) {
     deviceId: device.id || null,
     deviceName: device.name || null
   });
+  emitPrinterStatusChanged(printerConfig);
   return { device, characteristic: writeChar };
 }
 
@@ -1053,9 +1088,13 @@ export async function pairSerialPrinter(printerConfig = null) {
       port.__dineosDisconnectBound = true;
       port.addEventListener('disconnect', () => {
         const entry = serialCacheMap.get(key);
-        if (entry && entry.port === port) serialCacheMap.delete(key);
+        if (entry && entry.port === port) {
+          serialCacheMap.delete(key);
+          emitPrinterStatusChanged(printerConfig);
+        }
       });
     }
+    emitPrinterStatusChanged(printerConfig);
     toast.success(`Connected to ${printerConfig?.name || 'USB Serial Printer'}!`);
     return port;
   } catch (err) {
@@ -1156,6 +1195,7 @@ async function _sendToBluetoothPrinterImpl(buffer, printerConfig = null, allowIn
   } catch (e) {
     console.warn('[ESC/POS Bluetooth Error]', e);
     bleCacheMap.delete(key);
+    emitPrinterStatusChanged(printerConfig);
     notifyPrinterReconnectNeeded({ mode: 'bluetooth', printerConfig, buffer });
   }
 }
@@ -1244,6 +1284,7 @@ async function _sendToSerialPrinterImpl(buffer, printerConfig = null) {
   } catch (e) {
     console.warn('[ESC/POS Serial Error]', e.message);
     serialCacheMap.delete(key);
+    emitPrinterStatusChanged(printerConfig);
     notifyPrinterReconnectNeeded({ mode: 'serial', printerConfig, buffer });
   } finally {
     try { writer?.releaseLock?.(); } catch {}
@@ -1314,6 +1355,7 @@ export async function autoConnectCashierPrinters(restaurant) {
             try { await port.open({ baudRate }); } catch (e) { if (e?.name !== 'InvalidStateError') throw e; }
           }
           serialCacheMap.set(key, { port });
+          emitPrinterStatusChanged(printer);
           connected.push(printer.id || printer.name);
           continue;
         } catch {}
@@ -1400,6 +1442,7 @@ async function sendToNetworkPrinter(ipAddress, buffer) {
 }
 
 const TERMINAL_RECEIPT_PRINTER_KEY = 'dineos_terminal_receipt_printer_id';
+const TERMINAL_BROWSER_FALLBACK_KEY = 'dineos_terminal_browser_fallback';
 
 export function getTerminalReceiptPrinterId() {
   try {
@@ -1416,6 +1459,28 @@ export function setTerminalReceiptPrinterId(printerId) {
     } else {
       localStorage.setItem(TERMINAL_RECEIPT_PRINTER_KEY, printerId);
     }
+    emitPrinterStatusChanged();
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function getTerminalBrowserFallback() {
+  try {
+    return localStorage.getItem(TERMINAL_BROWSER_FALLBACK_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export function setTerminalBrowserFallback(enabled) {
+  try {
+    if (enabled) {
+      localStorage.setItem(TERMINAL_BROWSER_FALLBACK_KEY, 'true');
+    } else {
+      localStorage.removeItem(TERMINAL_BROWSER_FALLBACK_KEY);
+    }
+    emitPrinterStatusChanged();
   } catch {
     // ignore storage errors
   }
@@ -1466,7 +1531,7 @@ function _sendReceiptToPrinter({ restaurant, order, items, taxInfo, staffName, p
     return;
   }
 
-  if (printer.mode === 'browser') {
+  if (printer.mode === 'browser' || getTerminalBrowserFallback()) {
     printReceiptBrowser({ restaurant, order, items, taxInfo, staffName, paperSize });
   } else {
     const buffer = compileEscPosReceipt({ restaurant, order, items, taxInfo, staffName, printerConfig: printer });
@@ -2495,16 +2560,20 @@ export function printTokenTicket({ token, orderType, customerName, restaurant, i
     return;
   }
 
-  // Detect paper size from first receipt printer config, default to 80mm
+  // Detect paper size from this terminal's pinned (or first) receipt printer config, default to 80mm
   const printers = restaurant?.peripheralConfig?.printers ?? [];
-  const receiptPrinter = printers.find(p => p.type === 'receipt');
+  const terminalPrinterId = getTerminalReceiptPrinterId();
+  const receiptPrinters = printers.filter(p => p.type === 'receipt');
+  const receiptPrinter = (terminalPrinterId && terminalPrinterId !== 'none')
+    ? (receiptPrinters.find(p => p.id === terminalPrinterId) || receiptPrinters[0])
+    : receiptPrinters[0];
   const paperSize = receiptPrinter?.paperSize || '80mm';
   const is58mm = paperSize === '58mm';
   const bodyWidth = is58mm ? '52mm' : '72mm';
   const tokenFontSize = is58mm ? '42px' : '58px';
 
-  // If a hardware ESC/POS receipt printer is configured, send directly via ESC/POS
-  if (receiptPrinter && receiptPrinter.mode && receiptPrinter.mode !== 'browser') {
+  // If a hardware ESC/POS receipt printer is configured (and local browser fallback is off), send directly via ESC/POS
+  if (receiptPrinter && receiptPrinter.mode && receiptPrinter.mode !== 'browser' && !getTerminalBrowserFallback()) {
     const ESC = 27;
     const GS = 29;
     const LF = 10;
