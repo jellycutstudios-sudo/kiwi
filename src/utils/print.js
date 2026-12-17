@@ -1008,38 +1008,72 @@ async function _tryConnectBleSilently(device, printerConfig) {
   try {
     return await connectBleDeviceAndCache(device, printerConfig);
   } catch (firstErr) {
-    if (typeof device.watchAdvertisements !== 'function') {
-      throw firstErr;
+    if (typeof device.watchAdvertisements === 'function') {
+      try {
+        // Chrome often needs a fresh BLE advertisement packet after reload before gatt.connect() succeeds
+        await new Promise((resolve, reject) => {
+          const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+          const timer = setTimeout(() => {
+            try { controller?.abort(); } catch {}
+            reject(firstErr);
+          }, 4000);
+          const onAdv = () => {
+            clearTimeout(timer);
+            try { controller?.abort(); } catch {}
+            resolve();
+          };
+          device.addEventListener('advertisementreceived', onAdv, { once: true });
+          Promise.resolve(
+            device.watchAdvertisements(controller ? { signal: controller.signal } : undefined)
+          ).catch((advErr) => {
+            clearTimeout(timer);
+            reject(advErr || firstErr);
+          });
+        });
+        return await connectBleDeviceAndCache(device, printerConfig);
+      } catch (advWaitErr) {
+        // Fall through to brief backoff retry in case the printer only needed ~500ms to release prior GATT session
+        firstErr = advWaitErr || firstErr;
+      }
     }
-    // Chrome often needs a fresh BLE advertisement packet after reload before gatt.connect() succeeds
-    await new Promise((resolve, reject) => {
-      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-      const timer = setTimeout(() => {
-        try { controller?.abort(); } catch {}
-        reject(firstErr);
-      }, 1800);
-      const onAdv = () => {
-        clearTimeout(timer);
-        try { controller?.abort(); } catch {}
-        resolve();
-      };
-      device.addEventListener('advertisementreceived', onAdv, { once: true });
-      Promise.resolve(
-        device.watchAdvertisements(controller ? { signal: controller.signal } : undefined)
-      ).catch((advErr) => {
-        clearTimeout(timer);
-        reject(advErr || firstErr);
-      });
-    });
+    await new Promise((r) => setTimeout(r, 500));
     return await connectBleDeviceAndCache(device, printerConfig);
   }
 }
 
+// Gracefully release active BLE GATT links before reload/SW update so the printer restarts advertising immediately
+if (typeof window !== 'undefined' && !window.__dineosBleUnloadBound) {
+  window.__dineosBleUnloadBound = true;
+  window.addEventListener('pagehide', () => {
+    bleCacheMap.forEach((entry) => {
+      try {
+        if (entry?.device?.gatt?.connected) {
+          entry.device.gatt.disconnect();
+        }
+      } catch {}
+    });
+  });
+}
+
 // Universal Web Bluetooth Thermal ESC/POS Driver
-export async function pairBluetoothPrinter(printerConfig = null, { quietOnGestureBlock = false } = {}) {
+export async function pairBluetoothPrinter(printerConfig = null, { quietOnGestureBlock = false, trySilentFirst = false } = {}) {
   if (!navigator.bluetooth) {
     toast.error('Web Bluetooth is not supported on this browser. Please use Chrome or Edge.');
     return null;
+  }
+
+  if (trySilentFirst) {
+    const knownDevice = await _resolveAuthorizedBleDevice(printerConfig);
+    if (knownDevice) {
+      try {
+        toast.loading(`Reconnecting ${knownDevice.name || printerConfig?.name || 'Bluetooth Printer'}...`, { id: 'ble-pair' });
+        await _tryConnectBleSilently(knownDevice, printerConfig);
+        toast.success(`Connected to ${knownDevice.name || 'Bluetooth Thermal Printer'}!`, { id: 'ble-pair' });
+        return knownDevice;
+      } catch {
+        // Fall back to interactive Chrome picker below
+      }
+    }
   }
 
   try {
@@ -1299,7 +1333,7 @@ async function _sendToSerialPrinterImpl(buffer, printerConfig = null) {
 
 export async function reconnectAndPrintBuffer({ mode, printerConfig = null, buffer = null }) {
   if (mode === 'bluetooth') {
-    const dev = await pairBluetoothPrinter(printerConfig);
+    const dev = await pairBluetoothPrinter(printerConfig, { trySilentFirst: true });
     if (dev && buffer) {
       await _sendToBluetoothPrinterImpl(buffer, printerConfig, false);
     }

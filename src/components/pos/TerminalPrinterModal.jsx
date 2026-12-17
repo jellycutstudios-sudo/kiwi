@@ -54,11 +54,11 @@ export default function TerminalPrinterModal({
   const printers = restaurant?.peripheralConfig?.printers ?? [];
   const receiptPrinters = printers.filter(p => p.type === 'receipt');
 
-  const handleConnectHardware = async (printer) => {
+  const handleConnectHardware = async (printer, statusKey = 'disconnected') => {
     setConnectingId(printer.id || printer.name);
     try {
       if (printer.mode === 'bluetooth') {
-        await pairBluetoothPrinter(printer);
+        await pairBluetoothPrinter(printer, { trySilentFirst: statusKey !== 'connected' });
       } else if (printer.mode === 'serial') {
         await pairSerialPrinter(printer);
       }
@@ -371,7 +371,7 @@ export default function TerminalPrinterModal({
                           type="button"
                           className="btn btn-primary btn-sm"
                           disabled={isConnecting}
-                          onClick={() => handleConnectHardware(printer)}
+                          onClick={() => handleConnectHardware(printer, statusKey)}
                           style={{ minHeight: 34, padding: '0 11px', fontSize: 12, fontWeight: 700 }}
                         >
                           {isConnecting ? 'Connecting...' : statusKey === 'connected' ? 'Switch / Pair' : 'Connect'}
@@ -389,6 +389,25 @@ export default function TerminalPrinterModal({
                   </div>
                 );
               })
+            )}
+            {printers.some(p => p.mode === 'bluetooth' && getHardwarePrinterStatus(p) !== 'connected') && (
+              <div style={{
+                marginTop: 4,
+                padding: '10px 12px',
+                borderRadius: 10,
+                background: 'rgba(59, 130, 246, 0.08)',
+                border: '1px solid rgba(59, 130, 246, 0.22)',
+                fontSize: 11.5,
+                lineHeight: 1.45,
+                color: 'var(--color-label-secondary)'
+              }}>
+                <strong style={{ color: 'var(--color-label)' }}>Auto-connect after app updates:</strong>{' '}
+                Standard Chrome clears Bluetooth pairing on page reloads. To keep Bluetooth printers connected across updates, open{' '}
+                <code style={{ fontSize: 11, padding: '1px 5px', borderRadius: 4, background: 'var(--surface-2)' }}>
+                  chrome://flags/#enable-web-bluetooth-new-permissions-backend
+                </code>{' '}
+                in Chrome and set it to <strong>Enabled</strong>.
+              </div>
             )}
           </div>
         </div>

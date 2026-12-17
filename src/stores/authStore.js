@@ -640,6 +640,11 @@ export const useAuthStore = create(
           console.error('Failed to clear order cart on sign out', e);
         }
 
+        try {
+          useShiftStore.setState({ activeShift: null });
+          safeStorage.removeItem('dineos_active_shift');
+        } catch {}
+
         if (auth) {
           await firebaseSignOut(auth);
         }

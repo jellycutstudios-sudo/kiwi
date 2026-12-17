@@ -17,7 +17,8 @@ import {
   getHardwarePrinterStatus,
   getTerminalBrowserFallback,
   setTerminalBrowserFallback,
-  getTerminalReceiptPrinterId
+  getTerminalReceiptPrinterId,
+  reconnectAndPrintBuffer
 } from '../utils/print';
 
 describe('Thermal Print Reliability & Reconnect Persistence', () => {
@@ -343,5 +344,45 @@ describe('Thermal Print Reliability & Reconnect Persistence', () => {
     const toggle = screen.getByLabelText(/Temporary Browser Print Fallback/i);
     fireEvent.click(toggle);
     expect(getTerminalBrowserFallback()).toBe(true);
+  });
+
+  it('reconnectAndPrintBuffer silently reconnects authorized BLE device without opening pairing picker', async () => {
+    const written = [];
+    const mockChar = {
+      properties: { writeWithoutResponse: true, write: false },
+      writeValueWithoutResponse: vi.fn(async (chunk) => written.push(chunk))
+    };
+    const mockDevice = {
+      id: 'ble-silent-rec',
+      name: 'Rongta-BLE',
+      addEventListener: vi.fn(),
+      gatt: {
+        connected: false,
+        connect: vi.fn(async () => ({
+          getPrimaryService: vi.fn(async () => ({
+            getCharacteristics: vi.fn(async () => [mockChar])
+          })),
+          getPrimaryServices: vi.fn(async () => [{ getCharacteristics: vi.fn(async () => [mockChar]) }])
+        }))
+      }
+    };
+    const requestDeviceMock = vi.fn();
+    vi.stubGlobal('navigator', {
+      ...navigator,
+      bluetooth: {
+        requestDevice: requestDeviceMock,
+        getDevices: vi.fn(async () => [mockDevice])
+      }
+    });
+
+    const ok = await reconnectAndPrintBuffer({
+      mode: 'bluetooth',
+      printerConfig: { id: 'ble-rec-1', name: 'Rongta-BLE', mode: 'bluetooth' },
+      buffer: new Uint8Array([0x1b, 0x40])
+    });
+
+    expect(ok).toBe(true);
+    expect(requestDeviceMock).not.toHaveBeenCalled();
+    expect(written.length).toBeGreaterThan(0);
   });
 });

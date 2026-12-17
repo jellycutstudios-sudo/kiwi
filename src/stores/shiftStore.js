@@ -287,6 +287,12 @@ export const useShiftStore = create((set, get) => ({
   setShowTillModal: (showTillModal) => set({ showTillModal }),
 
   subscribeActiveShift: (restaurantId, shiftMode, staffId, onReady) => {
+    const cur = get().activeShift;
+    if (cur && restaurantId && cur.restaurantId && cur.restaurantId !== restaurantId) {
+      set({ activeShift: null });
+      saveShiftLocally(null);
+    }
+
     const rest = useAuthStore.getState().restaurant;
     if (rest?.localStorageOnly || rest?.privateSalesMode) {
       if (typeof onReady === 'function') onReady();
@@ -309,7 +315,7 @@ export const useShiftStore = create((set, get) => ({
         .filter(s => isAfterTransactionReset(s, latestRest))
         .sort((a, b) => (getOrderTimestampMs(b.openedAt) || 0) - (getOrderTimestampMs(a.openedAt) || 0));
       if (validShifts.length > 0) {
-        const shiftDoc = validShifts[0];
+        const shiftDoc = { ...validShifts[0], restaurantId: validShifts[0].restaurantId || restaurantId };
         set({ activeShift: shiftDoc });
         saveShiftLocally(shiftDoc);
       } else {
@@ -347,7 +353,7 @@ export const useShiftStore = create((set, get) => ({
         .filter(s => isAfterTransactionReset(s, latestRest))
         .sort((a, b) => (getOrderTimestampMs(b.openedAt) || 0) - (getOrderTimestampMs(a.openedAt) || 0));
       if (validShifts.length > 0) {
-        const docData = validShifts[0];
+        const docData = { ...validShifts[0], restaurantId: validShifts[0].restaurantId || restaurantId };
         set({ activeShift: docData });
         saveShiftLocally(docData);
         return docData;

@@ -573,4 +573,15 @@ describe('orderStore', () => {
     expect(res.zReport.expectedCash).toBe(12500);
     expect(res.zReport.variance).toBe(0);
   });
+
+  it('clears stale activeShift from a previous restaurantId when subscribeActiveShift runs', () => {
+    useShiftStore.setState({
+      activeShift: { id: 'shift-a', restaurantId: 'rest-A', startCash: 500, status: 'open' },
+    });
+
+    const unsub = useShiftStore.getState().subscribeActiveShift('rest-B', 'global', 'staff-1');
+    if (typeof unsub === 'function') unsub();
+
+    expect(useShiftStore.getState().activeShift).toBeNull();
+  });
 });
