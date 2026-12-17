@@ -3,7 +3,8 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuthStore } from '../stores/authStore';
 import { useOrderStore } from '../stores/orderStore';
-import { useShiftStore, getLastKeptFloat } from '../stores/shiftStore';
+import { useShiftStore, getLastKeptFloat, isOnlineAggregatorMethod } from '../stores/shiftStore';
+import { PLATFORM_META, ALL_PLATFORMS, isPlatformRelevantToRestaurant } from '../constants/deliveryPlatforms';
 import { useTokenStore } from '../stores/tokenStore';
 import { useMenuStore } from '../stores/menuStore';
 import { useTableStore } from '../stores/tableStore';
@@ -423,6 +424,8 @@ export default function POS() {
   const {
     items, addItem, removeItem, updateQty, replaceCartItem, clearCart,
     orderType, setOrderType,
+    deliveryChannel, setDeliveryChannel,
+    externalOrderId, setExternalOrderId,
     tableId, tableName, setTable,
     customerName, customerPhone, setCustomer,
     note, setNote,
@@ -455,6 +458,10 @@ export default function POS() {
       clearCart: state.clearCart,
       orderType: state.orderType,
       setOrderType: state.setOrderType,
+      deliveryChannel: state.deliveryChannel || 'own',
+      setDeliveryChannel: state.setDeliveryChannel,
+      externalOrderId: state.externalOrderId || '',
+      setExternalOrderId: state.setExternalOrderId,
       tableId: state.tableId,
       tableName: state.tableName,
       setTable: state.setTable,
@@ -532,6 +539,60 @@ export default function POS() {
   const waiterMenuRef = useRef(null);
   const [showCartMoreMenu, setShowCartMoreMenu] = useState(false);
   const cartMoreMenuRef = useRef(null);
+  const extOrderIdInputRef = useRef(null);
+  const isAggregatorDelivery = orderType === 'delivery' && Boolean(deliveryChannel) && deliveryChannel !== 'own';
+  const activePlatformMeta = isAggregatorDelivery ? PLATFORM_META[deliveryChannel] : null;
+
+  const deliveryChannelOptions = useMemo(() => {
+    const integrations = restaurant?.deliveryIntegrations || {};
+    const hasConfigured = Object.keys(integrations).length > 0;
+    const country = String(restaurant?.country || '').toLowerCase();
+    const isIndiaDefault = country.includes('india') || country === 'in' || String(restaurant?.currency || '').toUpperCase() === 'INR';
+
+    const platformPills = ALL_PLATFORMS
+      .filter(pid => {
+        if (!isPlatformRelevantToRestaurant(pid, restaurant, integrations)) return false;
+        const cfg = integrations[pid];
+        if (cfg?.enabled === true) return true;
+        if (cfg?.enabled === false) return false;
+        // Zero-config India default: show Zomato & Swiggy immediately if not explicitly disabled
+        if (!hasConfigured && isIndiaDefault && (pid === 'zomato' || pid === 'swiggy')) return true;
+        return false;
+      })
+      .map(pid => ({
+        key: pid,
+        label: PLATFORM_META[pid]?.name || pid,
+        color: PLATFORM_META[pid]?.color || '#6366f1',
+        emoji: PLATFORM_META[pid]?.emoji || '🛵'
+      }));
+
+    return [
+      { key: 'own', label: 'Own Rider', color: '#f59e0b', emoji: '🛵' },
+      ...platformPills
+    ];
+  }, [restaurant]);
+
+  const selectDeliveryChannel = useCallback((channelKey) => {
+    if (editingOrderId && (deliveryChannel || 'own') !== channelKey) {
+      toast('Delivery channel is locked on an active ticket', { icon: 'ℹ️', id: 'delivery-channel-locked' });
+      return;
+    }
+    hapticTap('light');
+    if (orderType !== 'delivery') {
+      setOrderType('delivery');
+      setTable(null, null);
+    }
+    setDeliveryChannel(channelKey);
+    if (channelKey !== 'own') {
+      setDeliveryInfoSkipped(true);
+      // Focus optional Order ID only on desktop/PC so tablet virtual keyboards don't pop automatically
+      if (typeof window !== 'undefined' && window.matchMedia?.('(pointer: fine)').matches) {
+        setTimeout(() => extOrderIdInputRef.current?.focus(), 40);
+      }
+    } else {
+      setDeliveryInfoSkipped(false);
+    }
+  }, [editingOrderId, deliveryChannel, orderType, setOrderType, setTable, setDeliveryChannel]);
   const [autoPrintOnPay, setAutoPrintOnPay] = useState(() => {
     try {
       const saved = localStorage.getItem('kiwi_pos_autoprint_receipt');
@@ -1270,12 +1331,13 @@ export default function POS() {
   // Subscribe to active shift in real-time
   useEffect(() => {
     if (restaurant?.id) {
-      const unsub = subscribeActiveShift(restaurant.id, restaurant.shiftMode, staffDoc?.id, () => {
+      const effectiveShiftMode = restaurant?.shiftMode ?? restaurant?.settings?.shiftMode ?? 'global';
+      const unsub = subscribeActiveShift(restaurant.id, effectiveShiftMode, staffDoc?.id, () => {
         setCheckingShift(false);
       });
       return unsub;
     }
-  }, [restaurant?.id, restaurant?.shiftMode, staffDoc?.id, subscribeActiveShift]);
+  }, [restaurant?.id, restaurant?.shiftMode, restaurant?.settings?.shiftMode, staffDoc?.id, subscribeActiveShift]);
 
   const handleOpenShiftSubmit = async () => {
     if (openingShift) return;
@@ -2174,7 +2236,7 @@ export default function POS() {
       setShowTableSel(true);
       return { needsTable: true };
     }
-    if (orderType === 'delivery' && !skipDeliveryCheck && !deliveryInfoSkipped) {
+    if (orderType === 'delivery' && (deliveryChannel || 'own') === 'own' && !skipDeliveryCheck && !deliveryInfoSkipped) {
       const activePhone = customer?.phone || customerPhone;
       const activeAddress = customer?.address || customer?.deliveryAddress;
       if (!activePhone && !activeAddress) {
@@ -2198,6 +2260,9 @@ export default function POS() {
     const snapTableName = effectiveTableName;
     const snapTableId = effectiveTableId;
     const snapOrderType = orderType;
+    const snapDeliveryChannel = deliveryChannel || 'own';
+    const snapExternalOrderId = String(externalOrderId || '').trim();
+    const snapIsAggregator = snapOrderType === 'delivery' && snapDeliveryChannel !== 'own';
     const snapCustomerName = customerName || (customer?.name ?? '');
     const snapNote = note;
     const snapStaffName = staffDoc?.name || 'Waiter';
@@ -2212,7 +2277,8 @@ export default function POS() {
     const giftCardState = shouldPrintCustomerBill ? useGiftCardStore.getState() : null;
     const snapBillOrder = shouldPrintCustomerBill ? {
       id: snapEditingOrderId || 'PRE-BILL',
-      type: snapOrderType,
+      type: snapIsAggregator ? 'online' : snapOrderType,
+      ...(snapIsAggregator ? { source: snapDeliveryChannel, externalOrderId: snapExternalOrderId || null } : {}),
       tableName: snapTableName,
       token: modes.includes('token') ? token : null,
       customerName: snapCustomerName,
@@ -2273,7 +2339,8 @@ export default function POS() {
         restaurant,
         order: {
           id: res.orderId || snapEditingOrderId,
-          type: snapOrderType,
+          type: snapIsAggregator ? 'online' : snapOrderType,
+          ...(snapIsAggregator ? { source: snapDeliveryChannel, externalOrderId: snapExternalOrderId || null } : {}),
           tableName: snapTableName,
           tableId: snapTableId,
           token: modes.includes('token') ? (res.token || token) : null,
@@ -2533,6 +2600,9 @@ export default function POS() {
       const previousOrder = editingOrderId ? (activeOrders || []).find(o => o.id === editingOrderId) : null;
       const kotItems = isEdit ? computeDeltaKotItems(snapItems, previousOrder?.items) : computeDeltaKotItems(snapItems, null);
       const snapOrderType = orderType;
+      const snapDeliveryChannel = deliveryChannel || 'own';
+      const snapExternalOrderId = String(externalOrderId || '').trim();
+      const snapIsAggregator = snapOrderType === 'delivery' && snapDeliveryChannel !== 'own';
       const snapTableName = tableName;
       const snapCustomerName = customerName || (customer?.name ?? '');
       const snapCustomerPhone = customerPhone || (customer?.phone ?? '');
@@ -2574,6 +2644,12 @@ export default function POS() {
         toast.success(modes.includes('token') && (res.token || token) ? `Payment buffered offline (#${res.token || token})! Tickets printing...` : `Payment buffered offline! Tickets printing...`, { id: toastId, duration: 4500 });
       } else if (snapPaymentMethod === 'khata') {
         toast.success(`Added to Khata (${snapCustomerName || snapCustomerPhone || 'Customer'})`, { id: toastId, icon: '📒' });
+      } else if (isOnlineAggregatorMethod(snapPaymentMethod)) {
+        const aggLabel = PLATFORM_META[snapPaymentMethod]?.name || snapPaymentMethod.toUpperCase();
+        toast.success(
+          `${aggLabel}${snapExternalOrderId ? ` #${snapExternalOrderId}` : ''} logged & sent to kitchen!`,
+          { id: toastId, icon: PLATFORM_META[snapPaymentMethod]?.emoji || '🛵' }
+        );
       } else {
         toast.success('Payment completed & order placed!', { id: toastId });
       }
@@ -2607,7 +2683,8 @@ export default function POS() {
 
       const printOrder = {
         id: res.orderId,
-        type: snapOrderType,
+        type: snapIsAggregator ? 'online' : snapOrderType,
+        ...(snapIsAggregator ? { source: snapDeliveryChannel, externalOrderId: snapExternalOrderId || null } : {}),
         tableName: snapTableName,
         token: modes.includes('token') ? (res.token || token) : null,
         isOffline: Boolean(res.isOffline),
@@ -2678,9 +2755,29 @@ export default function POS() {
     }
   };
 
-  // Counter Speed Hotkeys: F2 Cash, F3 UPI QR, F4 Fire KOT, F8 Pre-Bill, F9 Orders
+  // Counter Speed Hotkeys: F2 Cash, F3 UPI QR, F4 Fire KOT, F8 Pre-Bill, F9 Orders, Alt+Z/S Delivery Channel
   useEffect(() => {
     const handleFunctionHotkeys = (e) => {
+      const tag = e.target?.tagName?.toLowerCase();
+      const isTyping = tag === 'input' || tag === 'textarea' || e.target?.isContentEditable;
+      if (e.altKey && !e.ctrlKey && !e.metaKey && !isTyping) {
+        const k = e.key.toLowerCase();
+        if (k === 'z' && deliveryChannelOptions.some(o => o.key === 'zomato')) {
+          e.preventDefault();
+          selectDeliveryChannel('zomato');
+          return;
+        }
+        if (k === 's' && deliveryChannelOptions.some(o => o.key === 'swiggy')) {
+          e.preventDefault();
+          selectDeliveryChannel('swiggy');
+          return;
+        }
+        if (k === 'o' && orderType === 'delivery') {
+          e.preventDefault();
+          selectDeliveryChannel('own');
+          return;
+        }
+      }
       if (!['F2', 'F3', 'F4', 'F8', 'F9'].includes(e.key)) return;
       if (showPayment || showCustomerModal || showVoidModal || activeModifierItem || showSplitBillModal || showTableSel) return;
       e.preventDefault();
@@ -2711,6 +2808,70 @@ export default function POS() {
     window.addEventListener('keydown', handleFunctionHotkeys);
     return () => window.removeEventListener('keydown', handleFunctionHotkeys);
   });
+
+  const renderAggregatorSettleButtons = () => {
+    const pName = activePlatformMeta?.name || deliveryChannel;
+    return (
+      <>
+        <button
+          type="button"
+          id="checkout-btn"
+          className="cart-checkout-btn"
+          onClick={() => handleQuickSettleWithMethod(deliveryChannel, { shouldPrintReceipt: false })}
+          disabled={!items.length}
+          style={{
+            minWidth: 0,
+            height: 58,
+            borderRadius: 0,
+            opacity: items.length ? 1 : 0.4,
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            lineHeight: 1.08,
+            padding: '0 8px',
+            cursor: items.length ? 'pointer' : 'not-allowed',
+            background: activePlatformMeta?.color || 'var(--pay)',
+            color: '#ffffff',
+            border: 'none',
+            touchAction: 'manipulation'
+          }}
+          title={`Log ${pName} order & print KOT only`}
+        >
+          <span style={{ fontSize: 'clamp(11.5px, 2.7vw, 13px)', fontWeight: 800, whiteSpace: 'nowrap' }}>
+            Log {pName}
+          </span>
+          <span style={{ fontSize: 9.5, fontWeight: 700, opacity: 0.9, letterSpacing: '0.03em' }}>
+            {isKitchenActive ? 'KOT ONLY' : 'NO BILL'}
+          </span>
+        </button>
+        <button
+          type="button"
+          id="checkout-print-btn"
+          className="btn btn-secondary"
+          onClick={() => handleQuickSettleWithMethod(deliveryChannel, { shouldPrintReceipt: true })}
+          disabled={!items.length}
+          style={{
+            minWidth: 0,
+            height: 58,
+            borderRadius: 0,
+            opacity: items.length ? 1 : 0.4,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '0 6px',
+            fontSize: 'clamp(11px, 2.5vw, 12.5px)',
+            fontWeight: 750,
+            whiteSpace: 'nowrap',
+            touchAction: 'manipulation'
+          }}
+          title={`Log ${pName} order, print KOT & print customer bill`}
+        >
+          Log + Bill
+        </button>
+      </>
+    );
+  };
 
   const handleOrderTypeChange = (newType) => {
     if (editingOrderId && orderType !== newType) {
@@ -3673,6 +3834,36 @@ export default function POS() {
             </div>
           )}
 
+          {/* 1b. Quick Delivery Source Selector (Own Rider / Zomato / Swiggy) */}
+          {orderType === 'delivery' && deliveryChannelOptions.length > 1 && (
+            <div className="cart-delivery-source-bar" role="radiogroup" aria-label="Delivery Channel">
+              {deliveryChannelOptions.map(opt => {
+                const isSelected = (deliveryChannel || 'own') === opt.key;
+                return (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    role="radio"
+                    aria-checked={isSelected}
+                    id={`delivery-channel-${opt.key}`}
+                    className={`cart-delivery-source-chip ${isSelected ? 'is-active' : ''}`}
+                    style={isSelected ? {
+                      '--channel-color': opt.color,
+                      borderColor: opt.color,
+                      background: `${opt.color}18`,
+                      color: opt.color
+                    } : undefined}
+                    onClick={() => selectDeliveryChannel(opt.key)}
+                    title={opt.key === 'zomato' ? 'Zomato Order (Alt+Z)' : opt.key === 'swiggy' ? 'Swiggy Order (Alt+S)' : 'Direct delivery with own rider (Alt+O)'}
+                  >
+                    <span className="cart-delivery-source-dot" style={{ background: opt.color }} />
+                    <span>{opt.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
           {/* Single-Line Context Row: Table, Server, Customer & More */}
           <div className="cart-unified-header-bar">
             {orderTypes.length === 1 && (
@@ -3799,8 +3990,53 @@ export default function POS() {
               </div>
             )}
 
-            {/* 3. Customer Pill (Dynamic & Inline Editor Toggle — Zero Popup) */}
-            {(customer || customerName || customerPhone) ? (
+            {/* 3. Customer Pill (or Optional Aggregator Order ID pill when Zomato/Swiggy active) */}
+            {isAggregatorDelivery ? (
+              <div
+                className={`cart-unified-chip cart-unified-chip--ext-id ${externalOrderId ? 'is-assigned' : ''}`}
+                style={{ borderColor: activePlatformMeta?.color ? `${activePlatformMeta.color}55` : undefined }}
+                title={`Optional ${activePlatformMeta?.name || 'Aggregator'} Order ID for KOT & reconciliation`}
+              >
+                <span
+                  className="cart-ext-id-prefix"
+                  style={{ color: activePlatformMeta?.color || 'var(--color-accent)' }}
+                >
+                  #
+                </span>
+                <input
+                  ref={extOrderIdInputRef}
+                  id="cart-external-order-id-input"
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={14}
+                  value={externalOrderId}
+                  onChange={(e) => setExternalOrderId(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      e.currentTarget.blur();
+                    }
+                  }}
+                  placeholder={`${activePlatformMeta?.name || 'Order'} ID (optional)`}
+                  aria-label="External Order ID"
+                  className="cart-ext-id-input"
+                />
+                {externalOrderId && (
+                  <button
+                    type="button"
+                    className="cart-unified-clear-btn"
+                    onClick={() => {
+                      hapticTap('light');
+                      setExternalOrderId('');
+                    }}
+                    title="Clear Order ID"
+                    aria-label="Clear Order ID"
+                  >
+                    <X size={13} strokeWidth={2.4} />
+                  </button>
+                )}
+              </div>
+            ) : (customer || customerName || customerPhone) ? (
               <div
                 className={`cart-unified-chip cart-unified-chip--customer is-assigned ${showCustomerModal ? 'is-drawer-open' : ''}`}
                 onClick={() => {
@@ -4134,7 +4370,7 @@ export default function POS() {
           )}
 
           {/* Active Delivery Destination Strip (only shown once an address is attached to avoid duplicate empty prompt) */}
-          {orderType === 'delivery' && (customer?.address || customer?.deliveryAddress) && (
+          {orderType === 'delivery' && !isAggregatorDelivery && (customer?.address || customer?.deliveryAddress) && (
             <div
               className="cart-delivery-destination-bar"
               onClick={() => {
@@ -5776,6 +6012,8 @@ export default function POS() {
                   >
                     <span style={{ fontSize: 13, fontWeight: 800, whiteSpace: 'nowrap' }}>Settle Free</span>
                   </button>
+                ) : isAggregatorDelivery ? (
+                  renderAggregatorSettleButtons()
                 ) : (
                   <>
                     <button
@@ -5932,6 +6170,8 @@ export default function POS() {
                 >
                   <span className="cart-checkout-title" style={{ fontSize: 13.5, fontWeight: 800, whiteSpace: 'nowrap' }}>Settle Free</span>
                 </button>
+              ) : isAggregatorDelivery ? (
+                renderAggregatorSettleButtons()
               ) : (
                 <>
                   <button
@@ -6320,6 +6560,8 @@ export default function POS() {
         const hasCountedInput = closeCountedCash.toString().trim() !== '';
         const countedNum = hasCountedInput ? parseFloat(closeCountedCash) || 0 : null;
         const variance = countedNum !== null ? Math.round((countedNum - expectedCash) * 100) / 100 : null;
+        const isManagerOrAdmin = ['admin', 'owner', 'super_admin', 'manager'].includes(staffDoc?.role || '');
+        const blindCloseActive = Boolean((restaurant?.blindCloseShift ?? restaurant?.settings?.blindCloseShift) && !isManagerOrAdmin);
         const keptInputNum = closeKeptFloat.toString().trim() !== '' ? (parseFloat(closeKeptFloat) || 0) : 0;
         const depositInputNum = closeDepositCash.toString().trim() !== '' ? (parseFloat(closeDepositCash) || 0) : Math.max(0, Math.round(((countedNum || 0) - keptInputNum) * 100) / 100);
         const closeSplitInvalid = countedNum !== null && (keptInputNum < 0 || depositInputNum < 0 || keptInputNum > countedNum + 0.01 || depositInputNum > countedNum + 0.01);
@@ -6464,26 +6706,30 @@ export default function POS() {
                   </div>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <button
-                    type="button"
-                    onClick={handlePrintDaySummary}
-                    className="btn btn-secondary btn-sm"
-                    style={{ height: 38, padding: '0 10px', borderRadius: 10, fontSize: 12, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 5 }}
-                    title="Print combined Business Day sales summary (all shifts)"
-                  >
-                    <Receipt size={14} />
-                    <span>Day Sales</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={printXReport}
-                    className="btn btn-secondary btn-sm"
-                    style={{ height: 38, padding: '0 12px', borderRadius: 10, fontSize: 12.5, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                    title="Print current drawer summary"
-                  >
-                    <Printer size={15} />
-                    <span>Print</span>
-                  </button>
+                  {!blindCloseActive && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={handlePrintDaySummary}
+                        className="btn btn-secondary btn-sm"
+                        style={{ height: 38, padding: '0 10px', borderRadius: 10, fontSize: 12, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                        title="Print combined Business Day sales summary (all shifts)"
+                      >
+                        <Receipt size={14} />
+                        <span>Day Sales</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={printXReport}
+                        className="btn btn-secondary btn-sm"
+                        style={{ height: 38, padding: '0 12px', borderRadius: 10, fontSize: 12.5, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                        title="Print current drawer summary"
+                      >
+                        <Printer size={15} />
+                        <span>Print</span>
+                      </button>
+                    </>
+                  )}
                   <button
                     type="button"
                     onClick={() => setShowTillModal(false)}
@@ -6556,10 +6802,10 @@ export default function POS() {
                         <div>
                           <div className="till-hero-title">
                             <Coins size={14} />
-                            <span>Cash in This Drawer</span>
+                            <span>{blindCloseActive ? 'Blind Closeout Active' : 'Cash in This Drawer'}</span>
                           </div>
                           <div className="till-hero-value">
-                            {formatCurrency(expectedCash, currency)}
+                            {blindCloseActive ? 'Hidden until close' : formatCurrency(expectedCash, currency)}
                           </div>
                         </div>
                       </div>
@@ -6575,7 +6821,7 @@ export default function POS() {
                         <div className="till-stat-item">
                           <span className="till-stat-label">Cash Paid</span>
                           <span className="till-stat-val positive">
-                            +{formatCurrency(activeShift?.cashSalesAmount || 0, currency)}
+                            {blindCloseActive ? '••••' : `+${formatCurrency(activeShift?.cashSalesAmount || 0, currency)}`}
                           </span>
                         </div>
                         {cashInsAmt > 0 && (
@@ -6599,12 +6845,14 @@ export default function POS() {
                     <div className="till-card">
                       <div className="till-card-header">
                         <span>This Shift Sales</span>
-                        <span style={{ fontSize: 11, opacity: 0.8 }}>{totalOrdersCount} {totalOrdersCount === 1 ? 'Order' : 'Orders'} · {formatCurrency(totalSalesAmt, currency)}</span>
+                        <span style={{ fontSize: 11, opacity: 0.8 }}>
+                          {blindCloseActive ? `${totalOrdersCount} ${totalOrdersCount === 1 ? 'Order' : 'Orders'}` : `${totalOrdersCount} ${totalOrdersCount === 1 ? 'Order' : 'Orders'} · ${formatCurrency(totalSalesAmt, currency)}`}
+                        </span>
                       </div>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                         <div className="till-data-row">
                           <span style={{ color: 'var(--color-label-secondary)' }}>Cash · goes in drawer ({activeShift?.cashSalesCount || 0})</span>
-                          <strong style={{ color: 'var(--color-green)' }}>{formatCurrency(activeShift?.cashSalesAmount || 0, currency)}</strong>
+                          <strong style={{ color: 'var(--color-green)' }}>{blindCloseActive ? 'Hidden (Blind Mode)' : formatCurrency(activeShift?.cashSalesAmount || 0, currency)}</strong>
                         </div>
                         <div className="till-data-row">
                           <span style={{ color: 'var(--color-label-secondary)' }}>Card · goes to bank ({activeShift?.cardSalesCount || 0})</span>
@@ -6642,7 +6890,7 @@ export default function POS() {
                       </div>
                     </div>
 
-                    {(dayEndOverview.dayAllShifts?.shiftCount > 1 || (dayEndOverview.dayAllShifts?.count || 0) > totalOrdersCount) && (() => {
+                    {!blindCloseActive && (dayEndOverview.dayAllShifts?.shiftCount > 1 || (dayEndOverview.dayAllShifts?.count || 0) > totalOrdersCount) && (() => {
                       const extraCount = Math.max(0, (dayEndOverview.dayAllShifts?.count || 0) - totalOrdersCount);
                       const extraTotal = Math.max(0, Math.round(((dayEndOverview.dayAllShifts?.total || 0) - totalSalesAmt) * 100) / 100);
                       return (
@@ -6931,24 +7179,36 @@ export default function POS() {
                       )}
 
                       <>
-                          {/* Step 1: Should be in drawer */}
-                          <div style={{
-                            display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                            background: 'var(--color-bg-secondary)', padding: '12px 16px',
-                            borderRadius: 12, border: '1px solid var(--color-separator)'
-                          }}>
-                            <div>
-                              <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--color-label)' }}>
-                                Should be in drawer
+                          {/* Step 1: Should be in drawer (Hidden during Blind Closeout for cashiers) */}
+                          {!blindCloseActive ? (
+                            <div style={{
+                              display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                              background: 'var(--color-bg-secondary)', padding: '12px 16px',
+                              borderRadius: 12, border: '1px solid var(--color-separator)'
+                            }}>
+                              <div>
+                                <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--color-label)' }}>
+                                  Should be in drawer
+                                </div>
+                                <div style={{ fontSize: 11, color: 'var(--color-label-tertiary)', marginTop: 1 }}>
+                                  Opening + Cash Paid + Added − Taken Out
+                                </div>
                               </div>
-                              <div style={{ fontSize: 11, color: 'var(--color-label-tertiary)', marginTop: 1 }}>
-                                Opening + Cash Paid + Added − Taken Out
+                              <div style={{ fontSize: 19, fontWeight: 800, color: 'var(--color-label)' }}>
+                                {formatCurrency(expectedCash, currency)}
                               </div>
                             </div>
-                            <div style={{ fontSize: 19, fontWeight: 800, color: 'var(--color-label)' }}>
-                              {formatCurrency(expectedCash, currency)}
+                          ) : (
+                            <div style={{
+                              display: 'flex', alignItems: 'center', gap: 10,
+                              background: 'var(--color-bg-secondary)', padding: '10px 14px',
+                              borderRadius: 12, border: '1px solid var(--color-separator)',
+                              fontSize: 12, color: 'var(--color-label-secondary)'
+                            }}>
+                              <Lock size={15} style={{ color: 'var(--accent-text, #3b82f6)', flexShrink: 0 }} />
+                              <span><strong style={{ color: 'var(--color-label)' }}>Blind Closeout:</strong> Count the physical cash in your drawer. Over/short variance appears on the printed Z-Report.</span>
                             </div>
-                          </div>
+                          )}
 
                           {/* Step 2: Count cash & instant match */}
                           <div style={{
@@ -6994,8 +7254,8 @@ export default function POS() {
                               }}
                             />
 
-                            {/* Instant 1-line Match Check right under the input */}
-                            {hasCountedInput && (
+                            {/* Instant 1-line Match Check right under the input (hidden in Blind Closeout) */}
+                            {hasCountedInput && !blindCloseActive && (
                               variance === 0 ? (
                                 <div style={{
                                   padding: '8px 12px', borderRadius: 10,

@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
+import { Link } from 'react-router-dom';
 import { useAuthStore } from '../../stores/authStore';
 import { useMenuStore } from '../../stores/menuStore';
 import { doc, updateDoc, setDoc, getDoc, deleteField, collection, query, where, getDocs, limit, onSnapshot, writeBatch, serverTimestamp } from 'firebase/firestore';
@@ -32,7 +33,7 @@ import { useOrderStore } from '../../stores/orderStore';
 import { useTableStore } from '../../stores/tableStore';
 import { useShiftStore } from '../../stores/shiftStore';
 import { useExpenseStore } from '../../stores/expenseStore';
-import { getTodayKey } from '../../utils/timezoneUtils';
+import { getTodayKey, formatCutoffHourLabel } from '../../utils/timezoneUtils';
 import { saveLocalGroqApiKey } from '../../services/groqService';
 import { TERMINAL_PROVIDERS, getTerminalAdapter } from '../../services/terminal';
 import { sendWhatsAppTestMessage } from '../../services/whatsappService';
@@ -4185,48 +4186,159 @@ export default function Settings() {
                 </div>
               </div>
 
-              {/* Cash Management Shift Mode */}
-              <div className="card card-padded">
-                <h3 className="text-title3" style={{marginBottom:'var(--space-2)'}}>Cash Drawer &amp; Shifts</h3>
-                <p className="text-secondary text-footnote" style={{marginBottom:'var(--space-4)'}}>
-                  Choose whether all staff share one till or each cashier closes their own cash float.
-                </p>
-                <div className="form-group">
-                  <label className="form-label">Cash Shift Mode</label>
-                  <select 
-                    className="form-select" 
-                    value={settings.shiftMode || 'global'} 
-                    onChange={e => updateField('shiftMode', e.target.value)}
-                  >
-                    <option value="global">Single Central Till (Shared by all staff on duty)</option>
-                    <option value="staff">Individual Staff Banks (Each cashier opens &amp; settles their own bank)</option>
-                  </select>
-                  <span className="text-secondary text-caption2" style={{ marginTop: '4px', display: 'block' }}>
-                    Determines whether shifts and cash drops are consolidated across the venue or balanced per staff member.
-                  </span>
+              {/* Cash Management Shift Mode & Business Day Reset */}
+              <div className="card card-padded" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-5)' }}>
+                <div>
+                  <h3 className="text-title3" style={{ marginBottom: 'var(--space-1)' }}>Cash Drawer &amp; Shifts</h3>
+                  <p className="text-secondary text-footnote" style={{ margin: 0 }}>
+                    Choose who counts the cash drawer and when your sales day resets.
+                  </p>
                 </div>
 
-                <div className="form-group" style={{ marginTop: 'var(--space-4)' }}>
-                  <label className="form-label">Business Day Cutoff (End-of-Day Hour)</label>
-                  <select
-                    id="settings-business-day-cutoff"
-                    className="form-select"
-                    value={settings.businessDayCutoffHour ?? 4}
-                    onChange={e => updateField('businessDayCutoffHour', Number(e.target.value))}
-                  >
-                    <option value={0}>12:00 AM (Midnight — standard calendar day)</option>
-                    <option value={1}>1:00 AM</option>
-                    <option value={2}>2:00 AM</option>
-                    <option value={3}>3:00 AM</option>
-                    <option value={4}>4:00 AM (Default — closes before 4 AM)</option>
-                    <option value={5}>5:00 AM (Late night — closes at 3–4 AM)</option>
-                    <option value={6}>6:00 AM (Late night — closes at 4–5 AM)</option>
-                    <option value={7}>7:00 AM</option>
-                    <option value={8}>8:00 AM</option>
-                  </select>
-                  <span className="text-secondary text-caption2" style={{ marginTop: '4px', display: 'block' }}>
-                    Orders between midnight and this hour stay grouped in the same evening&apos;s Business Day across Dashboard, Reports, Transactions, and Day Sales summaries.
-                  </span>
+                {/* 1. Who tracks the cash */}
+                <div>
+                  <label className="form-label" style={{ marginBottom: 8, display: 'block' }}>Who Tracks the Cash?</label>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: 10 }}>
+                    {[
+                      {
+                        value: 'global',
+                        title: 'One Shared Drawer',
+                        desc: 'All staff share one main till for the whole shift (best for 1 counter).'
+                      },
+                      {
+                        value: 'staff',
+                        title: 'Separate Drawer per Cashier',
+                        desc: 'Each cashier opens, counts, and settles their own cash float.'
+                      }
+                    ].map(opt => {
+                      const active = (settings.shiftMode || 'global') === opt.value;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => updateField('shiftMode', opt.value)}
+                          style={{
+                            textAlign: 'left',
+                            padding: '12px 14px',
+                            borderRadius: 10,
+                            cursor: 'pointer',
+                            border: `1.5px solid ${active ? 'var(--accent, #2563eb)' : 'var(--border, var(--color-separator))'}`,
+                            background: active ? 'color-mix(in srgb, var(--accent, #2563eb) 10%, transparent)' : 'var(--color-bg-secondary)',
+                            transition: 'all 0.15s ease'
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
+                            <span style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--color-label)' }}>{opt.title}</span>
+                            {active && <Check size={15} color="var(--accent-text, #2563eb)" strokeWidth={2.5} />}
+                          </div>
+                          <div style={{ fontSize: 12, color: 'var(--color-label-secondary)', lineHeight: 1.4 }}>{opt.desc}</div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* 2. Blind Closeout Security Toggle */}
+                <div style={{
+                  display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
+                  padding: '12px 14px', borderRadius: 10,
+                  background: 'var(--color-bg-secondary)', border: '1px solid var(--border, var(--color-separator))'
+                }}>
+                  <div>
+                    <div style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--color-label)' }}>
+                      Blind Closeout (Hide Expected Cash)
+                    </div>
+                    <div style={{ fontSize: 12, color: 'var(--color-label-secondary)', marginTop: 2 }}>
+                      Cashiers count physical cash without seeing expected drawer total first. Managers still see full variance.
+                    </div>
+                  </div>
+                  <ToggleSwitch
+                    checked={Boolean(settings.blindCloseShift)}
+                    onChange={val => updateField('blindCloseShift', val)}
+                    ariaLabel="Blind Closeout (Hide Expected Cash)"
+                  />
+                </div>
+
+                {/* 3. When Does Your Business Day Reset */}
+                <div style={{ borderTop: '1px solid var(--color-separator)', paddingTop: 'var(--space-4)' }}>
+                  <label className="form-label" style={{ marginBottom: 4, display: 'block' }}>
+                    When Does Your Business Day Reset?
+                  </label>
+                  <p className="text-secondary text-caption2" style={{ margin: '0 0 10px' }}>
+                    Pick a time after closing so late-night orders after midnight stay in the same evening&apos;s sales.
+                  </p>
+
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginBottom: 10 }}>
+                    {[
+                      { hour: 0, label: 'Midnight (12 AM)' },
+                      { hour: 3, label: '3:00 AM' },
+                      { hour: 4, label: '4:00 AM (Default)' }
+                    ].map(preset => {
+                      const currentHour = settings.businessDayCutoffHour ?? 4;
+                      const isSelected = currentHour === preset.hour;
+                      return (
+                        <button
+                          key={preset.hour}
+                          type="button"
+                          onClick={() => updateField('businessDayCutoffHour', preset.hour)}
+                          style={{
+                            padding: '6px 12px',
+                            borderRadius: 8,
+                            fontSize: 12,
+                            fontWeight: isSelected ? 700 : 600,
+                            cursor: 'pointer',
+                            border: `1px solid ${isSelected ? 'var(--accent, #2563eb)' : 'var(--border, var(--color-separator))'}`,
+                            background: isSelected ? 'color-mix(in srgb, var(--accent, #2563eb) 12%, transparent)' : 'var(--color-bg-secondary)',
+                            color: isSelected ? 'var(--accent-text, #2563eb)' : 'var(--color-label-secondary)'
+                          }}
+                        >
+                          {preset.label}
+                        </button>
+                      );
+                    })}
+
+                    <select
+                      id="settings-business-day-cutoff"
+                      className="form-select"
+                      style={{ width: 'auto', minWidth: 190, height: 34, fontSize: 12.5 }}
+                      value={settings.businessDayCutoffHour ?? 4}
+                      onChange={e => updateField('businessDayCutoffHour', Number(e.target.value))}
+                    >
+                      <option value={0}>12:00 AM (Standard calendar day)</option>
+                      <option value={1}>1:00 AM</option>
+                      <option value={2}>2:00 AM</option>
+                      <option value={3}>3:00 AM</option>
+                      <option value={4}>4:00 AM (Default)</option>
+                      <option value={5}>5:00 AM (Late night)</option>
+                      <option value={6}>6:00 AM (Late night)</option>
+                      <option value={7}>7:00 AM</option>
+                      <option value={8}>8:00 AM</option>
+                    </select>
+                  </div>
+
+                  {/* Live Plain-English Preview */}
+                  {(() => {
+                    const cutoff = settings.businessDayCutoffHour ?? 4;
+                    const cutoffLabel = formatCutoffHourLabel(cutoff);
+                    const exampleHour = cutoff > 1 ? `${cutoff - 1}:30 AM` : '12:30 AM';
+                    return (
+                      <div style={{
+                        padding: '9px 12px',
+                        borderRadius: 8,
+                        background: 'var(--color-bg-secondary)',
+                        border: '1px solid var(--border, var(--color-separator))',
+                        fontSize: 12,
+                        color: 'var(--color-label-secondary)',
+                        lineHeight: 1.45
+                      }}>
+                        {cutoff === 0 ? (
+                          <>Orders split strictly at <strong style={{ color: 'var(--color-label)' }}>12:00 AM Midnight</strong> across Dashboard, Reports, and Transactions.</>
+                        ) : (
+                          <>Example: An order at <strong style={{ color: 'var(--color-label)' }}>{exampleHour}</strong> counts toward <strong style={{ color: 'var(--color-label)' }}>yesterday&apos;s evening sales</strong>. Your new day starts at <strong style={{ color: 'var(--color-label)' }}>{cutoffLabel}</strong>.</>
+                        )}
+                      </div>
+                    );
+                  })()}
                 </div>
               </div>
 
@@ -4766,228 +4878,23 @@ export default function Settings() {
                 </div>
               )}
 
-              {/* Delivery Integrations */}
+              {/* Delivery Aggregators Redirect Card (Managed in Delivery Hub) */}
               <div className="card card-padded">
-                <h3 className="text-title3" style={{marginBottom:'var(--space-2)'}}>Delivery Integrations</h3>
-                <p className="text-secondary text-footnote" style={{marginBottom:'var(--space-4)'}}>
-                  Directly connect Zomato, Swiggy, Uber Eats, and Deliveroo. (Partner approval required on developer portals).
-                </p>
-
-                {/* Auto Accept Settings */}
-                <div style={{
-                  marginBottom: 'var(--space-6)',
-                  padding: 'var(--space-4)',
-                  background: 'var(--color-bg-secondary)',
-                  borderRadius: 'var(--radius-md)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 'var(--space-2)'
-                }}>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', cursor: 'pointer' }}>
-                    <input
-                      type="checkbox"
-                      id="delivery-auto-accept"
-                      checked={settings.deliverySettings?.autoAccept ?? false}
-                      onChange={e => updateField('deliverySettings.autoAccept', e.target.checked)}
-                    />
-                    <span style={{ fontWeight: 'var(--weight-semibold)', fontSize: 'var(--text-subhead)' }}>Auto-Accept Delivery Orders</span>
-                  </label>
-                  <p className="text-secondary text-caption1" style={{ marginLeft: 'var(--space-6)' }}>
-                    Automatically accept incoming platform orders and push them directly to the KDS/Kitchen. Turn off to manually review first.
-                  </p>
-                </div>
-
-                {/* Platforms List */}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
-                  {[
-                    {
-                      id: 'talabat',
-                      name: 'Talabat',
-                      region: 'Qatar & GCC',
-                                            fields: [
-                        { key: 'apiKey', label: 'Talabat Partner API Key', placeholder: 'talabat_api_key_...' },
-                        { key: 'restaurantId', label: 'Talabat Restaurant / Chain ID', placeholder: 'talabat_branch_id_...' },
-                        { key: 'storeId', label: 'Store Code (Optional)', placeholder: 'e.g. DOH-001' }
-                      ]
-                    },
-                    {
-                      id: 'snoonu',
-                      name: 'Snoonu',
-                      region: 'Qatar',
-                                            fields: [
-                        { key: 'apiKey', label: 'Snoonu Merchant API Token', placeholder: 'snoonu_token_...' },
-                        { key: 'merchantId', label: 'Merchant ID', placeholder: 'snoonu_merchant_id_...' },
-                        { key: 'branchId', label: 'Branch ID', placeholder: 'snoonu_branch_id_...' }
-                      ]
-                    },
-                    {
-                      id: 'rafeeq',
-                      name: 'Rafeeq',
-                      region: 'Qatar',
-                                            fields: [
-                        { key: 'apiKey', label: 'Rafeeq Partner API Token', placeholder: 'rafeeq_api_key_...' },
-                        { key: 'vendorId', label: 'Vendor / Branch ID', placeholder: 'rafeeq_vendor_id_...' }
-                      ]
-                    },
-                    {
-                      id: 'jahez',
-                      name: 'Jahez',
-                      region: 'Qatar & GCC',
-                                            fields: [
-                        { key: 'apiKey', label: 'Jahez API Key', placeholder: 'jahez_key_...' },
-                        { key: 'branchId', label: 'Branch Code', placeholder: 'jahez_branch_code_...' }
-                      ]
-                    },
-                    {
-                      id: 'deliveroo',
-                      name: 'Deliveroo',
-                      region: 'UAE, Qatar & Global',
-                                            fields: [
-                        { key: 'apiKey', label: 'API Key', placeholder: 'deliveroo_api_key_...' },
-                        { key: 'restaurantId', label: 'Restaurant ID', placeholder: 'deliveroo_restaurant_id_...' }
-                      ]
-                    },
-                    {
-                      id: 'ubereats',
-                      name: 'Uber Eats',
-                      region: 'Global',
-                                            fields: [
-                        { key: 'clientId', label: 'Client ID', placeholder: 'client_id_...' },
-                        { key: 'clientSecret', label: 'Client Secret', placeholder: 'client_secret_...', type: 'password' },
-                        { key: 'storeId', label: 'Store ID', placeholder: 'store_id_...' }
-                      ]
-                    },
-                    {
-                      id: 'zomato',
-                      name: 'Zomato',
-                      region: 'India & UAE',
-                                            fields: [
-                        { key: 'apiKey', label: 'API Key', placeholder: 'zomato_api_key_...' },
-                        { key: 'restaurantId', label: 'Restaurant ID', placeholder: 'zomato_restaurant_id_...' }
-                      ]
-                    },
-                    {
-                      id: 'swiggy',
-                      name: 'Swiggy',
-                      region: 'India',
-                                            fields: [
-                        { key: 'apiKey', label: 'API Key', placeholder: 'swiggy_api_key_...' },
-                        { key: 'restaurantId', label: 'Restaurant ID', placeholder: 'swiggy_restaurant_id_...' }
-                      ]
-                    }
-                  ].map(platform => {
-                    const config = settings.deliveryIntegrations?.[platform.id] ?? {};
-                    const enabled = config.enabled ?? false;
-                    const projectId = import.meta.env.VITE_FIREBASE_PROJECT_ID || 'your-firebase-project';
-                    const webhookUrl = `https://us-central1-${projectId}.cloudfunctions.net/handleDeliveryWebhook?platform=${platform.id}&restaurantId=${restaurant?.id}`;
-
-                    return (
-                      <div key={platform.id} style={{
-                        border: '1px solid var(--color-separator-opaque)',
-                        borderRadius: 'var(--radius-lg)',
-                        overflow: 'hidden'
-                      }}>
-                        {/* Header */}
-                        <div style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          padding: 'var(--space-4)',
-                          background: enabled ? 'var(--color-bg-secondary)' : 'transparent',
-                          borderBottom: enabled ? '1px solid var(--color-separator-opaque)' : 'none'
-                        }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)' }}>
-                            <span style={{ fontSize: '1.5rem' }}>{platform.emoji}</span>
-                            <div>
-                              <span style={{ fontWeight: 'var(--weight-semibold)' }}>{platform.name}</span>
-                              {platform.region && (
-                                <span style={{
-                                  marginLeft: 'var(--space-2)',
-                                  fontSize: '10px',
-                                  fontWeight: 'var(--weight-medium)',
-                                  padding: '1px 6px',
-                                  borderRadius: 'var(--radius-sm)',
-                                  background: 'var(--color-bg)',
-                                  border: '1px solid var(--color-separator-opaque)',
-                                  color: 'var(--color-label-secondary)'
-                                }}>
-                                  {platform.region}
-                                </span>
-                              )}
-                              <span style={{
-                                marginLeft: 'var(--space-2)',
-                                fontSize: 'var(--text-caption2)',
-                                color: enabled ? 'var(--color-success)' : 'var(--color-label-tertiary)',
-                                background: enabled ? 'rgba(52, 199, 89, 0.1)' : 'rgba(142, 142, 147, 0.1)',
-                                padding: '1px 6px',
-                                borderRadius: 'var(--radius-sm)'
-                              }}>
-                                {enabled ? 'Active' : 'Inactive'}
-                              </span>
-                            </div>
-                          </div>
-                          <label style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', cursor: 'pointer' }}>
-                            <input
-                              type="checkbox"
-                              id={`enable-${platform.id}`}
-                              checked={enabled}
-                              onChange={e => updateField(`deliveryIntegrations.${platform.id}.enabled`, e.target.checked)}
-                            />
-                            <span style={{ fontSize: 'var(--text-caption1)' }}>Enable</span>
-                          </label>
-                        </div>
-
-                        {/* Form fields */}
-                        {enabled && (
-                          <div style={{ padding: 'var(--space-4)', display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
-                            {platform.fields.map(field => (
-                              <div className="form-group" key={field.key}>
-                                <label className="form-label">{field.label}</label>
-                                <input
-                                  id={`${platform.id}-${field.key}`}
-                                  className="form-input"
-                                  type={field.type || 'text'}
-                                  placeholder={field.placeholder}
-                                  value={config[field.key] ?? ''}
-                                  onChange={e => updateField(`deliveryIntegrations.${platform.id}.${field.key}`, e.target.value)}
-                                />
-                              </div>
-                            ))}
-
-                            {/* Webhook Info */}
-                            <div style={{ marginTop: 'var(--space-2)' }}>
-                              <label className="form-label" style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-1)' }}>
-                                Webhook URL
-                              </label>
-                              <div style={{ display: 'flex', gap: 'var(--space-2)', alignItems: 'center' }}>
-                                <input
-                                  id={`${platform.id}-webhook`}
-                                  className="form-input"
-                                  readOnly
-                                  value={webhookUrl}
-                                  style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--text-caption2)', background: 'var(--color-bg-secondary)' }}
-                                />
-                                <button
-                                  type="button"
-                                  className="btn btn-secondary"
-                                  style={{ padding: 'var(--space-2)' }}
-                                  onClick={() => {
-                                    navigator.clipboard.writeText(webhookUrl);
-                                    toast.success(`${platform.name} Webhook URL copied!`);
-                                  }}
-                                >
-                                  <Copy size={14} />
-                                </button>
-                              </div>
-                              <p className="text-secondary text-caption2" style={{ marginTop: 'var(--space-1)' }}>
-                                Provide this URL in the {platform.name} Developer Portal to receive real-time order updates.
-                              </p>
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 'var(--space-3)' }}>
+                  <div>
+                    <h3 className="text-title3" style={{ marginBottom: 'var(--space-1)' }}>Delivery Aggregators (Zomato, Swiggy &amp; Partners)</h3>
+                    <p className="text-secondary text-footnote" style={{ margin: 0 }}>
+                      Enable zero-API POS Quick-Tag buttons, configure commissions, or connect BYO UrbanPiper inside Delivery Hub.
+                    </p>
+                  </div>
+                  <Link
+                    to="/admin/delivery"
+                    className="btn btn-primary"
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 6, textDecoration: 'none' }}
+                  >
+                    <span>Open Delivery Hub</span>
+                    <ArrowRight size={15} />
+                  </Link>
                 </div>
               </div>
             </>

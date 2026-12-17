@@ -48,14 +48,21 @@ const saveLastKeptFloat = (restaurantId, amount) => {
 
 let _openingShiftPromise = null;
 
+const ONLINE_AGGREGATOR_METHODS = new Set([
+  'zomato', 'swiggy', 'ubereats', 'talabat', 'snoonu', 'rafeeq', 'jahez', 'deliveroo', 'aggregator', 'online'
+]);
+
+export const isOnlineAggregatorMethod = (method) =>
+  ONLINE_AGGREGATOR_METHODS.has(String(method || '').toLowerCase());
+
 /**
- * Build Firestore increment payload for a sale (+1) or void/refund (-1) on a shift doc.
+ * Classify a sale's payment amounts into Cash, Card, UPI, and Online Aggregator buckets.
+ * Aggregators never increment physical cash drawer expectedCash.
  */
-export function buildShiftSaleIncrement(saleData, multiplier = 1) {
-  const sign = multiplier < 0 ? -1 : 1;
+function classifySaleBuckets(saleData) {
   const { total = 0, method = 'cash', splitPayments = [] } = saleData || {};
   const numTotal = Math.round((Number(total) || 0) * 100) / 100;
-  if (numTotal <= 0 || method === 'unpaid' || method === 'khata') return null;
+  if (numTotal <= 0 || method === 'unpaid' || method === 'khata' || method === 'complimentary') return null;
 
   let cashAmt = 0;
   let cashCount = 0;
@@ -63,59 +70,86 @@ export function buildShiftSaleIncrement(saleData, multiplier = 1) {
   let cardCount = 0;
   let upiAmt = 0;
   let upiCount = 0;
+  let onlineAmt = 0;
+  let onlineCount = 0;
 
-  if (method === 'cash') {
-    cashAmt = numTotal;
-    cashCount = 1;
-  } else if (method === 'card' || method === 'terminal') {
-    cardAmt = numTotal;
-    cardCount = 1;
-  } else if (method === 'upi') {
-    upiAmt = numTotal;
-    upiCount = 1;
-  } else if (method === 'split' && Array.isArray(splitPayments)) {
+  const addLeg = (m, amt) => {
+    const normalized = String(m || 'cash').toLowerCase();
+    if (normalized === 'cash') {
+      cashAmt += amt;
+      cashCount += 1;
+    } else if (normalized === 'card' || normalized === 'terminal') {
+      cardAmt += amt;
+      cardCount += 1;
+    } else if (normalized === 'upi') {
+      upiAmt += amt;
+      upiCount += 1;
+    } else if (isOnlineAggregatorMethod(normalized)) {
+      onlineAmt += amt;
+      onlineCount += 1;
+    }
+  };
+
+  if (method === 'split' && Array.isArray(splitPayments)) {
     splitPayments.forEach(p => {
-      const m = p.method ?? 'cash';
       const amt = Math.round((Number(p.amount) || 0) * 100) / 100;
-      if (amt <= 0) return;
-      if (m === 'cash') {
-        cashAmt += amt;
-        cashCount += 1;
-      } else if (m === 'card' || m === 'terminal') {
-        cardAmt += amt;
-        cardCount += 1;
-      } else if (m === 'upi') {
-        upiAmt += amt;
-        upiCount += 1;
-      }
+      if (amt > 0) addLeg(p.method ?? 'cash', amt);
     });
   } else {
-    return null;
+    addLeg(method, numTotal);
   }
+
+  if (cashCount === 0 && cardCount === 0 && upiCount === 0 && onlineCount === 0) return null;
 
   const roundedCash = Math.round(cashAmt * 100) / 100;
   const roundedCard = Math.round(cardAmt * 100) / 100;
   const roundedUpi = Math.round(upiAmt * 100) / 100;
+  const roundedOnline = Math.round(onlineAmt * 100) / 100;
   const effectiveTotal = method === 'split'
-    ? Math.round((roundedCash + roundedCard + roundedUpi) * 100) / 100
+    ? Math.round((roundedCash + roundedCard + roundedUpi + roundedOnline) * 100) / 100
     : numTotal;
+
   if (effectiveTotal <= 0) return null;
+  return {
+    cashAmt: roundedCash,
+    cashCount,
+    cardAmt: roundedCard,
+    cardCount,
+    upiAmt: roundedUpi,
+    upiCount,
+    onlineAmt: roundedOnline,
+    onlineCount,
+    effectiveTotal,
+  };
+}
+
+/**
+ * Build Firestore increment payload for a sale (+1) or void/refund (-1) on a shift doc.
+ */
+export function buildShiftSaleIncrement(saleData, multiplier = 1) {
+  const sign = multiplier < 0 ? -1 : 1;
+  const buckets = classifySaleBuckets(saleData);
+  if (!buckets) return null;
 
   const shiftUpdate = {
-    totalSalesAmount: increment(sign * effectiveTotal),
+    totalSalesAmount: increment(sign * buckets.effectiveTotal),
   };
-  if (cashCount > 0) {
-    shiftUpdate.cashSalesCount = increment(sign * cashCount);
-    shiftUpdate.cashSalesAmount = increment(sign * roundedCash);
-    shiftUpdate.expectedCash = increment(sign * roundedCash);
+  if (buckets.cashCount > 0) {
+    shiftUpdate.cashSalesCount = increment(sign * buckets.cashCount);
+    shiftUpdate.cashSalesAmount = increment(sign * buckets.cashAmt);
+    shiftUpdate.expectedCash = increment(sign * buckets.cashAmt);
   }
-  if (cardCount > 0) {
-    shiftUpdate.cardSalesCount = increment(sign * cardCount);
-    shiftUpdate.cardSalesAmount = increment(sign * roundedCard);
+  if (buckets.cardCount > 0) {
+    shiftUpdate.cardSalesCount = increment(sign * buckets.cardCount);
+    shiftUpdate.cardSalesAmount = increment(sign * buckets.cardAmt);
   }
-  if (upiCount > 0) {
-    shiftUpdate.upiSalesCount = increment(sign * upiCount);
-    shiftUpdate.upiSalesAmount = increment(sign * roundedUpi);
+  if (buckets.upiCount > 0) {
+    shiftUpdate.upiSalesCount = increment(sign * buckets.upiCount);
+    shiftUpdate.upiSalesAmount = increment(sign * buckets.upiAmt);
+  }
+  if (buckets.onlineCount > 0) {
+    shiftUpdate.onlineSalesCount = increment(sign * buckets.onlineCount);
+    shiftUpdate.onlineSalesAmount = increment(sign * buckets.onlineAmt);
   }
   return shiftUpdate;
 }
@@ -214,8 +248,9 @@ export const useShiftStore = create((set, get) => ({
       if (isOnline && restaurantId) {
         try {
           await useAuthStore.getState().ensureAnonymousAuth();
+          const effectiveShiftMode = rest?.shiftMode ?? rest?.settings?.shiftMode ?? 'global';
           const constraints = [where('status', '==', 'open')];
-          if (rest?.shiftMode === 'staff' && staffId) {
+          if (effectiveShiftMode === 'staff' && staffId) {
             constraints.push(where('openedById', '==', staffId));
           }
           const existingSnap = await getDocs(query(
@@ -403,62 +438,22 @@ export const useShiftStore = create((set, get) => ({
     const currentShift = get().activeShift;
     if (!currentShift) return;
 
-    const { total = 0, method = 'cash', splitPayments = [] } = saleData;
-    const numTotal = Math.round((Number(total) || 0) * 100) / 100;
-    if (numTotal <= 0 || method === 'unpaid' || method === 'khata' || method === 'complimentary') return;
-
-    let deltaCashAmt = 0;
-    let deltaCashCount = 0;
-    let deltaCardAmt = 0;
-    let deltaCardCount = 0;
-    let deltaUpiAmt = 0;
-    let deltaUpiCount = 0;
-
-    if (method === 'cash') {
-      deltaCashAmt = numTotal;
-      deltaCashCount = 1;
-    } else if (method === 'card' || method === 'terminal') {
-      deltaCardAmt = numTotal;
-      deltaCardCount = 1;
-    } else if (method === 'upi') {
-      deltaUpiAmt = numTotal;
-      deltaUpiCount = 1;
-    } else if (method === 'split' && Array.isArray(splitPayments)) {
-      splitPayments.forEach(p => {
-        const m = p.method ?? 'cash';
-        const amt = Math.round((Number(p.amount) || 0) * 100) / 100;
-        if (amt <= 0) return;
-        if (m === 'cash') {
-          deltaCashAmt += amt;
-          deltaCashCount += 1;
-        } else if (m === 'card' || m === 'terminal') {
-          deltaCardAmt += amt;
-          deltaCardCount += 1;
-        } else if (m === 'upi') {
-          deltaUpiAmt += amt;
-          deltaUpiCount += 1;
-        }
-      });
-    } else {
-      return;
-    }
-
-    const effectiveTotal = method === 'split'
-      ? Math.round((deltaCashAmt + deltaCardAmt + deltaUpiAmt) * 100) / 100
-      : numTotal;
-    if (effectiveTotal <= 0) return;
+    const buckets = classifySaleBuckets(saleData);
+    if (!buckets) return;
 
     const currentExpected = currentShift.expectedCash ?? currentShift.startCash ?? 0;
     const updatedShift = {
       ...currentShift,
-      totalSalesAmount: Math.round(((Number(currentShift.totalSalesAmount) || 0) + effectiveTotal) * 100) / 100,
-      cashSalesCount: (Number(currentShift.cashSalesCount) || 0) + deltaCashCount,
-      cashSalesAmount: Math.round(((Number(currentShift.cashSalesAmount) || 0) + deltaCashAmt) * 100) / 100,
-      expectedCash: Math.round((currentExpected + deltaCashAmt) * 100) / 100,
-      cardSalesCount: (Number(currentShift.cardSalesCount) || 0) + deltaCardCount,
-      cardSalesAmount: Math.round(((Number(currentShift.cardSalesAmount) || 0) + deltaCardAmt) * 100) / 100,
-      upiSalesCount: (Number(currentShift.upiSalesCount) || 0) + deltaUpiCount,
-      upiSalesAmount: Math.round(((Number(currentShift.upiSalesAmount) || 0) + deltaUpiAmt) * 100) / 100,
+      totalSalesAmount: Math.round(((Number(currentShift.totalSalesAmount) || 0) + buckets.effectiveTotal) * 100) / 100,
+      cashSalesCount: (Number(currentShift.cashSalesCount) || 0) + buckets.cashCount,
+      cashSalesAmount: Math.round(((Number(currentShift.cashSalesAmount) || 0) + buckets.cashAmt) * 100) / 100,
+      expectedCash: Math.round((currentExpected + buckets.cashAmt) * 100) / 100,
+      cardSalesCount: (Number(currentShift.cardSalesCount) || 0) + buckets.cardCount,
+      cardSalesAmount: Math.round(((Number(currentShift.cardSalesAmount) || 0) + buckets.cardAmt) * 100) / 100,
+      upiSalesCount: (Number(currentShift.upiSalesCount) || 0) + buckets.upiCount,
+      upiSalesAmount: Math.round(((Number(currentShift.upiSalesAmount) || 0) + buckets.upiAmt) * 100) / 100,
+      onlineSalesCount: (Number(currentShift.onlineSalesCount) || 0) + buckets.onlineCount,
+      onlineSalesAmount: Math.round(((Number(currentShift.onlineSalesAmount) || 0) + buckets.onlineAmt) * 100) / 100,
     };
 
     set({ activeShift: updatedShift });

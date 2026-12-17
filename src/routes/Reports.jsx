@@ -21,7 +21,7 @@ import { formatCurrency } from '../utils/formatCurrency';
 import { convertRecipeAmount } from '../utils/inventoryUnits';
 import { printDaySummaryReport, printTextReport } from '../utils/print';
 import { downloadTallyXML, downloadGstr1CSV } from '../utils/tallyExport';
-import { BarChart3, TrendingUp, ShoppingCart, CreditCard, Download, Users, Award, Activity, PieChart, X, HeartHandshake, Receipt, FileText, FileSpreadsheet, FileCode, Bot, WalletCards, Printer, Lightbulb } from 'lucide-react';
+import { BarChart3, TrendingUp, ShoppingCart, CreditCard, Download, Users, Award, Activity, PieChart, X, HeartHandshake, Receipt, FileText, FileSpreadsheet, FileCode, Bot, WalletCards, Printer, Lightbulb, ChevronDown } from 'lucide-react';
 import InfoTooltip from '../components/shared/InfoTooltip';
 import AiBusinessAdvisorModal from '../components/analytics/AiBusinessAdvisorModal';
 import toast from 'react-hot-toast';
@@ -38,18 +38,20 @@ import {
 
 export default function Reports() {
   const { restaurant } = useAuthStore();
-  const { hasMode, isRetail, isBillOnly } = useBusinessConfig();
+  const { hasMode } = useBusinessConfig();
   const [period, setPeriod] = useState('today');
-  const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'menu' | 'staff' | 'tips' | 'till_shifts' | 'void_audits'
+  const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'menu' | 'staff' | 'till_shifts'
+  const [shiftsSubTab, setShiftsSubTab] = useState('shifts'); // 'shifts' | 'voids'
+  const [showExportMenu, setShowExportMenu] = useState(false);
   const [showAiAdvisor, setShowAiAdvisor] = useState(false);
   const [allOrders, setAllOrders] = useState([]);
   const [compareMode, setCompareMode] = useState('yesterday'); // 'yesterday' | 'last_week_day' | 'week_vs_week' | 'custom'
-  const [showAllBills, setShowAllBills] = useState(false);
   const businessDayCutoffHour = restaurant?.businessDayCutoffHour ?? restaurant?.settings?.businessDayCutoffHour ?? 4;
   const sandboxEnabled = useSandboxStore(s => s.enabled);
   const sandboxOrdersByRest = useSandboxStore(s => s.ordersByRestaurant);
   const [customFrom, setCustomFrom] = useState(() => getBusinessDayRange(businessDayCutoffHour, 0).dateKey);
   const [customTo, setCustomTo] = useState(() => getBusinessDayRange(businessDayCutoffHour, 0).dateKey);
+  const [customMode, setCustomMode] = useState('day'); // 'day' | 'range'
   const [customDayA, setCustomDayA] = useState(() => getBusinessDayRange(businessDayCutoffHour, 0).dateKey);
   const [customDayB, setCustomDayB] = useState(() => getBusinessDayRange(businessDayCutoffHour, -1).dateKey);
   const { categories } = useMenuStore();
@@ -103,8 +105,9 @@ export default function Reports() {
     const yesterdayRange = getBusinessDayRange(businessDayCutoffHour, -1);
 
     if (period === 'custom') {
-      const fromKey = customFrom <= customTo ? customFrom : customTo;
-      const toKey = customFrom <= customTo ? customTo : customFrom;
+      const effectiveTo = customMode === 'day' ? customFrom : customTo;
+      const fromKey = customFrom <= effectiveTo ? customFrom : effectiveTo;
+      const toKey = customFrom <= effectiveTo ? effectiveTo : customFrom;
       const fromRange = getBusinessDayRangeForKey(fromKey, businessDayCutoffHour) || todayRange;
       const toRange = getBusinessDayRangeForKey(toKey, businessDayCutoffHour) || todayRange;
       const isSingleDay = fromKey === toKey;
@@ -138,21 +141,23 @@ export default function Reports() {
       isSingleDay: false,
       label: 'Last 30 Days',
     };
-  }, [period, customFrom, customTo, businessDayCutoffHour]);
+  }, [period, customMode, customFrom, customTo, businessDayCutoffHour]);
 
   // Helper to trigger loading states when dependencies change
   useEffect(() => {
     const id = setTimeout(() => setLoading(true), 0);
     return () => clearTimeout(id);
-  }, [restaurant?.id, period, customFrom, customTo]);
+  }, [restaurant?.id, period, customMode, customFrom, customTo]);
 
   useEffect(() => {
     const id = setTimeout(() => {
-      if (activeTab === 'till_shifts') setLoadingShifts(true);
-      if (activeTab === 'void_audits') setLoadingVoids(true);
+      if (activeTab === 'till_shifts') {
+        if (shiftsSubTab === 'shifts') setLoadingShifts(true);
+        if (shiftsSubTab === 'voids') setLoadingVoids(true);
+      }
     }, 0);
     return () => clearTimeout(id);
-  }, [restaurant?.id, activeTab]);
+  }, [restaurant?.id, activeTab, shiftsSubTab]);
 
   // 1. Fetch orders with enough lookback for business-day shifts, custom ranges, 2-day & weekly comparisons
   useEffect(() => {
@@ -259,9 +264,10 @@ export default function Reports() {
     return unsub;
   }, [restaurant?.id, activeTab]);
 
-  // 5. Fetch void logs
+  // 5. Fetch void logs when viewing Void Log inside Shifts tab
   useEffect(() => {
-    if (!restaurant?.id || activeTab !== 'void_audits') return;
+    if (!restaurant?.id || activeTab !== 'till_shifts') return;
+    if (hasMode('till_shift') && shiftsSubTab !== 'voids') return;
     const q = query(
       collection(db, 'restaurants', restaurant.id, 'void_logs'),
       orderBy('timestamp', 'desc'),
@@ -272,7 +278,7 @@ export default function Reports() {
       setLoadingVoids(false);
     }, () => setLoadingVoids(false));
     return unsub;
-  }, [restaurant?.id, activeTab]);
+  }, [restaurant?.id, activeTab, shiftsSubTab, hasMode]);
 
   const staffMap = useMemo(() => {
     return staff.reduce((acc, s) => {
@@ -627,7 +633,7 @@ export default function Reports() {
     return { hourlyData: activeHours, maxHourlyCount: maxCount, peakHour, slowHour };
   }, [data, businessDayCutoffHour]);
 
-  const { hourlyData, maxHourlyCount, peakHour, slowHour } = heatmapInfo;
+  const { peakHour } = heatmapInfo;
 
   // Menu Aggregators (Best Sellers)
   const bestSellers = useMemo(() => {
@@ -684,15 +690,16 @@ export default function Reports() {
       .map(item => ({ name: item.name, emoji: item.emoji ?? '🍽️', price: item.price }));
   }, [menuItems, bestSellers]);
 
-  // Staff Leaderboard Aggregator
+  // Staff Leaderboard Aggregator (includes Tips earned per staff member)
   const staffLeaderboard = useMemo(() => {
     const staffStats = {};
     data.forEach(order => {
       const sId = order.staffId ?? 'unknown';
       if (!staffStats[sId]) {
-        staffStats[sId] = { id: sId, name: staffMap[sId] || (sId === 'unknown' ? 'Self-ordered' : 'Staff ' + sId.slice(-4)), role: '', revenue: 0, count: 0 };
+        staffStats[sId] = { id: sId, name: staffMap[sId] || (sId === 'unknown' ? 'Self-ordered' : 'Staff ' + sId.slice(-4)), role: '', revenue: 0, count: 0, tips: 0 };
       }
       staffStats[sId].revenue += order.total ?? 0;
+      staffStats[sId].tips += Number(order.tipAmount) || 0;
       staffStats[sId].count++;
     });
     Object.keys(staffStats).forEach(id => {
@@ -731,7 +738,7 @@ export default function Reports() {
     return { tipsOrders, totalTips, avgTip, tipRate, tipLeaderboard };
   }, [data, staff, staffMap, totalOrders]);
 
-  const { tipsOrders, totalTips, avgTip, tipRate, tipLeaderboard } = tipInfo;
+  const { totalTips, tipRate, tipLeaderboard } = tipInfo;
 
   // PDF / Document Export Handler
   const handleExportPDF = () => {
@@ -958,9 +965,7 @@ export default function Reports() {
               { key: 'overview', label: 'Overview', enabled: true },
               { key: 'menu', label: 'Menu', enabled: true },
               { key: 'staff', label: 'Staff', enabled: true },
-              { key: 'tips', label: 'Tips', enabled: !isRetail && !isBillOnly },
-              { key: 'till_shifts', label: 'Shifts', enabled: hasMode('till_shift') },
-              { key: 'void_audits', label: 'Voids', enabled: hasMode('audit_shield') }
+              { key: 'till_shifts', label: 'Shifts', enabled: hasMode('till_shift') || hasMode('audit_shield') }
             ].filter(t => t.enabled).map(t => {
               const active = activeTab === t.key;
               return (
@@ -1005,121 +1010,218 @@ export default function Reports() {
 
           <div className="reports-toolbar-divider" />
 
-          <div className="reports-actions-group">
+          <div className="reports-actions-group" style={{ position: 'relative' }}>
             <button
               type="button"
               className="reports-advisor-btn"
               onClick={() => setShowAiAdvisor(true)}
               title="Analyze business with AI Advisor"
               aria-label="AI Advisor"
-              style={{ padding: '0 10px', height: 32 }}
+              style={{ padding: '0 10px', height: 32, gap: 5 }}
             >
               <Bot size={14} />
+              <span style={{ fontSize: 12, fontWeight: 600 }}>AI</span>
             </button>
-            <button
-              type="button"
-              className="reports-action-btn"
-              onClick={handlePrintDaySummary}
-              title="Print thermal End-of-Day sales summary"
-              style={{ height: 32, padding: '0 9px' }}
-            >
-              <Printer size={13} />
-              <span>Day Print</span>
-            </button>
-            <button
-              type="button"
-              className="reports-action-btn"
-              onClick={handleExportPDF}
-              title="Export reports as PDF"
-              style={{ height: 32, padding: '0 9px' }}
-            >
-              <Download size={13} />
-              <span>PDF</span>
-            </button>
-            <button
-              type="button"
-              className="reports-action-btn"
-              onClick={handleExportCSV}
-              title="Export reports as CSV spreadsheet"
-              style={{ height: 32, padding: '0 9px' }}
-            >
-              <FileSpreadsheet size={13} />
-              <span>CSV</span>
-            </button>
-            {hasMode('tax_reconcile') && (
-              <>
-                <button
-                  type="button"
-                  className="reports-action-btn"
-                  onClick={handleExportTally}
-                  title="Export Sales Invoices to Tally ERP 9 / TallyPrime XML"
-                  style={{ height: 32, padding: '0 9px' }}
-                >
-                  <FileCode size={13} />
-                  <span>Tally</span>
-                </button>
-                <button
-                  type="button"
-                  id="reports-export-gstr1-btn"
-                  className="reports-action-btn"
-                  onClick={handleExportGstr1}
-                  title="Export CA-ready GSTR-1 Slab, B2B/B2CS & SAC Summary"
-                  style={{ height: 32, padding: '0 9px' }}
-                >
-                  <FileSpreadsheet size={13} />
-                  <span>GSTR-1</span>
-                </button>
-              </>
-            )}
+            <div style={{ position: 'relative' }}>
+              <button
+                type="button"
+                className="reports-action-btn"
+                onClick={() => setShowExportMenu(v => !v)}
+                aria-expanded={showExportMenu}
+                aria-haspopup="menu"
+                style={{ height: 32, padding: '0 10px' }}
+              >
+                <Download size={13} />
+                <span>Export</span>
+                <ChevronDown size={13} />
+              </button>
+              {showExportMenu && (
+                <>
+                  <div
+                    onClick={() => setShowExportMenu(false)}
+                    style={{ position: 'fixed', inset: 0, zIndex: 49 }}
+                  />
+                  <div
+                    role="menu"
+                    className="reports-export-dropdown"
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="reports-export-item"
+                      onClick={() => { setShowExportMenu(false); handlePrintDaySummary(); }}
+                    >
+                      <Printer size={14} />
+                      <span>Day Sales Receipt</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="reports-export-item"
+                      onClick={() => { setShowExportMenu(false); handleExportPDF(); }}
+                    >
+                      <FileText size={14} />
+                      <span>PDF Report</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="reports-export-item"
+                      onClick={() => { setShowExportMenu(false); handleExportCSV(); }}
+                    >
+                      <FileSpreadsheet size={14} />
+                      <span>CSV Spreadsheet</span>
+                    </button>
+                    {hasMode('tax_reconcile') && (
+                      <>
+                        <div style={{ height: 1, background: 'var(--color-separator)', margin: '4px 0' }} />
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="reports-export-item"
+                          onClick={() => { setShowExportMenu(false); handleExportTally(); }}
+                        >
+                          <FileCode size={14} />
+                          <span>Tally XML</span>
+                        </button>
+                        <button
+                          type="button"
+                          id="reports-export-gstr1-btn"
+                          role="menuitem"
+                          className="reports-export-item"
+                          onClick={() => { setShowExportMenu(false); handleExportGstr1(); }}
+                        >
+                          <FileSpreadsheet size={14} />
+                          <span>GSTR-1 Summary</span>
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
           </div>
         </div>
       </div>
 
-      {period === 'custom' && (
-        <div className="card reports-custom-range-bar">
-          <div className="reports-custom-range-inputs">
-            <label className="reports-custom-date-field">
-              <span>From</span>
-              <input
-                type="date"
-                className="form-input"
-                value={customFrom}
-                onChange={e => {
-                  const val = e.target.value;
-                  if (!val) return;
-                  setCustomFrom(val);
-                  if (val > customTo) setCustomTo(val);
+      {period === 'custom' && (() => {
+        const shiftDateKey = (dateKey, deltaDays) => {
+          const [y, m, d] = String(dateKey || '').split('-').map(Number);
+          if (!y || !m || !d) return dateKey;
+          const dt = new Date(y, m - 1, d + deltaDays);
+          return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+        };
+        const dayCount = Math.max(1, Math.round((activeDateRange.endMs - activeDateRange.startMs + 1) / 86400000));
+        return (
+          <div className="card reports-custom-range-bar">
+            <div className="reports-custom-mode-switch" role="tablist" aria-label="Custom date mode">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={customMode === 'day'}
+                className={`reports-custom-mode-btn ${customMode === 'day' ? 'active' : ''}`}
+                onClick={() => {
+                  setCustomMode('day');
+                  setCustomTo(customFrom);
                 }}
-              />
-            </label>
-            <label className="reports-custom-date-field">
-              <span>To</span>
-              <input
-                type="date"
-                className="form-input"
-                value={customTo}
-                min={customFrom}
-                onChange={e => {
-                  const val = e.target.value;
-                  if (!val) return;
-                  setCustomTo(val);
+              >
+                Single Day
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={customMode === 'range'}
+                className={`reports-custom-mode-btn ${customMode === 'range' ? 'active' : ''}`}
+                onClick={() => {
+                  setCustomMode('range');
+                  if (customTo < customFrom) setCustomTo(customFrom);
                 }}
-              />
-            </label>
+              >
+                From – To
+              </button>
+            </div>
+
+            {customMode === 'day' ? (
+              <div className="reports-custom-day-controls">
+                <button
+                  type="button"
+                  className="btn btn-secondary reports-day-step-btn"
+                  onClick={() => {
+                    const prev = shiftDateKey(customFrom, -1);
+                    setCustomFrom(prev);
+                    setCustomTo(prev);
+                  }}
+                  title="Previous day"
+                  aria-label="Previous day"
+                >
+                  ‹
+                </button>
+                <label className="reports-custom-date-field">
+                  <span>Day</span>
+                  <input
+                    type="date"
+                    className="form-input"
+                    value={customFrom}
+                    onChange={e => {
+                      const val = e.target.value;
+                      if (!val) return;
+                      setCustomFrom(val);
+                      setCustomTo(val);
+                    }}
+                  />
+                </label>
+                <button
+                  type="button"
+                  className="btn btn-secondary reports-day-step-btn"
+                  onClick={() => {
+                    const next = shiftDateKey(customFrom, 1);
+                    setCustomFrom(next);
+                    setCustomTo(next);
+                  }}
+                  title="Next day"
+                  aria-label="Next day"
+                >
+                  ›
+                </button>
+              </div>
+            ) : (
+              <div className="reports-custom-range-inputs">
+                <label className="reports-custom-date-field">
+                  <span>From</span>
+                  <input
+                    type="date"
+                    className="form-input"
+                    value={customFrom}
+                    onChange={e => {
+                      const val = e.target.value;
+                      if (!val) return;
+                      setCustomFrom(val);
+                      if (val > customTo) setCustomTo(val);
+                    }}
+                  />
+                </label>
+                <label className="reports-custom-date-field">
+                  <span>To</span>
+                  <input
+                    type="date"
+                    className="form-input"
+                    value={customTo}
+                    min={customFrom}
+                    onChange={e => {
+                      const val = e.target.value;
+                      if (!val) return;
+                      setCustomTo(val);
+                    }}
+                  />
+                </label>
+                <span className="reports-custom-days-pill">
+                  {dayCount} {dayCount === 1 ? 'day' : 'days'}
+                </span>
+              </div>
+            )}
           </div>
-          {customFrom !== customTo && (
-            <button
-              type="button"
-              className="btn btn-secondary"
-              style={{ fontSize: 11.5, padding: '4px 10px', height: 30 }}
-              onClick={() => setCustomTo(customFrom)}
-              title="Set To date equal to From date for a single-day report"
-            >
-              1 Day
-            </button>
-          )}
-        </div>
-      )}
+        );
+      })()}
 
       {/* TAB CONTENTS WITH SMOOTH CROSSFADE */}
       <div key={activeTab} className="reports-tab-pane">
@@ -1131,7 +1233,15 @@ export default function Reports() {
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
                 <div>
                   <h3 className="text-title3" style={{ margin: 0 }}>
-                    {period === 'today' ? "Today's Summary" : period === 'yesterday' ? "Yesterday's Summary" : period === 'week' ? "This Week's Summary" : "This Month's Summary"}
+                    {period === 'today'
+                      ? "Today's Summary"
+                      : period === 'yesterday'
+                        ? "Yesterday's Summary"
+                        : period === 'week'
+                          ? "This Week's Summary"
+                          : period === 'custom'
+                            ? `Summary · ${activeDateRange.label}`
+                            : "This Month's Summary"}
                   </h3>
                   <span style={{ fontSize: 12, color: 'var(--color-label-secondary)' }}>
                     Comparing {comparisonInfo.labelA} vs {comparisonInfo.labelB}
@@ -1271,17 +1381,6 @@ export default function Reports() {
                           : 'Add Recipes or Direct Cost in Menu Editor'}
                       </div>
                     </div>
-
-                    <div style={{ padding: 'var(--space-3)', background: 'var(--color-bg)', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-separator)' }}>
-                      <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--color-label-secondary)', textTransform: 'uppercase' }}>Busiest Hour</span>
-                      <div className="text-title2" style={{ fontWeight: 800, marginTop: 6 }}>
-                        {peakHour && peakHour.count > 0 ? `${peakHour.label}` : 'No orders yet'}
-                      </div>
-                      <div style={{ fontSize: 11.5, color: 'var(--color-label-secondary)', marginTop: 4 }}>
-                        {peakHour && peakHour.count > 0 ? `${peakHour.count} orders · ` : ''}
-                        Cancelled: {leakageStats.voidCount}
-                      </div>
-                    </div>
                   </div>
                 );
               })()}
@@ -1365,7 +1464,7 @@ export default function Reports() {
                   {Object.entries(byPayment).map(([method, amt]) => (
                     <div key={method} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 0', borderBottom: '1px solid var(--color-separator)' }}>
                       <span style={{ textTransform: 'capitalize', fontSize: 'var(--text-subhead)', fontWeight: 'var(--weight-medium)' }}>
-                        {method === 'cash' ? '💵 Cash' : method === 'card' ? '💳 Card' : method === 'terminal' ? '📟 Terminal' : method === 'upi' ? '📱 UPI' : method === 'split' ? '🔄 Split' : method}
+                        {method === 'cash' ? '💵 Cash' : method === 'card' ? '💳 Card' : method === 'terminal' ? '📟 Terminal' : method === 'upi' ? '📱 UPI' : method === 'split' ? '🔄 Split' : method === 'zomato' ? '🍕 Zomato' : method === 'swiggy' ? '🟠 Swiggy' : method === 'ubereats' ? '🚗 Uber Eats' : method}
                       </span>
                       <span style={{ fontWeight: 'var(--weight-bold)', color: 'var(--color-label)' }}>{formatCurrency(amt, currency)}</span>
                     </div>
@@ -1400,79 +1499,30 @@ export default function Reports() {
               </div>
             </div>
 
-            {/* Section 3: Recent Bills (5 rows by default, expandable) */}
-            <div className="card">
-              <div className="card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <span className="card-title">Recent Bills</span>
-                  <span className="badge badge-gray">{data.length}</span>
-                </div>
-                {data.length > 5 && (
-                  <button
-                    type="button"
-                    onClick={() => setShowAllBills(v => !v)}
-                    style={{ background: 'none', border: 'none', color: 'var(--color-accent)', fontSize: 12.5, fontWeight: 700, cursor: 'pointer' }}
-                  >
-                    {showAllBills ? 'Show less' : `View all (${Math.min(data.length, 50)})`}
-                  </button>
-                )}
-              </div>
-              <div style={{ overflowX: 'auto' }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                  <thead>
-                    <tr style={{ borderBottom: '1px solid var(--color-separator)' }}>
-                      {['Time', 'Type', 'Customer/Table', 'Items', 'Payment', 'Total'].map(h => (
-                        <th key={h} style={{ padding: 'var(--space-3) var(--space-4)', textAlign: 'left', fontSize: 'var(--text-caption1)', fontWeight: 'var(--weight-semibold)', color: 'var(--color-label-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{h}</th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.slice(0, showAllBills ? 50 : 5).map(o => (
-                      <tr key={o.id} style={{ borderBottom: '1px solid var(--color-separator)' }}>
-                        <td style={{ padding: 'var(--space-3) var(--space-4)', fontSize: 'var(--text-caption1)', color: 'var(--color-label-secondary)', whiteSpace: 'nowrap' }}>
-                          {getOrderTimestampMs(o) ? new Date(getOrderTimestampMs(o)).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—'}
-                        </td>
-                        <td style={{ padding: 'var(--space-3) var(--space-4)' }}>
-                          <span className={`badge ${o.type === 'online' ? 'badge-purple' : o.type === 'dine-in' ? 'badge-blue' : 'badge-orange'}`}>{o.type}</span>
-                        </td>
-                        <td style={{ padding: 'var(--space-3) var(--space-4)', fontSize: 'var(--text-footnote)' }}>
-                          {o.customerName || o.tableName || (o.token ? `#${o.token}` : '—')}
-                        </td>
-                        <td style={{ padding: 'var(--space-3) var(--space-4)', fontSize: 'var(--text-footnote)', color: 'var(--color-label-secondary)' }}>
-                          {(o.items ?? []).length}
-                        </td>
-                        <td style={{ padding: 'var(--space-3) var(--space-4)' }}>
-                          <span className="badge badge-gray" style={{ textTransform: 'uppercase' }}>{o.paymentMethod}</span>
-                        </td>
-                        <td style={{ padding: 'var(--space-3) var(--space-4)', fontWeight: 'var(--weight-semibold)' }}>
-                          {formatCurrency(o.total ?? 0, o.currency ?? currency)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                {data.length === 0 && !loading && (
-                  <div style={{ padding: 'var(--space-8)', textAlign: 'center', color: 'var(--color-label-tertiary)' }}>
-                    No completed orders for this period
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Section 4: Restaurant Growth Insights */}
+            {/* Section 3: Restaurant Growth Insights (High-Signal Actionable Cards) */}
             <div className="card card-padded" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                 <h3 className="text-title3" style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
                   <Lightbulb size={17} color="var(--color-orange)" />
-                  Growth & Profit Opportunities
+                  Growth &amp; Profit Opportunities
                 </h3>
-                <span style={{ fontSize: 11.5, color: 'var(--color-label-tertiary)', fontWeight: 600 }}>
-                  Based on {activeDateRange.label}
-                </span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                  {peakHour && peakHour.count > 0 && (
+                    <span style={{ fontSize: 11.5, color: 'var(--color-label-secondary)', fontWeight: 600 }}>
+                      Busiest Hour: <strong style={{ color: 'var(--color-label)' }}>{peakHour.label}</strong> ({peakHour.count})
+                    </span>
+                  )}
+                  <Link
+                    to="/admin/transactions"
+                    style={{ fontSize: 12, fontWeight: 700, color: 'var(--color-accent)', textDecoration: 'none' }}
+                  >
+                    View {data.length} Bills →
+                  </Link>
+                </div>
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 'var(--space-3)' }}>
                 <div style={{ padding: 'var(--space-3)', background: 'var(--color-bg)', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-separator)' }}>
-                  <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--color-accent)', textTransform: 'uppercase' }}>Upsell & Combo Potential</div>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--color-accent)', textTransform: 'uppercase' }}>Upsell &amp; Combo Potential</div>
                   <div style={{ fontSize: 16, fontWeight: 800, marginTop: 4 }}>{growthInsights.singleItemPct}% single-item orders</div>
                   <p style={{ fontSize: 12, color: 'var(--color-label-secondary)', margin: '4px 0 0' }}>
                     {growthInsights.singleItemPct >= 40
@@ -1494,20 +1544,8 @@ export default function Reports() {
                 </div>
 
                 <div style={{ padding: 'var(--space-3)', background: 'var(--color-bg)', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-separator)' }}>
-                  <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--color-purple)', textTransform: 'uppercase' }}>Peak & Off-Peak Staffing</div>
-                  <div style={{ fontSize: 15, fontWeight: 800, marginTop: 4 }}>
-                    {peakHour && peakHour.count > 0 ? `Peak: ${peakHour.label}` : 'No peak data yet'}
-                  </div>
-                  <p style={{ fontSize: 12, color: 'var(--color-label-secondary)', margin: '4px 0 0' }}>
-                    {slowHour
-                      ? `Slowest hour: ${slowHour.label} (${slowHour.count} orders) — ideal for happy-hour promos.`
-                      : 'Run a wider date range to spot quiet hours for promos.'}
-                  </p>
-                </div>
-
-                <div style={{ padding: 'var(--space-3)', background: 'var(--color-bg)', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-separator)' }}>
                   <div style={{ fontSize: 11, fontWeight: 700, color: growthInsights.leakagePct > 5 ? 'var(--color-red)' : 'var(--color-orange)', textTransform: 'uppercase' }}>
-                    Discounts & Voids Watch
+                    Discounts &amp; Voids Watch
                   </div>
                   <div style={{ fontSize: 16, fontWeight: 800, marginTop: 4 }}>
                     {formatCurrency(growthInsights.totalLeakage, currency)} ({growthInsights.leakagePct}%)
@@ -1586,79 +1624,52 @@ export default function Reports() {
               </div>
             </div>
 
-            {/* Side panel: Slow movers + Heatmap */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
-
-              {/* Hourly heatmap */}
-              <div className="card card-padded">
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-3)', flexWrap: 'wrap', gap: 6 }}>
-                  <h3 className="text-title3" style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 6 }}>
-                    🕒 Hourly Peak Times
-                  </h3>
-                  {peakHour && peakHour.count > 0 && (
-                    <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--color-accent)' }}>
-                      Peak: {peakHour.label}{slowHour ? ` · Slow: ${slowHour.label}` : ''}
+            {/* Slow Movers */}
+            <div className="card card-padded" style={{ alignSelf: 'start' }}>
+              <h3 className="text-title3" style={{ marginBottom: 'var(--space-2)', display: 'flex', alignItems: 'center', gap: 6, color: 'var(--color-red)' }}>
+                ❄️ Slow Movers (0 Sales)
+              </h3>
+              <p style={{ fontSize: 11.5, color: 'var(--color-label-secondary)', marginBottom: 'var(--space-3)' }}>
+                Items currently in the menu with zero sales in the selected period.
+              </p>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)', maxHeight: 360, overflowY: 'auto' }}>
+                {slowMovers.map((item, idx) => (
+                  <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '6px 0', borderBottom: '1px solid var(--color-separator)' }}>
+                    <span style={{ fontSize: 'var(--text-subhead)', fontWeight: 'var(--weight-medium)' }}>
+                      <span style={{ marginRight: 6 }}>{item.emoji}</span>
+                      {item.name}
                     </span>
-                  )}
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
-                  {hourlyData.map(h => (
-                    <div key={h.hour} style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
-                      <span style={{ width: 55, fontSize: 10, color: 'var(--color-label-secondary)', fontWeight: 600 }}>{h.label}</span>
-                      <div style={{ flex: 1, height: 12, background: 'var(--color-bg-secondary)', borderRadius: 'var(--radius-full)', overflow: 'hidden' }}>
-                        <div
-                          style={{
-                            width: `${(h.count / maxHourlyCount) * 100}%`,
-                            height: '100%',
-                            background: 'linear-gradient(90deg, var(--color-accent) 0%, var(--color-indigo) 100%)',
-                            borderRadius: 'var(--radius-full)'
-                          }}
-                        />
-                      </div>
-                      <span style={{ fontSize: 11, fontWeight: 'var(--weight-bold)', minWidth: 20, textAlign: 'right' }}>{h.count}</span>
-                    </div>
-                  ))}
-                </div>
+                    <span style={{ fontSize: 'var(--text-footnote)', color: 'var(--color-label-secondary)' }}>
+                      {formatCurrency(item.price, currency)}
+                    </span>
+                  </div>
+                ))}
+                {slowMovers.length === 0 && (
+                  <div style={{ textAlign: 'center', color: 'var(--color-label-tertiary)', fontSize: 'var(--text-footnote)', padding: 'var(--space-4)' }}>
+                    Awesome! Every menu item has been sold.
+                  </div>
+                )}
               </div>
-
-              {/* Slow Movers */}
-              <div className="card card-padded">
-                <h3 className="text-title3" style={{ marginBottom: 'var(--space-2)', display: 'flex', alignItems: 'center', gap: 6, color: 'var(--color-red)' }}>
-                  ❄️ Slow Movers (0 Sales)
-                </h3>
-                <p style={{ fontSize: 11, color: 'var(--color-label-secondary)', marginBottom: 'var(--space-3)' }}>
-                  Items currently in the menu with zero sales in the selected period.
-                </p>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)', maxHeight: 200, overflowY: 'auto' }}>
-                  {slowMovers.map((item, idx) => (
-                    <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '6px 0', borderBottom: '1px solid var(--color-separator)' }}>
-                      <span style={{ fontSize: 'var(--text-subhead)', fontWeight: 'var(--weight-medium)' }}>
-                        <span style={{ marginRight: 6 }}>{item.emoji}</span>
-                        {item.name}
-                      </span>
-                      <span style={{ fontSize: 'var(--text-footnote)', color: 'var(--color-label-secondary)' }}>
-                        {formatCurrency(item.price, currency)}
-                      </span>
-                    </div>
-                  ))}
-                  {slowMovers.length === 0 && (
-                    <div style={{ textAlign: 'center', color: 'var(--color-label-tertiary)', fontSize: 'var(--text-footnote)', padding: 'var(--space-4)' }}>
-                      Awesome! Every menu item has been sold.
-                    </div>
-                  )}
-                </div>
-              </div>
-
             </div>
           </div>
         )}
 
-        {/* TAB 3: STAFF LEADERBOARD */}
+        {/* TAB 3: STAFF PERFORMANCE & TIPS */}
         {activeTab === 'staff' && (
           <div className="card card-padded">
-            <h3 className="text-title3" style={{ marginBottom: 'var(--space-4)', display: 'flex', alignItems: 'center', gap: 6 }}>
-              <Award size={18} color="var(--color-accent)" /> Staff Performance Leaderboard
-            </h3>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, marginBottom: 'var(--space-4)' }}>
+              <h3 className="text-title3" style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 6 }}>
+                <Award size={18} color="var(--color-accent)" /> Staff Performance &amp; Tips
+              </h3>
+              {totalTips > 0 && (
+                <span style={{
+                  fontSize: 12, fontWeight: 700, padding: '4px 10px', borderRadius: 6,
+                  background: 'rgba(245, 158, 11, 0.12)', color: 'var(--color-orange)'
+                }}>
+                  Total Tips: {formatCurrency(totalTips, currency)} ({tipRate.toFixed(0)}% of orders)
+                </span>
+              )}
+            </div>
             <div style={{ overflowX: 'auto' }}>
               <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                 <thead>
@@ -1666,7 +1677,8 @@ export default function Reports() {
                     <th style={{ padding: 'var(--space-3) var(--space-4)', fontSize: 'var(--text-caption1)', color: 'var(--color-label-secondary)', textTransform: 'uppercase', textAlign: 'left' }}>Rank</th>
                     <th style={{ padding: 'var(--space-3) var(--space-4)', fontSize: 'var(--text-caption1)', color: 'var(--color-label-secondary)', textTransform: 'uppercase', textAlign: 'left' }}>Staff Member</th>
                     <th style={{ padding: 'var(--space-3) var(--space-4)', fontSize: 'var(--text-caption1)', color: 'var(--color-label-secondary)', textTransform: 'uppercase', textAlign: 'left' }}>Role</th>
-                    <th style={{ padding: 'var(--space-3) var(--space-4)', fontSize: 'var(--text-caption1)', color: 'var(--color-label-secondary)', textTransform: 'uppercase', textAlign: 'center' }}>Orders Taken</th>
+                    <th style={{ padding: 'var(--space-3) var(--space-4)', fontSize: 'var(--text-caption1)', color: 'var(--color-label-secondary)', textTransform: 'uppercase', textAlign: 'center' }}>Orders</th>
+                    <th style={{ padding: 'var(--space-3) var(--space-4)', fontSize: 'var(--text-caption1)', color: 'var(--color-label-secondary)', textTransform: 'uppercase', textAlign: 'right' }}>Tips</th>
                     <th style={{ padding: 'var(--space-3) var(--space-4)', fontSize: 'var(--text-caption1)', color: 'var(--color-label-secondary)', textTransform: 'uppercase', textAlign: 'right' }}>Total Sales</th>
                   </tr>
                 </thead>
@@ -1696,6 +1708,9 @@ export default function Reports() {
                       <td style={{ padding: 'var(--space-3) var(--space-4)', textAlign: 'center', fontWeight: 'var(--weight-semibold)' }}>
                         {staffMember.count}
                       </td>
+                      <td style={{ padding: 'var(--space-3) var(--space-4)', textAlign: 'right', fontWeight: 'var(--weight-semibold)', color: staffMember.tips > 0 ? 'var(--color-orange)' : 'var(--color-label-tertiary)' }}>
+                        {staffMember.tips > 0 ? formatCurrency(staffMember.tips, currency) : '—'}
+                      </td>
                       <td style={{ padding: 'var(--space-3) var(--space-4)', textAlign: 'right', fontWeight: 'var(--weight-bold)', color: 'var(--color-green)' }}>
                         {formatCurrency(staffMember.revenue, currency)}
                       </td>
@@ -1703,7 +1718,7 @@ export default function Reports() {
                   ))}
                   {staffLeaderboard.length === 0 && (
                     <tr>
-                      <td colSpan="5" style={{ textAlign: 'center', padding: 'var(--space-8)', color: 'var(--color-label-tertiary)' }}>
+                      <td colSpan="6" style={{ textAlign: 'center', padding: 'var(--space-8)', color: 'var(--color-label-tertiary)' }}>
                         No staff sales recorded
                       </td>
                     </tr>
@@ -1714,8 +1729,9 @@ export default function Reports() {
           </div>
         )}
 
-        {/* TAB 4: TILL SHIFTS */}
+        {/* TAB 4: TILL SHIFTS & VOID LOG */}
         {activeTab === 'till_shifts' && (() => {
+          const effectiveSubTab = hasMode('till_shift') ? shiftsSubTab : 'voids';
           const todayRange = getBusinessDayRange(businessDayCutoffHour, 0);
           const todayShifts = shifts.filter(s => {
             const openedMs = getOrderTimestampMs(s.openedAt);
@@ -1737,7 +1753,30 @@ export default function Reports() {
 
           return (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
-            {todayShifts.length > 0 && (
+            {hasMode('till_shift') && hasMode('audit_shield') && (
+              <div className="reports-custom-mode-switch" style={{ alignSelf: 'flex-start' }} role="tablist" aria-label="Shift view">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={effectiveSubTab === 'shifts'}
+                  className={`reports-custom-mode-btn ${effectiveSubTab === 'shifts' ? 'active' : ''}`}
+                  onClick={() => setShiftsSubTab('shifts')}
+                >
+                  Cash Shifts
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={effectiveSubTab === 'voids'}
+                  className={`reports-custom-mode-btn ${effectiveSubTab === 'voids' ? 'active' : ''}`}
+                  onClick={() => setShiftsSubTab('voids')}
+                >
+                  Void Log
+                </button>
+              </div>
+            )}
+
+            {effectiveSubTab === 'shifts' && todayShifts.length > 0 && (
               <div className="card card-padded">
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 'var(--space-3)' }}>
                   <div>
@@ -1779,6 +1818,7 @@ export default function Reports() {
               </div>
             )}
 
+          {effectiveSubTab === 'shifts' && (
           <div className="card">
             <div className="card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div>
@@ -1859,12 +1899,10 @@ export default function Reports() {
               </table>
             </div>
           </div>
-          </div>
-          );
-        })()}
+          )}
 
-        {/* TAB 5: VOID AUDITS */}
-        {activeTab === 'void_audits' && (
+          {/* Void Log inside Shifts tab when audit_shield is active */}
+          {effectiveSubTab === 'voids' && (
           <div className="card">
             <div className="card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div>
@@ -1930,7 +1968,10 @@ export default function Reports() {
               </table>
             </div>
           </div>
-        )}
+          )}
+          </div>
+          );
+        })()}
 
         {/* Historic Z-Report Details Modal */}
         {selectedShiftForZReport && (
@@ -2084,136 +2125,6 @@ export default function Reports() {
                   Close
                 </button>
               </div>
-            </div>
-          </div>
-        )}
-        {/* TAB: TIPS & GRATUITIES */}
-        {activeTab === 'tips' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-5)' }}>
-
-            {/* KPI Summary Cards */}
-            <div className="stat-grid">
-              {[
-                { label: 'Total Tips Collected', value: formatCurrency(totalTips, currency), color: 'var(--color-orange)', bg: 'var(--color-orange-light)', icon: HeartHandshake },
-                { label: 'Orders With Tips', value: `${tipsOrders.length} / ${totalOrders}`, color: 'var(--color-green)', bg: 'var(--color-green-light)', icon: ShoppingCart },
-                { label: 'Average Tip Amount', value: avgTip > 0 ? formatCurrency(avgTip, currency) : 'N/A', color: 'var(--color-accent)', bg: 'var(--color-accent-light)', icon: BarChart3 },
-                { label: 'Tip Attachment Rate', value: `${tipRate.toFixed(1)}%`, color: 'var(--color-purple)', bg: 'var(--color-purple-light)', icon: TrendingUp },
-              ].map((kpi, i) => (
-                <div key={i} className="stat-card">
-                  <div className="stat-card-icon" style={{ background: kpi.bg }}>
-                    <kpi.icon size={20} color={kpi.color} />
-                  </div>
-                  <div className="stat-card-value">{loading ? <div className="skeleton" style={{ height: 28, width: 80, borderRadius: 6 }} /> : kpi.value}</div>
-                  <div className="stat-card-label">{kpi.label}</div>
-                </div>
-              ))}
-            </div>
-
-            {/* Staff Tip Leaderboard */}
-            <div className="card card-padded">
-              <h3 className="text-title3" style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 'var(--space-4)' }}>
-                <HeartHandshake size={18} color="var(--color-orange)" /> Staff Tip Leaderboard
-              </h3>
-              {loading ? (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  {[1, 2, 3].map(i => <div key={i} className="skeleton" style={{ height: 48, borderRadius: 8 }} />)}
-                </div>
-              ) : tipLeaderboard.length === 0 ? (
-                <div style={{ textAlign: 'center', color: 'var(--color-label-tertiary)', padding: 'var(--space-6)' }}>
-                  No tips recorded in this period.
-                </div>
-              ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
-                  {tipLeaderboard.map((s, idx) => (
-                    <div key={s.id} style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      padding: 'var(--space-3) var(--space-4)',
-                      background: idx === 0 ? 'rgba(255,149,0,0.08)' : 'var(--color-bg-secondary)',
-                      borderRadius: 'var(--radius-lg)',
-                      border: `1.5px solid ${idx === 0 ? 'rgba(255,149,0,0.3)' : 'var(--color-separator)'}`,
-                    }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)' }}>
-                        <span style={{
-                          width: 28, height: 28, borderRadius: '50%',
-                          background: idx === 0 ? 'var(--color-orange)' : 'var(--color-bg-tertiary)',
-                          color: idx === 0 ? 'var(--color-on-dark)' : 'var(--color-label-secondary)',
-                          display: 'flex', alignItems: 'center', justifyContent: 'center',
-                          fontWeight: 'var(--weight-heavy)', fontSize: 12, flexShrink: 0
-                        }}>
-                          {idx === 0 ? '🏆' : `#${idx + 1}`}
-                        </span>
-                        <div>
-                          <div style={{ fontWeight: 'var(--weight-semibold)', fontSize: 'var(--text-subhead)' }}>{s.name}</div>
-                          <div style={{ fontSize: 11, color: 'var(--color-label-secondary)' }}>{s.tipCount} tipped orders</div>
-                        </div>
-                      </div>
-                      <div style={{ textAlign: 'right' }}>
-                        <div style={{ fontWeight: 'var(--weight-bold)', color: 'var(--color-orange)', fontSize: 'var(--text-subhead)' }}>
-                          {formatCurrency(s.tipTotal, currency)}
-                        </div>
-                        <div style={{ fontSize: 11, color: 'var(--color-label-secondary)' }}>
-                          avg {formatCurrency(s.tipTotal / s.tipCount, currency)}/order
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* Detailed Tip Log */}
-            <div className="card card-padded">
-              <h3 className="text-title3" style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 'var(--space-4)' }}>
-                📋 Tip Transaction Log
-              </h3>
-              {loading ? (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  {[1, 2, 3, 4].map(i => <div key={i} className="skeleton" style={{ height: 40, borderRadius: 8 }} />)}
-                </div>
-              ) : tipsOrders.length === 0 ? (
-                <div style={{ textAlign: 'center', color: 'var(--color-label-tertiary)', padding: 'var(--space-6)' }}>
-                  No tipped orders for this period.
-                </div>
-              ) : (
-                <div style={{ overflowX: 'auto' }}>
-                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 'var(--text-footnote)' }}>
-                    <thead>
-                      <tr style={{ borderBottom: '2px solid var(--color-separator)' }}>
-                        {['Date & Time', 'Order #', 'Staff', 'Order Total', 'Tip Amount', 'Tip %'].map(h => (
-                          <th key={h} style={{ padding: '8px 12px', textAlign: 'left', color: 'var(--color-label-secondary)', fontWeight: 'var(--weight-semibold)', whiteSpace: 'nowrap' }}>{h}</th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {tipsOrders.slice(0, 100).map((order, idx) => {
-                        const orderDate = order.createdAt?.toDate ? order.createdAt.toDate() : new Date(order.createdAt);
-                        const tipPct = order.subtotal > 0 ? (order.tipAmount / order.subtotal) * 100 : 0;
-                        const staffName = order.staffId ? (staffMap[order.staffId] || 'Staff ' + order.staffId.slice(-4)) : '—';
-                        return (
-                          <tr key={order.id} style={{ borderBottom: '1px solid var(--color-separator)', background: idx % 2 === 0 ? 'transparent' : 'var(--color-bg-secondary)' }}>
-                            <td style={{ padding: '8px 12px', whiteSpace: 'nowrap', color: 'var(--color-label-secondary)' }}>
-                              {orderDate.toLocaleString()}
-                            </td>
-                            <td style={{ padding: '8px 12px', fontWeight: 'var(--weight-semibold)' }}>
-                              #{order.id?.slice(-6).toUpperCase()}
-                            </td>
-                            <td style={{ padding: '8px 12px' }}>{staffName}</td>
-                            <td style={{ padding: '8px 12px' }}>{formatCurrency(order.total ?? 0, currency)}</td>
-                            <td style={{ padding: '8px 12px', fontWeight: 'var(--weight-bold)', color: 'var(--color-orange)' }}>
-                              +{formatCurrency(order.tipAmount, currency)}
-                            </td>
-                            <td style={{ padding: '8px 12px', color: 'var(--color-label-secondary)' }}>
-                              {tipPct.toFixed(1)}%
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              )}
             </div>
           </div>
         )}

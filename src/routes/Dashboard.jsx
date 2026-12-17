@@ -8,6 +8,7 @@ import { useOfflineQueueStore } from '../stores/offlineQueueStore';
 import { getOrderTimestampMs, getBusinessDayStartMs, getBusinessDayRange, formatCutoffHourLabel, isAfterTransactionReset } from '../utils/timezoneUtils';
 import { formatCurrency } from '../utils/formatCurrency';
 import { printReceipt } from '../utils/print';
+import { isOnlineAggregatorMethod } from '../stores/shiftStore';
 import { collection, query, where, orderBy, onSnapshot, getDoc, getDocs, limit, writeBatch, serverTimestamp, doc } from 'firebase/firestore';
 import { db } from '../firebase';
 import {
@@ -252,8 +253,8 @@ export default function Dashboard() {
     avgCookTime: 0, 
     tableTurnover: 0, 
     topItem: null, 
-    paymentSplit: { cash: 0, card: 0, upi: 0, split: 0 },
-    paymentAmountSplit: { cash: 0, card: 0, upi: 0 }
+    paymentSplit: { cash: 0, card: 0, upi: 0, split: 0, online: 0 },
+    paymentAmountSplit: { cash: 0, card: 0, upi: 0, online: 0 }
   });
   const [salesViewMode, setSalesViewMode] = useState('settled'); // 'settled' | 'pipeline'
   const [activeDiningView, setActiveDiningView] = useState('cards'); // 'cards' | 'table'
@@ -695,8 +696,8 @@ export default function Dashboard() {
       });
 
       // Calculate Payment Split & Amounts directly from today's billed orders without double-counting
-      const paymentSplit = { cash: 0, card: 0, upi: 0, split: 0 };
-      const paymentAmountSplit = { cash: 0, card: 0, upi: 0 };
+      const paymentSplit = { cash: 0, card: 0, upi: 0, split: 0, online: 0 };
+      const paymentAmountSplit = { cash: 0, card: 0, upi: 0, online: 0 };
       todayBilled.forEach(d => {
         if (d.isComplimentary || d.paymentMethod === 'complimentary') return;
         const orderTotal = Math.max(0, (Number(d.total) || 0) - (Number(d.refundAmount) || 0));
@@ -704,14 +705,19 @@ export default function Dashboard() {
         if (d.paymentMethod === 'split' && Array.isArray(d.splitPayments)) {
           paymentSplit.split = (paymentSplit.split || 0) + 1;
           d.splitPayments.forEach(p => {
-            const m = (p.method === 'terminal') ? 'card' : (p.method || 'cash');
+            const rawM = p.method || 'cash';
+            const m = (rawM === 'terminal') ? 'card' : isOnlineAggregatorMethod(rawM) ? 'online' : rawM;
             const amt = Number(p.amount) || 0;
             if (amt <= 0) return;
             paymentSplit[m] = (paymentSplit[m] || 0) + 1;
             if (paymentAmountSplit[m] !== undefined) paymentAmountSplit[m] += amt;
           });
         } else if (d.paymentMethod) {
-          const methodKey = d.paymentMethod === 'terminal' ? 'card' : d.paymentMethod;
+          const methodKey = d.paymentMethod === 'terminal'
+            ? 'card'
+            : isOnlineAggregatorMethod(d.paymentMethod)
+              ? 'online'
+              : d.paymentMethod;
           paymentSplit[methodKey] = (paymentSplit[methodKey] || 0) + 1;
           if (paymentAmountSplit[methodKey] !== undefined) paymentAmountSplit[methodKey] += orderTotal;
         } else {
@@ -832,17 +838,22 @@ export default function Dashboard() {
 
   // Payment Reconciliation Percentages & Totals
   const paymentReconciliation = useMemo(() => {
-    const amt = todayStats.paymentAmountSplit || { cash: 0, card: 0, upi: 0 };
-    const totalAmt = (amt.cash + amt.card + amt.upi) || 1;
+    const amt = todayStats.paymentAmountSplit || { cash: 0, card: 0, upi: 0, online: 0 };
+    const onlineAmt = amt.online || 0;
+    const totalAmt = (amt.cash + amt.card + amt.upi + onlineAmt) || 1;
     const upiPct = Math.round((amt.upi / totalAmt) * 100);
     const cashPct = Math.round((amt.cash / totalAmt) * 100);
-    const cardPct = Math.max(0, 100 - upiPct - cashPct);
+    const cardPct = onlineAmt > 0
+      ? Math.round((amt.card / totalAmt) * 100)
+      : (amt.card > 0 ? Math.max(0, 100 - upiPct - cashPct) : 0);
+    const onlinePct = onlineAmt > 0 ? Math.max(0, 100 - upiPct - cashPct - cardPct) : 0;
 
     return {
-      amt,
+      amt: { ...amt, online: onlineAmt },
       upiPct: amt.upi > 0 ? upiPct : 0,
       cashPct: amt.cash > 0 ? cashPct : 0,
       cardPct: amt.card > 0 ? cardPct : 0,
+      onlinePct,
       totalAmt: todayStats.settledSales
     };
   }, [todayStats.paymentAmountSplit, todayStats.settledSales]);
@@ -1218,6 +1229,9 @@ export default function Dashboard() {
               {paymentReconciliation.cardPct > 0 && (
                 <div className="sales-rec-segment" style={{ width: `${paymentReconciliation.cardPct}%`, background: '#38bdf8' }} title={`Card: ${formatCurrency(paymentReconciliation.amt.card, currency)} (${paymentReconciliation.cardPct}%)`} />
               )}
+              {paymentReconciliation.onlinePct > 0 && (
+                <div className="sales-rec-segment" style={{ width: `${paymentReconciliation.onlinePct}%`, background: '#fc8019' }} title={`Online: ${formatCurrency(paymentReconciliation.amt.online, currency)} (${paymentReconciliation.onlinePct}%)`} />
+              )}
             </div>
 
             {/* Payment Method Mini-Tiles */}
@@ -1257,6 +1271,20 @@ export default function Dashboard() {
                   {paymentReconciliation.cardPct}% of sales
                 </div>
               </div>
+
+              {paymentReconciliation.amt.online > 0 && (
+                <div className="payment-mini-tile">
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 5, color: '#fc8019', fontSize: 11, fontWeight: 700 }}>
+                    <ShoppingCart size={13} /> Aggregators
+                  </div>
+                  <div style={{ fontSize: 13, fontWeight: 800, color: 'var(--color-label)' }}>
+                    {formatCurrency(paymentReconciliation.amt.online, currency)}
+                  </div>
+                  <div style={{ fontSize: 10, color: 'var(--color-label-tertiary)' }}>
+                    {paymentReconciliation.onlinePct}% of sales
+                  </div>
+                </div>
+              )}
             </div>
           </div>
 

@@ -5,6 +5,8 @@ import { collection, query, where, getDocs, orderBy, limit, doc, updateDoc } fro
 import { db } from '../../firebase';
 import { formatCurrency } from '../../utils/formatCurrency';
 import { getOrderSplitBreakdown } from '../../utils/paymentBreakdown';
+import { PLATFORM_META } from '../../constants/deliveryPlatforms';
+import { isOnlineAggregatorMethod } from '../../stores/shiftStore';
 import { Search, Download, ChevronDown, ChevronUp, Receipt, Clock, Tag, User, Flag, Printer, X, MessageSquare } from 'lucide-react';
 import InfoTooltip from '../../components/shared/InfoTooltip';
 import toast from 'react-hot-toast';
@@ -20,6 +22,24 @@ const isCompletedTransaction = (d) =>
   d.status !== 'cancelled' &&
   d.status !== 'void' &&
   d.status !== 'refunded';
+
+const getTransactionPaymentBadge = (paymentMethod) => {
+  const m = String(paymentMethod || '').toLowerCase();
+  if (m === 'card') return { color: '#3b82f6', bg: 'rgba(59, 130, 246, 0.12)', label: '💳 Card' };
+  if (m === 'terminal') return { color: '#06b6d4', bg: 'rgba(6, 182, 212, 0.12)', label: '📟 Terminal' };
+  if (m === 'upi') return { color: '#8b5cf6', bg: 'rgba(139, 92, 246, 0.12)', label: '📱 UPI' };
+  if (m === 'split') return { color: '#f59e0b', bg: 'rgba(245, 158, 11, 0.12)', label: '🔄 Split' };
+  if (m === 'cash') return { color: '#10b981', bg: 'rgba(16, 185, 129, 0.12)', label: '💵 Cash' };
+  const meta = PLATFORM_META[m];
+  if (meta) {
+    return {
+      color: meta.color,
+      bg: `${meta.color}1f`,
+      label: `${meta.emoji} ${meta.name}`
+    };
+  }
+  return { color: '#10b981', bg: 'rgba(16, 185, 129, 0.12)', label: paymentMethod || 'N/A' };
+};
 
 const renderTransactionSplitBreakdown = (splitBreakdown, currency) => {
   if (!splitBreakdown?.legs?.length) return null;
@@ -172,17 +192,23 @@ export default function Transactions() {
 
   const filteredOrders = useMemo(() => {
     return orders.filter(order => {
-      if (paymentFilter !== 'all' && order.paymentMethod !== paymentFilter) return false;
+      if (paymentFilter === 'online_aggregator') {
+        if (!isOnlineAggregatorMethod(order.paymentMethod)) return false;
+      } else if (paymentFilter !== 'all' && order.paymentMethod !== paymentFilter) {
+        return false;
+      }
       if (typeFilter !== 'all' && order.type !== typeFilter) return false;
       if (staffFilter !== 'all' && order.staffId !== staffFilter) return false;
       
       if (searchQuery) {
         const query = searchQuery.toLowerCase();
         const idMatch = order.id.toLowerCase().includes(query);
+        const extMatch = (order.externalOrderId || '').toLowerCase().includes(query);
+        const sourceMatch = (order.source || '').toLowerCase().includes(query);
         const tableMatch = (order.tableName || '').toLowerCase().includes(query);
         const customerMatch = (order.customerName || '').toLowerCase().includes(query);
         const tokenMatch = (order.token || '').toString().toLowerCase().includes(query);
-        if (!idMatch && !tableMatch && !customerMatch && !tokenMatch) return false;
+        if (!idMatch && !extMatch && !sourceMatch && !tableMatch && !customerMatch && !tokenMatch) return false;
       }
       
       return true;
@@ -378,6 +404,9 @@ export default function Transactions() {
               <option value="card">Card</option>
               <option value="upi">UPI</option>
               <option value="split">Split</option>
+              <option value="zomato">Zomato</option>
+              <option value="swiggy">Swiggy</option>
+              <option value="online_aggregator">All Aggregators</option>
             </select>
             
             <select className="form-select" value={staffFilter} onChange={e => setStaffFilter(e.target.value)} style={{ height: 38, fontSize: '13px', minWidth: 120 }}>
@@ -443,12 +472,7 @@ export default function Transactions() {
                     const date = order.createdAt?.toDate ? order.createdAt.toDate() : new Date(order.createdAt);
                     const staffName = staffMap[order.staffId] || (order.staffId ? `Staff` : 'Self');
                     
-                    let paymentColor = '#10b981';
-                    let paymentBg = 'rgba(16, 185, 129, 0.12)';
-                    if (order.paymentMethod === 'card') { paymentColor = '#3b82f6'; paymentBg = 'rgba(59, 130, 246, 0.12)'; }
-                    if (order.paymentMethod === 'terminal') { paymentColor = '#06b6d4'; paymentBg = 'rgba(6, 182, 212, 0.12)'; }
-                    if (order.paymentMethod === 'upi') { paymentColor = '#8b5cf6'; paymentBg = 'rgba(139, 92, 246, 0.12)'; }
-                    if (order.paymentMethod === 'split') { paymentColor = '#f59e0b'; paymentBg = 'rgba(245, 158, 11, 0.12)'; }
+                    const { color: paymentColor, bg: paymentBg, label: paymentLabel } = getTransactionPaymentBadge(order.paymentMethod);
                     const splitBreakdown = order.paymentMethod === 'split' ? getOrderSplitBreakdown(order, currency) : null;
 
                     return (
@@ -461,6 +485,11 @@ export default function Transactions() {
                         >
                           <td style={{ padding: '12px 16px', fontFamily: 'var(--font-mono)', fontSize: '12px', fontWeight: 600 }}>
                             #{order.id.slice(-6).toUpperCase()}
+                            {order.externalOrderId && (
+                              <div style={{ fontSize: '10.5px', color: 'var(--color-label-secondary)', fontWeight: 700 }}>
+                                Ref #{order.externalOrderId}
+                              </div>
+                            )}
                           </td>
                           <td style={{ padding: '12px 16px', fontSize: '13px' }}>
                             <div>{date.toLocaleDateString()}</div>
@@ -469,7 +498,7 @@ export default function Transactions() {
                           <td style={{ padding: '12px 16px' }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                               <span className={`badge ${order.type === 'online' ? 'badge-purple' : order.type === 'dine-in' ? 'badge-blue' : 'badge-orange'}`} style={{ fontSize: '10px' }}>
-                                {order.type}
+                                {order.type === 'online' && order.source ? order.source : order.type}
                               </span>
                               {order.tableName && <span style={{ fontSize: '13px', fontWeight: 600 }}>{order.tableName}</span>}
                               {order.token && <span style={{ fontSize: '13px', fontWeight: 600 }}>T-{order.token}</span>}
@@ -493,7 +522,7 @@ export default function Transactions() {
                                 background: paymentBg,
                                 border: `1px solid ${paymentColor}30`
                               }}>
-                                {order.paymentMethod === 'cash' ? '💵 Cash' : order.paymentMethod === 'card' ? '💳 Card' : order.paymentMethod === 'terminal' ? '📟 Terminal' : order.paymentMethod === 'upi' ? '📱 UPI' : order.paymentMethod || 'N/A'}
+                                {paymentLabel}
                               </span>
                               {splitBreakdown && (
                                 <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--color-label-secondary)', fontVariantNumeric: 'tabular-nums' }}>
@@ -649,12 +678,7 @@ export default function Transactions() {
                   const date = order.createdAt?.toDate ? order.createdAt.toDate() : new Date(order.createdAt);
                   const staffName = staffMap[order.staffId] || (order.staffId ? `Staff` : 'Self');
                   
-                  let paymentColor = '#10b981';
-                  let paymentBg = 'rgba(16, 185, 129, 0.12)';
-                  if (order.paymentMethod === 'card') { paymentColor = '#3b82f6'; paymentBg = 'rgba(59, 130, 246, 0.12)'; }
-                  if (order.paymentMethod === 'terminal') { paymentColor = '#06b6d4'; paymentBg = 'rgba(6, 182, 212, 0.12)'; }
-                  if (order.paymentMethod === 'upi') { paymentColor = '#8b5cf6'; paymentBg = 'rgba(139, 92, 246, 0.12)'; }
-                  if (order.paymentMethod === 'split') { paymentColor = '#f59e0b'; paymentBg = 'rgba(245, 158, 11, 0.12)'; }
+                  const { color: paymentColor, bg: paymentBg, label: paymentLabel } = getTransactionPaymentBadge(order.paymentMethod);
                   const splitBreakdown = order.paymentMethod === 'split' ? getOrderSplitBreakdown(order, currency) : null;
 
                   return (
@@ -678,7 +702,7 @@ export default function Transactions() {
                       >
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                           <span style={{ fontFamily: 'var(--font-mono)', fontSize: '13px', fontWeight: 700 }}>
-                            #{order.id.slice(-6).toUpperCase()}
+                            #{order.id.slice(-6).toUpperCase()}{order.externalOrderId ? ` · #${order.externalOrderId}` : ''}
                           </span>
                           <span style={{ fontSize: '11px', color: 'var(--color-label-secondary)' }}>
                             {date.toLocaleDateString([], { month: 'short', day: 'numeric' })} • {date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
@@ -694,7 +718,7 @@ export default function Transactions() {
                           background: paymentBg,
                           border: `1px solid ${paymentColor}30`
                         }}>
-                          {order.paymentMethod === 'cash' ? '💵 Cash' : order.paymentMethod === 'card' ? '💳 Card' : order.paymentMethod === 'terminal' ? '📟 Terminal' : order.paymentMethod === 'upi' ? '📱 UPI' : order.paymentMethod || 'N/A'}
+                          {paymentLabel}
                         </span>
                       </div>
 
@@ -705,7 +729,7 @@ export default function Transactions() {
                       >
                         <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                           <span className={`badge ${order.type === 'online' ? 'badge-purple' : order.type === 'dine-in' ? 'badge-blue' : 'badge-orange'}`} style={{ fontSize: '10px' }}>
-                            {order.type}
+                            {order.type === 'online' && order.source ? order.source : order.type}
                           </span>
                           {order.tableName && <span style={{ fontSize: '12.5px', fontWeight: 600 }}>{order.tableName}</span>}
                           {order.token && <span style={{ fontSize: '12.5px', fontWeight: 600 }}>T-{order.token}</span>}

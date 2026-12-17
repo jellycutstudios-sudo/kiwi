@@ -193,6 +193,8 @@ const savePersistedCart = (state) => {
       orderType: state.orderType,
       tableId: state.tableId,
       tableName: state.tableName,
+      deliveryChannel: state.deliveryChannel || 'own',
+      externalOrderId: state.externalOrderId || '',
       tokenNumber: state.tokenNumber,
       customerName: state.customerName,
       customerPhone: state.customerPhone,
@@ -240,6 +242,8 @@ export const useOrderStore = create((set, get) => ({
   tableId: initialCart?.tableId || null,
   tableName: initialCart?.tableName || null,
   tokenNumber: initialCart?.tokenNumber || null,
+  deliveryChannel: initialCart?.deliveryChannel || 'own',
+  externalOrderId: initialCart?.externalOrderId || '',
   customerName: initialCart?.customerName || '',
   customerPhone: initialCart?.customerPhone || '',
   note: initialCart?.note || '',
@@ -452,6 +456,8 @@ export const useOrderStore = create((set, get) => ({
         ...(i.addedAt ? { addedAt: i.addedAt } : {})
       })),
       orderType: normalizedOrderType,
+      deliveryChannel: order.type === 'online' && order.source && order.source !== 'native' ? order.source : 'own',
+      externalOrderId: order.externalOrderId ?? '',
       tableId: order.tableId,
       tableName: order.tableName,
       customerName: order.customerName || '',
@@ -482,7 +488,7 @@ export const useOrderStore = create((set, get) => ({
   clearCart: () => {
     clearPersistedCart();
     set({
-      items: [], activeSeat: null, settledChecks: [], orderType: 'dine-in', paymentMethod: 'cash', tokenNumber: null, tableId: null, tableName: null,
+      items: [], activeSeat: null, settledChecks: [], orderType: 'dine-in', deliveryChannel: 'own', externalOrderId: '', paymentMethod: 'cash', tokenNumber: null, tableId: null, tableName: null,
       customerName: '', customerPhone: '', note: '', editingOrderId: null, billPrinted: false,
       discount: 0, discountType: 'fixed', appliedOffer: null, splitPayments: [],
       customer: null, redeemingPoints: false,
@@ -672,7 +678,9 @@ export const useOrderStore = create((set, get) => ({
     return { ok: true, settledEntry, settledChecks: updatedSettled };
   },
 
-  setOrderType:    (t) => set({ orderType: t }),
+  setOrderType:    (t) => set(t === 'delivery' ? { orderType: t } : { orderType: t, deliveryChannel: 'own', externalOrderId: '' }),
+  setDeliveryChannel: (channel) => set({ deliveryChannel: channel || 'own', billPrinted: false }),
+  setExternalOrderId: (externalOrderId) => set({ externalOrderId: String(externalOrderId || '') }),
   setTable:        (id, name) => set({ tableId: id, tableName: name }),
   setToken:        (n) => set({ tokenNumber: n }),
   setCustomer:     (name, phone) => set({ customerName: name, customerPhone: phone }),
@@ -744,6 +752,8 @@ export const useOrderStore = create((set, get) => ({
       orderType: state.orderType,
       tableId: state.tableId,
       tableName: state.tableName,
+      deliveryChannel: state.deliveryChannel || 'own',
+      externalOrderId: state.externalOrderId || '',
       tokenNumber: state.tokenNumber,
       customerName: state.customerName,
       customerPhone: state.customerPhone,
@@ -779,6 +789,8 @@ export const useOrderStore = create((set, get) => ({
       items: target.items || [],
       activeSeat: target.activeSeat || null,
       orderType: target.orderType || 'takeaway',
+      deliveryChannel: target.deliveryChannel || 'own',
+      externalOrderId: target.externalOrderId || '',
       tableId: target.tableId || null,
       tableName: target.tableName || null,
       tokenNumber: target.tokenNumber || null,
@@ -1233,7 +1245,7 @@ export const useOrderStore = create((set, get) => ({
     if (!isOptimistic) {
       await useAuthStore.getState().ensureAnonymousAuth();
     }
-    const { items, orderType, tableId, tableName, tokenNumber, customerName, customerPhone, customerGstin, note, paymentMethod, splitPayments, discount, discountType, editingOrderId, customer, redeemingPoints, tipAmount, upiRef, packagingWaived } = get();
+    const { items, orderType, deliveryChannel, externalOrderId, tableId, tableName, tokenNumber, customerName, customerPhone, customerGstin, note, paymentMethod, splitPayments, discount, discountType, editingOrderId, customer, redeemingPoints, tipAmount, upiRef, packagingWaived } = get();
     const { giftCardCode, giftCardDeduction, giftCardBalance } = useGiftCardStore.getState();
     if (!items.length) return { ok: false, error: 'Cart is empty' };
 
@@ -1267,9 +1279,20 @@ export const useOrderStore = create((set, get) => ({
 
     const shouldSkipKitchen = Boolean(skipKitchen && !editingOrderId && (isPaid || isKhata));
     const isBillPrinted = Boolean(options?.billPrinted || get().billPrinted);
+    const isAggregatorDelivery = orderType === 'delivery' && Boolean(deliveryChannel) && deliveryChannel !== 'own';
+    const trimmedExternalOrderId = String(externalOrderId || '').trim();
+    const configuredCommission = isAggregatorDelivery
+      ? Number(restaurant?.deliverySettings?.commissions?.[deliveryChannel])
+      : NaN;
 
     const orderData = {
-      type: orderType,
+      type: isAggregatorDelivery ? 'online' : orderType,
+      ...(isAggregatorDelivery ? {
+        orderType: 'delivery',
+        source: deliveryChannel,
+        externalOrderId: trimmedExternalOrderId || null,
+        platformCommission: Number.isFinite(configuredCommission) ? configuredCommission : 18,
+      } : {}),
       status: shouldSkipKitchen ? 'billed' : 'pending',
       skipKitchen: shouldSkipKitchen,
       paid: isPaid,

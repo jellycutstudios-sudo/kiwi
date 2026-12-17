@@ -279,7 +279,7 @@ export function detectPrinterPaperSize(name) {
 }
 
 // Shared order channel label resolver for thermal bills, browser receipts, and KOTs
-function resolveOrderTypeLabel(order, restaurant, { variant = 'receipt' } = {}) {
+export function resolveOrderTypeLabel(order, restaurant, { variant = 'receipt' } = {}) {
   const isTokenEnabled = restaurant ? getActiveModes(restaurant).includes('token') : Boolean(order?.token);
   const type = order?.type;
   if (type === 'dine-in') {
@@ -304,9 +304,11 @@ function resolveOrderTypeLabel(order, restaurant, { variant = 'receipt' } = {}) 
     if (variant === 'a4') return order?.token ? `Direct Delivery (Token #${order.token})` : 'Direct Delivery';
     return hasToken ? `Delivery · Token: #${order.token}` : 'Delivery';
   }
-  if (variant === 'escpos') return 'ONLINE ORDER';
-  if (variant === 'a4') return 'Online Delivery';
-  return order?.source ? `Online (${String(order.source).toUpperCase()})` : 'Online';
+  const srcLabel = order?.source ? String(order.source).toUpperCase() : null;
+  const extTag = order?.externalOrderId ? ` #${String(order.externalOrderId).trim()}` : '';
+  if (variant === 'escpos') return srcLabel ? `${srcLabel}${extTag}` : 'ONLINE ORDER';
+  if (variant === 'a4') return srcLabel ? `Online (${srcLabel}${extTag})` : 'Online Delivery';
+  return srcLabel ? `${srcLabel}${extTag}` : 'Online';
 }
 
 // Helper to get line width in characters: 32 for 58mm (2-inch), 48 for 80mm (3-inch)

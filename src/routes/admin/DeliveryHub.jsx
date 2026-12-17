@@ -135,7 +135,7 @@ export function PlatformBrandLogo({ id, size = 42, style = {} }) {
           boxShadow: '0 3px 10px rgba(226, 55, 68, 0.25)',
           fontFamily: 'system-ui, -apple-system, sans-serif'
         }}>
-          <span style={{ fontSize: size * 0.34, fontStyle: 'italic', fontWeight: 900, letterSpacing: '-0.5px' }}>zomato</span>
+          <span style={{ fontSize: size * 0.25, fontStyle: 'italic', fontWeight: 900, letterSpacing: '-0.3px' }}>zomato</span>
         </div>
       );
     case 'swiggy':
@@ -226,7 +226,7 @@ export default function DeliveryHub() {
     isOpen: false,
     platformId: null,
     enabled: false,
-    connectionMode: 'dineos_managed', // 'dineos_managed' | 'urbanpiper_byo'
+    connectionMode: 'pos_manual', // 'pos_manual' | 'dineos_managed' | 'urbanpiper_byo'
     connectionStatus: 'disconnected', // 'disconnected' | 'pending_approval' | 'connected'
     fields: {},
     urbanpiperFields: { username: '', apiKey: '', locationRefId: '' },
@@ -809,7 +809,7 @@ export default function DeliveryHub() {
       isOpen: true,
       platformId,
       enabled: currentConfig.enabled ?? false,
-      connectionMode: currentConfig.connectionMode || 'dineos_managed',
+      connectionMode: currentConfig.connectionStatus === 'connected' ? (currentConfig.connectionMode || 'pos_manual') : 'pos_manual',
       connectionStatus: currentConfig.connectionStatus || (currentConfig.enabled ? 'connected' : 'disconnected'),
       fields: initialFields,
       urbanpiperFields: {
@@ -842,13 +842,20 @@ export default function DeliveryHub() {
       const hasUrbanpiperCreds = Boolean(
         urbanpiperFields?.apiKey?.trim() && urbanpiperFields?.locationRefId?.trim()
       );
-      const isConfigured = connectionMode === 'urbanpiper_byo' ? hasUrbanpiperCreds : hasManagedId;
+      const isConfigured =
+        connectionMode === 'pos_manual'
+          ? Boolean(enabled)
+          : connectionMode === 'urbanpiper_byo'
+            ? hasUrbanpiperCreds
+            : hasManagedId;
       const nextConnectionStatus =
-        connectionStatus === 'connected'
-          ? 'connected'
-          : isConfigured
-            ? (connectionMode === 'urbanpiper_byo' ? 'connected' : 'pending_approval')
-            : 'disconnected';
+        connectionMode === 'pos_manual'
+          ? (enabled ? 'connected' : 'disconnected')
+          : connectionStatus === 'connected'
+            ? 'connected'
+            : isConfigured
+              ? (connectionMode === 'urbanpiper_byo' ? 'connected' : 'pending_approval')
+              : 'disconnected';
 
       // 1. Securely save credentials/identifiers to protected deliverySettings subcollection
       const secureDocRef = doc(db, 'restaurants', restaurant.id, 'deliverySettings', platformId);
@@ -916,9 +923,11 @@ export default function DeliveryHub() {
 
       const pName = PLATFORM_META[platformId]?.name || platformId;
       toast.success(
-        nextConnectionStatus === 'pending_approval'
-          ? `${pName} connection requested (Pending Approval)`
-          : `${pName} configuration saved!`
+        connectionMode === 'pos_manual' && enabled
+          ? `${pName} POS Quick-Tag enabled!`
+          : nextConnectionStatus === 'pending_approval'
+            ? `${pName} connection requested (Pending Approval)`
+            : `${pName} configuration saved!`
       );
       setConfigModal(prev => ({ ...prev, isOpen: false, saving: false }));
     } catch (err) {
@@ -3146,7 +3155,9 @@ export default function DeliveryHub() {
                   Enable {PLATFORM_META[configModal.platformId]?.name} Channel
                 </label>
                 <span style={{ fontSize: 'var(--text-caption2)', color: 'var(--color-label-secondary)' }}>
-                  Allow incoming live orders and catalog sync with this channel
+                  {configModal.connectionMode === 'pos_manual'
+                    ? 'Show 1-tap quick-tag channel inside POS Delivery & track net margin'
+                    : 'Automated order push & catalog sync (Coming Soon)'}
                 </span>
               </div>
               <input
@@ -3189,53 +3200,78 @@ export default function DeliveryHub() {
               </div>
 
               {/* Integration Mode Switcher */}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, padding: 4, background: 'var(--color-bg-secondary)', borderRadius: 10, border: '1px solid var(--color-separator)' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6, padding: 4, background: 'var(--color-bg-secondary)', borderRadius: 10, border: '1px solid var(--color-separator)' }}>
                 {[
-                  { key: 'dineos_managed', label: 'DineOS Managed' },
-                  { key: 'urbanpiper_byo', label: 'BYO UrbanPiper' }
+                  { key: 'pos_manual', label: 'POS Quick-Tag', soon: false },
+                  { key: 'dineos_managed', label: 'DineOS Managed', soon: true },
+                  { key: 'urbanpiper_byo', label: 'BYO UrbanPiper', soon: true }
                 ].map(opt => {
                   const active = configModal.connectionMode === opt.key;
                   return (
                     <button
                       key={opt.key}
                       type="button"
-                      onClick={() => setConfigModal(prev => ({ ...prev, connectionMode: opt.key }))}
+                      onClick={() => setConfigModal(prev => ({
+                        ...prev,
+                        connectionMode: opt.key,
+                        ...(opt.key === 'pos_manual' ? { enabled: true } : {})
+                      }))}
                       style={{
-                        minHeight: 36,
+                        minHeight: 38,
                         borderRadius: 7,
                         border: 'none',
                         cursor: 'pointer',
-                        fontSize: 12.5,
+                        fontSize: 12,
                         fontWeight: 700,
+                        padding: '4px 6px',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: 5,
                         background: active ? 'var(--color-bg-elevated)' : 'transparent',
                         color: active ? 'var(--color-label)' : 'var(--color-label-secondary)',
+                        opacity: opt.soon && !active ? 0.78 : 1,
                         boxShadow: active ? '0 1px 3px rgba(0,0,0,0.12)' : 'none'
                       }}
                     >
-                      {opt.label}
+                      <span>{opt.label}</span>
+                      {opt.soon && (
+                        <span style={{
+                          fontSize: 9.5,
+                          fontWeight: 800,
+                          textTransform: 'uppercase',
+                          letterSpacing: '0.03em',
+                          padding: '1px 5px',
+                          borderRadius: 999,
+                          background: 'rgba(245, 158, 11, 0.16)',
+                          color: '#d97706'
+                        }}>
+                          Soon
+                        </span>
+                      )}
                     </button>
                   );
                 })}
               </div>
 
-              {configModal.connectionMode === 'dineos_managed' ? (
+              {configModal.connectionMode === 'pos_manual' ? (
                 <>
-                  {PLATFORM_META[configModal.platformId]?.authType === 'oauth' && (
-                    <button
-                      type="button"
-                      className="btn btn-secondary"
-                      onClick={() => toast('Uber Eats OAuth requires Phase 3 Uber Developer Client ID configuration.', { icon: '🔐' })}
-                      style={{ minHeight: 42, fontWeight: 700, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}
-                    >
-                      <Globe size={16} />
-                      <span>Sign in with {PLATFORM_META[configModal.platformId]?.name} (OAuth 2.0)</span>
-                    </button>
-                  )}
+                  <div style={{
+                    padding: '12px 14px',
+                    borderRadius: 10,
+                    background: 'rgba(16, 185, 129, 0.08)',
+                    border: '1px solid rgba(16, 185, 129, 0.25)',
+                    fontSize: 12.5,
+                    lineHeight: 1.5,
+                    color: 'var(--color-label-primary)'
+                  }}>
+                    <strong>Zero-Middleware POS Mode:</strong> No UrbanPiper or API keys required. Accept on your {PLATFORM_META[configModal.platformId]?.name} Partner tablet, tap <strong>Delivery → {PLATFORM_META[configModal.platformId]?.name}</strong> on POS, fire KOT with the order tag, and track net margin without affecting Cash Till totals.
+                  </div>
 
-                  {(PLATFORM_META[configModal.platformId]?.fields || []).map(field => (
+                  {(PLATFORM_META[configModal.platformId]?.fields || []).slice(0, 1).map(field => (
                     <div className="form-group" key={field.key}>
                       <label className="form-label" style={{ fontWeight: 'var(--weight-medium)', fontSize: 'var(--text-subhead)' }}>
-                        {field.label}
+                        {field.label} <span className="text-secondary" style={{ fontWeight: 400 }}>(Optional reference)</span>
                       </label>
                       <input
                         className="form-input"
@@ -3252,64 +3288,60 @@ export default function DeliveryHub() {
                       />
                     </div>
                   ))}
-
-                  <p className="text-secondary text-caption2" style={{ margin: 0 }}>
-                    No API key or webhook setup needed — DineOS manages platform credentials and webhooks on the backend.
-                  </p>
                 </>
               ) : (
-                <>
-                  {[
-                    { key: 'username', label: 'UrbanPiper Username', placeholder: 'e.g. up_merchant_123' },
-                    { key: 'apiKey', label: 'UrbanPiper API Key', placeholder: 'apikey_...', type: 'password' },
-                    { key: 'locationRefId', label: 'Location Reference ID', placeholder: 'e.g. loc_outlet_01' }
-                  ].map(field => {
-                    const isSecret = field.type === 'password';
-                    return (
-                      <div className="form-group" key={field.key}>
-                        <label className="form-label" style={{ fontWeight: 'var(--weight-medium)', fontSize: 'var(--text-subhead)' }}>
-                          {field.label}
-                        </label>
-                        <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-                          <input
-                            className="form-input"
-                            type={isSecret && !configModal.showSecret ? 'password' : 'text'}
-                            placeholder={field.placeholder}
-                            value={configModal.urbanpiperFields?.[field.key] ?? ''}
-                            onChange={e => {
-                              const val = e.target.value;
-                              setConfigModal(prev => ({
-                                ...prev,
-                                urbanpiperFields: { ...prev.urbanpiperFields, [field.key]: val }
-                              }));
-                            }}
-                            style={{ paddingRight: isSecret ? 40 : undefined, fontFamily: isSecret ? 'var(--font-mono)' : 'inherit' }}
-                          />
-                          {isSecret && (
-                            <button
-                              type="button"
-                              className="btn btn-ghost btn-sm"
-                              onClick={() => setConfigModal(prev => ({ ...prev, showSecret: !prev.showSecret }))}
-                              style={{ position: 'absolute', right: 4, padding: 6, minHeight: 'auto', color: 'var(--color-label-tertiary)' }}
-                              title={configModal.showSecret ? 'Hide API key' : 'Show API key'}
-                            >
-                              {configModal.showSecret ? <EyeOff size={16} /> : <Eye size={16} />}
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </>
+                <div style={{
+                  padding: '14px 16px',
+                  borderRadius: 10,
+                  background: 'rgba(245, 158, 11, 0.08)',
+                  border: '1px solid rgba(245, 158, 11, 0.28)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 8
+                }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                    <strong style={{ fontSize: 13.5, color: 'var(--color-label)' }}>
+                      {configModal.connectionMode === 'urbanpiper_byo'
+                        ? 'BYO UrbanPiper Middleware Sync'
+                        : `Direct ${PLATFORM_META[configModal.platformId]?.name} API Integration`}
+                    </strong>
+                    <span style={{
+                      fontSize: 10.5,
+                      fontWeight: 800,
+                      textTransform: 'uppercase',
+                      padding: '2px 8px',
+                      borderRadius: 999,
+                      background: 'rgba(245, 158, 11, 0.16)',
+                      color: '#d97706'
+                    }}>
+                      Coming Soon
+                    </span>
+                  </div>
+                  <p className="text-secondary" style={{ margin: 0, fontSize: 12.5, lineHeight: 1.5 }}>
+                    {configModal.connectionMode === 'urbanpiper_byo'
+                      ? 'Automated order push & catalog sync via your own UrbanPiper credentials is coming soon.'
+                      : `Direct partner webhook ingestion for ${PLATFORM_META[configModal.platformId]?.name} is coming soon.`}
+                    {' '}Switch to <strong>POS Quick-Tag</strong> to accept &amp; track orders on your POS today with zero setup fees.
+                  </p>
+                  <div>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => setConfigModal(prev => ({ ...prev, connectionMode: 'pos_manual', enabled: true }))}
+                    >
+                      Use POS Quick-Tag Instead
+                    </button>
+                  </div>
+                </div>
               )}
 
-              {/* Commission Rate & Menu Markup */}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              {/* Commission Rate (& Menu Markup for API sync modes) */}
+              <div style={{ display: 'grid', gridTemplateColumns: configModal.connectionMode === 'pos_manual' ? '1fr' : '1fr 1fr', gap: 12 }}>
                 <div className="form-group">
                   <label className="form-label" style={{ fontWeight: 'var(--weight-medium)', fontSize: 'var(--text-subhead)' }}>
                     Commission Rate (%)
                   </label>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     <input
                       type="number"
                       min="0"
@@ -3321,28 +3353,35 @@ export default function DeliveryHub() {
                       style={{ maxWidth: 100 }}
                     />
                     <span style={{ fontWeight: 'bold' }}>%</span>
+                    {configModal.connectionMode === 'pos_manual' && (
+                      <span className="text-secondary" style={{ fontSize: 11.5 }}>
+                        Used to compute Net Payout in DeliveryHub
+                      </span>
+                    )}
                   </div>
                 </div>
 
-                <div className="form-group">
-                  <label className="form-label" style={{ fontWeight: 'var(--weight-medium)', fontSize: 'var(--text-subhead)' }}>
-                    Menu Price Markup (%)
-                  </label>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <input
-                      type="number"
-                      min="0"
-                      max="100"
-                      step="1"
-                      className="form-input"
-                      value={configModal.markupPercent}
-                      onChange={e => setConfigModal(prev => ({ ...prev, markupPercent: e.target.value }))}
-                      style={{ maxWidth: 100 }}
-                      title="Automatically increase synced prices on this channel to offset commission"
-                    />
-                    <span style={{ fontWeight: 'bold' }}>%</span>
+                {configModal.connectionMode !== 'pos_manual' && (
+                  <div className="form-group">
+                    <label className="form-label" style={{ fontWeight: 'var(--weight-medium)', fontSize: 'var(--text-subhead)' }}>
+                      Menu Price Markup (%)
+                    </label>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <input
+                        type="number"
+                        min="0"
+                        max="100"
+                        step="1"
+                        className="form-input"
+                        value={configModal.markupPercent}
+                        onChange={e => setConfigModal(prev => ({ ...prev, markupPercent: e.target.value }))}
+                        style={{ maxWidth: 100 }}
+                        title="Automatically increase synced prices on this channel to offset commission"
+                      />
+                      <span style={{ fontWeight: 'bold' }}>%</span>
+                    </div>
                   </div>
-                </div>
+                )}
               </div>
             </div>
 
@@ -3372,15 +3411,15 @@ export default function DeliveryHub() {
                   type="button"
                   className="btn btn-primary"
                   onClick={handleSaveConfigModal}
-                  disabled={configModal.saving}
-                  style={{ minHeight: 40, padding: '0 20px', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                  disabled={configModal.saving || configModal.connectionMode !== 'pos_manual'}
+                  style={{ minHeight: 40, padding: '0 20px', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 6, opacity: configModal.connectionMode !== 'pos_manual' ? 0.5 : 1 }}
                 >
                   <Check size={16} />
                   {configModal.saving
                     ? 'Saving...'
-                    : configModal.connectionMode === 'dineos_managed' && configModal.connectionStatus !== 'connected'
-                      ? 'Request Connection'
-                      : 'Save Configuration'}
+                    : configModal.connectionMode === 'pos_manual'
+                      ? 'Save & Enable on POS'
+                      : 'Coming Soon'}
                 </button>
               </div>
             </div>

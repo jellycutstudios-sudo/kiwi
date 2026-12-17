@@ -278,6 +278,7 @@ exports.handleDeliveryWebhook = onRequest(async (req, res) => {
       return res.status(404).send('Restaurant Not Found');
     }
 
+    const restData = restDoc.data() || {};
     const platformConfig = await getPlatformDeliveryConfig(db, restaurantId, platform);
 
     if (!platformConfig.enabled) {
