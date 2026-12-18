@@ -985,7 +985,10 @@ export default function ActiveOrdersModal({
 
   const handleAdvanceStatus = async (order, nextStatus, label) => {
     try {
+      const extraFields = {};
       if (nextStatus === 'ready' && order?.id) {
+        const readyAtIso = new Date().toISOString();
+        extraFields.readyAt = readyAtIso;
         try {
           if (typeof sessionStorage !== 'undefined') {
             const raw = sessionStorage.getItem('kiwi_ready_dismissed_ids');
@@ -995,10 +998,12 @@ export default function ActiveOrdersModal({
               sessionStorage.setItem('kiwi_ready_dismissed_ids', JSON.stringify(ids));
             }
           }
-          window.dispatchEvent(new CustomEvent('kiwi:ack-ready-order', { detail: { orderId: order.id } }));
+          window.dispatchEvent(new CustomEvent('kiwi:ack-ready-order', {
+            detail: { orderId: order.id, readyAt: readyAtIso }
+          }));
         } catch { /* ignore storage errors */ }
       }
-      await updateOrderStatus(restaurant.id, order.id, nextStatus);
+      await updateOrderStatus(restaurant.id, order.id, nextStatus, extraFields);
       const nowIso = new Date().toISOString();
       setHistoryOrders(prev => {
         const exists = prev.some(o => o.id === order.id);

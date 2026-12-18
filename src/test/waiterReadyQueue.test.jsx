@@ -264,4 +264,50 @@ describe('WaiterReadySlidePopup — Multi-Notification Pass Queue (5+ ready orde
     expect(markItemsServedMock).toHaveBeenCalledWith('rest-1', 'ord-partial-dish');
     expect(updateOrderStatusMock).not.toHaveBeenCalled();
   });
+
+  it('does not show self-notification when current terminal acknowledges Ready with readyAt before store updates', () => {
+    sessionStorage.clear();
+    const readyAtIso = '2026-12-18T16:51:40.000Z';
+    useAuthStore.setState({
+      restaurant: {
+        id: 'rest-1',
+        name: 'Kiwi Bistro',
+        notifications: {
+          waiterSlidePopupEnabled: true,
+          slidePopupAudienceMode: 'smart_hybrid',
+          cashierReadyBannerEnabled: true,
+          vibrateOnReady: false,
+        },
+      },
+      staffDoc: { id: 'admin-1', name: 'Owner', role: 'admin' },
+    });
+
+    useOrderStore.setState({
+      activeOrders: [
+        { id: 'ord-self-ready', status: 'preparing', type: 'dine-in', tableName: 'T31', items: [{ name: 'Buffalo Wings', qty: 1 }] },
+      ],
+      updateOrderStatus: updateOrderStatusMock,
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/pos']}>
+        <WaiterReadySlidePopup />
+      </MemoryRouter>
+    );
+
+    expect(screen.queryByText(/Table T31/i)).not.toBeInTheDocument();
+
+    act(() => {
+      window.dispatchEvent(new CustomEvent('kiwi:ack-ready-order', {
+        detail: { orderId: 'ord-self-ready', readyAt: readyAtIso },
+      }));
+      useOrderStore.setState({
+        activeOrders: [
+          { id: 'ord-self-ready', status: 'ready', readyAt: readyAtIso, type: 'dine-in', tableName: 'T31', items: [{ name: 'Buffalo Wings', qty: 1 }] },
+        ],
+      });
+    });
+
+    expect(screen.queryByText(/Table T31/i)).not.toBeInTheDocument();
+  });
 });

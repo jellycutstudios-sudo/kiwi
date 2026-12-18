@@ -2526,9 +2526,9 @@ export const useOrderStore = create((set, get) => ({
         status,
         updatedAt: nowIso
       }),
-      notifiedReadyOrders: status !== 'ready'
-        ? (s.notifiedReadyOrders || []).filter(id => id !== orderId)
-        : (s.notifiedReadyOrders || [])
+      notifiedReadyOrders: status === 'ready'
+        ? ((s.notifiedReadyOrders || []).includes(orderId) ? s.notifiedReadyOrders : [...(s.notifiedReadyOrders || []), orderId])
+        : (s.notifiedReadyOrders || []).filter(id => id !== orderId)
     }));
     localSyncChannel.broadcast('LOCAL_ORDER_STATUS_CHANGED', {
       orderId,

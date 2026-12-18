@@ -95,7 +95,10 @@ export default function WaiterReadySlidePopup() {
       const orderId = e?.detail?.orderId;
       if (!orderId) return;
       const matching = (useOrderStore.getState().activeOrders || []).find(o => o.id === orderId);
-      const stamp = getReadyEventStamp(matching);
+      const ackedOrder = e?.detail?.readyAt
+        ? { ...(matching || {}), readyAt: e.detail.readyAt }
+        : matching;
+      const stamp = getReadyEventStamp(ackedOrder);
       setDismissedReadyMap(prev => {
         if (prev[orderId] === stamp) return prev;
         const next = { ...prev, [orderId]: stamp };
