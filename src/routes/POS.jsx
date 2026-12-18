@@ -2610,6 +2610,11 @@ export default function POS() {
     }
     const targetMethod = method || 'cash';
     const shouldPrint = typeof opts.shouldPrintReceipt === 'boolean' ? opts.shouldPrintReceipt : autoPrintOnPay;
+    // Smart by order type: Dine-In Pay/Pay & Print settles & closes (skip kitchen; use KOT buttons to cook);
+    // Takeaway & Delivery follow pay-first flow and send to kitchen.
+    const shouldSendToKitchen = typeof opts.sendToKitchen === 'boolean'
+      ? opts.sendToKitchen
+      : orderType !== 'dine-in';
     if (targetMethod === 'split') {
       const splitState = getCartSplitState(settledTotal > 0 ? remainingTotal : total);
       if (!splitState.isReady) {
@@ -2620,13 +2625,13 @@ export default function POS() {
       }
       setPaymentMethod('split');
       useOrderStore.setState({ paymentMethod: 'split', splitPayments: splitState.activeLegs });
-      await handlePaymentConfirm({ shouldPrintReceipt: shouldPrint });
+      await handlePaymentConfirm({ shouldPrintReceipt: shouldPrint, sendToKitchen: shouldSendToKitchen });
       resetInlineCheckoutTools();
       return;
     }
     setPaymentMethod(targetMethod);
     useOrderStore.setState({ paymentMethod: targetMethod, splitPayments: [] });
-    await handlePaymentConfirm({ shouldPrintReceipt: shouldPrint });
+    await handlePaymentConfirm({ shouldPrintReceipt: shouldPrint, sendToKitchen: shouldSendToKitchen });
     resetInlineCheckoutTools();
   };
 
