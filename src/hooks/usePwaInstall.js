@@ -46,14 +46,14 @@ export function usePwaInstall() {
     };
 
     promptListeners.add(onPromptChange);
-    if (globalDeferredPrompt && !deferredPrompt) {
+    if (globalDeferredPrompt) {
       setDeferredPrompt(globalDeferredPrompt);
     }
 
     return () => {
       promptListeners.delete(onPromptChange);
     };
-  }, [deferredPrompt]);
+  }, []);
 
   const promptInstall = useCallback(async () => {
     const activePrompt = deferredPrompt || globalDeferredPrompt;

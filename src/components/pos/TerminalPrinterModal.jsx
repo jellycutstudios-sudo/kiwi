@@ -68,7 +68,7 @@ export default function TerminalPrinterModal({
     }
   };
 
-  const handleTestPrint = (printer = null) => {
+  const handleTestPrint = async (printer = null) => {
     const testOrder = {
       id: `TEST-${Math.floor(1000 + Math.random() * 9000)}`,
       type: printer?.type === 'kitchen' ? 'dine-in' : 'takeaway',
@@ -82,7 +82,7 @@ export default function TerminalPrinterModal({
       { id: 'test-1', name: 'Sample Masala Chai', qty: 2, price: 60 }
     ];
     if (printer?.type === 'kitchen') {
-      printSingleKitchenTicket({
+      await printSingleKitchenTicket({
         restaurant,
         order: testOrder,
         items: testItems,
@@ -90,7 +90,7 @@ export default function TerminalPrinterModal({
         printerId: printer.id
       });
     } else {
-      printReceiptSingle({
+      await printReceiptSingle({
         restaurant,
         order: testOrder,
         items: testItems,
@@ -98,7 +98,9 @@ export default function TerminalPrinterModal({
         printer
       });
     }
-    toast.success(`Test print sent${printer ? ` to ${printer.name}` : ''}`);
+    if (!printer || printer.mode === 'browser' || getTerminalBrowserFallback()) {
+      toast.success(`Test print sent${printer ? ` to ${printer.name}` : ''}`, { id: 'test-print' });
+    }
   };
 
   return createPortal(
@@ -401,12 +403,12 @@ export default function TerminalPrinterModal({
                 lineHeight: 1.45,
                 color: 'var(--color-label-secondary)'
               }}>
-                <strong style={{ color: 'var(--color-label)' }}>Auto-connect after app updates:</strong>{' '}
-                Standard Chrome clears Bluetooth pairing on page reloads. To keep Bluetooth printers connected across updates, open{' '}
+                <strong style={{ color: 'var(--color-label)' }}>Auto-connect &amp; Windows Bluetooth tip:</strong>{' '}
+                Standard Chrome clears BLE pairing on reloads unless{' '}
                 <code style={{ fontSize: 11, padding: '1px 5px', borderRadius: 4, background: 'var(--surface-2)' }}>
                   chrome://flags/#enable-web-bluetooth-new-permissions-backend
                 </code>{' '}
-                in Chrome and set it to <strong>Enabled</strong>.
+                is <strong>Enabled</strong>. On Windows, Classic Bluetooth printers mapped to a COM port work via <strong>USB / Serial COM</strong> mode instead of Bluetooth.
               </div>
             )}
           </div>

@@ -8,7 +8,8 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'prompt',
-      includeAssets: ['ricon.svg', 'favicon.svg', 'apple-touch-icon.png', 'icons/*.png'],
+      includeManifestIcons: false,
+      includeAssets: [],
       manifest: {
         name: 'DineOS POS',
         short_name: 'DineOS',
@@ -85,17 +86,66 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2,wav,mp3}'],
         globIgnores: [
-          '**/AreaChart-*.js',
-          '**/Reports-*.js',
-          '**/PosterManager-*.js',
-          '**/Settings-*.js',
-          '**/Restaurants-*.js',
-          '**/Payroll-*.js'
+          '**/firebase-messaging-sw.js',
+          '**/menu-images/**',
+          '**/plus-jakarta-sans-vietnamese-*.woff2',
+          '**/plus-jakarta-sans-latin-ext-*.woff2',
+          '**/AreaChart-*.{js,css}',
+          '**/Reports-*.{js,css}',
+          '**/PosterManager-*.{js,css}',
+          '**/Settings-*.{js,css}',
+          '**/Restaurants-*.{js,css}',
+          '**/Payroll-*.{js,css}',
+          '**/LandingPage-*.{js,css}',
+          '**/OnlineOrderPage-*.{js,css}',
+          '**/PosterDisplay-*.{js,css}',
+          '**/SelfServiceKiosk-*.{js,css}',
+          '**/MenuEditor-*.{js,css}',
+          '**/DeliveryHub-*.{js,css}',
+          '**/Inventory-*.{js,css}',
+          '**/OnlineOrders-*.{js,css}',
+          '**/foodTransliteration-*.js',
+          '**/groqService-*.js',
+          '**/whatsappService-*.js',
+          '**/tallyExport-*.js',
+          '**/confetti.module-*.js'
         ],
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/__/],
         cleanupOutdatedCaches: true,
         runtimeCaching: [
+          {
+            // Keep non-precached lazy route JS/CSS chunks available offline after first visit
+            urlPattern: ({ url, sameOrigin }) =>
+              sameOrigin && url.pathname.startsWith('/assets/') && /\.(?:js|css)$/.test(url.pathname),
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'app-lazy-assets',
+              expiration: {
+                maxEntries: 120,
+                maxAgeSeconds: 60 * 60 * 24 * 30 // 30 days
+              },
+              cacheableResponse: {
+                statuses: [200]
+              }
+            }
+          },
+          {
+            // Cache i18n locale translation JSON files for instant offline switching
+            urlPattern: ({ url, sameOrigin }) =>
+              sameOrigin && url.pathname.startsWith('/locales/') && url.pathname.endsWith('.json'),
+            handler: 'StaleWhileRevalidate',
+            options: {
+              cacheName: 'i18n-locales',
+              expiration: {
+                maxEntries: 20,
+                maxAgeSeconds: 60 * 60 * 24 * 30 // 30 days
+              },
+              cacheableResponse: {
+                statuses: [200]
+              }
+            }
+          },
           {
             urlPattern: /^https:\/\/fonts\.googleapis\.com/,
             handler: 'CacheFirst',
@@ -120,11 +170,11 @@ export default defineConfig({
           },
           {
             urlPattern: /^https:\/\/firebasestorage\.googleapis\.com/,
-            handler: 'CacheFirst',
+            handler: 'StaleWhileRevalidate',
             options: {
               cacheName: 'firebase-storage-images',
               expiration: {
-                maxEntries: 500,
+                maxEntries: 300,
                 maxAgeSeconds: 60 * 60 * 24 * 30 // 30 days
               },
               cacheableResponse: {
@@ -134,11 +184,11 @@ export default defineConfig({
           },
           {
             urlPattern: /\.(?:png|jpg|jpeg|svg|webp|gif)$/,
-            handler: 'CacheFirst',
+            handler: 'StaleWhileRevalidate',
             options: {
               cacheName: 'menu-assets-cache',
               expiration: {
-                maxEntries: 500,
+                maxEntries: 300,
                 maxAgeSeconds: 60 * 60 * 24 * 30 // 30 days
               },
               cacheableResponse: {

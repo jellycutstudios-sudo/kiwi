@@ -85,7 +85,6 @@ export default function WaiterReadySlidePopup() {
   const [servingOrderId, setServingOrderId] = useState(null);
   const [isExpanded, setIsExpanded] = useState(false);
   const [isQueueOpen, setIsQueueOpen] = useState(false);
-  const [isCollapsedToNotif, setIsCollapsedToNotif] = useState(false);
   const currentOrderIdRef = useRef(null);
   const notifiedOrderStampMapRef = useRef(new Map());
   const hasSeededReadyRef = useRef(false);
@@ -187,7 +186,6 @@ export default function WaiterReadySlidePopup() {
       const newlyReady = readyOrdersList.filter(o => notifiedOrderStampMapRef.current.get(o.id) !== getReadyEventStamp(o));
       if (newlyReady.length > 0) {
         newlyReady.forEach(o => notifiedOrderStampMapRef.current.set(o.id, getReadyEventStamp(o)));
-        setIsCollapsedToNotif(false);
 
         const isCashier = userRole === 'cashier';
         const isWaiter = isFloorStaff || isManagerOrAdmin;
@@ -233,15 +231,6 @@ export default function WaiterReadySlidePopup() {
       setCurrentOrder(null);
     }
   }, [readyOrdersList, chimeTone, isVibrateEnabled, notificationConfig, userRole, isFloorStaff, isManagerOrAdmin]);
-
-  // Auto-collapse banner into a compact top notification pill after 15s if untouched
-  useEffect(() => {
-    if (!currentOrder || isCollapsedToNotif || isExpanded || isQueueOpen || isServing) return;
-    const timer = setTimeout(() => {
-      setIsCollapsedToNotif(true);
-    }, 15000);
-    return () => clearTimeout(timer);
-  }, [currentOrder, isCollapsedToNotif, isExpanded, isQueueOpen, isServing]);
 
   // Tab Title Flashing
   useEffect(() => {
@@ -329,6 +318,15 @@ export default function WaiterReadySlidePopup() {
     setIsExpanded(false);
     setIsQueueOpen(false);
   }, [readyOrdersList]);
+
+  // Option 1: Auto-close slim ready toast cleanly after 5s unless user opened queue/items or is serving
+  useEffect(() => {
+    if (!currentOrder || isExpanded || isQueueOpen || isServing) return;
+    const timer = setTimeout(() => {
+      handleDismissAll();
+    }, 5000);
+    return () => clearTimeout(timer);
+  }, [currentOrder, isExpanded, isQueueOpen, isServing, handleDismissAll]);
 
   const handleMarkServed = useCallback(async (order) => {
     if (!restaurant?.id || !order?.id || isServing) return;
@@ -435,254 +433,140 @@ export default function WaiterReadySlidePopup() {
 
   const isOnPosRoute = location.pathname === '/pos';
 
-  if (isCollapsedToNotif) {
-    return (
-      <div
-        id="waiter-ready-ambient-banner"
-        className={isOnPosRoute ? 'on-pos' : undefined}
-        style={{
-          position: 'fixed',
-          top: 'calc(12px + env(safe-area-inset-top, 0px))',
-          left: '50%',
-          transform: 'translateX(-50%)',
-          zIndex: 99999,
-          height: 40,
-          padding: '0 8px 0 14px',
-          borderRadius: 9999,
-          background: 'rgba(16, 19, 26, 0.94)',
-          backdropFilter: 'blur(16px)',
-          WebkitBackdropFilter: 'blur(16px)',
-          border: isTakeaway
-            ? '1px solid rgba(245, 158, 11, 0.45)'
-            : '1px solid rgba(16, 185, 129, 0.45)',
-          boxShadow: '0 8px 20px rgba(0, 0, 0, 0.4)',
-          color: '#ffffff',
-          display: 'inline-flex',
-          alignItems: 'center',
-          gap: 8,
-          fontSize: 13.5,
-          fontWeight: 800,
-          userSelect: 'none',
-        }}
-      >
-        <button
-          type="button"
-          onClick={() => setIsCollapsedToNotif(false)}
-          title="Tap to view ready orders"
-          style={{
-            background: 'transparent',
-            border: 'none',
-            color: 'inherit',
-            font: 'inherit',
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 8,
-            padding: 0,
-            cursor: 'pointer',
-          }}
-        >
-          <span
-            style={{
-              width: 8,
-              height: 8,
-              borderRadius: '50%',
-              background: isTakeaway ? '#fbbf24' : '#34d399',
-            }}
-          />
-          <span>
-            {readyOrdersList.length} Ready · {displayTitle}
-            {currentWaiterName ? ` · ${currentWaiterName}` : ''}
-          </span>
-        </button>
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            handleDismissAll();
-          }}
-          title="Clear ready notifications"
-          aria-label="Clear ready notifications"
-          style={{
-            width: 24,
-            height: 24,
-            borderRadius: '50%',
-            background: 'rgba(255, 255, 255, 0.12)',
-            border: 'none',
-            color: '#cbd5e1',
-            display: 'inline-flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            cursor: 'pointer',
-          }}
-        >
-          <X size={13} />
-        </button>
-      </div>
-    );
-  }
-
   return (
     <div
       id="waiter-ready-ambient-banner"
       className={isOnPosRoute ? 'on-pos' : undefined}
       style={{
         position: 'fixed',
-        top: 'calc(12px + env(safe-area-inset-top, 0px))',
+        top: 'calc(10px + env(safe-area-inset-top, 0px))',
         left: '50%',
         transform: 'translateX(-50%)',
         zIndex: 99999,
-        maxWidth: 500,
-        width: 'calc(100vw - 24px)',
+        maxWidth: 460,
+        width: 'fit-content',
+        minWidth: 'min(300px, calc(100vw - 24px))',
         background: 'rgba(16, 19, 26, 0.94)',
-        backdropFilter: 'blur(20px)',
-        WebkitBackdropFilter: 'blur(20px)',
-        borderRadius: 16,
+        backdropFilter: 'blur(18px)',
+        WebkitBackdropFilter: 'blur(18px)',
+        borderRadius: (isExpanded || (isQueueOpen && readyOrdersList.length > 1)) ? 14 : 9999,
         border: isTakeaway
-          ? '1px solid rgba(245, 158, 11, 0.32)'
-          : '1px solid rgba(16, 185, 129, 0.32)',
-        boxShadow: '0 12px 28px -6px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.06)',
-        padding: '8px 12px',
+          ? '1px solid rgba(245, 158, 11, 0.36)'
+          : '1px solid rgba(16, 185, 129, 0.36)',
+        boxShadow: '0 8px 22px -6px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.06)',
+        padding: (isExpanded || (isQueueOpen && readyOrdersList.length > 1)) ? '7px 10px' : '5px 8px 5px 12px',
         color: '#ffffff',
         fontFamily: 'var(--font-family)',
-        animation: 'foodReadySlideDown 0.24s cubic-bezier(0.16, 1, 0.3, 1)',
+        animation: 'foodReadySlideDown 0.2s cubic-bezier(0.16, 1, 0.3, 1)',
         userSelect: 'none',
       }}
     >
       <div className="waiter-ready-inner">
-        {/* Top Info Row (Desktop: left side; Mobile: top full row) */}
+        {/* Compact Single-Line Info Row */}
         <div className="waiter-ready-top-row">
-          <div 
+          <div
             onClick={() => handleSelectTableOnMap(currentOrder)}
-            title={currentOrder.tableId ? "Click to highlight table on map" : undefined}
+            title={currentOrder.tableId ? 'Click to highlight table on map' : undefined}
             className="waiter-ready-info-clickable"
-            style={{ 
-              display: 'flex', 
-              alignItems: 'center', 
-              gap: 11, 
-              minWidth: 0, 
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 7,
+              minWidth: 0,
               flex: 1,
               cursor: currentOrder.tableId ? 'pointer' : 'default',
             }}
           >
-            {/* Compact Minimal Icon */}
-            <div style={{
-              width: 34,
-              height: 34,
+            {/* Status Dot */}
+            <span style={{
+              width: 8,
+              height: 8,
               borderRadius: '50%',
-              background: isTakeaway ? 'rgba(245, 158, 11, 0.2)' : 'rgba(16, 185, 129, 0.2)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: isTakeaway ? '#fbbf24' : '#34d399',
+              background: isTakeaway ? '#fbbf24' : '#34d399',
+              boxShadow: isTakeaway ? '0 0 8px rgba(251, 191, 36, 0.65)' : '0 0 8px rgba(52, 211, 153, 0.65)',
               flexShrink: 0,
-            }}>
-              {isTakeaway ? <ShoppingBag size={16} /> : <Utensils size={16} />}
-            </div>
+            }} />
 
-            {/* Clean 2-Line Text Block (Guaranteed No Overlap) */}
-            <div style={{ minWidth: 0, flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
-              {/* Row 1: Table Name + READY tag + Pager */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
-                <span style={{ 
-                  fontSize: 15, 
-                  fontWeight: 800, 
-                  color: '#ffffff', 
-                  letterSpacing: '-0.2px',
-                  whiteSpace: 'nowrap',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  maxWidth: 'min(170px, 42vw)',
-                }}>
-                  {displayTitle}
-                </span>
-
-                <span style={{
-                  background: isTakeaway ? 'rgba(245, 158, 11, 0.22)' : 'rgba(16, 185, 129, 0.22)',
-                  color: isTakeaway ? '#fbbf24' : '#34d399',
-                  border: isTakeaway ? '1px solid rgba(245, 158, 11, 0.4)' : '1px solid rgba(16, 185, 129, 0.4)',
-                  fontSize: 10,
-                  fontWeight: 800,
-                  padding: '2px 6px',
-                  borderRadius: 5,
-                  letterSpacing: '0.04em',
-                  lineHeight: 1.2,
-                  whiteSpace: 'nowrap',
-                  flexShrink: 0,
-                }}>
-                  READY
-                </span>
-
-                {currentWaiterName && (
-                  <span style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 3,
-                    background: 'rgba(59, 130, 246, 0.2)',
-                    color: '#93c5fd',
-                    border: '1px solid rgba(59, 130, 246, 0.35)',
-                    fontSize: 10.5,
-                    fontWeight: 700,
-                    padding: '2px 6px',
-                    borderRadius: 5,
-                    whiteSpace: 'nowrap',
-                    flexShrink: 0,
-                  }}>
-                    <User size={10} />
-                    <span>{currentWaiterName}</span>
-                  </span>
-                )}
-
-                {/* Single Touch-Friendly Queue Pill (replaces tiny < 1/5 > arrows) */}
-                {readyOrdersList.length > 1 && (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setIsQueueOpen(prev => !prev);
-                      setIsExpanded(false);
-                    }}
-                    title={`View all ${readyOrdersList.length} ready orders`}
-                    aria-label={`View all ${readyOrdersList.length} ready orders`}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 4,
-                      height: 28,
-                      padding: '0 10px',
-                      borderRadius: 14,
-                      background: isQueueOpen ? 'rgba(16, 185, 129, 0.24)' : 'rgba(255, 255, 255, 0.12)',
-                      border: isQueueOpen ? '1px solid rgba(16, 185, 129, 0.5)' : '1px solid rgba(255, 255, 255, 0.16)',
-                      fontSize: 11.5,
-                      fontWeight: 800,
-                      color: isQueueOpen ? '#6ee7b7' : '#e2e8f0',
-                      whiteSpace: 'nowrap',
-                      flexShrink: 0,
-                      cursor: 'pointer',
-                      touchAction: 'manipulation',
-                    }}
-                  >
-                    <span>{currentIndex + 1}/{readyOrdersList.length}</span>
-                    {isQueueOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
-                  </button>
-                )}
-              </div>
-
-              {/* Row 2: Subtitle Items Preview */}
-              <div style={{ 
-                fontSize: 12, 
-                color: '#94a3b8', 
-                fontWeight: 500,
+            {/* Single-Line Core Details */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, flex: 1 }}>
+              <span style={{
+                fontSize: 13.5,
+                fontWeight: 800,
+                color: '#ffffff',
+                letterSpacing: '-0.15px',
                 whiteSpace: 'nowrap',
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
-                lineHeight: 1.35,
-                marginTop: 2,
-                maxWidth: 'min(240px, 55vw)',
+                maxWidth: 'min(140px, 36vw)',
+                flexShrink: 0,
               }}>
-                <span style={{ color: '#e2e8f0', fontWeight: 600 }}>{itemsCount} item{itemsCount !== 1 ? 's' : ''}</span>
-                {itemsSummary && ` · ${itemsSummary}`}
-                {moreCount > 0 && ` +${moreCount}`}
-              </div>
+                {displayTitle}
+              </span>
+
+              <span style={{
+                fontSize: 11.5,
+                color: '#cbd5e1',
+                fontWeight: 600,
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                maxWidth: 'min(150px, 34vw)',
+              }}>
+                {itemsCount} item{itemsCount !== 1 ? 's' : ''}{itemsSummary ? ` · ${itemsSummary}` : ''}
+              </span>
+
+              {currentWaiterName && (
+                <span style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 3,
+                  background: 'rgba(59, 130, 246, 0.2)',
+                  color: '#93c5fd',
+                  border: '1px solid rgba(59, 130, 246, 0.35)',
+                  fontSize: 10,
+                  fontWeight: 700,
+                  padding: '1px 5px',
+                  borderRadius: 5,
+                  whiteSpace: 'nowrap',
+                  flexShrink: 0,
+                }}>
+                  <User size={9} />
+                  <span>{currentWaiterName}</span>
+                </span>
+              )}
+
+              {readyOrdersList.length > 1 && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setIsQueueOpen(prev => !prev);
+                    setIsExpanded(false);
+                  }}
+                  title={`View all ${readyOrdersList.length} ready orders`}
+                  aria-label={`View all ${readyOrdersList.length} ready orders`}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 3,
+                    height: 24,
+                    padding: '0 8px',
+                    borderRadius: 12,
+                    background: isQueueOpen ? 'rgba(16, 185, 129, 0.24)' : 'rgba(255, 255, 255, 0.12)',
+                    border: isQueueOpen ? '1px solid rgba(16, 185, 129, 0.5)' : '1px solid rgba(255, 255, 255, 0.16)',
+                    fontSize: 11,
+                    fontWeight: 800,
+                    color: isQueueOpen ? '#6ee7b7' : '#e2e8f0',
+                    whiteSpace: 'nowrap',
+                    flexShrink: 0,
+                    cursor: 'pointer',
+                    touchAction: 'manipulation',
+                  }}
+                >
+                  <span>{currentIndex + 1}/{readyOrdersList.length}</span>
+                  {isQueueOpen ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+                </button>
+              )}
             </div>
           </div>
 
@@ -692,13 +576,13 @@ export default function WaiterReadySlidePopup() {
               <button
                 type="button"
                 onClick={() => {
-                setIsQueueOpen(false);
-                setIsExpanded(prev => !prev);
-              }}
-                title={isExpanded ? "Collapse items" : "View items"}
+                  setIsQueueOpen(false);
+                  setIsExpanded(prev => !prev);
+                }}
+                title={isExpanded ? 'Collapse items' : 'View items'}
                 style={{
-                  width: 34,
-                  height: 34,
+                  width: 30,
+                  height: 30,
                   borderRadius: '50%',
                   background: isExpanded ? 'rgba(255, 255, 255, 0.18)' : 'rgba(255, 255, 255, 0.08)',
                   border: '1px solid rgba(255, 255, 255, 0.15)',
@@ -710,7 +594,7 @@ export default function WaiterReadySlidePopup() {
                   touchAction: 'manipulation',
                 }}
               >
-                {isExpanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+                {isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
               </button>
             )}
 
@@ -719,8 +603,8 @@ export default function WaiterReadySlidePopup() {
               onClick={() => handleDismiss(currentOrder.id)}
               title="Dismiss notification"
               style={{
-                width: 34,
-                height: 34,
+                width: 30,
+                height: 30,
                 borderRadius: '50%',
                 background: 'rgba(255, 255, 255, 0.08)',
                 border: '1px solid rgba(255, 255, 255, 0.12)',
@@ -732,14 +616,13 @@ export default function WaiterReadySlidePopup() {
                 touchAction: 'manipulation',
               }}
             >
-              <X size={15} />
+              <X size={14} />
             </button>
           </div>
         </div>
 
-        {/* Action Buttons (Desktop: right inline cluster; Mobile: bottom row) */}
+        {/* Action Buttons (Desktop: compact inline; Mobile: compact bar) */}
         <div className="waiter-ready-actions">
-          {/* Desktop-only: Expand toggle */}
           {(currentOrder.items || []).length > 0 && (
             <button
               type="button"
@@ -748,10 +631,10 @@ export default function WaiterReadySlidePopup() {
                 setIsExpanded(prev => !prev);
               }}
               className="waiter-ready-desktop-only"
-              title={isExpanded ? "Collapse items" : "View items"}
+              title={isExpanded ? 'Collapse items' : 'View items'}
               style={{
-                width: 38,
-                height: 38,
+                width: 28,
+                height: 28,
                 borderRadius: '50%',
                 background: isExpanded ? 'rgba(255, 255, 255, 0.18)' : 'rgba(255, 255, 255, 0.08)',
                 border: '1px solid rgba(255, 255, 255, 0.15)',
@@ -763,11 +646,11 @@ export default function WaiterReadySlidePopup() {
                 transition: 'all 0.15s ease',
               }}
             >
-              {isExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+              {isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
             </button>
           )}
 
-          {/* Primary Action Button: "Mark Served", "Hand Over", or "Collect ₹..." for unpaid Takeaway */}
+          {/* Primary Action Button: "Served", "Hand Over", or "Collect ₹..." for unpaid Takeaway */}
           <button
             type="button"
             onClick={() => {
@@ -781,34 +664,34 @@ export default function WaiterReadySlidePopup() {
             id="food-ready-serve-btn"
             className="waiter-ready-serve-btn"
             style={{
-              height: 36,
-              padding: '0 14px',
-              borderRadius: 18,
+              height: 28,
+              padding: '0 11px',
+              borderRadius: 14,
               background: isCurrentUnpaidTakeaway ? '#2563eb' : (isTakeaway ? '#d97706' : '#059669'),
               border: 'none',
               color: '#ffffff',
-              fontSize: 12.5,
+              fontSize: 11.5,
               fontWeight: 800,
               cursor: isServing ? 'default' : 'pointer',
               display: 'flex',
               alignItems: 'center',
-              gap: 5,
+              gap: 4,
               transition: 'none',
               whiteSpace: 'nowrap',
               touchAction: 'manipulation',
             }}
           >
             {isServing ? (
-              <span style={{ fontSize: 12 }}>Serving...</span>
+              <span style={{ fontSize: 11 }}>Serving...</span>
             ) : isCurrentUnpaidTakeaway ? (
               <span>
                 {Number(currentOrder.total) > 0
                   ? `Collect ${formatCurrency(currentOrder.total, restaurant?.currency || 'INR')}`
-                  : 'Collect & Hand Over'}
+                  : 'Collect'}
               </span>
             ) : (
               <>
-                <Check size={16} strokeWidth={2.8} />
+                <Check size={14} strokeWidth={2.8} />
                 <span>{isTakeaway ? 'Hand Over' : 'Mark Served'}</span>
               </>
             )}
@@ -821,8 +704,8 @@ export default function WaiterReadySlidePopup() {
             className="waiter-ready-desktop-only"
             title="Dismiss notification"
             style={{
-              width: 38,
-              height: 38,
+              width: 28,
+              height: 28,
               borderRadius: '50%',
               background: 'rgba(255, 255, 255, 0.08)',
               border: '1px solid rgba(255, 255, 255, 0.12)',
@@ -835,7 +718,7 @@ export default function WaiterReadySlidePopup() {
               touchAction: 'manipulation',
             }}
           >
-            <X size={16} />
+            <X size={14} />
           </button>
         </div>
 

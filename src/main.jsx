@@ -71,14 +71,24 @@ if (typeof window !== 'undefined') {
     window.addEventListener('online', checkSwUpdateThrottled);
 
     // Handle stale bundle chunks & stylesheets gracefully upon new deployments
+    // Shares cooldown key with lazyWithRetry and preserves image/font/locale caches.
     const triggerSafeReload = () => {
-      const lastReload = sessionStorage.getItem('dineos_preload_reload');
+      const lastReload = parseInt(sessionStorage.getItem('dineos_chunk_reload_at') || '0', 10);
       const now = Date.now();
-      if (!lastReload || now - parseInt(lastReload, 10) > 10000) {
-        sessionStorage.setItem('dineos_preload_reload', String(now));
+      if (!lastReload || now - lastReload > 10000) {
+        sessionStorage.setItem('dineos_chunk_reload_at', String(now));
+        const PRESERVED_CACHES = new Set([
+          'firebase-storage-images',
+          'menu-assets-cache',
+          'google-fonts-stylesheets',
+          'google-fonts-webfonts',
+          'i18n-locales',
+        ]);
         if ('caches' in window) {
           caches.keys()
-            .then(keys => Promise.all(keys.map(k => caches.delete(k))))
+            .then(keys => Promise.all(
+              keys.filter(k => !PRESERVED_CACHES.has(k)).map(k => caches.delete(k))
+            ))
             .finally(() => window.location.reload());
         } else {
           window.location.reload();

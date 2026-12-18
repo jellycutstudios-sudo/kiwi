@@ -73,15 +73,12 @@ export default function App() {
 
   const isAuth = Boolean(staffDoc || (user && !user.isAnonymous && !user.isPinLogin));
 
-  // Preload core POS, TableMap & KDS chunks + request persistent offline storage after sign-in
+  // Preload core POS, TableMap & KDS chunks after sign-in
   useEffect(() => {
     if (isAuth && isApproved) {
       import('./routes/POS').catch(() => {});
       import('./routes/TableMap').catch(() => {});
       import('./routes/KDS').catch(() => {});
-      if (typeof navigator !== 'undefined' && navigator.storage?.persist) {
-        navigator.storage.persist().catch(() => {});
-      }
     }
   }, [isAuth, isApproved]);
 

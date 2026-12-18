@@ -385,4 +385,62 @@ describe('Thermal Print Reliability & Reconnect Persistence', () => {
     expect(requestDeviceMock).not.toHaveBeenCalled();
     expect(written.length).toBeGreaterThan(0);
   });
+
+  it('prefers writeWithoutResponse TX characteristic and retries once silently after dropped idle GATT write', async () => {
+    const controlWriteMock = vi.fn();
+    let failFirstWrite = true;
+    const dataWriteMock = vi.fn(async () => {
+      if (failFirstWrite) {
+        failFirstWrite = false;
+        throw new Error('GATT Server is disconnected');
+      }
+    });
+    const controlChar = {
+      properties: { writeWithoutResponse: false, write: true },
+      writeValue: controlWriteMock
+    };
+    const dataChar = {
+      properties: { writeWithoutResponse: true, write: true },
+      writeValueWithoutResponse: dataWriteMock,
+      writeValue: vi.fn()
+    };
+    const mockDevice = {
+      id: 'ble-dual-char',
+      name: 'Printer-Dual',
+      addEventListener: vi.fn(),
+      gatt: {
+        connected: false,
+        disconnect: vi.fn(),
+        connect: vi.fn(async () => ({
+          getPrimaryService: vi.fn(async () => ({
+            getCharacteristics: vi.fn(async () => [controlChar, dataChar])
+          })),
+          getPrimaryServices: vi.fn(async () => [{ getCharacteristics: vi.fn(async () => [controlChar, dataChar]) }])
+        }))
+      }
+    };
+    const reconnectSpy = vi.fn();
+    window.addEventListener('kiwi:printer-reconnect-needed', reconnectSpy);
+
+    vi.stubGlobal('navigator', {
+      ...navigator,
+      bluetooth: {
+        requestDevice: vi.fn(),
+        getDevices: vi.fn(async () => [mockDevice])
+      }
+    });
+
+    const ok = await printReceiptSingle({
+      restaurant: { name: 'Cafe' },
+      order: { id: 'ORD-RETRY', type: 'takeaway', total: 50, paymentMethod: 'cash' },
+      items: [{ name: 'Chai', price: 50, qty: 1 }],
+      printer: { id: 'ble-retry-1', name: 'Printer-Dual', mode: 'bluetooth' }
+    });
+
+    window.removeEventListener('kiwi:printer-reconnect-needed', reconnectSpy);
+    expect(ok).toBe(true);
+    expect(controlWriteMock).not.toHaveBeenCalled();
+    expect(dataWriteMock).toHaveBeenCalled();
+    expect(reconnectSpy).not.toHaveBeenCalled();
+  });
 });

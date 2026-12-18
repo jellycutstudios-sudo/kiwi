@@ -931,14 +931,22 @@ const BLE_PRINTER_SERVICE_UUIDS = [
   '0000180a-0000-1000-8000-00805f9b34fb'  // Device Info
 ];
 
+function pickPreferredBleCharacteristic(chars = []) {
+  // Prefer writeWithoutResponse (standard ESC/POS bulk TX data channel) before write-with-response
+  return (
+    chars.find(c => c?.properties?.writeWithoutResponse) ||
+    chars.find(c => c?.properties?.write) ||
+    null
+  );
+}
+
 async function findWritableBleCharacteristic(server) {
   for (const serviceUuid of BLE_PRINTER_SERVICE_UUIDS) {
     try {
       const service = await server.getPrimaryService(serviceUuid);
       const chars = await service.getCharacteristics();
-      for (const c of chars) {
-        if (c.properties.write || c.properties.writeWithoutResponse) return c;
-      }
+      const picked = pickPreferredBleCharacteristic(chars);
+      if (picked) return picked;
     } catch {
       // Continue scanning declared printer services
     }
@@ -948,9 +956,8 @@ async function findWritableBleCharacteristic(server) {
     for (const s of services) {
       try {
         const chars = await s.getCharacteristics();
-        for (const c of chars) {
-          if (c.properties.write || c.properties.writeWithoutResponse) return c;
-        }
+        const picked = pickPreferredBleCharacteristic(chars);
+        if (picked) return picked;
       } catch {
         // Ignore individual service scan error
       }
@@ -1175,6 +1182,31 @@ async function _resolveAuthorizedBleDevice(printerConfig) {
   }
 }
 
+async function _writeBleBufferChunks(writeChar, buffer) {
+  // Packet chunking: default BLE ATT MTU is 23 (20-byte payload).
+  // Sending in 20-byte chunks with 15ms throttle guarantees zero dropped packets on budget 58mm/80mm printers
+  const CHUNK_SIZE = 20;
+  let preferWriteWithResponse = !writeChar.properties.writeWithoutResponse;
+  for (let i = 0; i < buffer.length; i += CHUNK_SIZE) {
+    const chunk = buffer.slice(i, i + CHUNK_SIZE);
+    if (!preferWriteWithResponse && writeChar.properties.writeWithoutResponse) {
+      try {
+        await writeChar.writeValueWithoutResponse(chunk);
+      } catch (writeErr) {
+        if (writeChar.properties.write) {
+          preferWriteWithResponse = true;
+          await writeChar.writeValue(chunk);
+        } else {
+          throw writeErr;
+        }
+      }
+    } else {
+      await writeChar.writeValue(chunk);
+    }
+    await new Promise(r => setTimeout(r, 15));
+  }
+}
+
 async function _sendToBluetoothPrinterImpl(buffer, printerConfig = null, allowInteractivePair = true) {
   const key = getPrinterCacheKey(printerConfig);
   try {
@@ -1212,31 +1244,38 @@ async function _sendToBluetoothPrinterImpl(buffer, printerConfig = null, allowIn
         }
         if (!writeChar) {
           notifyPrinterReconnectNeeded({ mode: 'bluetooth', printerConfig, buffer });
-          return;
+          return false;
         }
       }
     }
 
-    if (!writeChar) return;
+    if (!writeChar) return false;
 
-    // Packet chunking: default BLE ATT MTU is 23 (20-byte payload).
-    // Sending in 20-byte chunks with 15ms throttle guarantees zero dropped packets on budget 58mm/80mm printers
-    const CHUNK_SIZE = 20;
-    for (let i = 0; i < buffer.length; i += CHUNK_SIZE) {
-      const chunk = buffer.slice(i, i + CHUNK_SIZE);
-      if (writeChar.properties.writeWithoutResponse) {
-        await writeChar.writeValueWithoutResponse(chunk);
-      } else {
-        await writeChar.writeValue(chunk);
+    try {
+      await _writeBleBufferChunks(writeChar, buffer);
+    } catch (writeErr) {
+      // Retry once silently if the printer dropped an idle GATT link without firing disconnect first
+      const retryDevice = device || (await _resolveAuthorizedBleDevice(printerConfig));
+      if (!retryDevice) throw writeErr;
+      try {
+        if (retryDevice.gatt?.connected) {
+          try { retryDevice.gatt.disconnect(); } catch {}
+        }
+        const reconnected = await _tryConnectBleSilently(retryDevice, printerConfig);
+        await _writeBleBufferChunks(reconnected.characteristic, buffer);
+      } catch {
+        throw writeErr;
       }
-      await new Promise(r => setTimeout(r, 15));
     }
-    toast.success('Printed via Bluetooth! 🖨️');
+
+    toast.success('Printed via Bluetooth! 🖨️', { id: `ble-printed-${key}` });
+    return true;
   } catch (e) {
     console.warn('[ESC/POS Bluetooth Error]', e);
     bleCacheMap.delete(key);
     emitPrinterStatusChanged(printerConfig);
     notifyPrinterReconnectNeeded({ mode: 'bluetooth', printerConfig, buffer });
+    return false;
   }
 }
 
@@ -1379,12 +1418,12 @@ export async function autoConnectCashierPrinters(restaurant) {
   const connected = [];
   const needsReconnect = [];
 
-  for (const printer of candidates) {
+  await Promise.all(candidates.map(async (printer) => {
     const key = getPrinterCacheKey(printer);
     if (printer.mode === 'serial') {
       if (serialCacheMap.get(key)?.port?.writable) {
         connected.push(printer.id || printer.name);
-        continue;
+        return;
       }
       const port = await _resolveAuthorizedSerialPort(printer);
       if (port) {
@@ -1397,7 +1436,7 @@ export async function autoConnectCashierPrinters(restaurant) {
           serialCacheMap.set(key, { port });
           emitPrinterStatusChanged(printer);
           connected.push(printer.id || printer.name);
-          continue;
+          return;
         } catch {}
       }
       if (getSavedPrinterHardwareInfo(printer)) {
@@ -1408,14 +1447,14 @@ export async function autoConnectCashierPrinters(restaurant) {
       const existing = bleCacheMap.get(key);
       if (existing?.device?.gatt?.connected && existing?.characteristic) {
         connected.push(printer.id || printer.name);
-        continue;
+        return;
       }
       const device = await _resolveAuthorizedBleDevice(printer);
       if (device) {
         try {
           await _tryConnectBleSilently(device, printer);
           connected.push(printer.id || printer.name);
-          continue;
+          return;
         } catch {}
       }
       // Notify only if previously paired on this terminal or explicitly pinned to this cashier terminal
@@ -1424,7 +1463,7 @@ export async function autoConnectCashierPrinters(restaurant) {
         notifyPrinterReconnectNeeded({ mode: 'bluetooth', printerConfig: printer, buffer: null });
       }
     }
-  }
+  }));
 
   return { connected, needsReconnect };
 }
@@ -1568,21 +1607,23 @@ function _sendReceiptToPrinter({ restaurant, order, items, taxInfo, staffName, p
   const paperSize = printer.paperSize || '80mm';
   if (paperSize === 'a4') {
     printInvoiceA4({ restaurant, order, items, taxInfo, staffName });
-    return;
+    return Promise.resolve(true);
   }
 
   if (printer.mode === 'browser' || getTerminalBrowserFallback()) {
     printReceiptBrowser({ restaurant, order, items, taxInfo, staffName, paperSize });
+    return Promise.resolve(true);
   } else {
     const buffer = compileEscPosReceipt({ restaurant, order, items, taxInfo, staffName, printerConfig: printer });
     if (printer.mode === 'bluetooth') {
-      sendToBluetoothPrinter(buffer, printer);
+      return sendToBluetoothPrinter(buffer, printer);
     } else if (printer.mode === 'serial') {
-      sendToSerialPrinter(buffer, printer);
+      return sendToSerialPrinter(buffer, printer);
     } else if (printer.mode === 'network') {
-      sendToNetworkPrinter(printer.ipAddress, buffer);
+      return sendToNetworkPrinter(printer.ipAddress, buffer);
     }
   }
+  return Promise.resolve(false);
 }
 
 // Send a test receipt to exactly one specific printer by its config object
@@ -1594,9 +1635,9 @@ export function printReceiptSingle({ restaurant, order, items, taxInfo, staffNam
     } else {
       printReceiptBrowser({ restaurant, order, items, taxInfo, staffName, paperSize: defaultPaper });
     }
-    return;
+    return Promise.resolve(true);
   }
-  _sendReceiptToPrinter({ restaurant, order, items, taxInfo, staffName, printer });
+  return _sendReceiptToPrinter({ restaurant, order, items, taxInfo, staffName, printer });
 }
 
 // Loop through all kitchen printers, filter items by category, and send ticket
@@ -1775,7 +1816,7 @@ export function printSingleKitchenTicket({ restaurant, order, items, staffName, 
       paperSize,
       title: ticketTitle
     });
-    return;
+    return Promise.resolve(true);
   }
 
   const buffer = compileEscPosKitchenTicket({
@@ -1792,12 +1833,13 @@ export function printSingleKitchenTicket({ restaurant, order, items, staffName, 
   });
 
   if (targetPrinter.mode === 'bluetooth') {
-    sendToBluetoothPrinter(buffer, targetPrinter);
+    return sendToBluetoothPrinter(buffer, targetPrinter);
   } else if (targetPrinter.mode === 'serial') {
-    sendToSerialPrinter(buffer, targetPrinter);
+    return sendToSerialPrinter(buffer, targetPrinter);
   } else if (targetPrinter.mode === 'network') {
-    sendToNetworkPrinter(targetPrinter.ipAddress, buffer);
+    return sendToNetworkPrinter(targetPrinter.ipAddress, buffer);
   }
+  return Promise.resolve(false);
 }
 
 // Compile kitchen VOID/cancel ticket for ESC/POS

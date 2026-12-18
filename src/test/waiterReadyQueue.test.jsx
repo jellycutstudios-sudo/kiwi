@@ -310,4 +310,39 @@ describe('WaiterReadySlidePopup — Multi-Notification Pass Queue (5+ ready orde
 
     expect(screen.queryByText(/Table T31/i)).not.toBeInTheDocument();
   });
+
+  it('auto-closes the slim notification pill after 5 seconds', () => {
+    vi.useFakeTimers();
+    sessionStorage.clear();
+    useAuthStore.setState({
+      restaurant: {
+        id: 'rest-1',
+        name: 'Kiwi Bistro',
+        notifications: { waiterSlidePopupEnabled: true, slidePopupAudienceMode: 'smart_hybrid', vibrateOnReady: false },
+      },
+      staffDoc: { id: 'waiter-5', name: 'Shaz', role: 'waiter' },
+    });
+
+    useOrderStore.setState({
+      activeOrders: [
+        { id: 'ord-autoclose', status: 'ready', type: 'dine-in', tableName: 'T12', assignedWaiterId: 'waiter-5', items: [{ name: 'Pasta', qty: 1 }] },
+      ],
+      updateOrderStatus: updateOrderStatusMock,
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/tables']}>
+        <WaiterReadySlidePopup />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText(/Table T12/i)).toBeInTheDocument();
+
+    act(() => {
+      vi.advanceTimersByTime(5100);
+    });
+
+    expect(screen.queryByText(/Table T12/i)).not.toBeInTheDocument();
+    vi.useRealTimers();
+  });
 });

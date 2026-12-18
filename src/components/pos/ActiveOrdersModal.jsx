@@ -280,6 +280,7 @@ export default function ActiveOrdersModal({
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [settlingId, setSettlingId] = useState(null);
+  const settlingLockRef = useRef(false);
   const [inlineTool, setInlineTool] = useState(null); // null | 'discount' | 'tip' | 'split'
   const [inlineDiscMode, setInlineDiscMode] = useState('percent');
   const [inlineDiscInput, setInlineDiscInput] = useState('');
@@ -770,7 +771,8 @@ export default function ActiveOrdersModal({
   };
 
   const handleQuickSettle = async (order, method = 'cash', shouldPrint = !order.billPrinted, additionalFields = null) => {
-    if (settlingId) return;
+    if (settlingLockRef.current || settlingId) return;
+    settlingLockRef.current = true;
     setSettlingId(order.id);
     const normalizedMethod = method === 'upi' ? 'upi' : method === 'card' ? 'card' : method === 'split' ? 'split' : 'cash';
     const methodLabel = normalizedMethod === 'upi' ? 'UPI' : normalizedMethod === 'card' ? 'Card' : normalizedMethod === 'split' ? 'Split' : 'Cash';
@@ -843,6 +845,7 @@ export default function ActiveOrdersModal({
     } catch (err) {
       toast.error('Settle failed: ' + err.message);
     } finally {
+      settlingLockRef.current = false;
       setSettlingId(null);
     }
   };

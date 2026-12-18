@@ -2,14 +2,16 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, cleanup } from '@testing-library/react';
 
-const { dismissMock, mockToasts } = vi.hoisted(() => ({
+const { dismissMock, removeMock, mockToasts } = vi.hoisted(() => ({
   dismissMock: vi.fn(),
+  removeMock: vi.fn(),
   mockToasts: { current: [] },
 }));
 
 vi.mock('react-hot-toast', () => {
   const toastFn = Object.assign(vi.fn(), {
     dismiss: dismissMock,
+    remove: removeMock,
     success: vi.fn(),
     error: vi.fn(),
   });
@@ -34,7 +36,9 @@ import { markLocalCreatedOrder, isLocalCreatedOrder } from '../stores/orderStore
 describe('PosToaster & Notification Governor', () => {
   afterEach(() => {
     cleanup();
+    vi.useRealTimers();
     dismissMock.mockClear();
+    removeMock.mockClear();
     mockToasts.current = [];
   });
 
@@ -87,5 +91,19 @@ describe('PosToaster & Notification Governor', () => {
     expect(isLocalCreatedOrder(id)).toBe(false);
     markLocalCreatedOrder(id);
     expect(isLocalCreatedOrder(id)).toBe(true);
+  });
+
+  it('watchdog force-dismisses and removes expired toasts even if internal hover/touch pause froze them', () => {
+    vi.useFakeTimers();
+    const now = Date.now();
+    mockToasts.current = [
+      { id: 'stuck-kitchen', type: 'success', visible: true, duration: 1800, createdAt: now - 5000 },
+    ];
+
+    render(<PosToaster />);
+    vi.advanceTimersByTime(600);
+
+    expect(dismissMock).toHaveBeenCalledWith('stuck-kitchen');
+    expect(removeMock).toHaveBeenCalledWith('stuck-kitchen');
   });
 });

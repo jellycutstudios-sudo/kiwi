@@ -361,24 +361,27 @@ export default function AppShell() {
     return () => window.removeEventListener('kiwi:printer-reconnect-needed', handleReconnectNeeded);
   }, []);
 
-  // Subtle 1-time transition toast when entering or recovering from offline mode
+  // Subtle 1-time transition toast when entering or recovering from offline mode (debounced against micro-blips)
   const isFirstRender = useRef(true);
   useEffect(() => {
     if (isFirstRender.current) {
       isFirstRender.current = false;
       return;
     }
-    if (!isOnline) {
-      toast('Offline Mode active — POS, tables & receipts work without internet.', {
-        id: 'offline-mode-status',
-        duration: 4000
-      });
-    } else {
-      toast.success('Connection restored — cloud auto-sync active.', {
-        id: 'offline-mode-status',
-        duration: 3000
-      });
-    }
+    const timer = setTimeout(() => {
+      if (!isOnline) {
+        toast('Offline Mode active — POS, tables & receipts work without internet.', {
+          id: 'offline-mode-status',
+          duration: 3000
+        });
+      } else {
+        toast.success('Connection restored — cloud auto-sync active.', {
+          id: 'offline-mode-status',
+          duration: 2200
+        });
+      }
+    }, 800);
+    return () => clearTimeout(timer);
   }, [isOnline]);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [showPosMoreMenu, setShowPosMoreMenu] = useState(false);

@@ -293,10 +293,20 @@ export const useOfflineQueueStore = create((set, get) => {
 
       const handleOnline = () => {
         set({ isOnline: true });
-        if (typeof toast?.success === 'function') {
-          toast.success('Connection restored. Syncing offline buffer...', { icon: '🟢' });
-        } else if (typeof toast === 'function') {
-          toast('Connection restored. Syncing offline buffer...', { icon: '🟢' });
+        if ((get().queue || []).length > 0) {
+          if (typeof toast?.success === 'function') {
+            toast.success('Connection restored. Syncing offline buffer...', {
+              id: 'offline-mode-status',
+              icon: '🟢',
+              duration: 2500
+            });
+          } else if (typeof toast === 'function') {
+            toast('Connection restored. Syncing offline buffer...', {
+              id: 'offline-mode-status',
+              icon: '🟢',
+              duration: 2500
+            });
+          }
         }
         // Attempt draining queue after short stabilization timeout
         setTimeout(() => {
@@ -308,13 +318,15 @@ export const useOfflineQueueStore = create((set, get) => {
         set({ isOnline: false });
         if (typeof toast?.error === 'function') {
           toast.error('Network offline. Terminal operating in Zero-Downtime Buffer Mode.', {
+            id: 'offline-mode-status',
             icon: '⚡',
-            duration: 4500
+            duration: 3500
           });
         } else if (typeof toast === 'function') {
           toast('Network offline. Terminal operating in Zero-Downtime Buffer Mode.', {
+            id: 'offline-mode-status',
             icon: '⚡',
-            duration: 4500
+            duration: 3500
           });
         }
       };

@@ -74,6 +74,7 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
   }, [hasTerminal, currency]);
   const modalRef = useRef(null);
   const isMountedRef = useRef(true);
+  const confirmSubmittingRef = useRef(false);
   const terminalTimersRef = useRef([]);
   const clearTerminalTimers = () => {
     terminalTimersRef.current.forEach(id => clearTimeout(id));
@@ -618,6 +619,7 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
   const processTerminalTap = () => processTerminalPayment('card');
 
   const handleConfirm = async () => {
+    if (confirmSubmittingRef.current || loading) return;
     if (!canConfirm) {
       if (paymentMethod === 'split') {
         toast.error('Full amount must be paid across splits before confirming.');
@@ -645,9 +647,11 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
       setSplitPayments([]); // Clear if single payment
     }
 
+    confirmSubmittingRef.current = true;
     setLoading(true);
 
     if (paymentMethod === 'terminal') {
+      confirmSubmittingRef.current = false;
       setLoading(false);
       startTerminalSimulation();
       return;
@@ -660,6 +664,7 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
       recordPaymentMethodUsage(paymentMethod, splitLegs);
       await onConfirm({ shouldPrintReceipt, sendToKitchen: isExistingOrder ? true : sendToKitchen });
     } finally {
+      confirmSubmittingRef.current = false;
       setLoading(false);
     }
   };

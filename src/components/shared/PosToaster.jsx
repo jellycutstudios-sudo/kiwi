@@ -31,6 +31,32 @@ export default function PosToaster({ maxVisible = MAX_VISIBLE_TOASTS }) {
       .forEach(t => toast.dismiss(t.id));
   }, [toasts, maxVisible]);
 
+  // Watchdog: react-hot-toast freezes ALL timers globally if `pausedAt` sticks
+  // after a touchscreen tap or stationary pointer hover; force-close expired toasts.
+  useEffect(() => {
+    const hasVisible = toasts.some(t => t.visible || t.dismissed);
+    if (!hasVisible) return undefined;
+
+    const timer = setInterval(() => {
+      const now = Date.now();
+      toasts.forEach((t) => {
+        if (!t?.createdAt) return;
+        const baseDuration = (Number.isFinite(t.duration) && t.duration > 0)
+          ? t.duration
+          : (TOAST_DURATIONS[t.type] || TOAST_DURATIONS.default);
+        const age = now - t.createdAt;
+        if (t.visible && age >= baseDuration + 800) {
+          toast.dismiss(t.id);
+        }
+        if (age >= baseDuration + 2500 && typeof toast.remove === 'function') {
+          toast.remove(t.id);
+        }
+      });
+    }, 500);
+
+    return () => clearInterval(timer);
+  }, [toasts]);
+
   return (
     <Toaster
       position="bottom-left"

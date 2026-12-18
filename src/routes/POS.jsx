@@ -2251,6 +2251,7 @@ export default function POS() {
   }, [isRetail, isService, isBillOnly, orderType, setOrderType]);
 
   const [tableSelAction, setTableSelAction] = useState('select');
+  const orderActionLockRef = useRef(false);
 
   const handleCheckout = async () => {
     if (!items.length) return;
@@ -2259,17 +2260,23 @@ export default function POS() {
       return;
     }
     if (isComplimentary) {
-      setPaymentMethod('complimentary');
-      const res = await submitOrder(restaurant, staffDoc?.id);
-      if (res.ok) {
-        hapticTap('success');
-        toast.success('Order settled as Complimentary (NC)!', { icon: '🎁' });
-        if (orderType === 'dine-in' && tableId && restaurant?.id) {
-          useTableStore.getState().freeTable(restaurant.id, tableId);
+      if (orderActionLockRef.current) return;
+      orderActionLockRef.current = true;
+      try {
+        setPaymentMethod('complimentary');
+        const res = await submitOrder(restaurant, staffDoc?.id);
+        if (res.ok) {
+          hapticTap('success');
+          toast.success('Order settled as Complimentary (NC)!', { icon: '🎁' });
+          if (orderType === 'dine-in' && tableId && restaurant?.id) {
+            useTableStore.getState().freeTable(restaurant.id, tableId);
+          }
+          clearCart();
+        } else {
+          toast.error(`Checkout failed: ${res.error}`);
         }
-        clearCart();
-      } else {
-        toast.error(`Checkout failed: ${res.error}`);
+      } finally {
+        orderActionLockRef.current = false;
       }
       return;
     }
@@ -2307,13 +2314,11 @@ export default function POS() {
       }
     }
 
-    let token = modes.includes('token') ? tokenNumber : null;
-    if (modes.includes('token') && (orderType === 'takeaway' || orderType === 'delivery' || orderType === 'dine-in') && !token) {
-      token = await issueToken(restaurant.id);
-      setToken(token);
-    }
+    if (orderActionLockRef.current) return;
+    orderActionLockRef.current = true;
 
-    // Snapshot all cart and metadata values BEFORE submitOrder clears state
+    let res;
+    let token = modes.includes('token') ? tokenNumber : null;
     const snapItems = [...items];
     const snapTableName = effectiveTableName;
     const snapTableId = effectiveTableId;
@@ -2360,8 +2365,17 @@ export default function POS() {
       note: snapNote,
     } : null;
 
-    setPaymentMethod('unpaid');
-    const res = await submitOrder(restaurant, staffDoc?.id, { optimistic: true, billPrinted: shouldPrintCustomerBill });
+    try {
+      if (modes.includes('token') && (orderType === 'takeaway' || orderType === 'delivery' || orderType === 'dine-in') && !token) {
+        token = await issueToken(restaurant.id);
+        setToken(token);
+      }
+
+      setPaymentMethod('unpaid');
+      res = await submitOrder(restaurant, staffDoc?.id, { optimistic: true, billPrinted: shouldPrintCustomerBill });
+    } finally {
+      orderActionLockRef.current = false;
+    }
     if (!res.ok) {
       toast.error(res.error || (isKitchenActive ? 'Failed to send to kitchen' : 'Failed to save order'));
       return { error: res.error };
@@ -2640,6 +2654,8 @@ export default function POS() {
   };
 
   const handlePaymentConfirm = async (options = {}) => {
+    if (orderActionLockRef.current) return;
+    orderActionLockRef.current = true;
     // Instant-close modal for 0ms cashier latency
     setShowPayment(false);
     const toastId = toast.loading('Completing payment & placing order...', { duration: 4000 });
@@ -2815,6 +2831,8 @@ export default function POS() {
       resetInlineCheckoutTools();
     } catch (err) {
       toast.error(err.message || 'Error processing payment', { id: toastId });
+    } finally {
+      orderActionLockRef.current = false;
     }
   };
 
