@@ -3,17 +3,28 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../../stores/authStore';
 import { useOrderStore } from '../../stores/orderStore';
 import { playNotificationTone, vibrateDevice } from '../../utils/soundNotifications';
-import { Check, Utensils, X, ShoppingBag, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, Printer } from 'lucide-react';
+import { Check, Utensils, X, ShoppingBag, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, Printer, User } from 'lucide-react';
 import { printReceipt } from '../../utils/print';
 import { formatCurrency } from '../../utils/formatCurrency';
 import toast from 'react-hot-toast';
 
+function toMsOrNull(val) {
+  if (!val) return null;
+  if (typeof val?.toMillis === 'function') return val.toMillis();
+  if (typeof val?.seconds === 'number') return val.seconds * 1000;
+  const n = Number(val);
+  if (Number.isFinite(n) && n > 0) return n;
+  const parsed = new Date(val).getTime();
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
 function getReadyEventStamp(order) {
+  const readyMs = toMsOrNull(order?.readyAt) || toMsOrNull(order?.prepCompletedAt);
+  const alertMs = toMsOrNull(order?.lastFoodReadyAlert?.timestamp);
+  const best = Math.max(readyMs || 0, alertMs || 0);
+  if (best > 0) return String(best);
   const raw = order?.readyAt || order?.prepCompletedAt || order?.lastFoodReadyAlert?.timestamp;
-  if (!raw) return 'ready';
-  if (typeof raw?.toMillis === 'function') return String(raw.toMillis());
-  if (typeof raw?.seconds === 'number') return String(raw.seconds * 1000);
-  return String(raw);
+  return raw ? String(raw) : 'ready';
 }
 
 function getElapsedWaitInfo(order) {
@@ -45,6 +56,7 @@ export default function WaiterReadySlidePopup() {
   const { restaurant, staffDoc } = useAuthStore();
   const activeOrders = useOrderStore(s => s.activeOrders);
   const updateOrderStatus = useOrderStore(s => s.updateOrderStatus);
+  const markOrderOrItemsServed = useOrderStore(s => s.markOrderOrItemsServed);
 
   const userRole = staffDoc?.role ?? 'waiter';
   const staffId = staffDoc?.id ?? null;
@@ -54,6 +66,8 @@ export default function WaiterReadySlidePopup() {
   const isVibrateEnabled = notificationConfig?.vibrateOnReady !== false;
   const chimeTone = notificationConfig?.readySoundTone || 'kitchen-bell';
   const audienceMode = notificationConfig?.slidePopupAudienceMode || 'smart_hybrid';
+  const readyTriggerMode = notificationConfig?.foodReadyTriggerMode || 'full_order';
+  const cashierReadyBannerEnabled = Boolean(notificationConfig?.cashierReadyBannerEnabled);
 
   const isFloorStaff = ['waiter', 'server', 'runner', 'captain'].includes(userRole);
   const isManagerOrAdmin = ['admin', 'manager', 'owner', 'super_admin'].includes(userRole);
@@ -102,7 +116,11 @@ export default function WaiterReadySlidePopup() {
     if (!isEligibleTab || isEditMode || !isWaiterPopupEnabled || userRole === 'kitchen') return [];
 
     return activeOrders.filter(o => {
-      if (o.status !== 'ready') return false;
+      if (['served', 'billed', 'completed', 'cancelled', 'void', 'merged'].includes(o.status)) return false;
+      const hasReadyItem = readyTriggerMode === 'per_dish'
+        && Array.isArray(o.items)
+        && o.items.some(i => i.status === 'ready');
+      if (o.status !== 'ready' && !hasReadyItem) return false;
       const stamp = getReadyEventStamp(o);
       if (dismissedReadyMap[o.id] === stamp) return false;
 
@@ -120,7 +138,9 @@ export default function WaiterReadySlidePopup() {
         return true;
       }
 
-      // Smart Hybrid
+      // Smart Hybrid:
+      // - Dine-in tables with an assigned waiter alert that waiter (not Cashier)
+      // - Cashiers stay quiet by default on /pos unless cashierReadyBannerEnabled is enabled
       if (isFloorStaff) {
         if (o.assignedWaiterId && o.assignedWaiterId === staffId) return true;
         if (o.staffId && o.staffId === staffId) return true;
@@ -129,8 +149,10 @@ export default function WaiterReadySlidePopup() {
       }
 
       if (userRole === 'cashier') {
-        if (isTakeaway || location.pathname === '/pos') return true;
+        if (!cashierReadyBannerEnabled) return false;
+        if (isTakeaway) return true;
         if (o.staffId && o.staffId === staffId) return true;
+        if (!o.assignedWaiterId) return true;
         return false;
       }
 
@@ -143,7 +165,7 @@ export default function WaiterReadySlidePopup() {
 
       return false;
     });
-  }, [isEligibleTab, isEditMode, activeOrders, dismissedReadyMap, isWaiterPopupEnabled, userRole, isFloorStaff, isManagerOrAdmin, staffId, audienceMode, location.pathname]);
+  }, [isEligibleTab, isEditMode, activeOrders, dismissedReadyMap, isWaiterPopupEnabled, userRole, isFloorStaff, isManagerOrAdmin, staffId, audienceMode, readyTriggerMode, cashierReadyBannerEnabled]);
 
   // Handle incoming ready orders (sound, vibrate, push) — tracks ready timestamp so add-ons/recalls alert again
   useEffect(() => {
@@ -178,7 +200,7 @@ export default function WaiterReadySlidePopup() {
           vibrateDevice([180, 90, 180]);
         }
 
-        if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+        if (userRole !== 'cashier' && typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
           newlyReady.forEach(orderItem => {
             try {
               const tableLabel = orderItem.tableName ? `Table ${orderItem.tableName}` : (orderItem.token ? `Token #${orderItem.token}` : 'Takeaway');
@@ -314,7 +336,11 @@ export default function WaiterReadySlidePopup() {
     const isTakeaway = order.type === 'takeaway' || order.type === 'delivery' || order.type === 'pickup';
 
     try {
-      await updateOrderStatus(restaurant.id, order.id, 'served');
+      if (order.status === 'ready' || typeof markOrderOrItemsServed !== 'function') {
+        await updateOrderStatus(restaurant.id, order.id, 'served');
+      } else {
+        await markOrderOrItemsServed(restaurant.id, order.id);
+      }
       toast.success(
         isTakeaway 
           ? `${order.token ? `Token #${order.token}` : 'Takeaway order'} handed over!` 
@@ -328,7 +354,7 @@ export default function WaiterReadySlidePopup() {
       setIsServing(false);
       setServingOrderId(null);
     }
-  }, [restaurant?.id, updateOrderStatus, isVibrateEnabled, handleDismiss, isServing]);
+  }, [restaurant?.id, updateOrderStatus, markOrderOrItemsServed, isVibrateEnabled, handleDismiss, isServing]);
 
   const handleServeAll = useCallback(async () => {
     if (!restaurant?.id || readyOrdersList.length === 0 || isServing) return;
@@ -336,7 +362,11 @@ export default function WaiterReadySlidePopup() {
     if (isVibrateEnabled) vibrateDevice([150]);
 
     try {
-      await Promise.all(readyOrdersList.map(o => updateOrderStatus(restaurant.id, o.id, 'served')));
+      await Promise.all(readyOrdersList.map(o => (
+        (o.status === 'ready' || typeof markOrderOrItemsServed !== 'function')
+          ? updateOrderStatus(restaurant.id, o.id, 'served')
+          : markOrderOrItemsServed(restaurant.id, o.id)
+      )));
       toast.success(`All ${readyOrdersList.length} ready orders marked served! ✓`, { duration: 2500 });
       handleDismissAll();
     } catch (err) {
@@ -344,7 +374,7 @@ export default function WaiterReadySlidePopup() {
       toast.error('Failed to update some orders');
       setIsServing(false);
     }
-  }, [restaurant?.id, readyOrdersList, updateOrderStatus, isVibrateEnabled, handleDismissAll, isServing]);
+  }, [restaurant?.id, readyOrdersList, updateOrderStatus, markOrderOrItemsServed, isVibrateEnabled, handleDismissAll, isServing]);
 
   const handleSelectTableOnMap = useCallback((order) => {
     if (!order?.tableId) return;
@@ -384,9 +414,13 @@ export default function WaiterReadySlidePopup() {
     }
   };
   const currentIndex = readyOrdersList.findIndex(o => o.id === currentOrder.id);
-  const itemsCount = (currentOrder.items || []).reduce((sum, item) => sum + (item.qty || 1), 0);
-  const itemsSummary = (currentOrder.items || []).map(i => `${i.qty > 1 ? `${i.qty}× ` : ''}${i.name}`).slice(0, 2).join(', ');
-  const moreCount = Math.max(0, (currentOrder.items || []).length - 2);
+  const readyVisibleItems = currentOrder.status === 'ready'
+    ? (currentOrder.items || [])
+    : (currentOrder.items || []).filter(i => i.status === 'ready');
+  const displayItemsList = readyVisibleItems.length > 0 ? readyVisibleItems : (currentOrder.items || []);
+  const itemsCount = displayItemsList.reduce((sum, item) => sum + (item.qty || 1), 0);
+  const itemsSummary = displayItemsList.map(i => `${i.qty > 1 ? `${i.qty}× ` : ''}${i.name}`).slice(0, 2).join(', ');
+  const moreCount = Math.max(0, displayItemsList.length - 2);
 
   const shortOrderRef = currentOrder.id ? `#${String(currentOrder.id).slice(-4).toUpperCase()}` : '';
   const displayTitle = currentOrder.tableName
@@ -394,17 +428,15 @@ export default function WaiterReadySlidePopup() {
     : (currentOrder.token
       ? `Token #${currentOrder.token}`
       : (currentOrder.customerName ? `Takeaway · ${currentOrder.customerName}` : `Takeaway ${shortOrderRef}`));
+  const currentWaiterName = currentOrder.assignedWaiterName || currentOrder.lastFoodReadyAlert?.waiterName || currentOrder.waiterName || currentOrder.serverName || null;
 
   const isOnPosRoute = location.pathname === '/pos';
 
   if (isCollapsedToNotif) {
     return (
-      <button
-        type="button"
+      <div
         id="waiter-ready-ambient-banner"
         className={isOnPosRoute ? 'on-pos' : undefined}
-        onClick={() => setIsCollapsedToNotif(false)}
-        title="Tap to view ready orders"
         style={{
           position: 'fixed',
           top: 'calc(12px + env(safe-area-inset-top, 0px))',
@@ -412,7 +444,7 @@ export default function WaiterReadySlidePopup() {
           transform: 'translateX(-50%)',
           zIndex: 99999,
           height: 40,
-          padding: '0 16px',
+          padding: '0 8px 0 14px',
           borderRadius: 9999,
           background: 'rgba(16, 19, 26, 0.94)',
           backdropFilter: 'blur(16px)',
@@ -427,20 +459,62 @@ export default function WaiterReadySlidePopup() {
           gap: 8,
           fontSize: 13.5,
           fontWeight: 800,
-          cursor: 'pointer',
           userSelect: 'none',
         }}
       >
-        <span
+        <button
+          type="button"
+          onClick={() => setIsCollapsedToNotif(false)}
+          title="Tap to view ready orders"
           style={{
-            width: 8,
-            height: 8,
-            borderRadius: '50%',
-            background: isTakeaway ? '#fbbf24' : '#34d399',
+            background: 'transparent',
+            border: 'none',
+            color: 'inherit',
+            font: 'inherit',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 8,
+            padding: 0,
+            cursor: 'pointer',
           }}
-        />
-        <span>{readyOrdersList.length} Ready · {displayTitle}</span>
-      </button>
+        >
+          <span
+            style={{
+              width: 8,
+              height: 8,
+              borderRadius: '50%',
+              background: isTakeaway ? '#fbbf24' : '#34d399',
+            }}
+          />
+          <span>
+            {readyOrdersList.length} Ready · {displayTitle}
+            {currentWaiterName ? ` · ${currentWaiterName}` : ''}
+          </span>
+        </button>
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            handleDismissAll();
+          }}
+          title="Clear ready notifications"
+          aria-label="Clear ready notifications"
+          style={{
+            width: 24,
+            height: 24,
+            borderRadius: '50%',
+            background: 'rgba(255, 255, 255, 0.12)',
+            border: 'none',
+            color: '#cbd5e1',
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            cursor: 'pointer',
+          }}
+        >
+          <X size={13} />
+        </button>
+      </div>
     );
   }
 
@@ -534,6 +608,26 @@ export default function WaiterReadySlidePopup() {
                 }}>
                   READY
                 </span>
+
+                {currentWaiterName && (
+                  <span style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 3,
+                    background: 'rgba(59, 130, 246, 0.2)',
+                    color: '#93c5fd',
+                    border: '1px solid rgba(59, 130, 246, 0.35)',
+                    fontSize: 10.5,
+                    fontWeight: 700,
+                    padding: '2px 6px',
+                    borderRadius: 5,
+                    whiteSpace: 'nowrap',
+                    flexShrink: 0,
+                  }}>
+                    <User size={10} />
+                    <span>{currentWaiterName}</span>
+                  </span>
+                )}
 
                 {/* Single Touch-Friendly Queue Pill (replaces tiny < 1/5 > arrows) */}
                 {readyOrdersList.length > 1 && (
@@ -807,8 +901,24 @@ export default function WaiterReadySlidePopup() {
                         {ordTakeaway ? <ShoppingBag size={12} /> : <Utensils size={12} />}
                       </span>
                       <div style={{ minWidth: 0, flex: 1 }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                           <span style={{ fontSize: 12.5, fontWeight: 800, color: '#ffffff' }}>{ordTitle}</span>
+                          {(ord.assignedWaiterName || ord.lastFoodReadyAlert?.waiterName || ord.waiterName) && (
+                            <span style={{
+                              fontSize: 10,
+                              fontWeight: 700,
+                              padding: '1px 5px',
+                              borderRadius: 4,
+                              background: 'rgba(59, 130, 246, 0.2)',
+                              color: '#93c5fd',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 3,
+                            }}>
+                              <User size={9} />
+                              {ord.assignedWaiterName || ord.lastFoodReadyAlert?.waiterName || ord.waiterName}
+                            </span>
+                          )}
                           <span style={{
                             fontSize: 9.5,
                             fontWeight: 800,

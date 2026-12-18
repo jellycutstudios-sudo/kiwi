@@ -71,14 +71,23 @@ const shouldAlertStaffForReadyOrder = (orderData, staffDoc, notifConfig) => {
   }
   if (audienceMode === 'all_staff') return true;
 
-  // smart_hybrid: only filter floor staff to their assigned / unassigned dine-in tables
+  // smart_hybrid:
+  // - Floor staff get assigned/created/unassigned dine-in tables
+  // - Cashiers get Takeaway/Delivery, cashier-created, or unassigned counter/table orders (never waiter-owned dine-in)
+  const isTakeaway = orderData?.type === 'takeaway' || orderData?.type === 'delivery' || orderData?.type === 'pickup';
   if (isFloorStaff) {
-    const isTakeaway = orderData?.type === 'takeaway' || orderData?.type === 'delivery' || orderData?.type === 'pickup';
     if (assignedWaiterId && assignedWaiterId === staffId) return true;
     if (orderData?.staffId && orderData.staffId === staffId) return true;
     return !assignedWaiterId && !isTakeaway;
   }
-  return true;
+  if (role === 'cashier') {
+    if (!notifConfig?.cashierReadyBannerEnabled) return false;
+    if (isTakeaway) return true;
+    if (orderData?.staffId && orderData.staffId === staffId) return true;
+    return !assignedWaiterId;
+  }
+  if (!assignedWaiterId || assignedWaiterId === staffId || orderData?.staffId === staffId) return true;
+  return false;
 };
 
 const triggerReadySoundAndVibration = (notifConfig, currentRole, fallbackTone = 'kitchen-bell') => {
@@ -293,6 +302,12 @@ export const useOrderStore = create((set, get) => ({
     const items = get().items;
     const activeSeat = get().activeSeat;
     const itemSeat = item.seatNumber !== undefined ? item.seatNumber : (activeSeat ?? null);
+    const menuCats = useMenuStore.getState().categories || [];
+    const matchedCat = menuCats.find(c =>
+      (item.categoryId && c.id === item.categoryId) ||
+      (Array.isArray(c.items) && c.items.some(ci => ci.id === item.id || ci.id === item.menuItemId))
+    );
+    const resolvedSkipKitchen = Boolean(item.skipKitchen || matchedCat?.skipKitchen);
     const isEditingOrder = Boolean(get().editingOrderId);
     const existing = items.find(i =>
       i.id === item.id &&
@@ -310,12 +325,13 @@ export const useOrderStore = create((set, get) => ({
          (i.seatNumber ?? null) === (itemSeat ?? null) &&
          Boolean(i.isTakeaway) === Boolean(item.isTakeaway) &&
          (!isEditingOrder || !i.sentToKitchen))
-          ? { ...i, qty: i.qty + addedQty }
+          ? { ...i, qty: i.qty + addedQty, ...(resolvedSkipKitchen ? { skipKitchen: true } : {}) }
           : i
       );
     } else {
       nextItems = [...items, {
         ...item,
+        ...(resolvedSkipKitchen ? { skipKitchen: true } : {}),
         qty: addedQty,
         course: item.course ?? 'Mains',
         prepState: item.prepState ?? 'fired',
@@ -1357,7 +1373,7 @@ export const useOrderStore = create((set, get) => ({
     const effectivePaymentMethod = isComplimentary ? 'complimentary' : paymentMethod;
     const currentStaffDoc = useAuthStore.getState().staffDoc;
     const currentStaffRole = currentStaffDoc?.role;
-    const isCurrentStaffWaiter = ['waiter', 'server'].includes(currentStaffRole);
+    const isCurrentStaffWaiter = ['waiter', 'server', 'runner', 'captain'].includes(currentStaffRole);
     const cartWaiterId = get().assignedWaiterId;
     const cartWaiterName = get().assignedWaiterName;
 
@@ -1369,6 +1385,16 @@ export const useOrderStore = create((set, get) => ({
       : (cartWaiterName ?? null);
 
     const shouldSkipKitchen = Boolean(skipKitchen && !editingOrderId && (isPaid || isKhata));
+    const menuCatsForSubmit = useMenuStore.getState().categories || [];
+    const normalizedSubmitItems = items.map(i => {
+      const cat = menuCatsForSubmit.find(c =>
+        (i.categoryId && c.id === i.categoryId) ||
+        (Array.isArray(c.items) && c.items.some(ci => ci.id === i.id || ci.id === i.menuItemId))
+      );
+      const isItemSkipKitchen = Boolean(i.skipKitchen || cat?.skipKitchen);
+      return { ...i, skipKitchen: isItemSkipKitchen };
+    });
+    const allItemsDirectCounter = normalizedSubmitItems.length > 0 && normalizedSubmitItems.every(i => i.skipKitchen);
     const isBillPrinted = Boolean(options?.billPrinted || get().billPrinted);
     const isAggregatorDelivery = orderType === 'delivery' && Boolean(deliveryChannel) && deliveryChannel !== 'own';
     const trimmedExternalOrderId = String(externalOrderId || '').trim();
@@ -1384,13 +1410,13 @@ export const useOrderStore = create((set, get) => ({
         externalOrderId: trimmedExternalOrderId || null,
         platformCommission: Number.isFinite(configuredCommission) ? configuredCommission : 18,
       } : {}),
-      status: shouldSkipKitchen ? 'billed' : 'pending',
+      status: shouldSkipKitchen ? 'billed' : (allItemsDirectCounter ? 'served' : 'pending'),
       skipKitchen: shouldSkipKitchen,
       paid: isPaid,
       paymentMethod: effectivePaymentMethod,
       isComplimentary,
       complimentaryReason: get().complimentaryReason || null,
-      items: items.map(i => ({
+      items: normalizedSubmitItems.map(i => ({
         id: i.id,
         name: i.name,
         price: i.price,
@@ -1495,6 +1521,14 @@ export const useOrderStore = create((set, get) => ({
         } else if (sbExisting?.status && sbExisting.status !== 'billed') {
           sbStatus = sbExisting.status;
         }
+      } else if (editingOrderId && sbExisting && ['ready', 'served', 'completed'].includes(sbExisting.status)) {
+        const sbOldItems = sbExisting.items || [];
+        const hasNewSbKitchen = orderData.items.some((item, idx) => {
+          if (item.skipKitchen) return false;
+          const oldAtIdx = sbOldItems[idx];
+          return idx >= sbOldItems.length || !oldAtIdx || oldAtIdx.id !== item.id || (Number(item.qty) || 1) > (Number(oldAtIdx.qty) || 1);
+        });
+        sbStatus = hasNewSbKitchen ? 'preparing' : sbExisting.status;
       }
       const sbId = editingOrderId || `sandbox_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
       const sbOrder = {
@@ -1550,6 +1584,14 @@ export const useOrderStore = create((set, get) => ({
         } else if (existingEditingOrder?.status && existingEditingOrder.status !== 'billed') {
           offlineStatus = existingEditingOrder.status;
         }
+      } else if (editingOrderId && existingEditingOrder && ['ready', 'served', 'completed'].includes(existingEditingOrder.status)) {
+        const offOldItems = existingEditingOrder.items || [];
+        const hasNewOffKitchen = orderData.items.some((item, idx) => {
+          if (item.skipKitchen) return false;
+          const oldAtIdx = offOldItems[idx];
+          return idx >= offOldItems.length || !oldAtIdx || oldAtIdx.id !== item.id || (Number(item.qty) || 1) > (Number(oldAtIdx.qty) || 1);
+        });
+        offlineStatus = hasNewOffKitchen ? 'preparing' : existingEditingOrder.status;
       }
       const offlineOrderData = {
         ...orderData,
@@ -1669,6 +1711,11 @@ export const useOrderStore = create((set, get) => ({
         const totalOldQty = oldItems.reduce((sum, i) => sum + (Number(i.qty) || 1), 0);
         const totalNewQty = items.reduce((sum, i) => sum + (Number(i.qty) || 1), 0);
         const hasNewItemsAdded = hasOldOrder && (totalNewQty > totalOldQty || orderData.items.length > oldItems.length);
+        const hasNewKitchenItemsAdded = hasNewItemsAdded && orderData.items.some((item, idx) => {
+          if (item.skipKitchen) return false;
+          const oldAtIdx = oldItems[idx];
+          return idx >= oldItems.length || !oldAtIdx || oldAtIdx.id !== item.id || (Number(item.qty) || 1) > (Number(oldAtIdx.qty) || 1);
+        });
 
         if (hasNewItemsAdded && !(isPaid && skipKitchen)) {
           const addonNowIso = new Date().toISOString();
@@ -1677,7 +1724,7 @@ export const useOrderStore = create((set, get) => ({
           const taggedItems = orderData.items.map((item, idx) => {
             const oldAtIdx = oldItems[idx];
             const isNewLine = idx >= oldItems.length || !oldAtIdx || oldAtIdx.id !== item.id || (Number(item.qty) || 1) > (Number(oldAtIdx.qty) || 1);
-            if (isNewLine && (!item.status || item.status === 'pending')) {
+            if (isNewLine && !item.skipKitchen && (!item.status || item.status === 'pending')) {
               return { ...item, isAddon: true, addedAt: item.addedAt || addonNowIso };
             }
             if (!isNewLine && oldOrderWasDone && (!item.status || item.status === 'pending' || item.status === 'preparing')) {
@@ -1687,14 +1734,16 @@ export const useOrderStore = create((set, get) => ({
           });
           orderData.items = taggedItems;
           updatePayload.items = taggedItems;
-          orderData.lastAddonAt = addonNowIso;
-          updatePayload.lastAddonAt = addonNowIso;
+          if (hasNewKitchenItemsAdded) {
+            orderData.lastAddonAt = addonNowIso;
+            updatePayload.lastAddonAt = addonNowIso;
+          }
         }
 
-        if ((isPaid || isKhata) && (skipKitchen || (!hasNewItemsAdded && ['ready', 'served', 'completed'].includes(oldData.status)) || (orderType === 'dine-in' && (!hasOldOrder || totalNewQty <= totalOldQty)))) {
+        if ((isPaid || isKhata) && (skipKitchen || (!hasNewKitchenItemsAdded && ['ready', 'served', 'completed'].includes(oldData.status)) || (orderType === 'dine-in' && (!hasOldOrder || totalNewQty <= totalOldQty)))) {
           updatePayload.status = 'billed';
           orderData.status = 'billed';
-        } else if (hasNewItemsAdded && ['ready', 'served', 'completed'].includes(oldData.status)) {
+        } else if (hasNewKitchenItemsAdded && ['ready', 'served', 'completed'].includes(oldData.status)) {
           updatePayload.status = 'preparing';
           orderData.status = 'preparing';
         } else if (oldData.status && oldData.status !== 'billed' && oldData.status !== 'completed') {
@@ -2241,7 +2290,9 @@ export const useOrderStore = create((set, get) => ({
                   };
 
                   // On /pos and /tables (when Orders modal is closed), WaiterReadySlidePopup handles the capsule + chime.
-                  if (!isWaiterReadyCapsuleActive(notifConfig) && shouldAlertStaffForReadyOrder(normalizedForFilter, currentStaff, notifConfig)) {
+                  const readyTriggerMode = notifConfig?.foodReadyTriggerMode || 'full_order';
+                  const allowToastForTrigger = data.status === 'ready' || readyTriggerMode === 'per_dish';
+                  if (allowToastForTrigger && !isWaiterReadyCapsuleActive(notifConfig) && shouldAlertStaffForReadyOrder(normalizedForFilter, currentStaff, notifConfig)) {
                     triggerReadySoundAndVibration(notifConfig, currentRole, 'kitchen-bell');
 
                     const tblDesc = data.lastFoodReadyAlert.tableName || (data.tableName ? `Table ${data.tableName}` : 'Table');

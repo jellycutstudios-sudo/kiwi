@@ -2367,13 +2367,18 @@ export default function POS() {
       return { error: res.error };
     }
 
+    const kotKitchenItems = kotItems.filter(i => !i.skipKitchen);
     if (res.isOffline) {
       toast.success(modes.includes('token') && (res.token || token) ? `Order buffered offline (#${res.token || token})` : `Order buffered offline`, { id: 'pos-action', duration: 3500 });
-    } else if (!isKitchenActive) {
+    } else if (!isKitchenActive || kotKitchenItems.length === 0) {
       toast.success(
         shouldPrintCustomerBill
           ? (isEdit ? 'Order updated & bill printed' : 'Order saved & bill printed')
-          : (isEdit ? 'Order updated' : (snapTableName ? `Saved to Table ${snapTableName}` : 'Order saved')),
+          : (isEdit
+            ? 'Order updated'
+            : (snapTableName
+              ? `Saved to Table ${snapTableName}${kotItems.length > 0 && kotKitchenItems.length === 0 ? ' (Counter · No KOT)' : ''}`
+              : 'Order saved')),
         { id: 'pos-action' }
       );
     } else {
@@ -4612,6 +4617,7 @@ export default function POS() {
                             (i.selectedModifiers?.length > 0) ||
                             i.qty > 1 ||
                             i.isTakeaway ||
+                            Boolean(i.skipKitchen) ||
                             appliedOffer?.itemDiscounts?.[i.id] > 0 ||
                             i.prepState === 'hold' ||
                             (orderType === 'dine-in' && i.seatNumber)
@@ -4816,6 +4822,19 @@ export default function POS() {
                                         whiteSpace: 'nowrap'
                                       }}>
                                         Pack
+                                      </span>
+                                    )}
+                                    {i.skipKitchen && (
+                                      <span style={{
+                                        fontSize: 10,
+                                        fontWeight: 700,
+                                        padding: '1px 5px',
+                                        borderRadius: 4,
+                                        background: 'rgba(14, 165, 233, 0.14)',
+                                        color: '#0284c7',
+                                        whiteSpace: 'nowrap'
+                                      }} title="Skips Kitchen KDS/KOT — direct counter serve">
+                                        Counter
                                       </span>
                                     )}
                                     {appliedOffer?.itemDiscounts?.[i.id] > 0 && (

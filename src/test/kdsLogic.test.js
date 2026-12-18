@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { useKdsStore } from '../stores/kdsStore';
 import { useOrderStore } from '../stores/orderStore';
 import { useSandboxStore } from '../stores/sandboxStore';
+import { useMenuStore } from '../stores/menuStore';
 
 describe('KDS Store Logic', () => {
   beforeEach(() => {
@@ -173,6 +174,72 @@ describe('KDS Store Logic', () => {
     expect(savedServed.status).toBe('served');
 
     useSandboxStore.getState().clearSandbox('rest_sbx');
+    useSandboxStore.getState().setEnabled(false);
+  });
+
+  it('inherits category skipKitchen in addItem, marks counter-only orders served, and excludes them from kitchen status flips', async () => {
+    useSandboxStore.getState().clearSandbox('rest_skip_1');
+    useSandboxStore.getState().setEnabled(true);
+    useMenuStore.setState({
+      categories: [
+        {
+          id: 'cat-drinks',
+          name: 'Packaged Drinks',
+          skipKitchen: true,
+          items: [{ id: 'water-1', name: 'Mineral Water 1L', price: 30, categoryId: 'cat-drinks' }]
+        },
+        {
+          id: 'cat-mains',
+          name: 'Mains',
+          items: [{ id: 'pasta-1', name: 'Alfredo Pasta', price: 320, categoryId: 'cat-mains' }]
+        }
+      ]
+    });
+
+    const store = useOrderStore.getState();
+    store.clearCart();
+    store.setOrderType('dine-in');
+    store.setPaymentMethod('unpaid');
+    store.setTable('t-water', 'T4');
+    store.addItem({ id: 'water-1', name: 'Mineral Water 1L', price: 30, qty: 2, categoryId: 'cat-drinks' });
+
+    const cartWater = useOrderStore.getState().items[0];
+    expect(cartWater.skipKitchen).toBe(true);
+
+    const rest = { id: 'rest_skip_1' };
+    const res1 = await useOrderStore.getState().submitOrder(rest, 'waiter-1');
+    expect(res1.ok).toBe(true);
+
+    const savedOrder = useOrderStore.getState().activeOrders.find(o => o.id === res1.orderId);
+    expect(savedOrder.status).toBe('served');
+    expect(savedOrder.items[0].skipKitchen).toBe(true);
+    expect(savedOrder.items[0].status).toBe('served');
+
+    // Reopen served order containing a kitchen item + add counter-only water: order must stay served (not flip back to preparing)
+    const servedMixedOrder = {
+      ...savedOrder,
+      items: [
+        { id: 'pasta-1', name: 'Alfredo Pasta', price: 320, qty: 1, status: 'served', sentToKitchen: true },
+        ...savedOrder.items,
+      ],
+    };
+    useSandboxStore.getState().upsertOrder('rest_skip_1', servedMixedOrder);
+    useOrderStore.setState({ activeOrders: [servedMixedOrder] });
+    useOrderStore.getState().loadOrderToCart(servedMixedOrder);
+    useOrderStore.getState().setPaymentMethod('unpaid');
+    useOrderStore.getState().addItem({ id: 'water-1', name: 'Mineral Water 1L', price: 30, qty: 1, categoryId: 'cat-drinks' });
+    const res2 = await useOrderStore.getState().submitOrder(rest, 'waiter-1');
+    expect(res2.ok).toBe(true);
+
+    const updatedOrder = useOrderStore.getState().activeOrders.find(o => o.id === res1.orderId);
+    expect(updatedOrder.status).toBe('served');
+    const waterQty = updatedOrder.items.filter(i => i.id === 'water-1').reduce((s, i) => s + i.qty, 0);
+    expect(waterQty).toBe(3);
+
+    // Clear after test
+    useMenuStore.setState({ categories: [] });
+    useOrderStore.getState().clearCart();
+    useSandboxStore.getState().clearSandbox('rest_skip_1');
     useSandboxStore.getState().setEnabled(false);
   });
 });

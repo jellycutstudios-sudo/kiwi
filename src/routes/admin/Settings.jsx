@@ -5033,10 +5033,65 @@ export default function Settings() {
                           cursor: 'pointer'
                         }}
                       >
-                        <option value="smart_hybrid">Smart Hybrid (Tables to Waiter, Takeaway to Cashier, Order Creator) — Recommended</option>
+                        <option value="smart_hybrid">Smart Hybrid (Dine-In to Waiter, Takeaway/Counter to Cashier) — Recommended</option>
                         <option value="waiter_only">Strict Waiters Only</option>
-                        <option value="all_staff">All Staff, Cashiers & Managers</option>
+                        <option value="all_staff">All Staff, Cashiers &amp; Managers</option>
                       </select>
+
+                      <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--color-separator)', display: 'flex', flexDirection: 'column', gap: 4 }}>
+                        <div style={{ fontWeight: 700, fontSize: 13, color: 'var(--color-label)' }}>
+                          When Kitchen Marks Food Ready
+                        </div>
+                        <div style={{ fontSize: 12, color: 'var(--color-label-secondary)' }}>
+                          Choose whether staff get 1 alert per complete ticket or an alert for each dish finished
+                        </div>
+                        <select
+                          value={settings.notifications?.foodReadyTriggerMode ?? 'full_order'}
+                          onChange={e => updateField('notifications', { ...(settings.notifications || {}), foodReadyTriggerMode: e.target.value })}
+                          style={{
+                            marginTop: 4,
+                            padding: '8px 12px',
+                            borderRadius: 'var(--radius-sm)',
+                            border: '1px solid var(--color-separator)',
+                            background: 'var(--color-bg-tertiary)',
+                            color: 'var(--color-label)',
+                            fontSize: 13,
+                            fontWeight: 600,
+                            cursor: 'pointer'
+                          }}
+                        >
+                          <option value="full_order">Full Order Ready (1 clean alert per ticket) — Recommended</option>
+                          <option value="per_dish">Every Individual Dish Ready (for Bar / Starters)</option>
+                        </select>
+                      </div>
+
+                      <label
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 10,
+                          marginTop: 10,
+                          paddingTop: 10,
+                          borderTop: '1px solid var(--color-separator)',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        <div>
+                          <div style={{ fontWeight: 700, fontSize: 13, color: 'var(--color-label)' }}>
+                            Show Ready Banner on Cashier POS (Takeaway / Counter)
+                          </div>
+                          <div style={{ fontSize: 11.5, color: 'var(--color-label-secondary)', marginTop: 2 }}>
+                            Off by default to prevent popups stacking on the billing screen — Cashiers see the Ready count on the Orders button instead
+                          </div>
+                        </div>
+                        <input
+                          type="checkbox"
+                          checked={Boolean(settings.notifications?.cashierReadyBannerEnabled)}
+                          onChange={e => updateField('notifications', { ...(settings.notifications || {}), cashierReadyBannerEnabled: e.target.checked })}
+                          style={{ width: 18, height: 18, cursor: 'pointer', flexShrink: 0 }}
+                        />
+                      </label>
                     </div>
                   )}
 

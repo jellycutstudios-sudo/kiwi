@@ -71,9 +71,9 @@ export default function MenuEditor() {
   const [editingCat, setEditingCat] = useState(null);
   const [showItemForm, setShowItemForm] = useState(false);
   const [editItem, setEditItem] = useState(null);
-  const [catForm, setCatForm] = useState({ name: '', emoji: '', color: '', taxRate: '', subCategories: [] });
+  const [catForm, setCatForm] = useState({ name: '', emoji: '', color: '', taxRate: '', subCategories: [], skipKitchen: false });
   const [newSubCatInput, setNewSubCatInput] = useState('');
-  const [itemForm, setItemForm] = useState({ name: '', categoryId: '', subCategory: '', mlName: '', hiName: '', price: '', costPrice: '', description: '', emoji: '', available: true, modifierGroups: [], recipe: [], station: 'Kitchen', imageUrl: '', highMargin: false, isBestseller: false, code: '', barcode: '', unit: 'pcs', taxRate: '', packagingCharge: '', isVeg: true, dietary: 'veg' });
+  const [itemForm, setItemForm] = useState({ name: '', categoryId: '', subCategory: '', mlName: '', hiName: '', price: '', costPrice: '', description: '', emoji: '', available: true, modifierGroups: [], recipe: [], station: 'Kitchen', skipKitchen: false, imageUrl: '', highMargin: false, isBestseller: false, code: '', barcode: '', unit: 'pcs', taxRate: '', packagingCharge: '', isVeg: true, dietary: 'veg' });
   const [editingPriceItemId, setEditingPriceItemId] = useState(null);
   const [editingPriceVal, setEditingPriceVal] = useState('');
   const [isAiTranslating, setIsAiTranslating] = useState(false);
@@ -180,6 +180,7 @@ export default function MenuEditor() {
       modifierGroups: [],
       recipe: [],
       station: 'Kitchen',
+      skipKitchen: Boolean(categories.find(c => c.id === defaultCatId)?.skipKitchen),
       imageUrl: '',
       highMargin: false,
       isBestseller: false,
@@ -218,6 +219,7 @@ export default function MenuEditor() {
       modifierGroups: item.modifierGroups ?? [],
       recipe: item.recipe ?? [],
       station: item.station ?? 'Kitchen',
+      skipKitchen: Boolean(item.skipKitchen),
       imageUrl: item.imageUrl ?? '',
       highMargin: item.highMargin || false,
       isBestseller: item.isBestseller || item.bestseller || false,
@@ -582,7 +584,7 @@ export default function MenuEditor() {
   const openAddCategory = () => {
     setEditingCat(null);
     setNewSubCatInput('');
-    setCatForm({ name: '', emoji: '', color: '', taxRate: '', subCategories: [] });
+    setCatForm({ name: '', emoji: '', color: '', taxRate: '', subCategories: [], skipKitchen: false });
     setShowCatForm(true);
   };
 
@@ -602,7 +604,8 @@ export default function MenuEditor() {
       emoji: cat.emoji || '🍽️',
       color: cat.color || '',
       taxRate: cat.taxRate != null ? String(cat.taxRate) : '',
-      subCategories: Array.from(existingSubs)
+      subCategories: Array.from(existingSubs),
+      skipKitchen: Boolean(cat.skipKitchen)
     });
     setShowCatForm(true);
   };
@@ -667,6 +670,7 @@ export default function MenuEditor() {
         emoji: catForm.emoji.trim() || '🍽️',
         color: cleanColor,
         subCategories: cleanSubCategories,
+        skipKitchen: Boolean(catForm.skipKitchen),
         ...(parsedTaxRate !== null ? { taxRate: parsedTaxRate } : { taxRate: undefined })
       } : c);
       useMenuStore.getState().setCategories(updatedCats);
@@ -681,6 +685,7 @@ export default function MenuEditor() {
             emoji: catForm.emoji.trim() || '🍽️',
             color: cleanColor,
             subCategories: cleanSubCategories,
+            skipKitchen: Boolean(catForm.skipKitchen),
           };
           if (parsedTaxRate !== null) {
             updatePayload.taxRate = parsedTaxRate;
@@ -701,6 +706,7 @@ export default function MenuEditor() {
         emoji: catForm.emoji.trim() || '🍽️',
         ...(cleanColor ? { color: cleanColor } : {}),
         subCategories: cleanSubCategories,
+        ...(catForm.skipKitchen ? { skipKitchen: true } : {}),
         ...(parsedTaxRate !== null ? { taxRate: parsedTaxRate } : {}),
         items: [],
       };
@@ -717,6 +723,7 @@ export default function MenuEditor() {
             emoji: catForm.emoji.trim() || '🍽️',
             ...(cleanColor ? { color: cleanColor } : {}),
             subCategories: cleanSubCategories,
+            ...(catForm.skipKitchen ? { skipKitchen: true } : {}),
             items: [],
           };
           if (parsedTaxRate !== null) {
@@ -816,6 +823,7 @@ export default function MenuEditor() {
       modifierGroups: itemForm.modifierGroups ?? [],
       recipe: itemForm.recipe ?? [],
       station: itemForm.station?.trim() || 'Kitchen',
+      skipKitchen: Boolean(itemForm.skipKitchen),
       imageUrl: itemForm.imageUrl ?? '',
       highMargin: itemForm.highMargin || false,
       isBestseller: itemForm.isBestseller || false,
@@ -881,7 +889,7 @@ export default function MenuEditor() {
 
     setShowItemForm(false);
     setEditItem(null);
-    setItemForm({ name: '', categoryId: '', price: '', costPrice: '', description: '', emoji: '', available: true, modifierGroups: [], recipe: [], station: 'Kitchen', imageUrl: '', highMargin: false, isBestseller: false, code: '', barcode: '', unit: 'pcs', taxRate: '', packagingCharge: '', isVeg: true, dietary: 'veg' });
+    setItemForm({ name: '', categoryId: '', price: '', costPrice: '', description: '', emoji: '', available: true, modifierGroups: [], recipe: [], station: 'Kitchen', skipKitchen: false, imageUrl: '', highMargin: false, isBestseller: false, code: '', barcode: '', unit: 'pcs', taxRate: '', packagingCharge: '', isVeg: true, dietary: 'veg' });
     toast.success(editItem ? (origCat && origCat.id !== targetCatId ? `Moved to ${targetCat.name}!` : 'Item updated!') : 'Item added!');
   };
 
@@ -2054,6 +2062,21 @@ export default function MenuEditor() {
                           />
                           <h4 className="menu-editor-card-title">{item.name}</h4>
                         </div>
+                        {(item.skipKitchen || activeCatData?.skipKitchen) && (
+                          <div style={{ marginTop: 4 }}>
+                            <span style={{
+                              fontSize: 10,
+                              fontWeight: 700,
+                              padding: '2px 7px',
+                              borderRadius: 6,
+                              background: 'rgba(14, 165, 233, 0.14)',
+                              color: '#0284c7',
+                              display: 'inline-block'
+                            }}>
+                              Counter · No KOT
+                            </span>
+                          </div>
+                        )}
 
                         {item.modifierGroups?.length > 0 && (
                           <div className="menu-editor-card-modifiers">
@@ -2519,6 +2542,37 @@ export default function MenuEditor() {
                   Predefine subcategories like &quot;Mocktails&quot;, &quot;Cocktails&quot; for 1-tap dish tagging.
                 </span>
               </div>
+              <label
+                htmlFor="cat-skip-kitchen-toggle"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '12px',
+                  padding: '10px 12px',
+                  borderRadius: '10px',
+                  background: 'var(--color-bg-secondary)',
+                  border: '1px solid var(--color-separator)',
+                  cursor: 'pointer',
+                  marginTop: '4px'
+                }}
+              >
+                <div>
+                  <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--color-label)' }}>
+                    Skip Kitchen for Entire Category (Counter / No KOT)
+                  </div>
+                  <div style={{ fontSize: '11px', color: 'var(--color-label-secondary)', marginTop: 2 }}>
+                    All items here (e.g. Packaged Water, Cold Drinks) go straight to Waiter &amp; Bill without Kitchen KDS/KOT
+                  </div>
+                </div>
+                <input
+                  id="cat-skip-kitchen-toggle"
+                  type="checkbox"
+                  checked={Boolean(catForm.skipKitchen)}
+                  onChange={e => setCatForm(f => ({ ...f, skipKitchen: e.target.checked }))}
+                  style={{ width: 18, height: 18, cursor: 'pointer', flexShrink: 0 }}
+                />
+              </label>
             </div>
             <div className="modal-footer">
               <button className="btn btn-secondary" onClick={() => setShowCatForm(false)}>Cancel</button>
@@ -2787,6 +2841,7 @@ export default function MenuEditor() {
                       <select
                         id="item-station-select"
                         className="form-select"
+                        disabled={Boolean(itemForm.skipKitchen)}
                         value={itemForm.station ?? 'Kitchen'}
                         onChange={e => {
                           if (e.target.value === '__add_custom__') {
@@ -2795,7 +2850,7 @@ export default function MenuEditor() {
                             setItemForm(f => ({ ...f, station: e.target.value }));
                           }
                         }}
-                        style={{ height: 40, padding: '0 10px', fontSize: '13.5px', borderRadius: '10px' }}
+                        style={{ height: 40, padding: '0 10px', fontSize: '13.5px', borderRadius: '10px', opacity: itemForm.skipKitchen ? 0.55 : 1 }}
                       >
                         {availableStations.map(st => (
                           <option key={st} value={st}>{st}</option>
@@ -2803,6 +2858,34 @@ export default function MenuEditor() {
                         <option value="__add_custom__">+ Add Custom Station...</option>
                       </select>
                     )}
+                    <label
+                      htmlFor="item-skip-kitchen-toggle"
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '8px',
+                        marginTop: '8px',
+                        padding: '7px 10px',
+                        borderRadius: '9px',
+                        background: itemForm.skipKitchen ? 'rgba(14, 165, 233, 0.12)' : 'var(--color-bg-secondary)',
+                        border: itemForm.skipKitchen ? '1px solid rgba(14, 165, 233, 0.35)' : '1px solid var(--color-separator)',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      <input
+                        id="item-skip-kitchen-toggle"
+                        type="checkbox"
+                        checked={Boolean(itemForm.skipKitchen)}
+                        onChange={e => setItemForm(f => ({ ...f, skipKitchen: e.target.checked }))}
+                        style={{ width: 16, height: 16, cursor: 'pointer', flexShrink: 0 }}
+                      />
+                      <span style={{ fontSize: '12px', fontWeight: 700, color: itemForm.skipKitchen ? '#0284c7' : 'var(--color-label)' }}>
+                        Skip Kitchen (Counter / No KOT)
+                      </span>
+                    </label>
+                    <span style={{ fontSize: '10.5px', color: 'var(--color-label-tertiary)', marginTop: '4px', display: 'block', lineHeight: 1.35 }}>
+                      For water bottles &amp; packaged drinks — shown on Waiter &amp; Bill, hidden from KDS/KOT.
+                    </span>
                   </div>
 
                   <div className="form-group" style={{ margin: 0 }}>

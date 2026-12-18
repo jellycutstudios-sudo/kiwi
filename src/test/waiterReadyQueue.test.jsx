@@ -134,4 +134,134 @@ describe('WaiterReadySlidePopup — Multi-Notification Pass Queue (5+ ready orde
 
     expect(screen.getByText(/Table T8/i)).toBeInTheDocument();
   });
+
+  it('keeps Cashiers quiet by default in smart_hybrid mode on /pos, and routes Takeaway/unassigned orders when cashierReadyBannerEnabled is true', () => {
+    sessionStorage.clear();
+    useAuthStore.setState({
+      restaurant: {
+        id: 'rest-1',
+        name: 'Kiwi Bistro',
+        notifications: { waiterSlidePopupEnabled: true, slidePopupAudienceMode: 'smart_hybrid', vibrateOnReady: false },
+      },
+      staffDoc: { id: 'cashier-1', name: 'Riya', role: 'cashier' },
+    });
+
+    useOrderStore.setState({
+      activeOrders: [
+        { id: 'ord-dinein-waiter', status: 'ready', type: 'dine-in', tableName: 'T9', assignedWaiterId: 'waiter-5', assignedWaiterName: 'Shaz', staffId: 'waiter-5', items: [{ name: 'Pasta', qty: 1 }] },
+        { id: 'ord-tk-cashier', status: 'ready', type: 'takeaway', token: '31', items: [{ name: 'Burger', qty: 1 }] },
+      ],
+      updateOrderStatus: updateOrderStatusMock,
+    });
+
+    // Default: Cashier stays quiet on /pos (no stacked floating banners)
+    const { rerender } = render(
+      <MemoryRouter initialEntries={['/pos']}>
+        <WaiterReadySlidePopup />
+      </MemoryRouter>
+    );
+    expect(screen.queryByText(/Token #31/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Table T9/i)).not.toBeInTheDocument();
+
+    // When Cashier Takeaway/Counter alerts are opted in, Takeaway shows while waiter-assigned Dine-In stays hidden
+    act(() => {
+      useAuthStore.setState({
+        restaurant: {
+          id: 'rest-1',
+          name: 'Kiwi Bistro',
+          notifications: { waiterSlidePopupEnabled: true, slidePopupAudienceMode: 'smart_hybrid', cashierReadyBannerEnabled: true, vibrateOnReady: false },
+        },
+      });
+    });
+    rerender(
+      <MemoryRouter initialEntries={['/pos']}>
+        <WaiterReadySlidePopup />
+      </MemoryRouter>
+    );
+
+    expect(screen.queryByText(/Table T9/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/Token #31/i)).toBeInTheDocument();
+  });
+
+  it('displays the assigned waiter name on the ready banner', () => {
+    sessionStorage.clear();
+    useAuthStore.setState({
+      restaurant: {
+        id: 'rest-1',
+        name: 'Kiwi Bistro',
+        notifications: { waiterSlidePopupEnabled: true, slidePopupAudienceMode: 'smart_hybrid', vibrateOnReady: false },
+      },
+      staffDoc: { id: 'waiter-5', name: 'Shaz', role: 'waiter' },
+    });
+
+    useOrderStore.setState({
+      activeOrders: [
+        { id: 'ord-w1', status: 'ready', type: 'dine-in', tableName: 'T6', assignedWaiterId: 'waiter-5', assignedWaiterName: 'Shaz', items: [{ name: 'Biryani', qty: 1 }] },
+      ],
+      updateOrderStatus: updateOrderStatusMock,
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/tables']}>
+        <WaiterReadySlidePopup />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText(/Table T6/i)).toBeInTheDocument();
+    expect(screen.getByText('Shaz')).toBeInTheDocument();
+  });
+
+  it('in per_dish trigger mode, alerts waiter when a single dish finishes and serves only ready items', async () => {
+    sessionStorage.clear();
+    const markItemsServedMock = vi.fn().mockResolvedValue(undefined);
+    useAuthStore.setState({
+      restaurant: {
+        id: 'rest-1',
+        name: 'Kiwi Bistro',
+        notifications: {
+          waiterSlidePopupEnabled: true,
+          slidePopupAudienceMode: 'smart_hybrid',
+          foodReadyTriggerMode: 'per_dish',
+          vibrateOnReady: false,
+        },
+      },
+      staffDoc: { id: 'waiter-5', name: 'Shaz', role: 'waiter' },
+    });
+
+    useOrderStore.setState({
+      activeOrders: [
+        {
+          id: 'ord-partial-dish',
+          status: 'preparing',
+          type: 'dine-in',
+          tableName: 'T4',
+          assignedWaiterId: 'waiter-5',
+          lastFoodReadyAlert: { timestamp: Date.now(), itemName: 'Garlic Bread' },
+          items: [
+            { name: 'Garlic Bread', qty: 1, status: 'ready' },
+            { name: 'Ribeye Steak', qty: 1, status: 'preparing' },
+          ],
+        },
+      ],
+      updateOrderStatus: updateOrderStatusMock,
+      markOrderOrItemsServed: markItemsServedMock,
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/tables']}>
+        <WaiterReadySlidePopup />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText(/Table T4/i)).toBeInTheDocument();
+    expect(screen.getByText(/Garlic Bread/i)).toBeInTheDocument();
+
+    const serveBtn = screen.getByRole('button', { name: /Mark Served/i });
+    await act(async () => {
+      fireEvent.click(serveBtn);
+    });
+
+    expect(markItemsServedMock).toHaveBeenCalledWith('rest-1', 'ord-partial-dish');
+    expect(updateOrderStatusMock).not.toHaveBeenCalled();
+  });
 });

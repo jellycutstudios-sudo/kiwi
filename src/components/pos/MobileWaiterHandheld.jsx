@@ -318,6 +318,11 @@ export default function MobileWaiterHandheld({
     if (role === 'kitchen') return false;
     const audienceMode = notifConfig?.slidePopupAudienceMode || 'smart_hybrid';
     if (audienceMode === 'all_staff') return true;
+    if (role === 'cashier') {
+      if (!notifConfig?.cashierReadyBannerEnabled) return false;
+      if (targetWaiterId && targetWaiterId !== myId) return false;
+      return true;
+    }
     if (!myId) return true;
     if (targetWaiterId) return targetWaiterId === myId;
     if (targetStaffId && targetStaffId === myId) return true;
@@ -356,6 +361,7 @@ export default function MobileWaiterHandheld({
         setFoodReadyAlert({
           tableName: payload.tableName || 'Table',
           itemName: payload.itemName || 'Food Plated at Pass',
+          waiterName: payload.waiterName || null,
           orderId: payload.orderId,
           timestamp: payload.timestamp || Date.now()
         });
@@ -387,6 +393,7 @@ export default function MobileWaiterHandheld({
           setFoodReadyAlert({
             tableName: order.lastFoodReadyAlert.tableName,
             itemName: order.lastFoodReadyAlert.itemName,
+            waiterName: order.assignedWaiterName || order.lastFoodReadyAlert.waiterName || null,
             orderId: order.id,
             timestamp: order.lastFoodReadyAlert.timestamp
           });
@@ -643,9 +650,14 @@ export default function MobileWaiterHandheld({
           <div className="handheld-ready-banner-info">
             <span className="handheld-ready-bell">🔔</span>
             <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-              <div style={{ fontWeight: 800, fontSize: 13, color: '#ffffff', display: 'flex', alignItems: 'center', gap: 6 }}>
+              <div style={{ fontWeight: 800, fontSize: 13, color: '#ffffff', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                 <span>{foodReadyAlert.tableName}</span>
                 <span className="handheld-ready-tag">FOOD READY</span>
+                {foodReadyAlert.waiterName && (
+                  <span style={{ fontSize: 10.5, fontWeight: 700, padding: '1px 6px', borderRadius: 4, background: 'rgba(59, 130, 246, 0.24)', color: '#bfdbfe' }}>
+                    {foodReadyAlert.waiterName}
+                  </span>
+                )}
               </div>
               <div style={{ fontSize: 11.5, color: 'rgba(255,255,255,0.9)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                 {foodReadyAlert.itemName}
@@ -1087,8 +1099,13 @@ export default function MobileWaiterHandheld({
                   {items.map((cartItem, idx) => (
                     <div key={`${cartItem.id}-${idx}`} className="handheld-cart-row">
                       <div className="handheld-cart-row-main">
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                           <span style={{ fontWeight: 800, fontSize: 14 }}>{cartItem.name}</span>
+                          {cartItem.skipKitchen && (
+                            <span style={{ fontSize: 10, background: 'rgba(14, 165, 233, 0.16)', color: '#0284c7', padding: '1px 5px', borderRadius: 4, fontWeight: 800 }}>
+                              Counter
+                            </span>
+                          )}
                           {cartItem.prepState === 'hold' && (
                             <span style={{ fontSize: 10, background: '#f59e0b22', color: '#f59e0b', padding: '1px 5px', borderRadius: 4, fontWeight: 800 }}>
                               ⏸️ HOLD

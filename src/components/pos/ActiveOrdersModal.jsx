@@ -63,7 +63,7 @@ const renderOrderItemRows = (items, currency, { compact = false } = {}) => {
   const consolidated = [];
   (items || []).forEach((item) => {
     const modKey = JSON.stringify(item.selectedModifiers ?? []);
-    const key = `${item.id || item.name}__${Number(item.price) || 0}__${modKey}__${item.itemNote || ''}__${Boolean(item.isTakeaway)}__${item.mergedFromLabel || ''}`;
+    const key = `${item.id || item.name}__${Number(item.price) || 0}__${modKey}__${item.itemNote || ''}__${Boolean(item.isTakeaway)}__${Boolean(item.skipKitchen)}__${item.mergedFromLabel || ''}`;
     const existing = consolidated.find(c => c._key === key);
     const qty = Number(item.qty) || 1;
     if (existing) {
@@ -77,6 +77,7 @@ const renderOrderItemRows = (items, currency, { compact = false } = {}) => {
     const { qtyNum, baseLineAmount, addons, displayName } = splitItemModifiersForBill(item);
     const label = displayName || item.name;
     const parcelTag = item.mergedFromLabel || (item.isTakeaway ? 'Parcel' : '');
+    const counterTag = item.skipKitchen ? 'Counter' : '';
     return (
       <div
         key={idx}
@@ -97,6 +98,11 @@ const renderOrderItemRows = (items, currency, { compact = false } = {}) => {
                   {parcelTag}
                 </span>
               )}
+              {counterTag && (
+                <span style={{ marginLeft: 5, fontSize: 9.5, fontWeight: 700, padding: '1px 5px', borderRadius: 4, background: 'rgba(14, 165, 233, 0.14)', color: '#0284c7' }}>
+                  {counterTag}
+                </span>
+              )}
             </span>
           ) : (
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flexWrap: 'wrap' }}>
@@ -107,6 +113,11 @@ const renderOrderItemRows = (items, currency, { compact = false } = {}) => {
               {parcelTag && (
                 <span style={{ fontSize: 10, fontWeight: 700, padding: '1px 6px', borderRadius: 999, background: 'rgba(245, 158, 11, 0.14)', color: '#d97706', border: '1px solid rgba(245, 158, 11, 0.3)' }}>
                   {parcelTag}
+                </span>
+              )}
+              {counterTag && (
+                <span style={{ fontSize: 10, fontWeight: 700, padding: '1px 6px', borderRadius: 999, background: 'rgba(14, 165, 233, 0.14)', color: '#0284c7', border: '1px solid rgba(14, 165, 233, 0.3)' }}>
+                  {counterTag} · No KOT
                 </span>
               )}
             </div>
