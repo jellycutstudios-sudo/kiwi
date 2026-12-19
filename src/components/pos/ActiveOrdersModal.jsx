@@ -1730,14 +1730,14 @@ export default function ActiveOrdersModal({
                                     </span>
                                   )}
                                 </div>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', maxWidth: '100%', minWidth: 0 }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', width: '100%', minWidth: 0 }}>
                                   {!isConfirmingVoid && (
                                     <>
                                       {needsApproval ? (
                                         <button
                                           type="button"
                                           onClick={() => handleAdvanceStatus(selectedOrder, 'preparing', 'Order accepted & sent to kitchen ✓')}
-                                          style={{ height: 42, padding: '0 12px', borderRadius: 10, background: 'var(--upi-bg, rgba(139, 92, 246, 0.14))', border: '1px solid var(--upi-border, rgba(139, 92, 246, 0.3))', color: 'var(--upi-color, #6d28d9)', fontSize: 13, fontWeight: 750, display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer', touchAction: 'manipulation' }}
+                                          style={{ flex: '1 1 auto', justifyContent: 'center', height: 38, padding: '0 10px', borderRadius: 9, background: 'var(--upi-bg, rgba(139, 92, 246, 0.14))', border: '1px solid var(--upi-border, rgba(139, 92, 246, 0.3))', color: 'var(--upi-color, #6d28d9)', fontSize: 12.5, fontWeight: 750, display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer', whiteSpace: 'nowrap', touchAction: 'manipulation' }}
                                         >
                                           <Check size={14} strokeWidth={2.5} /> Accept
                                         </button>
@@ -1752,17 +1752,17 @@ export default function ActiveOrdersModal({
                                               handleAdvanceStatus(selectedOrder, 'ready', 'Order marked Ready ✓');
                                             }
                                           }}
-                                          style={{ height: 42, padding: '0 12px', borderRadius: 10, background: 'rgba(16, 185, 129, 0.14)', border: '1px solid rgba(16, 185, 129, 0.32)', color: 'var(--success, #059669)', fontSize: 13, fontWeight: 750, display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer', touchAction: 'manipulation' }}
+                                          style={{ flex: '1 1 auto', justifyContent: 'center', height: 38, padding: '0 10px', borderRadius: 9, background: 'rgba(16, 185, 129, 0.14)', border: '1px solid rgba(16, 185, 129, 0.32)', color: 'var(--success, #059669)', fontSize: 12.5, fontWeight: 750, display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer', whiteSpace: 'nowrap', touchAction: 'manipulation' }}
                                         >
-                                          <Bell size={14} /> Ready
+                                          <Bell size={13} /> Ready
                                         </button>
                                       ) : isReady && isDineIn && hasTable ? (
                                         <button
                                           type="button"
                                           onClick={() => handleAdvanceStatus(selectedOrder, 'served', 'Order marked Served ✓')}
-                                          style={{ height: 42, padding: '0 12px', borderRadius: 10, background: 'rgba(16, 185, 129, 0.14)', border: '1px solid rgba(16, 185, 129, 0.32)', color: 'var(--success, #059669)', fontSize: 13, fontWeight: 750, display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer', touchAction: 'manipulation' }}
+                                          style={{ flex: '1 1 auto', justifyContent: 'center', height: 38, padding: '0 10px', borderRadius: 9, background: 'rgba(16, 185, 129, 0.14)', border: '1px solid rgba(16, 185, 129, 0.32)', color: 'var(--success, #059669)', fontSize: 12.5, fontWeight: 750, display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer', whiteSpace: 'nowrap', touchAction: 'manipulation' }}
                                         >
-                                          <ChefHat size={14} /> Served
+                                          <ChefHat size={13} /> Served
                                         </button>
                                       ) : null}
                                       <button
@@ -1772,23 +1772,26 @@ export default function ActiveOrdersModal({
                                         aria-label={selectedOrder.billPrinted ? 'Bill printed — tap to reprint' : 'Print Bill'}
                                         title={selectedOrder.billPrinted ? 'Bill already printed — tap to print another copy' : 'Print Customer Bill'}
                                         style={{
-                                          height: 42,
-                                          padding: '0 12px',
-                                          borderRadius: 10,
-                                          fontSize: 13,
+                                          flex: '1 1 auto',
+                                          justifyContent: 'center',
+                                          height: 38,
+                                          padding: '0 10px',
+                                          borderRadius: 9,
+                                          fontSize: 12.5,
                                           fontWeight: 700,
                                           display: 'inline-flex',
                                           alignItems: 'center',
                                           gap: 5,
                                           cursor: 'pointer',
+                                          whiteSpace: 'nowrap',
                                           background: 'var(--color-fill)',
                                           border: '1px solid var(--border-default)',
                                           color: 'var(--color-label)',
                                           touchAction: 'manipulation'
                                         }}
                                       >
-                                        <Printer size={14} />
-                                        <span>{selectedOrder.billPrinted ? 'Reprint' : (isFloorStaff ? 'Print Pre-Bill' : 'Print Bill')}</span>
+                                        <Printer size={13} />
+                                        <span>{selectedOrder.billPrinted ? 'Reprint' : (isFloorStaff ? 'Pre-Bill' : 'Print Bill')}</span>
                                       </button>
                                       {openMergeableOrders.length >= 2 && isUnpaid && (
                                         <button
@@ -1797,22 +1800,25 @@ export default function ActiveOrdersModal({
                                           onClick={() => openMergePicker(selectedOrder)}
                                           title="Merge another Takeaway, Delivery, or Table order into one combined bill"
                                           style={{
-                                            height: 42,
-                                            padding: '0 12px',
-                                            borderRadius: 10,
-                                            fontSize: 13,
+                                            flex: '1 1 auto',
+                                            justifyContent: 'center',
+                                            height: 38,
+                                            padding: '0 10px',
+                                            borderRadius: 9,
+                                            fontSize: 12.5,
                                             fontWeight: 700,
                                             display: 'inline-flex',
                                             alignItems: 'center',
                                             gap: 5,
                                             cursor: 'pointer',
+                                            whiteSpace: 'nowrap',
                                             background: 'rgba(139, 92, 246, 0.12)',
                                             border: '1px solid rgba(139, 92, 246, 0.32)',
                                             color: '#7c3aed',
                                             touchAction: 'manipulation'
                                           }}
                                         >
-                                          <GitMerge size={14} />
+                                          <GitMerge size={13} />
                                           <span>Merge</span>
                                         </button>
                                       )}
@@ -1824,39 +1830,42 @@ export default function ActiveOrdersModal({
                                             onClose();
                                           }}
                                           style={{
-                                            height: 42,
-                                            padding: '0 14px',
-                                            borderRadius: 10,
-                                            fontSize: 13,
+                                            flex: '1.2 1 auto',
+                                            justifyContent: 'center',
+                                            height: 38,
+                                            padding: '0 12px',
+                                            borderRadius: 9,
+                                            fontSize: 12.5,
                                             fontWeight: 800,
                                             display: 'inline-flex',
                                             alignItems: 'center',
-                                            gap: 5,
+                                            gap: 4,
                                             cursor: 'pointer',
+                                            whiteSpace: 'nowrap',
                                             background: '#0284c7',
                                             border: '1px solid rgba(255, 255, 255, 0.14)',
                                             color: '#ffffff',
                                             touchAction: 'manipulation'
                                           }}
                                         >
-                                          <Plus size={14} strokeWidth={2} /> Add Items
+                                          <Plus size={14} strokeWidth={2.4} /> Add Items
                                         </button>
                                       )}
                                     </>
                                   )}
                                   {!isFloorStaff && (isConfirmingVoid ? (
-                                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flex: '1 1 auto' }}>
                                       <button
                                         type="button"
                                         onClick={() => handleCancelOrder(selectedOrder)}
-                                        style={{ height: 42, padding: '0 14px', borderRadius: 10, background: '#ef4444', border: 'none', color: '#fff', fontSize: 13, fontWeight: 800, cursor: 'pointer', touchAction: 'manipulation' }}
+                                        style={{ flex: 1, justifyContent: 'center', display: 'inline-flex', alignItems: 'center', height: 38, padding: '0 12px', borderRadius: 9, background: '#ef4444', border: 'none', color: '#fff', fontSize: 12.5, fontWeight: 800, cursor: 'pointer', whiteSpace: 'nowrap', touchAction: 'manipulation' }}
                                       >
                                         Yes, Cancel
                                       </button>
                                       <button
                                         type="button"
                                         onClick={() => setConfirmVoidId(null)}
-                                        style={{ height: 42, padding: '0 14px', borderRadius: 10, background: 'var(--surface-subtle)', border: '1px solid var(--border-default)', color: 'var(--text-secondary)', fontSize: 13, fontWeight: 700, cursor: 'pointer', touchAction: 'manipulation' }}
+                                        style={{ flex: 1, justifyContent: 'center', display: 'inline-flex', alignItems: 'center', height: 38, padding: '0 12px', borderRadius: 9, background: 'var(--surface-subtle)', border: '1px solid var(--border-default)', color: 'var(--text-secondary)', fontSize: 12.5, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap', touchAction: 'manipulation' }}
                                       >
                                         No
                                       </button>
@@ -1866,9 +1875,9 @@ export default function ActiveOrdersModal({
                                       type="button"
                                       onClick={() => setConfirmVoidId(selectedOrder.id)}
                                       title="Cancel Order"
-                                      style={{ height: 42, padding: '0 12px', borderRadius: 10, background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.3)', color: '#dc2626', fontSize: 13, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer', touchAction: 'manipulation' }}
+                                      style={{ flex: '1 1 auto', justifyContent: 'center', height: 38, padding: '0 10px', borderRadius: 9, background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.3)', color: '#dc2626', fontSize: 12.5, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer', whiteSpace: 'nowrap', touchAction: 'manipulation' }}
                                     >
-                                      <Trash2 size={14} /> Cancel
+                                      <Trash2 size={13} /> Cancel
                                     </button>
                                   ))}
                                 </div>

@@ -3,12 +3,13 @@ import {
   Search, X, Plus, Minus, Flame, 
   ChevronUp, ChevronDown, Printer, CreditCard, 
   Split, ArrowLeft, Trash2, SlidersHorizontal, FileText,
-  Languages, LayoutGrid, List, Check, ShoppingCart, LogOut
+  Languages, LayoutGrid, List, Check, ShoppingCart, LogOut, RefreshCw
 } from 'lucide-react';
 import { formatCurrency } from '../../utils/formatCurrency';
 import { useAuthStore } from '../../stores/authStore';
 import { useOrderStore } from '../../stores/orderStore';
 import { useTableStore } from '../../stores/tableStore';
+import { useUpdateStore } from '../../stores/updateStore';
 import { hapticTap, playNotificationTone, vibrateDevice } from '../../utils/soundNotifications';
 import { localSyncChannel } from '../../utils/localSyncChannel';
 import { transliterateFood, SUPPORTED_WAITER_LANGUAGES } from '../../utils/foodTransliteration';
@@ -308,6 +309,9 @@ export default function MobileWaiterHandheld({
 
   const staffDoc = useAuthStore(s => s.staffDoc);
   const [foodReadyAlert, setFoodReadyAlert] = useState(null);
+  const hasUpdate = useUpdateStore(s => s.hasUpdate);
+  const isUpdating = useUpdateStore(s => s.isUpdating);
+  const applyUpdate = useUpdateStore(s => s.applyUpdate);
   const [isReadyAlertOpen, setIsReadyAlertOpen] = useState(false);
   const [isReadyAlertPulsing, setIsReadyAlertPulsing] = useState(false);
   const readyAlertContainerRef = useRef(null);
@@ -621,6 +625,32 @@ export default function MobileWaiterHandheld({
         </div>
 
         <div className="handheld-topbar-right">
+          {hasUpdate && (
+            <button
+              type="button"
+              onClick={applyUpdate}
+              title="A new version of DineOS is ready — tap to update"
+              aria-label="Update App"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 4,
+                height: 28,
+                padding: '0 8px',
+                borderRadius: 7,
+                border: 'none',
+                background: 'linear-gradient(135deg, #f97316, #ef4444)',
+                color: '#ffffff',
+                fontSize: 11,
+                fontWeight: 700,
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              <RefreshCw size={12} className={isUpdating ? 'animate-spin' : ''} />
+              <span>{isUpdating ? '...' : 'Update'}</span>
+            </button>
+          )}
           {heldItems.length > 0 && (
             <button
               type="button"

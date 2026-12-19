@@ -17,11 +17,12 @@ import {
   ArrowRightLeft, GitMerge, DoorOpen, CheckCircle2, Utensils, Clock, TrendingUp,
   Users, Banknote, CreditCard, QrCode, Trash2, Sliders, Download,
   Copy, Wand2, Sparkles, Calendar, Zap, User, FileText, Star, Building2, AlertCircle,
-  ArrowLeft, Bell, ChevronDown, MoreHorizontal, Check, ArrowUpDown, ChevronLeft, ChevronRight, Moon, Sun, GripVertical
+  ArrowLeft, Bell, ChevronDown, MoreHorizontal, Check, ArrowUpDown, ChevronLeft, ChevronRight, Moon, Sun, GripVertical, RefreshCw
 } from 'lucide-react';
 import ActiveOrdersModal from '../components/pos/ActiveOrdersModal';
 import { useWakeLock } from '../hooks/useWakeLock';
 import { useThemeStore } from '../stores/themeStore';
+import { useUpdateStore } from '../stores/updateStore';
 import { getOrderElapsedSeconds, getOrderTimestampMs, formatElapsedMinutes } from '../utils/timezoneUtils';
 import ThemeToggle from '../components/shared/ThemeToggle';
 import './admin/FloorPlanEditor.css';
@@ -56,6 +57,9 @@ export default function TableMap() {
   const navigate = useNavigate();
   const restaurant = useAuthStore(s => s.restaurant);
   const staffDoc = useAuthStore(s => s.staffDoc);
+  const hasUpdate = useUpdateStore(s => s.hasUpdate);
+  const isUpdating = useUpdateStore(s => s.isUpdating);
+  const applyUpdate = useUpdateStore(s => s.applyUpdate);
   const canEditLayout = ['admin', 'super_admin', 'manager', 'owner'].includes(staffDoc?.role);
   const isOwnerOrAdmin = ['admin', 'super_admin', 'owner'].includes(staffDoc?.role);
 
@@ -1555,6 +1559,31 @@ export default function TableMap() {
               <span>Appearance</span>
               <ThemeToggle />
             </div>
+
+            {hasUpdate && (
+              <button
+                type="button"
+                className="tm-mobile-more-item"
+                onClick={() => {
+                  setShowMobileMoreMenu(false);
+                  applyUpdate();
+                }}
+                style={{
+                  marginTop: 8,
+                  width: '100%',
+                  justifyContent: 'center',
+                  gap: 6,
+                  background: 'linear-gradient(135deg, #f97316, #ef4444)',
+                  color: '#ffffff',
+                  border: 'none',
+                  borderRadius: 10,
+                  fontWeight: 700,
+                }}
+              >
+                <RefreshCw size={14} className={isUpdating ? 'animate-spin' : ''} />
+                <span>{isUpdating ? 'Updating...' : 'Update App'}</span>
+              </button>
+            )}
           </div>
         </div>
       )}

@@ -88,7 +88,7 @@ service cloud.firestore {
           'items', 'status', 'updatedAt', 'prepCompletedAt', 'completedAt', 'prepDuration', 'assignedWaiterId',
           'assignedWaiterName', 'tableId', 'tableName', 'servedAt', 'note',
           'kitchenNotes', 'inventoryDepleted', 'prepStartedAt', 'lastFiredAt',
-          'lastFiredCourse'
+          'lastFiredCourse', 'readyAt', 'lastFoodReadyAlert'
         ]);
     }
 
@@ -213,10 +213,16 @@ service cloud.firestore {
         allow read, write: if false;
       }
 
-      // Menu — public read, manager/admin write
+      // Menu — public read, manager/admin full write; kitchen can toggle item availability (86) only
       match /menu/{catId} {
-        allow read:  if true;
-        allow write: if isStaffManagerOrAdmin(restaurantId);
+        allow read:   if true;
+        allow create, delete: if isStaffManagerOrAdmin(restaurantId);
+        allow update: if isStaffManagerOrAdmin(restaurantId) || (
+          hasRestaurantRole(restaurantId, ['kitchen']) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['items']) &&
+          request.resource.data.items is list &&
+          request.resource.data.items.size() == resource.data.items.size()
+        );
       }
 
       // Tables — public read, authenticated staff write (or customer claiming table on order)
@@ -239,7 +245,11 @@ service cloud.firestore {
           (!('paid' in request.resource.data) || request.resource.data.paid == false) &&
           (!('paymentMethod' in request.resource.data) || request.resource.data.paymentMethod == 'unpaid')
         );
-        allow update: if isStaffMember(restaurantId);
+        allow update: if isStaffMember(restaurantId) && (
+          !hasRestaurantRole(restaurantId, ['kitchen']) ||
+          isStaffManagerOrAdmin(restaurantId) ||
+          canUpdateOperationalOrder(restaurantId)
+        );
         allow delete: if false;                       // orders cannot be deleted; cancellation is status update
       }
 

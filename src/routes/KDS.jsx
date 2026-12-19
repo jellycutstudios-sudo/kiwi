@@ -6,6 +6,7 @@ import { useMenuStore } from '../stores/menuStore';
 import { useKdsStore } from '../stores/kdsStore';
 import { useTokenStore } from '../stores/tokenStore';
 import { useOfflineQueueStore } from '../stores/offlineQueueStore';
+import { useUpdateStore } from '../stores/updateStore';
 import toast from 'react-hot-toast';
 import { 
   ChefHat, 
@@ -634,6 +635,9 @@ export default function KDS() {
   const staffDoc = useAuthStore(s => s.staffDoc);
   const signOut = useAuthStore(s => s.signOut);
   const isOnline = useOfflineQueueStore(s => s.isOnline);
+  const hasUpdate = useUpdateStore(s => s.hasUpdate);
+  const isUpdating = useUpdateStore(s => s.isUpdating);
+  const applyUpdate = useUpdateStore(s => s.applyUpdate);
   const userRole = staffDoc?.role ?? (user && !user.isAnonymous && !user.isPinLogin ? 'admin' : 'kitchen');
   const isDedicatedKitchen = userRole === 'kitchen';
   const modes = useMemo(() => getActiveModes(restaurant), [restaurant]);
@@ -1215,15 +1219,50 @@ export default function KDS() {
               type="button"
               className={`kds-icon-btn kds-more-trigger ${showKdsMenu ? 'active' : ''}`}
               onClick={() => setShowKdsMenu(v => !v)}
-              title="Kitchen display options"
+              title={hasUpdate ? 'Kitchen display options (Update available)' : 'Kitchen display options'}
               aria-label="Kitchen display options"
               aria-expanded={showKdsMenu}
+              style={{ position: 'relative' }}
             >
               <MoreVertical size={17} />
+              {hasUpdate && (
+                <span
+                  aria-hidden="true"
+                  style={{
+                    position: 'absolute',
+                    top: 5,
+                    right: 5,
+                    width: 8,
+                    height: 8,
+                    borderRadius: '50%',
+                    background: '#f97316',
+                    border: '1.5px solid var(--color-bg-elevated, #1c1f2e)',
+                  }}
+                />
+              )}
             </button>
 
             {showKdsMenu && (
               <div className="kds-more-dropdown" role="menu">
+                {hasUpdate && (
+                  <>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="kds-more-item"
+                      onClick={() => {
+                        setShowKdsMenu(false);
+                        applyUpdate();
+                      }}
+                      style={{ color: '#f97316', fontWeight: 700 }}
+                    >
+                      <RotateCcw size={15} />
+                      <span>{isUpdating ? 'Updating...' : 'Update App'}</span>
+                      <span className="kds-more-status on">New</span>
+                    </button>
+                    <div className="kds-more-divider" />
+                  </>
+                )}
                 <button
                   type="button"
                   role="menuitem"
