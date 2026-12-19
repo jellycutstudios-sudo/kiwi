@@ -263,7 +263,7 @@ export default function MobileWaiterHandheld({
           menuItemId: activeModifierItem.id,
           name: activeModifierItem.name,
           selectedModifiers: entryMods,
-          modifierTotal: entryPrice,
+          modifierTotal: 0,
           price: entryPrice,
           qty: entryQty
         };
@@ -289,7 +289,7 @@ export default function MobileWaiterHandheld({
       menuItemId: activeModifierItem.id,
       name: activeModifierItem.name,
       selectedModifiers,
-      modifierTotal: isVariant ? flatPrice : modifierTotal,
+      modifierTotal: isVariant ? 0 : modifierTotal,
       price: unitPrice,
       qty: itemQty
     };
@@ -344,18 +344,22 @@ export default function MobileWaiterHandheld({
           return;
         }
 
+        // Avoid double chime/vibration when global WaiterReadySlidePopup handles /pos & /tables
         const notifConfig = restaurant?.notifications;
-        if (notifConfig?.waiterFoodReadyChime !== false) {
-          try {
-            const tone = notifConfig?.readySoundTone || 'kitchen-bell';
-            const vol = notifConfig?.soundVolume === 'soft' ? 0.6 : notifConfig?.soundVolume === 'normal' ? 0.8 : 1.0;
-            playNotificationTone(tone, vol);
-          } catch {}
-        }
-        if (notifConfig?.vibrateOnReady !== false) {
-          try {
-            vibrateDevice([250, 150, 250]);
-          } catch {}
+        const globalCapsuleHandlesAudio = notifConfig?.waiterSlidePopupEnabled !== false;
+        if (!globalCapsuleHandlesAudio) {
+          if (notifConfig?.waiterFoodReadyChime !== false) {
+            try {
+              const tone = notifConfig?.readySoundTone || 'kitchen-bell';
+              const vol = notifConfig?.soundVolume === 'soft' ? 0.6 : notifConfig?.soundVolume === 'normal' ? 0.8 : 1.0;
+              playNotificationTone(tone, vol);
+            } catch {}
+          }
+          if (notifConfig?.vibrateOnReady !== false) {
+            try {
+              vibrateDevice([250, 150, 250]);
+            } catch {}
+          }
         }
 
         setFoodReadyAlert({
@@ -430,14 +434,10 @@ export default function MobileWaiterHandheld({
     return items.filter(i => i.prepState === 'hold');
   }, [items]);
 
-  // Subtotal & Item Count
+  // Subtotal & Item Count (cartItem.price already includes modifiers & variant price — match orderStore.getSubtotal)
   const cartSummary = useMemo(() => {
     const count = items.reduce((sum, i) => sum + (Number(i.qty) || 1), 0);
-    const subtotal = items.reduce((sum, i) => {
-      const price = Number(i.price) || 0;
-      const modTotal = Number(i.modifierTotal) || 0;
-      return sum + ((price + modTotal) * (Number(i.qty) || 1));
-    }, 0);
+    const subtotal = items.reduce((sum, i) => sum + ((Number(i.price) || 0) * (Number(i.qty) || 1)), 0);
     return { count, subtotal };
   }, [items]);
 
@@ -500,7 +500,11 @@ export default function MobileWaiterHandheld({
         const currentCartItems = [...items];
         loadOrderToCart(activeOrder);
         currentCartItems.forEach(cartItem => {
-          addItem({ ...cartItem, prepState: 'fired', status: 'pending' });
+          addItem({
+            ...cartItem,
+            prepState: cartItem.skipKitchen ? 'served' : 'fired',
+            status: cartItem.skipKitchen ? 'served' : 'pending'
+          });
         });
         toast.success(`Added to Table ${tbl.name}`, { id: 'pos-action', icon: '🍽️' });
       }
@@ -1405,29 +1409,33 @@ export default function MobileWaiterHandheld({
                     <span>Print Pre-Bill</span>
                   </button>
 
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    onClick={() => {
-                      setShowCartSheet(false);
-                      onOpenSplitModal();
-                    }}
-                  >
-                    <Split size={13} />
-                    <span>Split Check</span>
-                  </button>
+                  {!isFloorStaff && (
+                    <>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => {
+                          setShowCartSheet(false);
+                          onOpenSplitModal();
+                        }}
+                      >
+                        <Split size={13} />
+                        <span>Split Check</span>
+                      </button>
 
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-sm"
-                    onClick={() => {
-                      setShowCartSheet(false);
-                      onOpenPayment();
-                    }}
-                  >
-                    <CreditCard size={13} />
-                    <span>Pay at Table</span>
-                  </button>
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        onClick={() => {
+                          setShowCartSheet(false);
+                          onOpenPayment();
+                        }}
+                      >
+                        <CreditCard size={13} />
+                        <span>Pay at Table</span>
+                      </button>
+                    </>
+                  )}
                 </div>
               )}
             </div>

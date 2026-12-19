@@ -23,8 +23,8 @@ import SidebarNavHighlight from './SidebarNavHighlight';
 
 const NAV = [
   { key: 'dashboard', path: '/dashboard', icon: LayoutDashboard, label: 'dashboard', roles: ['admin', 'super_admin', 'manager', 'cashier'] },
-  { key: 'pos', path: '/pos', icon: Utensils, label: 'pos', roles: ['admin', 'super_admin', 'manager', 'cashier', 'waiter'] },
-  { key: 'tables', path: '/tables', icon: Armchair, label: 'tables', roles: ['admin', 'super_admin', 'manager', 'cashier', 'waiter'], requiredMode: 'table' },
+  { key: 'pos', path: '/pos', icon: Utensils, label: 'pos', roles: ['admin', 'super_admin', 'manager', 'cashier', 'waiter', 'server', 'runner', 'captain'] },
+  { key: 'tables', path: '/tables', icon: Armchair, label: 'tables', roles: ['admin', 'super_admin', 'manager', 'cashier', 'waiter', 'server', 'runner', 'captain'], requiredMode: 'table' },
   { key: 'online_orders', path: '/online-orders', icon: Smartphone, label: 'onlineOrders', roles: ['admin', 'super_admin', 'manager', 'cashier'], badgeType: 'onlineOrders', requiredMode: 'online' },
   { key: 'delivery_hub', path: '/admin/delivery-hub', icon: Bike, label: 'deliveryHub', roles: ['admin', 'super_admin', 'manager'], requiredMode: 'delivery_hub' },
   { key: 'kds', path: '/kds', icon: ChefHat, label: 'kitchen', roles: ['admin', 'super_admin', 'manager', 'kitchen'], requiredMode: 'kds' },

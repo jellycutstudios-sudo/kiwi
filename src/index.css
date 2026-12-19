@@ -36131,25 +36131,25 @@ html.dark #pos-spotlight-search-input:focus-visible,
     gap: 8px !important;
   }
 
-  .cart-action-buttons {
+  .cart-action-buttons:not(.is-floor-staff) {
     gap: 2px !important;
     padding: 0 !important;
     padding-bottom: env(safe-area-inset-bottom, 0px) !important;
   }
 
-  .cart-action-btn-kitchen,
-  .cart-action-btn-checkout,
-  .cart-checkout-btn,
-  #quick-takeaway-cash-btn,
-  .cart-action-buttons #hold-order-btn,
-  .cart-action-buttons #print-prebill-btn {
+  .cart-action-buttons:not(.is-floor-staff) .cart-action-btn-kitchen,
+  .cart-action-buttons:not(.is-floor-staff) .cart-action-btn-checkout,
+  .cart-action-buttons:not(.is-floor-staff) .cart-checkout-btn,
+  .cart-action-buttons:not(.is-floor-staff) #quick-takeaway-cash-btn,
+  .cart-action-buttons:not(.is-floor-staff) #hold-order-btn,
+  .cart-action-buttons:not(.is-floor-staff) #print-prebill-btn {
     height: 76px !important;
     min-height: 76px !important;
     border-radius: 0 !important;
   }
 
-  .cart-action-buttons:not(.cart-action-buttons--simple) #hold-order-btn,
-  .cart-action-buttons:not(.cart-action-buttons--simple) #print-prebill-btn {
+  .cart-action-buttons:not(.cart-action-buttons--simple):not(.is-floor-staff) #hold-order-btn,
+  .cart-action-buttons:not(.cart-action-buttons--simple):not(.is-floor-staff) #print-prebill-btn {
     width: auto !important;
     padding: 0 12px !important;
     gap: 5px !important;
@@ -36407,7 +36407,7 @@ html.dark #pos-spotlight-search-input:focus-visible,
   flex-shrink: 0;
 }
 
-.cart-action-buttons {
+.cart-action-buttons:not(.is-floor-staff) {
   padding: 0 !important;
   padding-bottom: env(safe-area-inset-bottom, 0px) !important;
 }
@@ -39865,4 +39865,25 @@ html.dark .menu-editor-clean textarea.form-input:focus {
 .menu-key-card {
   content-visibility: auto;
   contain-intrinsic-size: auto 92px;
+}
+
+/* Waiter Cart Bottom Dock — Clean Edge Padding, Rounded Buttons & Contrast */
+.cart-action-buttons.is-floor-staff {
+  padding: 10px 12px calc(12px + env(safe-area-inset-bottom, 0px)) !important;
+  gap: 10px !important;
+  box-sizing: border-box !important;
+  align-items: center !important;
+}
+
+.cart-action-buttons.is-floor-staff #print-prebill-btn,
+.cart-action-buttons.is-floor-staff #send-to-kitchen-btn {
+  height: 48px !important;
+  min-height: 48px !important;
+  border-radius: 12px !important;
+}
+
+[data-theme="dark"] .cart-action-buttons.is-floor-staff #send-to-kitchen-btn.cart-action-btn-kitchen {
+  color: #FFFFFF !important;
+  background: var(--accent, #2563EB) !important;
+  border: none !important;
 }

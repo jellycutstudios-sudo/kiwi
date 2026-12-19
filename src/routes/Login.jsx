@@ -88,7 +88,7 @@ export default function Login() {
       const role = res.role || useAuthStore.getState().staffDoc?.role;
       if (role === 'kitchen') {
         navigate('/kds', { replace: true });
-      } else if (role === 'waiter' || role === 'server') {
+      } else if (['waiter', 'server', 'runner', 'captain'].includes(role)) {
         navigate('/tables', { replace: true });
       } else if (role === 'cashier') {
         navigate('/pos', { replace: true });

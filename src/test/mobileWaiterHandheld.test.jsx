@@ -599,4 +599,41 @@ describe('Pillar 3: Mobile Waiter Handheld & Course Engine', () => {
     fireEvent.click(toggleBtn);
     expect(screen.getByRole('main')).toBeTruthy();
   });
+
+  it('does not double-count modifierTotal in handheld cart subtotal and hides Pay/Split for floor staff', () => {
+    useOrderStore.setState({
+      items: [
+        { id: 'var-1', name: 'Garlic Chicken', price: 250, modifierTotal: 250, qty: 2 },
+      ],
+      tableId: 't1',
+      tableName: 'T1',
+      orderType: 'dine-in',
+    });
+
+    render(
+      <MobileWaiterHandheld
+        restaurant={mockRestaurant}
+        currency="INR"
+        menuItems={sampleMenuItems}
+        categories={sampleCategories}
+        staffName="Shaz"
+        isFloorStaff={true}
+        onCloseHandheld={vi.fn()}
+        onSendToKitchen={vi.fn()}
+        onPrintPreBill={vi.fn()}
+        onOpenSplitModal={vi.fn()}
+        onOpenPayment={vi.fn()}
+      />
+    );
+
+    // Subtotal should be 250 * 2 = ₹500.00 (NOT ₹1,000.00)
+    expect(screen.getByText(/₹500/)).toBeTruthy();
+    expect(screen.queryByText(/₹1,000/)).toBeNull();
+
+    // Open cart sheet and verify waiters cannot see Pay at Table or Split Check
+    fireEvent.click(screen.getByTitle('View Cart & Actions'));
+    expect(screen.getByText(/Print Pre-Bill/i)).toBeTruthy();
+    expect(screen.queryByText(/Split Check/i)).toBeNull();
+    expect(screen.queryByText(/Pay at Table/i)).toBeNull();
+  });
 });

@@ -1730,7 +1730,7 @@ export default function ActiveOrdersModal({
                                     </span>
                                   )}
                                 </div>
-                                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexShrink: 0, flexWrap: 'wrap' }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', maxWidth: '100%', minWidth: 0 }}>
                                   {!isConfirmingVoid && (
                                     <>
                                       {needsApproval ? (

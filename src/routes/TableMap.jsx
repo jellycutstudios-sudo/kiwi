@@ -77,7 +77,15 @@ export default function TableMap() {
   const markBillPrinted = useOrderStore(s => s.markBillPrinted);
 
   const isFloorStaff = ['waiter', 'server', 'runner', 'captain'].includes(staffDoc?.role);
-  const isMobileScreen = typeof window !== 'undefined' && window.innerWidth < 768;
+  const [isMobileScreen, setIsMobileScreen] = useState(() => (
+    typeof window !== 'undefined' && window.innerWidth < 768
+  ));
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const handleResize = () => setIsMobileScreen(window.innerWidth < 768);
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
   // Battery conservation: Keep screen awake on wall/desktop monitors; allow mobile waiter phones to sleep
   useWakeLock(!isFloorStaff && !isMobileScreen);
 

@@ -533,7 +533,7 @@ export default function POS() {
 
   const waiterOptions = useMemo(() => {
     return (staffList || []).filter(
-      s => s && s.active !== false && ['waiter', 'server', 'captain'].includes(String(s.role || '').toLowerCase())
+      s => s && s.active !== false && ['waiter', 'server', 'runner', 'captain'].includes(String(s.role || '').toLowerCase())
     );
   }, [staffList]);
   const [showWaiterMenu, setShowWaiterMenu] = useState(false);
@@ -3159,8 +3159,18 @@ export default function POS() {
           onCloseHandheld={handleCloseHandheld}
           onSendToKitchen={handleSendToKitchen}
           onPrintPreBill={handlePrintPreBill}
-          onOpenSplitModal={() => setShowSplitBillModal(true)}
+          onOpenSplitModal={() => {
+            if (isFloorStaff) {
+              toast.error('Waiters cannot split bills — ask a Cashier');
+              return;
+            }
+            setShowSplitBillModal(true);
+          }}
           onOpenPayment={(opts = {}) => {
+            if (isFloorStaff) {
+              toast.error('Waiters cannot settle bills — send order to kitchen or ask Cashier');
+              return;
+            }
             if (opts?.defaultMethod) setPaymentMethod(opts.defaultMethod);
             setShowPayment(true);
           }}
@@ -3846,27 +3856,31 @@ export default function POS() {
                 <span>{tableName ? `Table ${tableName}` : 'Active Order'}</span>
               </span>
               <div className="cart-editing-actions">
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-xs cart-editing-btn cart-editing-btn--bill"
-                  onClick={handlePrintPreBill}
-                  title="Print Guest Bill / Pre-Bill Check"
-                >
-                  <Printer size={12} />
-                  <span>Bill</span>
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-xs cart-editing-btn cart-editing-btn--split"
-                  onClick={() => {
-                    hapticTap('light');
-                    setQuickPayMethod('split');
-                    setActiveAddon(prev => (prev === 'split' ? null : 'split'));
-                  }}
-                  title="Split payment inline (Cash / UPI / Card or Equal Ways)"
-                >
-                  <Split size={11} /> Split
-                </button>
+                {!(isFloorStaff && isKitchenActive) && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-xs cart-editing-btn cart-editing-btn--bill"
+                    onClick={handlePrintPreBill}
+                    title="Print Guest Bill / Pre-Bill Check"
+                  >
+                    <Printer size={12} />
+                    <span>Bill</span>
+                  </button>
+                )}
+                {!isFloorStaff && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-xs cart-editing-btn cart-editing-btn--split"
+                    onClick={() => {
+                      hapticTap('light');
+                      setQuickPayMethod('split');
+                      setActiveAddon(prev => (prev === 'split' ? null : 'split'));
+                    }}
+                    title="Split payment inline (Cash / UPI / Card or Equal Ways)"
+                  >
+                    <Split size={11} /> Split
+                  </button>
+                )}
                 {!isFloorStaff && tableId && (
                   <button
                     type="button"
@@ -5165,8 +5179,8 @@ export default function POS() {
                   </button>
                 ) : null}
 
-                {/* Discount Pill / Micro-Button (hidden when Complimentary NC is active) */}
-                {!isComplimentary && (
+                {/* Discount Pill / Micro-Button (hidden for floor staff or when Complimentary NC is active) */}
+                {!isFloorStaff && !isComplimentary && (
                   discount > 0 ? (
                     <div className="cart-addon-micro-chip">
                       <Tag size={10} />
@@ -5292,8 +5306,8 @@ export default function POS() {
                   )
                 )}
 
-                {/* Complimentary NC Pill (Fast-toggle 1-tap, replaces awkward floating checkbox) */}
-                {isComplimentary ? (
+                {/* Complimentary NC Pill (hidden for floor staff — Fast-toggle 1-tap, replaces awkward floating checkbox) */}
+                {!isFloorStaff && (isComplimentary ? (
                   <div
                     className="cart-addon-micro-chip cart-addon-micro-chip--nc"
                     id="pos-nc-comp-chip"
@@ -5324,7 +5338,7 @@ export default function POS() {
                   >
                     Comp
                   </button>
-                )}
+                ))}
               </div>
 
               {/* Inline Discount / Note Editor (Zero Modal Popup, Touch-Friendly) */}
@@ -6027,18 +6041,18 @@ export default function POS() {
           {/* Action Buttons (Unified Plain-English Dock Across All 3 Modes) */}
           {isKitchenActive ? (
             <div
-              className="cart-action-buttons"
+              className={`cart-action-buttons${isFloorStaff ? ' is-floor-staff' : ''}`}
               style={{
                 display: 'grid',
                 gridTemplateColumns: isFloorStaff
-                  ? (editingOrderId ? 'auto minmax(0, 1fr)' : 'minmax(0, 1fr)')
+                  ? (editingOrderId ? 'minmax(0, 1fr) minmax(0, 1.75fr)' : 'minmax(0, 1fr)')
                   : (isComplimentary
                     ? 'auto auto minmax(0, 1.35fr)'
                     : (editingOrderId
                       ? 'minmax(0, 0.78fr) minmax(0, 1.02fr) minmax(0, 0.78fr) minmax(0, 1.22fr)'
                       : 'minmax(0, 0.78fr) minmax(0, 1.22fr) minmax(0, 0.78fr) minmax(0, 1.22fr)')),
-                gap: 2,
-                padding: 0,
+                gap: isFloorStaff ? 10 : 2,
+                padding: isFloorStaff ? '10px 12px calc(12px + env(safe-area-inset-bottom, 0px))' : 0,
                 boxSizing: 'border-box',
                 width: '100%'
               }}
@@ -6052,22 +6066,25 @@ export default function POS() {
                   type="button"
                   style={{
                     minWidth: 0,
-                    height: 58,
-                    padding: '0 10px',
-                    borderRadius: 0,
+                    height: isFloorStaff ? 48 : 58,
+                    padding: isFloorStaff ? '0 14px' : '0 10px',
+                    borderRadius: isFloorStaff ? 12 : 0,
                     position: 'relative',
                     display: 'inline-flex',
                     alignItems: 'center',
                     justifyContent: 'center',
+                    gap: isFloorStaff ? 6 : 0,
+                    fontWeight: isFloorStaff ? 700 : undefined,
                   }}
                   title={billPrinted ? 'Pre-bill already printed. Tap to reprint.' : 'Print Customer Bill / Pre-Bill Check (F8)'}
                   aria-label="Print Customer Bill"
                 >
-                  <span className="pos-footer-icon-label" style={{ marginLeft: 0 }}>{billPrinted ? 'Bill ✓' : 'Bill'}</span>
+                  {isFloorStaff && <Printer size={15} />}
+                  <span className="pos-footer-icon-label" style={{ marginLeft: 0 }}>{billPrinted ? 'Bill ✓' : (isFloorStaff ? 'Pre-Bill' : 'Bill')}</span>
                 </button>
               )}
               <button
-                className="cart-action-btn-kitchen"
+                className={isFloorStaff ? 'btn btn-primary cart-action-btn-kitchen' : 'cart-action-btn-kitchen'}
                 id="send-to-kitchen-btn"
                 onClick={() => handleSendToKitchen()}
                 disabled={!items.length}
@@ -6075,23 +6092,26 @@ export default function POS() {
                 aria-label={kitchenMode === 'printer_only' ? 'Print KOT' : 'Send Order to Kitchen (KOT)'}
                 style={{
                   minWidth: 0,
-                  height: 58,
-                  borderRadius: 0,
+                  height: isFloorStaff ? 48 : 58,
+                  borderRadius: isFloorStaff ? 12 : 0,
+                  background: isFloorStaff ? 'var(--color-accent, #2563eb)' : undefined,
+                  color: isFloorStaff ? '#ffffff' : undefined,
+                  border: isFloorStaff ? 'none' : undefined,
                   opacity: items.length ? 1 : 0.4,
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  padding: '0 6px'
+                  padding: '0 10px'
                 }}
                 title={orderType === 'takeaway' ? 'Send to kitchen (no customer bill)' : (kitchenMode === 'printer_only' ? 'Print 3-inch Kitchen Ticket (KOT)' : 'Send order to Kitchen (KOT)')}
               >
-                <span style={{ fontSize: 'clamp(11.5px, 2.7vw, 13px)', fontWeight: 750, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                <span style={{ fontSize: isFloorStaff ? 14 : 'clamp(11.5px, 2.7vw, 13px)', fontWeight: 800, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                   {(() => {
                     const newRoundQty = editingOrderId
                       ? items.filter(i => !i.sentToKitchen).reduce((sum, i) => sum + (Number(i.qty) || 1), 0)
                       : 0;
-                    const baseLabel = (kitchenMode === 'printer_only' || !editingOrderId) ? 'KOT' : 'Send KOT';
-                    return newRoundQty > 0 ? `KOT (${newRoundQty})` : baseLabel;
+                    const baseLabel = (kitchenMode === 'printer_only' || !editingOrderId) ? (isFloorStaff ? 'Send to Kitchen' : 'KOT') : 'Send KOT';
+                    return newRoundQty > 0 ? (isFloorStaff ? `Send KOT (${newRoundQty})` : `KOT (${newRoundQty})`) : baseLabel;
                   })()}
                 </span>
               </button>
