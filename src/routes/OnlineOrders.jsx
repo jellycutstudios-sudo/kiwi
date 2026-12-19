@@ -5,7 +5,7 @@ import { useOrderStore } from '../stores/orderStore';
 import { useTableStore } from '../stores/tableStore';
 import { useTokenStore } from '../stores/tokenStore';
 import { formatCurrency } from '../utils/formatCurrency';
-import { computeTax } from '../utils/taxUtils';
+import { computeTax, splitItemModifiersForBill } from '../utils/taxUtils';
 import { printReceipt, printSingleKitchenTicket, printKitchenTickets } from '../utils/print';
 import { getOrderElapsedSeconds } from '../utils/timezoneUtils';
 import { auth } from '../firebase';
@@ -703,11 +703,16 @@ export default function OnlineOrders() {
                     <div>
                       <span style={{ fontWeight: 'var(--weight-bold)', marginRight: 6 }}>×{item.qty}</span>
                       <span>{item.name}</span>
-                      {item.selectedModifiers && item.selectedModifiers.length > 0 && (
-                        <div style={{ fontSize: '11px', color: 'var(--color-label-secondary)', textDecoration: 'none', paddingLeft: 4, marginTop: 2 }}>
-                          + {item.selectedModifiers.map(m => m.name).join(', ')}
-                        </div>
-                      )}
+                      {item.selectedModifiers && item.selectedModifiers.length > 0 && (() => {
+                        const { variants, addons } = splitItemModifiersForBill(item);
+                        const modLabels = [...variants, ...addons.map(a => a.name)];
+                        if (modLabels.length === 0) return null;
+                        return (
+                          <div style={{ fontSize: '11px', color: 'var(--color-label-secondary)', textDecoration: 'none', paddingLeft: 4, marginTop: 2 }}>
+                            + {modLabels.join(', ')}
+                          </div>
+                        );
+                      })()}
                     </div>
                   </div>
                   <span style={{ fontSize: '12px', fontWeight: 'var(--weight-semibold)', color: 'var(--color-label-secondary)', flexShrink: 0 }}>
@@ -1377,11 +1382,16 @@ export default function OnlineOrders() {
                     <tr key={i} style={{ borderBottom: '1px solid var(--color-separator-opaque)' }}>
                       <td style={{ padding: '8px 0' }}>
                         <div style={{ fontWeight: 600 }}>{item.name}</div>
-                        {item.selectedModifiers && item.selectedModifiers.length > 0 && (
-                          <div style={{ fontSize: '11px', color: 'var(--color-label-secondary)' }}>
-                            + {item.selectedModifiers.map(m => m.name).join(', ')}
-                          </div>
-                        )}
+                        {item.selectedModifiers && item.selectedModifiers.length > 0 && (() => {
+                          const { variants, addons } = splitItemModifiersForBill(item);
+                          const modLabels = [...variants, ...addons.map(a => a.name)];
+                          if (modLabels.length === 0) return null;
+                          return (
+                            <div style={{ fontSize: '11px', color: 'var(--color-label-secondary)' }}>
+                              + {modLabels.join(', ')}
+                            </div>
+                          );
+                        })()}
                       </td>
                       <td style={{ padding: '8px 0', textAlign: 'center' }}>×{item.qty}</td>
                       <td style={{ padding: '8px 0', textAlign: 'right', fontWeight: 600 }}>

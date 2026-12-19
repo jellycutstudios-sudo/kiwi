@@ -40,6 +40,7 @@ import { getKitchenStations } from '../utils/stations';
 import { getOrderTimestampMs, getOrderElapsedSeconds, formatOrderStopwatch } from '../utils/timezoneUtils';
 import { getActiveModes } from '../hooks/useBusinessConfig';
 import { playNotificationTone } from '../utils/soundNotifications';
+import { splitItemModifiersForBill } from '../utils/taxUtils';
 
 // High-Decibel Web Audio synthesizer for kitchen notifications (cuts through kitchen exhaust & noise)
 function playKitchenChime() {
@@ -525,13 +526,18 @@ const KDSTicketCard = memo(function KDSTicketCard({
                           </div>
                         )}
                         {item.selectedModifiers && item.selectedModifiers.length > 0 && (() => {
-                          const allMods = item.selectedModifiers.map(m => m.name).filter(Boolean);
-                          if (allMods.length === 0) return null;
+                          const { variants, addons } = splitItemModifiersForBill(item);
+                          if (variants.length === 0 && addons.length === 0) return null;
                           return (
                             <div style={{ paddingLeft: 34, marginTop: 2, display: 'flex', flexDirection: 'column', gap: 1 }}>
-                              {allMods.map((modName, mIdx) => (
-                                <span key={mIdx} className="kds-mod-line">
-                                  {modName}
+                              {variants.map((modLabel, mIdx) => (
+                                <span key={`v-${mIdx}`} className="kds-mod-line" style={{ fontWeight: 700 }}>
+                                  {modLabel}
+                                </span>
+                              ))}
+                              {addons.map((addon, aIdx) => (
+                                <span key={`a-${aIdx}`} className="kds-mod-line">
+                                  + {addon.name}
                                 </span>
                               ))}
                             </div>

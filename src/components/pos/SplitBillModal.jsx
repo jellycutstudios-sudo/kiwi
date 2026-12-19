@@ -5,6 +5,7 @@ import {
   ArrowRightLeft, Coins, Sparkles, QrCode
 } from 'lucide-react';
 import { formatCurrency } from '../../utils/formatCurrency';
+import { splitItemModifiersForBill } from '../../utils/taxUtils';
 import { 
   createSeatChecks, 
   createEvenChecks, 
@@ -683,11 +684,16 @@ export default function SplitBillModal({
                           <div className="check-item-qty">{it.qty}x</div>
                           <div className="check-item-info">
                             <span className="check-item-name">{it.name}</span>
-                            {it.selectedModifiers?.length > 0 && (
-                              <span className="check-item-mods">
-                                {it.selectedModifiers.map(m => m.name).join(', ')}
-                              </span>
-                            )}
+                            {it.selectedModifiers?.length > 0 && (() => {
+                              const { variants, addons } = splitItemModifiersForBill(it);
+                              const modLabels = [...variants, ...addons.map(a => a.name)];
+                              if (modLabels.length === 0) return null;
+                              return (
+                                <span className="check-item-mods">
+                                  {modLabels.join(', ')}
+                                </span>
+                              );
+                            })()}
                           </div>
                           <div className="check-item-price">
                             {formatCurrency(((Number(it.price) || 0) + (Number(it.modifierTotal) || 0)) * it.qty, currency)}

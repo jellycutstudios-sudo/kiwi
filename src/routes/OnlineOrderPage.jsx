@@ -4,7 +4,7 @@ import { collection, onSnapshot, serverTimestamp, getDoc, doc, writeBatch, query
 import { db, functions } from '../firebase';
 import { httpsCallable } from 'firebase/functions';
 import { formatCurrency } from '../utils/formatCurrency';
-import { computeTax } from '../utils/taxUtils';
+import { computeTax, splitItemModifiersForBill } from '../utils/taxUtils';
 import { 
   Plus, Minus, Check, Clock, ChefHat, CheckSquare, Search, X, AlertCircle, 
   Sparkles, Star, ChevronDown, ChevronUp, Share2, Truck, ShoppingBag, ListFilter, ArrowLeft, ArrowRight 
@@ -784,11 +784,16 @@ export default function OnlineOrderPage() {
                 <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 'var(--text-subhead)' }}>
                   <div>
                     <strong>×{it.qty}</strong> {it.name}
-                    {it.selectedModifiers?.length > 0 && (
-                      <div style={{ fontSize: 11, color: 'var(--color-label-secondary)', paddingLeft: 12, marginTop: 1 }}>
-                        + {it.selectedModifiers.map(m => m.name).join(', ')}
-                      </div>
-                    )}
+                    {it.selectedModifiers?.length > 0 && (() => {
+                      const { variants, addons } = splitItemModifiersForBill(it);
+                      const modLabels = [...variants, ...addons.map(a => a.name)];
+                      if (modLabels.length === 0) return null;
+                      return (
+                        <div style={{ fontSize: 11, color: 'var(--color-label-secondary)', paddingLeft: 12, marginTop: 1 }}>
+                          + {modLabels.join(', ')}
+                        </div>
+                      );
+                    })()}
                   </div>
                   <span style={{ fontWeight: 'var(--weight-semibold)' }}>
                     {formatCurrency((Number(it.price) || 0) * (Number(it.qty) || 1), currency)}
@@ -970,11 +975,16 @@ export default function OnlineOrderPage() {
                       <div style={{ color: 'var(--text)', fontWeight: 600, fontSize: 14 }}>
                         {cartItem.name}
                       </div>
-                      {cartItem.selectedModifiers?.length > 0 && (
-                        <div style={{ fontSize: 11.5, color: 'var(--text-3)', marginTop: 2 }}>
-                          {cartItem.selectedModifiers.map(m => m.name).join(', ')}
-                        </div>
-                      )}
+                      {cartItem.selectedModifiers?.length > 0 && (() => {
+                        const { variants, addons } = splitItemModifiersForBill(cartItem);
+                        const modLabels = [...variants, ...addons.map(a => a.name)];
+                        if (modLabels.length === 0) return null;
+                        return (
+                          <div style={{ fontSize: 11.5, color: 'var(--text-3)', marginTop: 2 }}>
+                            {modLabels.join(', ')}
+                          </div>
+                        );
+                      })()}
                       <div style={{ color: 'var(--text-2)', fontSize: 12.5, marginTop: 2 }}>
                         {formatCurrency(cartItem.price, currency)}
                       </div>

@@ -4,6 +4,7 @@ import { formatCurrency } from '../../utils/formatCurrency';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { getItemVisuals } from '../../utils/itemVisuals';
 import { hapticTap } from '../../utils/soundNotifications';
+import { splitItemModifiersForBill } from '../../utils/taxUtils';
 
 const PAD_SET_PRESETS = [2, 5, 10, 20];
 const PAD_DIGITS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 'clear', 0, 'del'];
@@ -207,15 +208,20 @@ export default function CartItemEditModal({
                 >
                   {item.name}
                 </h2>
-                {item.selectedModifiers?.length > 0 && (
-                  <div className="cart-item-modifiers-inline">
-                    {item.selectedModifiers.map((m, idx) => (
-                      <span key={idx} className="cart-modifier-chip">
-                        +{m.name}
-                      </span>
-                    ))}
-                  </div>
-                )}
+                {item.selectedModifiers?.length > 0 && (() => {
+                  const { variants, addons } = splitItemModifiersForBill(item);
+                  const modLabels = [...variants, ...addons.map(a => a.name)];
+                  if (modLabels.length === 0) return null;
+                  return (
+                    <div className="cart-item-modifiers-inline">
+                      {modLabels.map((label, idx) => (
+                        <span key={idx} className="cart-modifier-chip">
+                          +{label}
+                        </span>
+                      ))}
+                    </div>
+                  );
+                })()}
               </div>
               <div style={{ fontSize: 12.5, color: 'var(--color-label-secondary)', marginTop: 1 }}>
                 {formatCurrency(unitPrice, currency).replace(/\.00$/, '')} each
@@ -380,9 +386,12 @@ export default function CartItemEditModal({
                     Add-ons &amp; Extras
                   </span>
                   <span style={{ fontSize: 11.5, fontWeight: 500, color: 'var(--color-label-secondary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%' }}>
-                    {item.selectedModifiers?.length
-                      ? item.selectedModifiers.map(m => m.name).join(', ')
-                      : 'None selected — tap to add'}
+                    {(() => {
+                      if (!item.selectedModifiers?.length) return 'None selected — tap to add';
+                      const { variants, addons } = splitItemModifiersForBill(item);
+                      const modLabels = [...variants, ...addons.map(a => a.name)];
+                      return modLabels.length ? modLabels.join(', ') : 'None selected — tap to add';
+                    })()}
                   </span>
                 </span>
                 <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--accent-text, #0051c3)', flexShrink: 0 }}>

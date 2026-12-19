@@ -13,6 +13,7 @@ import { hapticTap, playNotificationTone, vibrateDevice } from '../../utils/soun
 import { localSyncChannel } from '../../utils/localSyncChannel';
 import { transliterateFood, SUPPORTED_WAITER_LANGUAGES } from '../../utils/foodTransliteration';
 import { getCategoryChromaticColors } from '../../utils/categoryColors';
+import { splitItemModifiersForBill } from '../../utils/taxUtils';
 import toast from 'react-hot-toast';
 import ModifierModal from './ModifierModal';
 import TouchQuantityPadModal from './TouchQuantityPadModal';
@@ -1122,11 +1123,16 @@ export default function MobileWaiterHandheld({
                           )}
                         </div>
 
-                        {cartItem.selectedModifiers && cartItem.selectedModifiers.length > 0 && (
-                          <div style={{ fontSize: 11, color: 'var(--color-accent, #3b82f6)', fontWeight: 600, marginTop: 2 }}>
-                            {cartItem.selectedModifiers.map(m => m.name).join(' · ')}
-                          </div>
-                        )}
+                        {cartItem.selectedModifiers && cartItem.selectedModifiers.length > 0 && (() => {
+                          const { variants, addons } = splitItemModifiersForBill(cartItem);
+                          const modLabels = [...variants, ...addons.map(a => a.name)];
+                          if (modLabels.length === 0) return null;
+                          return (
+                            <div style={{ fontSize: 11, color: 'var(--color-accent, #3b82f6)', fontWeight: 600, marginTop: 2 }}>
+                              {modLabels.join(' · ')}
+                            </div>
+                          );
+                        })()}
 
                         <div style={{ fontSize: 11, color: 'var(--color-label-secondary)', marginTop: 2 }}>
                           {cartItem.course || 'Mains'} · {formatCurrency(cartItem.price, currency)} each
