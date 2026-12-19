@@ -223,20 +223,45 @@ export const useMenuStore = create((set, get) => {
       let resolvedAvailable = typeof nextAvailable === 'boolean' ? nextAvailable : false;
       let targetItemName = '';
 
+      const previousCats = currentCats;
+      const resolveItemIndex = (items) => {
+        const exactIdx = items.findIndex(i => i.id === itemId);
+        if (exactIdx !== -1) return exactIdx;
+        // Fallback for customized POS cart items whose id appends modifier suffixes (e.g. "boneless-opt1-opt2")
+        const candidates = items
+          .map((i, idx) => ({ id: i.id, idx }))
+          .filter(entry => entry.id && String(itemId).startsWith(`${entry.id}-`))
+          .sort((a, b) => String(b.id).length - String(a.id).length);
+        return candidates.length > 0 ? candidates[0].idx : -1;
+      };
+
       const updatedCats = currentCats.map(cat => {
         const items = cat.items || [];
-        const idx = items.findIndex(i => i.id === itemId);
+        const idx = resolveItemIndex(items);
         if (idx === -1) return cat;
         targetCatId = cat.id;
         const currItem = items[idx];
+        const matchedItemId = currItem.id;
         resolvedAvailable = typeof nextAvailable === 'boolean' ? nextAvailable : (currItem.available === false);
         targetItemName = currItem.name || '';
-        const nextItems = items.map(i => (i.id === itemId ? { ...i, available: resolvedAvailable } : i));
+        const nextItems = items.map(i => (i.id === matchedItemId ? { ...i, available: resolvedAvailable } : i));
         return { ...cat, items: nextItems };
       });
 
-      if (!targetCatId) return { ok: false };
+      if (!targetCatId) return { ok: false, error: 'Menu item not found' };
       get().setCategories(updatedCats);
+
+      if (restaurantId && typeof navigator !== 'undefined' && navigator.onLine) {
+        try {
+          const targetCat = updatedCats.find(c => c.id === targetCatId);
+          const docRef = doc(db, 'restaurants', restaurantId, 'menu', targetCatId);
+          await updateDoc(docRef, { items: targetCat?.items || [] });
+        } catch (e) {
+          console.warn('[useMenuStore] Item 86 cloud sync failed:', e?.message);
+          get().setCategories(previousCats);
+          return { ok: false, error: e?.message || 'Permission denied' };
+        }
+      }
 
       try {
         if (typeof localStorage !== 'undefined') {
@@ -249,15 +274,6 @@ export const useMenuStore = create((set, get) => {
         console.debug('[useMenuStore] LocalStorage availability cache write skipped:', e);
       }
 
-      if (restaurantId && typeof navigator !== 'undefined' && navigator.onLine) {
-        try {
-          const targetCat = updatedCats.find(c => c.id === targetCatId);
-          const docRef = doc(db, 'restaurants', restaurantId, 'menu', targetCatId);
-          await updateDoc(docRef, { items: targetCat?.items || [] });
-        } catch (e) {
-          console.warn('[useMenuStore] Item 86 cloud sync deferred:', e?.message);
-        }
-      }
       return { ok: true, available: resolvedAvailable, name: targetItemName };
     },
 

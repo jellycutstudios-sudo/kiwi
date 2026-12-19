@@ -967,6 +967,25 @@ export default function POS() {
     takeawayOrdersCount,
   } = useMemo(() => computePosOrdersSummary(activeOrders), [activeOrders]);
 
+  // Pulse the existing "N Ready" button for 5s when new ready orders arrive, then settle to calm solid green
+  const [isReadyBtnPulsing, setIsReadyBtnPulsing] = useState(false);
+  const prevReadyCountRef = useRef(readyOrdersCount);
+  useEffect(() => {
+    if (readyOrdersCount <= 0) {
+      prevReadyCountRef.current = 0;
+      setIsReadyBtnPulsing(false);
+      return undefined;
+    }
+    if (readyOrdersCount > prevReadyCountRef.current) {
+      prevReadyCountRef.current = readyOrdersCount;
+      setIsReadyBtnPulsing(true);
+      const timer = setTimeout(() => setIsReadyBtnPulsing(false), 5000);
+      return () => clearTimeout(timer);
+    }
+    prevReadyCountRef.current = readyOrdersCount;
+    return undefined;
+  }, [readyOrdersCount]);
+
   useEffect(() => {
     const handleOpenSearch = () => {
       setSearchModalOpen(true);
@@ -1736,14 +1755,14 @@ export default function POS() {
       setManagerPin('');
       setShowVoidModal(true);
     } else {
-      updateQty(item.id, item.qty - 1, item.selectedModifiers, Boolean(item.sentToKitchen));
+      updateQty(item.id, item.qty - 1, item.selectedModifiers, Boolean(item.sentToKitchen), item._lineId);
     }
   };
 
   const handleCartRemove = async (item) => {
     hapticTap('medium');
     if (!editingOrderId || item.sentToKitchen === false) {
-      removeItem(item.id, item.selectedModifiers, editingOrderId ? false : undefined);
+      removeItem(item.id, item.selectedModifiers, editingOrderId ? false : undefined, item._lineId);
       return;
     }
 
@@ -1765,7 +1784,7 @@ export default function POS() {
       setManagerPin('');
       setShowVoidModal(true);
     } else {
-      removeItem(item.id, item.selectedModifiers, Boolean(item.sentToKitchen));
+      removeItem(item.id, item.selectedModifiers, Boolean(item.sentToKitchen), item._lineId);
     }
   };
 
@@ -1785,7 +1804,8 @@ export default function POS() {
         isTakeaway: Boolean(updates.isTakeaway),
       },
       targetItem.selectedModifiers,
-      matchSent
+      matchSent,
+      targetItem._lineId
     );
 
     if (targetQty !== targetItem.qty) {
@@ -1809,7 +1829,7 @@ export default function POS() {
           return;
         }
       }
-      updateQty(targetItem.id, targetQty, targetItem.selectedModifiers, matchSent);
+      updateQty(targetItem.id, targetQty, targetItem.selectedModifiers, matchSent, targetItem._lineId);
     }
 
     setEditingCartItem(null);
@@ -3255,10 +3275,10 @@ export default function POS() {
                 {/* Always-visible Orders Pill right below Floor Map (prevents rail jump & keeps Paid/Voids 1-tap away) */}
                 <button
                   type="button"
-                  className={`pos-op-card pos-op-card--orders ${readyOrdersCount > 0 ? 'pos-op-card--orders-ready' : runningOrders.length === 0 ? 'is-idle' : ''}`}
+                  className={`pos-op-card pos-op-card--orders ${readyOrdersCount > 0 ? `pos-op-card--orders-ready${isReadyBtnPulsing ? ' is-pulsing' : ''}` : runningOrders.length === 0 ? 'is-idle' : ''}`}
                   id="pos-pinned-active-orders-btn"
-                  onClick={() => openActiveOrdersModal('all')}
-                  title="Orders (Open Tickets, Paid Bills & Voids — F9)"
+                  onClick={() => openActiveOrdersModal(readyOrdersCount > 0 ? 'ready' : 'all')}
+                  title={readyOrdersCount > 0 ? `${readyOrdersCount} order(s) ready at pass — tap to serve` : 'Orders (Open Tickets, Paid Bills & Voids — F9)'}
                 >
                   {readyOrdersCount > 0 ? (
                     <Bell size={15} className="pos-op-pill-icon has-ready-bell" />
@@ -3441,10 +3461,10 @@ export default function POS() {
                   {/* 2. Always-visible Orders Pill */}
                   <button
                     type="button"
-                    className={`pos-op-card pos-op-card--orders ${readyOrdersCount > 0 ? 'pos-op-card--orders-ready' : runningOrders.length === 0 ? 'is-idle' : ''}`}
+                    className={`pos-op-card pos-op-card--orders ${readyOrdersCount > 0 ? `pos-op-card--orders-ready${isReadyBtnPulsing ? ' is-pulsing' : ''}` : runningOrders.length === 0 ? 'is-idle' : ''}`}
                     id="cat-card-active-orders"
-                    onClick={() => openActiveOrdersModal('all')}
-                    title="Orders (Open Tickets, Paid Bills & Voids — F9)"
+                    onClick={() => openActiveOrdersModal(readyOrdersCount > 0 ? 'ready' : 'all')}
+                    title={readyOrdersCount > 0 ? `${readyOrdersCount} order(s) ready at pass — tap to serve` : 'Orders (Open Tickets, Paid Bills & Voids — F9)'}
                   >
                     {readyOrdersCount > 0 ? (
                       <Bell size={15} className="pos-op-pill-icon has-ready-bell" />
@@ -4645,8 +4665,8 @@ export default function POS() {
 
                         {/* Course Items */}
                         <div className="cart-course-cards">
-                          {courseItems.map(i => {
-                          const rowKey = `${i.id}-${i.sentToKitchen ? 'sent' : 'new'}`;
+                          {courseItems.map((i, courseItemIdx) => {
+                          const rowKey = i._lineId || `${i.id}-${i.sentToKitchen ? 'sent' : 'new'}-${courseItemIdx}`;
                           const isQtyExpanded = expandedQtyKey === rowKey;
                           const modMenuItem = resolveModifierMenuItem(i);
                           const hasMeta = (
@@ -4667,13 +4687,15 @@ export default function POS() {
                                 i.id,
                                 { prepState: i.prepState === 'hold' ? 'fired' : 'hold' },
                                 i.selectedModifiers,
-                                editingOrderId ? Boolean(i.sentToKitchen) : undefined
+                                editingOrderId ? Boolean(i.sentToKitchen) : undefined,
+                                i._lineId
                               )}
                               onTogglePack={orderType === 'dine-in' ? () => setItemDetails(
                                 i.id,
                                 { isTakeaway: !i.isTakeaway },
                                 i.selectedModifiers,
-                                editingOrderId ? Boolean(i.sentToKitchen) : undefined
+                                editingOrderId ? Boolean(i.sentToKitchen) : undefined,
+                                i._lineId
                               ) : null}
                               isHeld={i.prepState === 'hold'}
                               isPacked={Boolean(i.isTakeaway)}
@@ -4709,51 +4731,51 @@ export default function POS() {
                                     onClick={(e) => {
                                       e.stopPropagation();
                                       hapticTap('light');
-                                      if (i.qty <= 1) {
-                                        setExpandedQtyKey(null);
-                                        handleCartRemove(i);
-                                      } else {
-                                        updateQty(i.id, i.qty - 1, i.selectedModifiers, editingOrderId ? Boolean(i.sentToKitchen) : undefined);
-                                      }
-                                    }}
-                                    title={i.qty <= 1 ? 'Remove item' : 'Decrease quantity'}
-                                    aria-label={i.qty <= 1 ? `Remove ${i.name}` : `Decrease ${i.name} quantity`}
-                                  >
-                                    −
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="cart-qty-pill"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      hapticTap('light');
-                                      setTouchKeypadTarget({
-                                        name: i.name,
-                                        qty: i.qty,
-                                        unitPrice: i.price,
-                                        onConfirm: (newQ) => {
-                                          if (newQ === 0) {
-                                            setExpandedQtyKey(null);
-                                            handleCartRemove(i);
-                                          } else {
-                                            updateQty(i.id, newQ, i.selectedModifiers, editingOrderId ? Boolean(i.sentToKitchen) : undefined);
-                                          }
+                                        if (i.qty <= 1) {
+                                          setExpandedQtyKey(null);
+                                          handleCartRemove(i);
+                                        } else {
+                                          updateQty(i.id, i.qty - 1, i.selectedModifiers, editingOrderId ? Boolean(i.sentToKitchen) : undefined, i._lineId);
                                         }
-                                      });
-                                    }}
-                                    title="Tap to type custom quantity"
-                                    aria-label={`Current quantity ${i.qty}. Tap to enter custom quantity`}
-                                  >
-                                    {i.qty}
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="cart-qty-step-btn"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      hapticTap('light');
-                                      updateQty(i.id, i.qty + 1, i.selectedModifiers, editingOrderId ? Boolean(i.sentToKitchen) : undefined);
-                                    }}
+                                      }}
+                                      title={i.qty <= 1 ? 'Remove item' : 'Decrease quantity'}
+                                      aria-label={i.qty <= 1 ? `Remove ${i.name}` : `Decrease ${i.name} quantity`}
+                                    >
+                                      −
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="cart-qty-pill"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        hapticTap('light');
+                                        setTouchKeypadTarget({
+                                          name: i.name,
+                                          qty: i.qty,
+                                          unitPrice: i.price,
+                                          onConfirm: (newQ) => {
+                                            if (newQ === 0) {
+                                              setExpandedQtyKey(null);
+                                              handleCartRemove(i);
+                                            } else {
+                                              updateQty(i.id, newQ, i.selectedModifiers, editingOrderId ? Boolean(i.sentToKitchen) : undefined, i._lineId);
+                                            }
+                                          }
+                                        });
+                                      }}
+                                      title="Tap to type custom quantity"
+                                      aria-label={`Current quantity ${i.qty}. Tap to enter custom quantity`}
+                                    >
+                                      {i.qty}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="cart-qty-step-btn"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        hapticTap('light');
+                                        updateQty(i.id, i.qty + 1, i.selectedModifiers, editingOrderId ? Boolean(i.sentToKitchen) : undefined, i._lineId);
+                                      }}
                                     title="Increase quantity"
                                     aria-label={`Increase ${i.name} quantity`}
                                   >
@@ -4893,10 +4915,10 @@ export default function POS() {
                                       <button
                                         type="button"
                                         className="cart-status-badge hold"
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          useOrderStore.getState().toggleItemHold(i.id);
-                                        }}
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        useOrderStore.getState().toggleItemHold(i.id, i._lineId);
+                                      }}
                                         title="On hold - click to fire"
                                       >
                                         <Clock size={10} /> Hold
@@ -4910,7 +4932,7 @@ export default function POS() {
                                           e.stopPropagation();
                                           hapticTap('light');
                                           const nextSeat = i.seatNumber >= 4 ? null : i.seatNumber + 1;
-                                          setItemSeat(i.id, nextSeat, i.selectedModifiers);
+                                          setItemSeat(i.id, nextSeat, i.selectedModifiers, i._lineId);
                                         }}
                                         title={`Seat ${i.seatNumber} - click to change`}
                                       >

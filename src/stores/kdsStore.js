@@ -10,6 +10,7 @@ import { localSyncChannel } from '../utils/localSyncChannel';
 const toDate = (ts) => {
   if (!ts) return new Date();
   if (typeof ts.toDate === 'function') return ts.toDate();
+  if (typeof ts.seconds === 'number') return new Date(ts.seconds * 1000);
   return new Date(ts);
 };
 
@@ -95,8 +96,10 @@ async function syncKdsOrderUpdate(restaurantId, order, overallStatus, updates) {
       if (updates.prepCompletedAt) firestoreUpdates.prepCompletedAt = serverTimestamp();
       await updateDoc(doc(db, 'restaurants', restaurantId, 'orders', order.id), firestoreUpdates);
     }
+    return { synced: true };
   } catch (e) {
     console.warn('[useKdsStore] KDS cloud sync deferred:', e?.message);
+    return { synced: false, error: e?.message || 'Cloud sync failed' };
   }
 }
 

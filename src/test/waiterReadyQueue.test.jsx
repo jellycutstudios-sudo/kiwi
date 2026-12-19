@@ -45,13 +45,15 @@ describe('WaiterReadySlidePopup — Multi-Notification Pass Queue (5+ ready orde
 
   it('shows 1/5 queue toggle and expands all 5 ready orders with per-row Serve & Serve All', async () => {
     render(
-      <MemoryRouter initialEntries={['/pos']}>
+      <MemoryRouter initialEntries={['/tables']}>
         <WaiterReadySlidePopup />
       </MemoryRouter>
     );
 
-    const queueToggle = screen.getByRole('button', { name: /View all 5 ready orders/i });
-    expect(queueToggle.textContent).toContain('1/5');
+    const queueToggle = screen.getByRole('button', { name: /View 5 ready orders/i });
+    expect(queueToggle.textContent).toContain('Ready · 5');
+    // Collapsed by default — no popup queue blocking the screen
+    expect(screen.queryByRole('region', { name: /Ready orders queue/i })).not.toBeInTheDocument();
 
     // Open Pass Queue drawer
     fireEvent.click(queueToggle);
@@ -73,6 +75,7 @@ describe('WaiterReadySlidePopup — Multi-Notification Pass Queue (5+ ready orde
   });
 
   it('shows Collect button and opens Ready Orders for unpaid Takeaway instead of marking served', () => {
+    vi.useFakeTimers();
     const dispatchSpy = vi.spyOn(window, 'dispatchEvent');
     useOrderStore.setState({
       activeOrders: [
@@ -82,17 +85,23 @@ describe('WaiterReadySlidePopup — Multi-Notification Pass Queue (5+ ready orde
     });
 
     render(
-      <MemoryRouter initialEntries={['/pos']}>
+      <MemoryRouter initialEntries={['/tables']}>
         <WaiterReadySlidePopup />
       </MemoryRouter>
     );
 
+    fireEvent.click(screen.getByRole('button', { name: /View 1 ready order/i }));
     const collectBtn = screen.getByRole('button', { name: /Collect/i });
     fireEvent.click(collectBtn);
+
+    act(() => {
+      vi.advanceTimersByTime(100);
+    });
 
     expect(updateOrderStatusMock).not.toHaveBeenCalled();
     expect(dispatchSpy).toHaveBeenCalled();
     dispatchSpy.mockRestore();
+    vi.useRealTimers();
   });
 
   it('re-alerts on the same orderId when a second Add-On round is bumped Ready with a newer readyAt timestamp', () => {
@@ -107,15 +116,16 @@ describe('WaiterReadySlidePopup — Multi-Notification Pass Queue (5+ ready orde
     });
 
     const { rerender } = render(
-      <MemoryRouter initialEntries={['/pos']}>
+      <MemoryRouter initialEntries={['/tables']}>
         <WaiterReadySlidePopup />
       </MemoryRouter>
     );
 
+    fireEvent.click(screen.getByRole('button', { name: /View 1 ready order/i }));
     expect(screen.getByText(/Table T8/i)).toBeInTheDocument();
     // Dismiss the first ready batch
-    fireEvent.click(screen.getAllByTitle(/Dismiss notification/i)[0]);
-    expect(screen.queryByText(/Table T8/i)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTitle(/Dismiss notification/i));
+    expect(screen.queryByRole('button', { name: /View 1 ready order/i })).not.toBeInTheDocument();
 
     // Kitchen bumps Add-On round on same orderId with a newer readyAt
     act(() => {
@@ -127,11 +137,14 @@ describe('WaiterReadySlidePopup — Multi-Notification Pass Queue (5+ ready orde
     });
 
     rerender(
-      <MemoryRouter initialEntries={['/pos']}>
+      <MemoryRouter initialEntries={['/tables']}>
         <WaiterReadySlidePopup />
       </MemoryRouter>
     );
 
+    const pillAfterAddon = screen.getByRole('button', { name: /View 1 ready order/i });
+    expect(pillAfterAddon).toBeInTheDocument();
+    fireEvent.click(pillAfterAddon);
     expect(screen.getByText(/Table T8/i)).toBeInTheDocument();
   });
 
@@ -154,14 +167,13 @@ describe('WaiterReadySlidePopup — Multi-Notification Pass Queue (5+ ready orde
       updateOrderStatus: updateOrderStatusMock,
     });
 
-    // Default: Cashier stays quiet on /pos (no stacked floating banners)
+    // Default: Cashier stays quiet on /tables (no stacked floating banners)
     const { rerender } = render(
-      <MemoryRouter initialEntries={['/pos']}>
+      <MemoryRouter initialEntries={['/tables']}>
         <WaiterReadySlidePopup />
       </MemoryRouter>
     );
-    expect(screen.queryByText(/Token #31/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Table T9/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /View .* ready order/i })).not.toBeInTheDocument();
 
     // When Cashier Takeaway/Counter alerts are opted in, Takeaway shows while waiter-assigned Dine-In stays hidden
     act(() => {
@@ -174,11 +186,14 @@ describe('WaiterReadySlidePopup — Multi-Notification Pass Queue (5+ ready orde
       });
     });
     rerender(
-      <MemoryRouter initialEntries={['/pos']}>
+      <MemoryRouter initialEntries={['/tables']}>
         <WaiterReadySlidePopup />
       </MemoryRouter>
     );
 
+    const pill = screen.getByRole('button', { name: /View 1 ready order/i });
+    expect(pill.textContent).toContain('Pickup · 1');
+    fireEvent.click(pill);
     expect(screen.queryByText(/Table T9/i)).not.toBeInTheDocument();
     expect(screen.getByText(/Token #31/i)).toBeInTheDocument();
   });
@@ -207,6 +222,7 @@ describe('WaiterReadySlidePopup — Multi-Notification Pass Queue (5+ ready orde
       </MemoryRouter>
     );
 
+    fireEvent.click(screen.getByRole('button', { name: /View 1 ready order/i }));
     expect(screen.getByText(/Table T6/i)).toBeInTheDocument();
     expect(screen.getByText('Shaz')).toBeInTheDocument();
   });
@@ -253,10 +269,11 @@ describe('WaiterReadySlidePopup — Multi-Notification Pass Queue (5+ ready orde
       </MemoryRouter>
     );
 
+    fireEvent.click(screen.getByRole('button', { name: /View 1 ready order/i }));
     expect(screen.getByText(/Table T4/i)).toBeInTheDocument();
     expect(screen.getByText(/Garlic Bread/i)).toBeInTheDocument();
 
-    const serveBtn = screen.getByRole('button', { name: /Mark Served/i });
+    const serveBtn = screen.getByRole('button', { name: /Served/i });
     await act(async () => {
       fireEvent.click(serveBtn);
     });
@@ -311,7 +328,7 @@ describe('WaiterReadySlidePopup — Multi-Notification Pass Queue (5+ ready orde
     expect(screen.queryByText(/Table T31/i)).not.toBeInTheDocument();
   });
 
-  it('auto-closes the slim notification pill after 5 seconds', () => {
+  it('pulses for 5 seconds then settles into a calm static Ready pill until served or dismissed', () => {
     vi.useFakeTimers();
     sessionStorage.clear();
     useAuthStore.setState({
@@ -325,7 +342,7 @@ describe('WaiterReadySlidePopup — Multi-Notification Pass Queue (5+ ready orde
 
     useOrderStore.setState({
       activeOrders: [
-        { id: 'ord-autoclose', status: 'ready', type: 'dine-in', tableName: 'T12', assignedWaiterId: 'waiter-5', items: [{ name: 'Pasta', qty: 1 }] },
+        { id: 'ord-persist', status: 'ready', type: 'dine-in', tableName: 'T12', assignedWaiterId: 'waiter-5', items: [{ name: 'Pasta', qty: 1 }] },
       ],
       updateOrderStatus: updateOrderStatusMock,
     });
@@ -336,13 +353,26 @@ describe('WaiterReadySlidePopup — Multi-Notification Pass Queue (5+ ready orde
       </MemoryRouter>
     );
 
-    expect(screen.getByText(/Table T12/i)).toBeInTheDocument();
+    const pill = screen.getByRole('button', { name: /View 1 ready order/i });
+    expect(pill).toBeInTheDocument();
+    expect(pill.className).not.toContain('is-calm');
 
     act(() => {
       vi.advanceTimersByTime(5100);
     });
 
-    expect(screen.queryByText(/Table T12/i)).not.toBeInTheDocument();
+    expect(pill).toBeInTheDocument();
+    expect(pill.className).toContain('is-calm');
     vi.useRealTimers();
+  });
+
+  it('renders no floating pill on /pos so it never overlaps the existing header Ready button', () => {
+    sessionStorage.clear();
+    const { container } = render(
+      <MemoryRouter initialEntries={['/pos']}>
+        <WaiterReadySlidePopup />
+      </MemoryRouter>
+    );
+    expect(container.firstChild).toBeNull();
   });
 });

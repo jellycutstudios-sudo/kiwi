@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../../stores/authStore';
 import { useOrderStore } from '../../stores/orderStore';
 import { playNotificationTone, vibrateDevice } from '../../utils/soundNotifications';
-import { Check, Utensils, X, ShoppingBag, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, Printer, User } from 'lucide-react';
+import { Check, Utensils, X, ShoppingBag, ChevronDown, ChevronUp, Printer, User, Bell } from 'lucide-react';
 import { printReceipt } from '../../utils/print';
 import { formatCurrency } from '../../utils/formatCurrency';
 import toast from 'react-hot-toast';
@@ -41,12 +41,11 @@ function getElapsedWaitInfo(order) {
 }
 
 /**
- * Ultra-clean Ambient Food-Ready Pass Banner (Dynamic Island / Capsule Style)
- * 
- * Clean, organized, zero-clutter horizontal pill:
- * [ Icon ] [ Table G9  READY  < 1/5 ▾ > ]    [ v ] [ ✓ Mark Served ] [ ✕ ]
- *          [ 3 items · Mojito, Fries... ]
- * Tapping "1/5 ▾" expands the full multi-order Pass Queue when 2+ orders are ready.
+ * Compact Pulsing "Ready · N" Pass Button & Expandable Pass Queue
+ *
+ * Non-blocking alternative to slide-down popups: stays as a small pulsing pill
+ * until tapped, then opens the full ready-orders queue with 1-tap Mark Served,
+ * Collect, Print Bill, and Serve All actions.
  */
 export default function WaiterReadySlidePopup() {
   const location = useLocation();
@@ -83,8 +82,11 @@ export default function WaiterReadySlidePopup() {
   const [currentOrder, setCurrentOrder] = useState(null);
   const [isServing, setIsServing] = useState(false);
   const [servingOrderId, setServingOrderId] = useState(null);
-  const [isExpanded, setIsExpanded] = useState(false);
   const [isQueueOpen, setIsQueueOpen] = useState(false);
+  const [expandedOrderId, setExpandedOrderId] = useState(null);
+  const [isPulsing, setIsPulsing] = useState(false);
+  const containerRef = useRef(null);
+  const prevPulseKeyRef = useRef('');
   const currentOrderIdRef = useRef(null);
   const notifiedOrderStampMapRef = useRef(new Map());
   const hasSeededReadyRef = useRef(false);
@@ -249,28 +251,6 @@ export default function WaiterReadySlidePopup() {
     };
   }, [currentOrder]);
 
-  const handleSwitchNextOrder = useCallback((e) => {
-    e?.stopPropagation();
-    if (readyOrdersList.length <= 1) return;
-    const currentIndex = readyOrdersList.findIndex(o => o.id === currentOrderIdRef.current);
-    const nextIndex = (currentIndex + 1) % readyOrdersList.length;
-    const next = readyOrdersList[nextIndex];
-    currentOrderIdRef.current = next.id;
-    setCurrentOrder(next);
-    setIsServing(false);
-  }, [readyOrdersList]);
-
-  const handleSwitchPrevOrder = useCallback((e) => {
-    e?.stopPropagation();
-    if (readyOrdersList.length <= 1) return;
-    const currentIndex = readyOrdersList.findIndex(o => o.id === currentOrderIdRef.current);
-    const prevIndex = (currentIndex - 1 + readyOrdersList.length) % readyOrdersList.length;
-    const prev = readyOrdersList[prevIndex];
-    currentOrderIdRef.current = prev.id;
-    setCurrentOrder(prev);
-    setIsServing(false);
-  }, [readyOrdersList]);
-
   const handleDismiss = useCallback((orderId) => {
     currentOrderIdRef.current = null;
     const matching = (useOrderStore.getState().activeOrders || []).find(o => o.id === orderId);
@@ -291,8 +271,11 @@ export default function WaiterReadySlidePopup() {
     setCurrentOrder(null);
     setIsServing(false);
     setServingOrderId(null);
-    setIsExpanded(false);
-  }, []);
+    setExpandedOrderId(null);
+    if (readyOrdersList.length <= 1) {
+      setIsQueueOpen(false);
+    }
+  }, [readyOrdersList.length]);
 
   const handleDismissAll = useCallback(() => {
     currentOrderIdRef.current = null;
@@ -315,18 +298,46 @@ export default function WaiterReadySlidePopup() {
     setCurrentOrder(null);
     setIsServing(false);
     setServingOrderId(null);
-    setIsExpanded(false);
+    setExpandedOrderId(null);
     setIsQueueOpen(false);
   }, [readyOrdersList]);
 
-  // Option 1: Auto-close slim ready toast cleanly after 5s unless user opened queue/items or is serving
+  // Pulse for 5 seconds when a new ready order arrives, then settle into a calm static pill
+  const readyPulseKey = readyOrdersList
+    .map(o => `${o.id}:${getReadyEventStamp(o)}`)
+    .sort()
+    .join('|');
   useEffect(() => {
-    if (!currentOrder || isExpanded || isQueueOpen || isServing) return;
+    if (!readyPulseKey) {
+      prevPulseKeyRef.current = '';
+      setIsPulsing(false);
+      return undefined;
+    }
+    if (readyPulseKey === prevPulseKeyRef.current) return undefined;
+    prevPulseKeyRef.current = readyPulseKey;
+    setIsPulsing(true);
     const timer = setTimeout(() => {
-      handleDismissAll();
+      setIsPulsing(false);
     }, 5000);
     return () => clearTimeout(timer);
-  }, [currentOrder, isExpanded, isQueueOpen, isServing, handleDismissAll]);
+  }, [readyPulseKey]);
+
+  // Close queue popover when tapping outside (keeps the compact Ready pill visible)
+  useEffect(() => {
+    if (!isQueueOpen) return undefined;
+    const handleOutside = (e) => {
+      if (containerRef.current && !containerRef.current.contains(e.target)) {
+        setIsQueueOpen(false);
+        setExpandedOrderId(null);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('touchstart', handleOutside, { passive: true });
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('touchstart', handleOutside);
+    };
+  }, [isQueueOpen]);
 
   const handleMarkServed = useCallback(async (order) => {
     if (!restaurant?.id || !order?.id || isServing) return;
@@ -399,11 +410,9 @@ export default function WaiterReadySlidePopup() {
 
   if (!isEligibleTab || isEditMode || !currentOrder) return null;
 
-  const isTakeaway = currentOrder.type === 'takeaway' || currentOrder.type === 'delivery' || currentOrder.type === 'pickup';
-  const isCurrentUnpaidTakeaway = isTakeaway && (!currentOrder.paymentMethod || String(currentOrder.paymentMethod).toLowerCase().includes('unpaid'));
   const openReadyOrdersForPayment = () => {
     setIsQueueOpen(false);
-    setIsExpanded(false);
+    setExpandedOrderId(null);
     const dispatchOpen = () => {
       window.dispatchEvent(new CustomEvent('kiwi:open-active-orders', { detail: { filter: 'ready' } }));
     };
@@ -414,27 +423,18 @@ export default function WaiterReadySlidePopup() {
       dispatchOpen();
     }
   };
-  const currentIndex = readyOrdersList.findIndex(o => o.id === currentOrder.id);
-  const readyVisibleItems = currentOrder.status === 'ready'
-    ? (currentOrder.items || [])
-    : (currentOrder.items || []).filter(i => i.status === 'ready');
-  const displayItemsList = readyVisibleItems.length > 0 ? readyVisibleItems : (currentOrder.items || []);
-  const itemsCount = displayItemsList.reduce((sum, item) => sum + (item.qty || 1), 0);
-  const itemsSummary = displayItemsList.map(i => `${i.qty > 1 ? `${i.qty}× ` : ''}${i.name}`).slice(0, 2).join(', ');
-  const moreCount = Math.max(0, displayItemsList.length - 2);
-
-  const shortOrderRef = currentOrder.id ? `#${String(currentOrder.id).slice(-4).toUpperCase()}` : '';
-  const displayTitle = currentOrder.tableName
-    ? `Table ${currentOrder.tableName}`
-    : (currentOrder.token
-      ? `Token #${currentOrder.token}`
-      : (currentOrder.customerName ? `Takeaway · ${currentOrder.customerName}` : `Takeaway ${shortOrderRef}`));
-  const currentWaiterName = currentOrder.assignedWaiterName || currentOrder.lastFoodReadyAlert?.waiterName || currentOrder.waiterName || currentOrder.serverName || null;
 
   const isOnPosRoute = location.pathname === '/pos';
+  // On /pos, the existing header "N Ready" button already pulses green and opens Ready Orders —
+  // avoid rendering a floating pill over it while keeping chime/vibration/tab-title active above.
+  if (isOnPosRoute) return null;
+
+  const allTakeaway = readyOrdersList.every(o => o.type === 'takeaway' || o.type === 'delivery' || o.type === 'pickup');
+  const pillCount = readyOrdersList.length;
 
   return (
     <div
+      ref={containerRef}
       id="waiter-ready-ambient-banner"
       className={isOnPosRoute ? 'on-pos' : undefined}
       style={{
@@ -443,339 +443,121 @@ export default function WaiterReadySlidePopup() {
         left: '50%',
         transform: 'translateX(-50%)',
         zIndex: 99999,
-        maxWidth: 460,
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
         width: 'fit-content',
-        minWidth: 'min(300px, calc(100vw - 24px))',
-        background: 'rgba(16, 19, 26, 0.94)',
-        backdropFilter: 'blur(18px)',
-        WebkitBackdropFilter: 'blur(18px)',
-        borderRadius: (isExpanded || (isQueueOpen && readyOrdersList.length > 1)) ? 14 : 9999,
-        border: isTakeaway
-          ? '1px solid rgba(245, 158, 11, 0.36)'
-          : '1px solid rgba(16, 185, 129, 0.36)',
-        boxShadow: '0 8px 22px -6px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.06)',
-        padding: (isExpanded || (isQueueOpen && readyOrdersList.length > 1)) ? '7px 10px' : '5px 8px 5px 12px',
-        color: '#ffffff',
+        maxWidth: 'min(440px, calc(100vw - 24px))',
         fontFamily: 'var(--font-family)',
-        animation: 'foodReadySlideDown 0.2s cubic-bezier(0.16, 1, 0.3, 1)',
         userSelect: 'none',
       }}
     >
-      <div className="waiter-ready-inner">
-        {/* Compact Single-Line Info Row */}
-        <div className="waiter-ready-top-row">
-          <div
-            onClick={() => handleSelectTableOnMap(currentOrder)}
-            title={currentOrder.tableId ? 'Click to highlight table on map' : undefined}
-            className="waiter-ready-info-clickable"
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 7,
-              minWidth: 0,
-              flex: 1,
-              cursor: currentOrder.tableId ? 'pointer' : 'default',
-            }}
-          >
-            {/* Status Dot */}
-            <span style={{
-              width: 8,
-              height: 8,
-              borderRadius: '50%',
-              background: isTakeaway ? '#fbbf24' : '#34d399',
-              boxShadow: isTakeaway ? '0 0 8px rgba(251, 191, 36, 0.65)' : '0 0 8px rgba(52, 211, 153, 0.65)',
-              flexShrink: 0,
-            }} />
+      {/* Compact Pulsing Ready Pill Button (Default Non-Blocking State) */}
+      <button
+        type="button"
+        id="food-ready-pill-btn"
+        onClick={() => {
+          setIsQueueOpen(prev => {
+            const next = !prev;
+            if (!next) setExpandedOrderId(null);
+            return next;
+          });
+        }}
+        aria-expanded={isQueueOpen}
+        aria-label={`View ${pillCount} ready order${pillCount !== 1 ? 's' : ''}`}
+        className={`waiter-ready-pill-btn ${allTakeaway ? 'is-pickup' : 'is-ready'} ${isQueueOpen ? 'is-open' : ''} ${!isPulsing ? 'is-calm' : ''}`}
+      >
+        <span className={`waiter-ready-pill-dot${!isPulsing ? ' is-calm' : ''}`} aria-hidden="true" />
+        <Bell size={14} strokeWidth={2.5} aria-hidden="true" />
+        <span>
+          {allTakeaway ? 'Pickup' : 'Ready'} · {pillCount}
+        </span>
+        {isQueueOpen ? <ChevronUp size={14} strokeWidth={2.4} /> : <ChevronDown size={14} strokeWidth={2.4} />}
+      </button>
 
-            {/* Single-Line Core Details */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, flex: 1 }}>
-              <span style={{
-                fontSize: 13.5,
-                fontWeight: 800,
-                color: '#ffffff',
-                letterSpacing: '-0.15px',
-                whiteSpace: 'nowrap',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                maxWidth: 'min(140px, 36vw)',
-                flexShrink: 0,
-              }}>
-                {displayTitle}
-              </span>
+      {/* Expandable Ready Pass Queue Popover (opens only when pill is tapped) */}
+      {isQueueOpen && (
+        <div
+          className="waiter-ready-popover"
+          role="region"
+          aria-label="Ready orders queue"
+          style={{
+            marginTop: 8,
+            width: 'min(420px, calc(100vw - 24px))',
+            background: 'rgba(16, 19, 26, 0.96)',
+            backdropFilter: 'blur(18px)',
+            WebkitBackdropFilter: 'blur(18px)',
+            borderRadius: 14,
+            border: allTakeaway
+              ? '1px solid rgba(245, 158, 11, 0.4)'
+              : '1px solid rgba(16, 185, 129, 0.4)',
+            boxShadow: '0 16px 36px -8px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.06)',
+            padding: 8,
+            color: '#ffffff',
+            animation: 'readyPopoverIn 0.18s cubic-bezier(0.16, 1, 0.3, 1)',
+          }}
+        >
+          <div style={{
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 6,
+            maxHeight: 'min(340px, 55vh)',
+            overflowY: 'auto',
+          }}>
+            {readyOrdersList.map((ord) => {
+              const ordTakeaway = ord.type === 'takeaway' || ord.type === 'delivery' || ord.type === 'pickup';
+              const ordShortRef = ord.id ? `#${String(ord.id).slice(-4).toUpperCase()}` : '';
+              const ordTitle = ord.tableName
+                ? `Table ${ord.tableName}`
+                : (ord.token
+                  ? `Token #${ord.token}`
+                  : (ord.customerName ? `Takeaway · ${ord.customerName}` : `Takeaway ${ordShortRef}`));
+              const ordUnpaid = !ord.paymentMethod || String(ord.paymentMethod).toLowerCase().includes('unpaid');
+              const ordReadyItems = ord.status === 'ready'
+                ? (ord.items || [])
+                : (ord.items || []).filter(it => it.status === 'ready');
+              const ordDisplayItems = ordReadyItems.length > 0 ? ordReadyItems : (ord.items || []);
+              const ordCount = ordDisplayItems.reduce((s, it) => s + (it.qty || 1), 0);
+              const ordSummary = ordDisplayItems.map(it => `${it.qty > 1 ? `${it.qty}× ` : ''}${it.name}`).slice(0, 2).join(', ');
+              const ordWaiterName = ord.assignedWaiterName || ord.lastFoodReadyAlert?.waiterName || ord.waiterName || ord.serverName || null;
+              const wait = getElapsedWaitInfo(ord);
+              const isRowServing = isServing && servingOrderId === ord.id;
+              const isRowExpanded = expandedOrderId === ord.id;
 
-              <span style={{
-                fontSize: 11.5,
-                color: '#cbd5e1',
-                fontWeight: 600,
-                whiteSpace: 'nowrap',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                maxWidth: 'min(150px, 34vw)',
-              }}>
-                {itemsCount} item{itemsCount !== 1 ? 's' : ''}{itemsSummary ? ` · ${itemsSummary}` : ''}
-              </span>
-
-              {currentWaiterName && (
-                <span style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 3,
-                  background: 'rgba(59, 130, 246, 0.2)',
-                  color: '#93c5fd',
-                  border: '1px solid rgba(59, 130, 246, 0.35)',
-                  fontSize: 10,
-                  fontWeight: 700,
-                  padding: '1px 5px',
-                  borderRadius: 5,
-                  whiteSpace: 'nowrap',
-                  flexShrink: 0,
-                }}>
-                  <User size={9} />
-                  <span>{currentWaiterName}</span>
-                </span>
-              )}
-
-              {readyOrdersList.length > 1 && (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setIsQueueOpen(prev => !prev);
-                    setIsExpanded(false);
-                  }}
-                  title={`View all ${readyOrdersList.length} ready orders`}
-                  aria-label={`View all ${readyOrdersList.length} ready orders`}
+              return (
+                <div
+                  key={ord.id}
                   style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 3,
-                    height: 24,
-                    padding: '0 8px',
-                    borderRadius: 12,
-                    background: isQueueOpen ? 'rgba(16, 185, 129, 0.24)' : 'rgba(255, 255, 255, 0.12)',
-                    border: isQueueOpen ? '1px solid rgba(16, 185, 129, 0.5)' : '1px solid rgba(255, 255, 255, 0.16)',
-                    fontSize: 11,
-                    fontWeight: 800,
-                    color: isQueueOpen ? '#6ee7b7' : '#e2e8f0',
-                    whiteSpace: 'nowrap',
-                    flexShrink: 0,
-                    cursor: 'pointer',
-                    touchAction: 'manipulation',
+                    borderRadius: 10,
+                    background: 'rgba(255, 255, 255, 0.05)',
+                    border: ordTakeaway
+                      ? '1px solid rgba(245, 158, 11, 0.2)'
+                      : '1px solid rgba(16, 185, 129, 0.2)',
+                    overflow: 'hidden',
                   }}
                 >
-                  <span>{currentIndex + 1}/{readyOrdersList.length}</span>
-                  {isQueueOpen ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* Mobile Utility Icons (Expand + Dismiss) */}
-          <div className="waiter-ready-mobile-tools">
-            {(currentOrder.items || []).length > 0 && (
-              <button
-                type="button"
-                onClick={() => {
-                  setIsQueueOpen(false);
-                  setIsExpanded(prev => !prev);
-                }}
-                title={isExpanded ? 'Collapse items' : 'View items'}
-                style={{
-                  width: 30,
-                  height: 30,
-                  borderRadius: '50%',
-                  background: isExpanded ? 'rgba(255, 255, 255, 0.18)' : 'rgba(255, 255, 255, 0.08)',
-                  border: '1px solid rgba(255, 255, 255, 0.15)',
-                  color: isExpanded ? '#ffffff' : '#cbd5e1',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  touchAction: 'manipulation',
-                }}
-              >
-                {isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={() => handleDismiss(currentOrder.id)}
-              title="Dismiss notification"
-              style={{
-                width: 30,
-                height: 30,
-                borderRadius: '50%',
-                background: 'rgba(255, 255, 255, 0.08)',
-                border: '1px solid rgba(255, 255, 255, 0.12)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: '#94a3b8',
-                cursor: 'pointer',
-                touchAction: 'manipulation',
-              }}
-            >
-              <X size={14} />
-            </button>
-          </div>
-        </div>
-
-        {/* Action Buttons (Desktop: compact inline; Mobile: compact bar) */}
-        <div className="waiter-ready-actions">
-          {(currentOrder.items || []).length > 0 && (
-            <button
-              type="button"
-              onClick={() => {
-                setIsQueueOpen(false);
-                setIsExpanded(prev => !prev);
-              }}
-              className="waiter-ready-desktop-only"
-              title={isExpanded ? 'Collapse items' : 'View items'}
-              style={{
-                width: 28,
-                height: 28,
-                borderRadius: '50%',
-                background: isExpanded ? 'rgba(255, 255, 255, 0.18)' : 'rgba(255, 255, 255, 0.08)',
-                border: '1px solid rgba(255, 255, 255, 0.15)',
-                color: isExpanded ? '#ffffff' : '#cbd5e1',
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                transition: 'all 0.15s ease',
-              }}
-            >
-              {isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-            </button>
-          )}
-
-          {/* Primary Action Button: "Served", "Hand Over", or "Collect ₹..." for unpaid Takeaway */}
-          <button
-            type="button"
-            onClick={() => {
-              if (isCurrentUnpaidTakeaway) {
-                openReadyOrdersForPayment();
-              } else {
-                handleMarkServed(currentOrder);
-              }
-            }}
-            disabled={isServing}
-            id="food-ready-serve-btn"
-            className="waiter-ready-serve-btn"
-            style={{
-              height: 28,
-              padding: '0 11px',
-              borderRadius: 14,
-              background: isCurrentUnpaidTakeaway ? '#2563eb' : (isTakeaway ? '#d97706' : '#059669'),
-              border: 'none',
-              color: '#ffffff',
-              fontSize: 11.5,
-              fontWeight: 800,
-              cursor: isServing ? 'default' : 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 4,
-              transition: 'none',
-              whiteSpace: 'nowrap',
-              touchAction: 'manipulation',
-            }}
-          >
-            {isServing ? (
-              <span style={{ fontSize: 11 }}>Serving...</span>
-            ) : isCurrentUnpaidTakeaway ? (
-              <span>
-                {Number(currentOrder.total) > 0
-                  ? `Collect ${formatCurrency(currentOrder.total, restaurant?.currency || 'INR')}`
-                  : 'Collect'}
-              </span>
-            ) : (
-              <>
-                <Check size={14} strokeWidth={2.8} />
-                <span>{isTakeaway ? 'Hand Over' : 'Mark Served'}</span>
-              </>
-            )}
-          </button>
-
-          {/* Desktop-only: Dismiss Button */}
-          <button
-            type="button"
-            onClick={() => handleDismiss(currentOrder.id)}
-            className="waiter-ready-desktop-only"
-            title="Dismiss notification"
-            style={{
-              width: 28,
-              height: 28,
-              borderRadius: '50%',
-              background: 'rgba(255, 255, 255, 0.08)',
-              border: '1px solid rgba(255, 255, 255, 0.12)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: '#94a3b8',
-              cursor: 'pointer',
-              transition: 'all 0.15s ease',
-              touchAction: 'manipulation',
-            }}
-          >
-            <X size={14} />
-          </button>
-        </div>
-
-        {/* ── Multi-Order Pass Queue Drawer (when 2+ orders are ready) ── */}
-        {isQueueOpen && readyOrdersList.length > 1 && (
-          <div className="waiter-ready-tray-wrap" role="region" aria-label="Ready orders queue">
-            <div style={{
-              background: 'rgba(0, 0, 0, 0.42)',
-              borderRadius: 12,
-              padding: '6px',
-              maxHeight: 220,
-              overflowY: 'auto',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 4,
-            }}>
-              {readyOrdersList.map((ord) => {
-                const ordTakeaway = ord.type === 'takeaway' || ord.type === 'delivery' || ord.type === 'pickup';
-                const ordShortRef = ord.id ? `#${String(ord.id).slice(-4).toUpperCase()}` : '';
-                const ordTitle = ord.tableName
-                  ? `Table ${ord.tableName}`
-                  : (ord.token
-                    ? `Token #${ord.token}`
-                    : (ord.customerName ? `Takeaway · ${ord.customerName}` : `Takeaway ${ordShortRef}`));
-                const ordUnpaid = !ord.paymentMethod || String(ord.paymentMethod).toLowerCase().includes('unpaid');
-                const ordCount = (ord.items || []).reduce((s, it) => s + (it.qty || 1), 0);
-                const ordSummary = (ord.items || []).map(it => `${it.qty > 1 ? `${it.qty}× ` : ''}${it.name}`).slice(0, 2).join(', ');
-                const isSelected = ord.id === currentOrder.id;
-                const wait = getElapsedWaitInfo(ord);
-                const isRowServing = isServing && servingOrderId === ord.id;
-
-                return (
                   <div
-                    key={ord.id}
                     onClick={() => {
                       currentOrderIdRef.current = ord.id;
                       setCurrentOrder(ord);
-                      setIsQueueOpen(false);
+                      if (ord.tableId) handleSelectTableOnMap(ord);
+                      setExpandedOrderId(prev => (prev === ord.id ? null : ord.id));
                     }}
                     style={{
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'space-between',
-                      gap: 10,
-                      minHeight: 52,
-                      padding: '9px 10px',
-                      borderRadius: 10,
-                      background: isSelected ? 'rgba(16, 185, 129, 0.14)' : 'rgba(255, 255, 255, 0.04)',
-                      border: isSelected ? '1px solid rgba(16, 185, 129, 0.35)' : '1px solid rgba(255, 255, 255, 0.06)',
+                      gap: 8,
+                      minHeight: 54,
+                      padding: '8px 10px',
                       cursor: 'pointer',
                       touchAction: 'manipulation',
                     }}
                   >
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flex: 1 }}>
                       <span style={{
-                        width: 24,
-                        height: 24,
+                        width: 26,
+                        height: 26,
                         borderRadius: '50%',
                         background: ordTakeaway ? 'rgba(245, 158, 11, 0.2)' : 'rgba(16, 185, 129, 0.2)',
                         color: ordTakeaway ? '#fbbf24' : '#34d399',
@@ -784,12 +566,12 @@ export default function WaiterReadySlidePopup() {
                         justifyContent: 'center',
                         flexShrink: 0,
                       }}>
-                        {ordTakeaway ? <ShoppingBag size={12} /> : <Utensils size={12} />}
+                        {ordTakeaway ? <ShoppingBag size={13} /> : <Utensils size={13} />}
                       </span>
                       <div style={{ minWidth: 0, flex: 1 }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                          <span style={{ fontSize: 12.5, fontWeight: 800, color: '#ffffff' }}>{ordTitle}</span>
-                          {(ord.assignedWaiterName || ord.lastFoodReadyAlert?.waiterName || ord.waiterName) && (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
+                          <span style={{ fontSize: 13, fontWeight: 800, color: '#ffffff' }}>{ordTitle}</span>
+                          {ordWaiterName && (
                             <span style={{
                               fontSize: 10,
                               fontWeight: 700,
@@ -802,7 +584,7 @@ export default function WaiterReadySlidePopup() {
                               gap: 3,
                             }}>
                               <User size={9} />
-                              {ord.assignedWaiterName || ord.lastFoodReadyAlert?.waiterName || ord.waiterName}
+                              {ordWaiterName}
                             </span>
                           )}
                           <span style={{
@@ -830,270 +612,271 @@ export default function WaiterReadySlidePopup() {
                             {wait.label}
                           </span>
                         </div>
-                        <div style={{ fontSize: 11, color: '#94a3b8', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        <div style={{ fontSize: 11, color: '#94a3b8', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', marginTop: 1 }}>
                           {ordCount} item{ordCount !== 1 ? 's' : ''}{ordSummary ? ` · ${ordSummary}` : ''}
                         </div>
                       </div>
                     </div>
 
-                    <button
-                      type="button"
-                      disabled={isServing}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        if (ordTakeaway && ordUnpaid) {
-                          openReadyOrdersForPayment();
-                        } else {
-                          handleMarkServed(ord);
-                        }
-                      }}
-                      style={{
-                        height: 36,
-                        padding: '0 14px',
-                        borderRadius: 18,
-                        border: 'none',
-                        background: (ordTakeaway && ordUnpaid) ? '#2563eb' : (ordTakeaway ? '#d97706' : '#059669'),
-                        color: '#ffffff',
-                        fontSize: 12,
-                        fontWeight: 800,
-                        cursor: isServing ? 'default' : 'pointer',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 5,
-                        flexShrink: 0,
-                        touchAction: 'manipulation',
-                      }}
-                    >
-                      {!(ordTakeaway && ordUnpaid) && <Check size={13} strokeWidth={3} />}
-                      <span>
-                        {isRowServing
-                          ? '...'
-                          : (ordTakeaway && ordUnpaid)
-                            ? (Number(ord.total) > 0 ? `Collect ${formatCurrency(ord.total, restaurant?.currency || 'INR')}` : 'Collect')
-                            : (ordTakeaway ? 'Hand Over' : 'Served')}
-                      </span>
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
+                      <button
+                        type="button"
+                        disabled={isServing}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (ordTakeaway && ordUnpaid) {
+                            openReadyOrdersForPayment();
+                          } else {
+                            handleMarkServed(ord);
+                          }
+                        }}
+                        style={{
+                          height: 32,
+                          padding: '0 11px',
+                          borderRadius: 16,
+                          border: 'none',
+                          background: (ordTakeaway && ordUnpaid) ? '#2563eb' : (ordTakeaway ? '#d97706' : '#059669'),
+                          color: '#ffffff',
+                          fontSize: 11.5,
+                          fontWeight: 800,
+                          cursor: isServing ? 'default' : 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 4,
+                          whiteSpace: 'nowrap',
+                          touchAction: 'manipulation',
+                        }}
+                      >
+                        {!(ordTakeaway && ordUnpaid) && <Check size={12} strokeWidth={3} />}
+                        <span>
+                          {isRowServing
+                            ? '...'
+                            : (ordTakeaway && ordUnpaid)
+                              ? (Number(ord.total) > 0 ? `Collect ${formatCurrency(ord.total, restaurant?.currency || 'INR')}` : 'Collect')
+                              : (ordTakeaway ? 'Hand Over' : 'Served')}
+                        </span>
+                      </button>
 
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 8, padding: '0 4px', gap: 8 }}>
-              <button
-                type="button"
-                onClick={handleDismissAll}
-                style={{
-                  height: 36,
-                  padding: '0 12px',
-                  borderRadius: 18,
-                  background: 'rgba(255, 255, 255, 0.06)',
-                  border: '1px solid rgba(255, 255, 255, 0.1)',
-                  color: '#cbd5e1',
-                  fontSize: 12,
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                  touchAction: 'manipulation',
-                }}
-              >
-                Dismiss All
-              </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleDismiss(ord.id);
+                        }}
+                        title="Dismiss notification"
+                        aria-label={`Dismiss ${ordTitle}`}
+                        style={{
+                          width: 28,
+                          height: 28,
+                          borderRadius: '50%',
+                          background: 'rgba(255, 255, 255, 0.08)',
+                          border: '1px solid rgba(255, 255, 255, 0.12)',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          color: '#94a3b8',
+                          cursor: 'pointer',
+                          touchAction: 'manipulation',
+                        }}
+                      >
+                        <X size={13} />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Quick peek items + Print Bill when row is tapped */}
+                  {isRowExpanded && (
+                    <div style={{
+                      background: 'rgba(0, 0, 0, 0.35)',
+                      borderTop: '1px solid rgba(255, 255, 255, 0.08)',
+                      padding: '7px 10px',
+                    }}>
+                      <div style={{ maxHeight: 110, overflowY: 'auto' }}>
+                        {ordDisplayItems.map((item, idx) => (
+                          <div key={idx} style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 11.5, color: '#f1f5f9', padding: '2px 0' }}>
+                            <span style={{
+                              background: ordTakeaway ? '#f59e0b' : '#10b981',
+                              color: '#000000',
+                              fontWeight: 900,
+                              fontSize: 10,
+                              padding: '1px 5px',
+                              borderRadius: 4,
+                              minWidth: 18,
+                              textAlign: 'center',
+                            }}>
+                              ×{item.qty}
+                            </span>
+                            <span style={{ fontWeight: 600, flex: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                              {item.name}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 6, fontSize: 11, color: '#94a3b8' }}>
+                        <span>
+                          {ord.assignedWaiterName
+                            ? `Server: ${ord.assignedWaiterName}`
+                            : (ord.staffName ? `Punched by: ${ord.staffName}` : (ordTakeaway ? 'Takeaway Counter' : 'Open Floor'))}
+                          {ord.token ? ` · Token #${ord.token}` : ''}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={(e) => handlePrintReceipt(ord, e)}
+                          style={{
+                            height: 26,
+                            padding: '0 10px',
+                            borderRadius: 13,
+                            background: 'rgba(255, 255, 255, 0.1)',
+                            border: '1px solid rgba(255, 255, 255, 0.18)',
+                            color: '#ffffff',
+                            fontSize: 11,
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 5,
+                            touchAction: 'manipulation',
+                          }}
+                        >
+                          <Printer size={11} />
+                          <span>Print Bill</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 8, paddingTop: 8, borderTop: '1px solid rgba(255, 255, 255, 0.08)', gap: 8 }}>
+            <button
+              type="button"
+              onClick={handleDismissAll}
+              style={{
+                height: 32,
+                padding: '0 12px',
+                borderRadius: 16,
+                background: 'rgba(255, 255, 255, 0.06)',
+                border: '1px solid rgba(255, 255, 255, 0.1)',
+                color: '#cbd5e1',
+                fontSize: 11.5,
+                fontWeight: 700,
+                cursor: 'pointer',
+                touchAction: 'manipulation',
+              }}
+            >
+              Dismiss All
+            </button>
+            {pillCount > 1 && (
               <button
                 type="button"
                 disabled={isServing}
                 onClick={handleServeAll}
                 style={{
-                  height: 36,
-                  padding: '0 16px',
-                  borderRadius: 18,
+                  height: 32,
+                  padding: '0 14px',
+                  borderRadius: 16,
                   border: '1px solid rgba(16, 185, 129, 0.45)',
                   background: 'rgba(16, 185, 129, 0.2)',
                   color: '#6ee7b7',
-                  fontSize: 12,
+                  fontSize: 11.5,
                   fontWeight: 800,
                   cursor: isServing ? 'default' : 'pointer',
                   touchAction: 'manipulation',
                 }}
               >
-                {readyOrdersList.every(o => o.type === 'takeaway' || o.type === 'delivery' || o.type === 'pickup')
-                  ? `Hand Over All (${readyOrdersList.length})`
-                  : `Serve All (${readyOrdersList.length})`}
+                {allTakeaway
+                  ? `Hand Over All (${pillCount})`
+                  : `Serve All (${pillCount})`}
               </button>
-            </div>
+            )}
           </div>
-        )}
-
-        {/* ── Expandable Quick Peek Items Tray ── */}
-        {isExpanded && !isQueueOpen && (
-          <div className="waiter-ready-tray-wrap">
-            <div style={{
-              background: 'rgba(0, 0, 0, 0.4)',
-              borderRadius: 12,
-              padding: '7px 10px',
-              maxHeight: 110,
-              overflowY: 'auto',
-            }}>
-              {(currentOrder.items || []).map((item, idx) => (
-                <div key={idx} style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 11.5, color: '#f1f5f9', padding: '2.5px 0' }}>
-                  <span style={{
-                    background: isTakeaway ? '#f59e0b' : '#10b981',
-                    color: '#000000',
-                    fontWeight: 900,
-                    fontSize: 10,
-                    padding: '1px 5px',
-                    borderRadius: 4,
-                    minWidth: 18,
-                    textAlign: 'center',
-                  }}>
-                    ×{item.qty}
-                  </span>
-                  <span style={{ fontWeight: 600, flex: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                    {item.name}
-                  </span>
-                  {item.selectedModifiers && item.selectedModifiers.length > 0 && (
-                    <span style={{ fontSize: 10, color: '#38bdf8' }}>
-                      +{item.selectedModifiers.length} mod
-                    </span>
-                  )}
-                </div>
-              ))}
-            </div>
-
-            {/* Footer attribution + secondary Bill print */}
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 6, fontSize: 11, color: '#94a3b8', padding: '0 4px' }}>
-              <span>
-                {currentOrder.assignedWaiterName
-                  ? `Server: ${currentOrder.assignedWaiterName}`
-                  : (currentOrder.staffName ? `Punched by: ${currentOrder.staffName}` : (isTakeaway ? 'Takeaway Counter' : 'Open Floor'))}
-                {currentOrder.token ? ` · Token #${currentOrder.token}` : ''}
-              </span>
-              <button
-                type="button"
-                onClick={(e) => handlePrintReceipt(currentOrder, e)}
-                style={{
-                  height: 28,
-                  padding: '0 10px',
-                  borderRadius: 14,
-                  background: 'rgba(255, 255, 255, 0.1)',
-                  border: '1px solid rgba(255, 255, 255, 0.18)',
-                  color: '#ffffff',
-                  fontSize: 11,
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 5,
-                  touchAction: 'manipulation',
-                }}
-              >
-                <Printer size={12} />
-                <span>Print Bill</span>
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
+        </div>
+      )}
 
       {/* Animations & Responsive Styles */}
       <style>{`
-        @keyframes foodReadySlideUp {
+        @keyframes readyPopoverIn {
           from {
-            transform: translate(-50%, 20px) scale(0.97);
+            transform: translateY(-6px) scale(0.97);
             opacity: 0;
           }
           to {
-            transform: translate(-50%, 0) scale(1);
+            transform: translateY(0) scale(1);
             opacity: 1;
           }
+        }
+        @keyframes readyPillPulseGreen {
+          0%, 100% {
+            box-shadow: 0 4px 14px -4px rgba(5, 150, 105, 0.6), 0 0 0 0 rgba(16, 185, 129, 0.55);
+          }
+          50% {
+            box-shadow: 0 4px 18px -2px rgba(5, 150, 105, 0.75), 0 0 0 7px rgba(16, 185, 129, 0);
+          }
+        }
+        @keyframes readyPillPulseAmber {
+          0%, 100% {
+            box-shadow: 0 4px 14px -4px rgba(217, 119, 6, 0.6), 0 0 0 0 rgba(245, 158, 11, 0.55);
+          }
+          50% {
+            box-shadow: 0 4px 18px -2px rgba(217, 119, 6, 0.75), 0 0 0 7px rgba(245, 158, 11, 0);
+          }
+        }
+        @keyframes readyDotBlink {
+          0%, 100% { opacity: 1; transform: scale(1); }
+          50% { opacity: 0.45; transform: scale(0.85); }
+        }
+        .waiter-ready-pill-btn {
+          display: inline-flex;
+          align-items: center;
+          gap: 7px;
+          height: 36px;
+          padding: 0 14px;
+          border-radius: 9999px;
+          border: 1px solid rgba(255, 255, 255, 0.22);
+          color: #ffffff;
+          font-size: 13px;
+          font-weight: 800;
+          letter-spacing: -0.1px;
+          cursor: pointer;
+          white-space: nowrap;
+          touch-action: manipulation;
+          transition: transform 0.12s ease, background 0.15s ease;
+        }
+        .waiter-ready-pill-btn:active {
+          transform: scale(0.96);
+        }
+        .waiter-ready-pill-btn.is-ready {
+          background: linear-gradient(135deg, #059669 0%, #10b981 100%);
+          animation: readyPillPulseGreen 1.8s ease-in-out infinite;
+        }
+        .waiter-ready-pill-btn.is-pickup {
+          background: linear-gradient(135deg, #d97706 0%, #f59e0b 100%);
+          animation: readyPillPulseAmber 1.8s ease-in-out infinite;
+        }
+        .waiter-ready-pill-btn.is-open {
+          animation: none;
+          box-shadow: 0 6px 20px -4px rgba(0, 0, 0, 0.5);
+        }
+        .waiter-ready-pill-btn.is-calm {
+          animation: none;
+          box-shadow: 0 3px 10px -3px rgba(0, 0, 0, 0.35);
+        }
+        .waiter-ready-pill-dot {
+          width: 7px;
+          height: 7px;
+          border-radius: 50%;
+          background: #ffffff;
+          animation: readyDotBlink 1.2s ease-in-out infinite;
+        }
+        .waiter-ready-pill-dot.is-calm {
+          animation: none;
+          opacity: 0.9;
         }
         @media (min-width: 901px) {
           #waiter-ready-ambient-banner.on-pos {
             left: calc((100vw - 380px) / 2) !important;
-            max-width: min(460px, calc(100vw - 420px)) !important;
-          }
-        }
-
-        .waiter-ready-inner {
-          display: flex;
-          flex-wrap: wrap;
-          align-items: center;
-          justify-content: space-between;
-          gap: 10px;
-          width: 100%;
-        }
-
-        .waiter-ready-top-row {
-          display: flex;
-          align-items: center;
-          gap: 12px;
-          min-width: 0;
-          flex: 1;
-          order: 1;
-        }
-
-        .waiter-ready-mobile-tools {
-          display: none;
-        }
-
-        .waiter-ready-actions {
-          display: flex;
-          align-items: center;
-          gap: 8px;
-          flex-shrink: 0;
-          order: 2;
-        }
-
-        .waiter-ready-tray-wrap {
-          width: 100%;
-          order: 3;
-          margin-top: 8px;
-          padding-top: 8px;
-          border-top: 1px solid rgba(255, 255, 255, 0.08);
-          animation: fadeIn 0.2s ease;
-        }
-
-        /* Mobile Responsive Breakpoint (<= 580px) */
-        @media (max-width: 580px) {
-          .waiter-ready-top-row {
-            width: 100%;
-            flex: none;
-            justify-content: space-between;
-            gap: 10px;
-          }
-
-          .waiter-ready-mobile-tools {
-            display: flex;
-            align-items: center;
-            gap: 6px;
-            flex-shrink: 0;
-          }
-
-          .waiter-ready-desktop-only {
-            display: none !important;
-          }
-
-          .waiter-ready-tray-wrap {
-            order: 2;
-            margin-top: 6px;
-            margin-bottom: 4px;
-          }
-
-          .waiter-ready-actions {
-            width: 100%;
-            order: 3;
-            gap: 8px;
-            margin-top: 2px;
-          }
-
-          .waiter-ready-bill-btn {
-            flex: 1 !important;
-            justify-content: center !important;
-            height: 40px !important;
-          }
-
-          .waiter-ready-serve-btn {
-            flex: 1.8 !important;
-            justify-content: center !important;
-            height: 40px !important;
           }
         }
       `}</style>

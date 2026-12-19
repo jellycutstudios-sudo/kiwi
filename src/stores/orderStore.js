@@ -231,6 +231,12 @@ const clearPersistedCart = () => {
 
 const initialCart = loadPersistedCart();
 
+let cartLineSeq = 0;
+function createCartLineId() {
+  cartLineSeq += 1;
+  return `ln_${Date.now().toString(36)}_${cartLineSeq}`;
+}
+
 export const useOrderStore = create((set, get) => ({
   // Cart
   items: initialCart?.items || [],
@@ -331,6 +337,7 @@ export const useOrderStore = create((set, get) => ({
     } else {
       nextItems = [...items, {
         ...item,
+        _lineId: item._lineId || createCartLineId(),
         ...(resolvedSkipKitchen ? { skipKitchen: true } : {}),
         qty: addedQty,
         course: item.course ?? 'Mains',
@@ -343,12 +350,14 @@ export const useOrderStore = create((set, get) => ({
     set({ items: nextItems, appliedOffer: nextOffer, billPrinted: false });
   },
 
-  removeItem: (id, selectedModifiers, matchSent) => {
+  removeItem: (id, selectedModifiers, matchSent, lineId) => {
     if (useGiftCardStore.getState().giftCardCode) {
       useGiftCardStore.getState().clearGiftCard();
     }
     let nextItems;
-    if (selectedModifiers !== undefined) {
+    if (lineId) {
+      nextItems = get().items.filter(i => i._lineId !== lineId);
+    } else if (selectedModifiers !== undefined) {
       const modKey = JSON.stringify(selectedModifiers ?? []);
       nextItems = get().items.filter(i => !(
         i.id === id &&
@@ -362,13 +371,15 @@ export const useOrderStore = create((set, get) => ({
     set({ items: nextItems, appliedOffer: nextOffer, billPrinted: false });
   },
 
-  updateQty: (id, qty, selectedModifiers, matchSent) => {
+  updateQty: (id, qty, selectedModifiers, matchSent, lineId) => {
     if (useGiftCardStore.getState().giftCardCode) {
       useGiftCardStore.getState().clearGiftCard();
     }
-    if (qty <= 0) { get().removeItem(id, selectedModifiers, matchSent); return; }
+    if (qty <= 0) { get().removeItem(id, selectedModifiers, matchSent, lineId); return; }
     let nextItems;
-    if (selectedModifiers !== undefined) {
+    if (lineId) {
+      nextItems = get().items.map(i => i._lineId === lineId ? { ...i, qty } : i);
+    } else if (selectedModifiers !== undefined) {
       const modKey = JSON.stringify(selectedModifiers ?? []);
       nextItems = get().items.map(i =>
         (i.id === id &&
@@ -403,7 +414,9 @@ export const useOrderStore = create((set, get) => ({
       Boolean(i.isTakeaway) === oldTakeaway &&
       Boolean(i.sentToKitchen) === oldSent;
 
-    const oldIdx = items.findIndex(isOldMatch);
+    const oldIdx = oldItem._lineId
+      ? items.findIndex(i => i._lineId === oldItem._lineId)
+      : items.findIndex(isOldMatch);
     if (oldIdx === -1) {
       get().addItem(newItem);
       return;
@@ -412,6 +425,7 @@ export const useOrderStore = create((set, get) => ({
     const updatedEntry = {
       ...items[oldIdx],
       ...newItem,
+      _lineId: items[oldIdx]._lineId || createCartLineId(),
       qty: Math.max(1, parseInt(newItem.qty, 10) || 1),
       course: newItem.course ?? items[oldIdx].course ?? 'Mains',
       prepState: newItem.prepState ?? items[oldIdx].prepState ?? 'fired',
@@ -419,14 +433,17 @@ export const useOrderStore = create((set, get) => ({
       isTakeaway: newItem.isTakeaway !== undefined ? Boolean(newItem.isTakeaway) : Boolean(items[oldIdx].isTakeaway),
     };
 
-    const dupIdx = items.findIndex((i, idx) =>
-      idx !== oldIdx &&
-      i.id === updatedEntry.id &&
-      JSON.stringify(i.selectedModifiers ?? []) === newModKey &&
-      (i.seatNumber ?? null) === (updatedEntry.seatNumber ?? null) &&
-      Boolean(i.isTakeaway) === Boolean(updatedEntry.isTakeaway) &&
-      Boolean(i.sentToKitchen) === Boolean(updatedEntry.sentToKitchen)
-    );
+    const dupIdx = updatedEntry.sentToKitchen
+      ? -1
+      : items.findIndex((i, idx) =>
+        idx !== oldIdx &&
+        i.id === updatedEntry.id &&
+        JSON.stringify(i.selectedModifiers ?? []) === newModKey &&
+        (i.seatNumber ?? null) === (updatedEntry.seatNumber ?? null) &&
+        Boolean(i.isTakeaway) === Boolean(updatedEntry.isTakeaway) &&
+        Boolean(i.sentToKitchen) === Boolean(updatedEntry.sentToKitchen) &&
+        String(i.itemNote ?? '') === String(updatedEntry.itemNote ?? '')
+      );
 
     let nextItems;
     if (dupIdx !== -1) {
@@ -452,6 +469,7 @@ export const useOrderStore = create((set, get) => ({
     set({
       items: rawItems.map(i => ({
         id: i.id,
+        _lineId: i._lineId || createCartLineId(),
         name: i.name,
         price: Number(i.price) || 0,
         qty: Number(i.qty) || 1,
@@ -523,11 +541,14 @@ export const useOrderStore = create((set, get) => ({
     });
   },
 
-  setItemSeat: (id, seatNumber, selectedModifiers) => {
+  setItemSeat: (id, seatNumber, selectedModifiers, lineId) => {
     const modKey = selectedModifiers !== undefined ? JSON.stringify(selectedModifiers ?? []) : null;
     const seatVal = (seatNumber !== undefined && seatNumber !== null && Number(seatNumber) > 0) ? Number(seatNumber) : null;
     set({
       items: get().items.map(i => {
+        if (lineId) {
+          return i._lineId === lineId ? { ...i, seatNumber: seatVal } : i;
+        }
         if (i.id === id && (modKey === null || JSON.stringify(i.selectedModifiers ?? []) === modKey)) {
           return { ...i, seatNumber: seatVal };
         }
@@ -536,10 +557,12 @@ export const useOrderStore = create((set, get) => ({
     });
   },
 
-  splitItemQty: (id, moveQty, targetSeat, selectedModifiers) => {
+  splitItemQty: (id, moveQty, targetSeat, selectedModifiers, lineId) => {
     const items = get().items;
     const modKey = selectedModifiers !== undefined ? JSON.stringify(selectedModifiers ?? []) : null;
-    const targetIdx = items.findIndex(i => i.id === id && (modKey === null || JSON.stringify(i.selectedModifiers ?? []) === modKey));
+    const targetIdx = lineId
+      ? items.findIndex(i => i._lineId === lineId)
+      : items.findIndex(i => i.id === id && (modKey === null || JSON.stringify(i.selectedModifiers ?? []) === modKey));
     if (targetIdx === -1) return;
 
     const currentItem = items[targetIdx];
@@ -551,6 +574,7 @@ export const useOrderStore = create((set, get) => ({
     const updatedRemaining = { ...currentItem, qty: totalQty - qtyToMove };
     const newItem = {
       ...currentItem,
+      _lineId: createCartLineId(),
       qty: qtyToMove,
       seatNumber: targetSeatVal
     };
@@ -560,15 +584,16 @@ export const useOrderStore = create((set, get) => ({
     set({ items: newItems });
   },
 
-  setItemDetails: (id, updates = {}, selectedModifiers, matchSent) => {
+  setItemDetails: (id, updates = {}, selectedModifiers, matchSent, lineId) => {
     const modKey = selectedModifiers !== undefined ? JSON.stringify(selectedModifiers ?? []) : null;
     set({
       items: get().items.map(i => {
-        if (
-          i.id === id &&
-          (modKey === null || JSON.stringify(i.selectedModifiers ?? []) === modKey) &&
-          (matchSent === undefined || Boolean(i.sentToKitchen) === Boolean(matchSent))
-        ) {
+        const matches = lineId
+          ? i._lineId === lineId
+          : (i.id === id &&
+            (modKey === null || JSON.stringify(i.selectedModifiers ?? []) === modKey) &&
+            (matchSent === undefined || Boolean(i.sentToKitchen) === Boolean(matchSent)));
+        if (matches) {
           return {
             ...i,
             course: updates.course !== undefined ? updates.course : i.course,
@@ -855,8 +880,8 @@ export const useOrderStore = create((set, get) => ({
     items: get().items.map(i => i.id === id ? { ...i, course } : i)
   }),
 
-  toggleItemHold: (id) => set({
-    items: get().items.map(i => i.id === id ? { ...i, prepState: i.prepState === 'hold' ? 'fired' : 'hold' } : i)
+  toggleItemHold: (id, lineId) => set({
+    items: get().items.map(i => (lineId ? i._lineId === lineId : i.id === id) ? { ...i, prepState: i.prepState === 'hold' ? 'fired' : 'hold' } : i)
   }),
 
   fireCourse: async (restaurantId, orderId, courseName) => {

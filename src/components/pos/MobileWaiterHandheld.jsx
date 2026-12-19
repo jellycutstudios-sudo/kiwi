@@ -308,6 +308,9 @@ export default function MobileWaiterHandheld({
 
   const staffDoc = useAuthStore(s => s.staffDoc);
   const [foodReadyAlert, setFoodReadyAlert] = useState(null);
+  const [isReadyAlertOpen, setIsReadyAlertOpen] = useState(false);
+  const [isReadyAlertPulsing, setIsReadyAlertPulsing] = useState(false);
+  const readyAlertContainerRef = useRef(null);
   const markOrderOrItemsServed = useOrderStore(s => s.markOrderOrItemsServed);
   const dismissedAlertsRef = useRef(new Set());
 
@@ -408,12 +411,41 @@ export default function MobileWaiterHandheld({
     }
   }, [tableOrders, foodReadyAlert, isAlertForCurrentWaiter]);
 
+  useEffect(() => {
+    if (!foodReadyAlert) {
+      setIsReadyAlertOpen(false);
+      setIsReadyAlertPulsing(false);
+      return undefined;
+    }
+    setIsReadyAlertPulsing(true);
+    const timer = setTimeout(() => {
+      setIsReadyAlertPulsing(false);
+    }, 5000);
+    return () => clearTimeout(timer);
+  }, [foodReadyAlert]);
+
+  useEffect(() => {
+    if (!isReadyAlertOpen) return undefined;
+    const handleOutside = (e) => {
+      if (readyAlertContainerRef.current && !readyAlertContainerRef.current.contains(e.target)) {
+        setIsReadyAlertOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('touchstart', handleOutside, { passive: true });
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('touchstart', handleOutside);
+    };
+  }, [isReadyAlertOpen]);
+
   const handleDismissAlert = (e) => {
     e?.stopPropagation?.();
     hapticTap('light');
     if (foodReadyAlert) {
       dismissedAlertsRef.current.add(`${foodReadyAlert.orderId}_${foodReadyAlert.timestamp}`);
     }
+    setIsReadyAlertOpen(false);
     setFoodReadyAlert(null);
   };
 
@@ -649,44 +681,139 @@ export default function MobileWaiterHandheld({
         </div>
       </header>
 
-      {/* ── Kitchen Food Ready Pocket Alert Banner ─────────────────── */}
+      {/* ── Compact Food Ready Pill & Popover (replaces blocking banner) ── */}
       {foodReadyAlert && (
-        <div className="handheld-ready-banner animate-slide-down">
-          <div className="handheld-ready-banner-info">
-            <span className="handheld-ready-bell">🔔</span>
-            <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-              <div style={{ fontWeight: 800, fontSize: 13, color: '#ffffff', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                <span>{foodReadyAlert.tableName}</span>
-                <span className="handheld-ready-tag">FOOD READY</span>
-                {foodReadyAlert.waiterName && (
-                  <span style={{ fontSize: 10.5, fontWeight: 700, padding: '1px 6px', borderRadius: 4, background: 'rgba(59, 130, 246, 0.24)', color: '#bfdbfe' }}>
-                    {foodReadyAlert.waiterName}
-                  </span>
-                )}
+        <div
+          ref={readyAlertContainerRef}
+          style={{
+            position: 'fixed',
+            top: 'calc(56px + env(safe-area-inset-top, 0px))',
+            left: '50%',
+            transform: 'translateX(-50%)',
+            zIndex: 9999,
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            width: 'fit-content',
+            maxWidth: 'calc(100vw - 24px)',
+          }}
+        >
+          <button
+            type="button"
+            id="handheld-ready-pill-btn"
+            aria-expanded={isReadyAlertOpen}
+            onClick={() => setIsReadyAlertOpen(prev => !prev)}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              height: 34,
+              padding: '0 13px',
+              borderRadius: 9999,
+              border: '1px solid rgba(255, 255, 255, 0.25)',
+              background: 'linear-gradient(135deg, #059669 0%, #10b981 100%)',
+              color: '#ffffff',
+              fontSize: 12.5,
+              fontWeight: 800,
+              cursor: 'pointer',
+              whiteSpace: 'nowrap',
+              touchAction: 'manipulation',
+              boxShadow: isReadyAlertOpen || !isReadyAlertPulsing
+                ? '0 3px 10px -3px rgba(0, 0, 0, 0.35)'
+                : undefined,
+              animation: (!isReadyAlertOpen && isReadyAlertPulsing)
+                ? 'handheldReadyPulse 1.8s ease-in-out infinite'
+                : 'none',
+            }}
+          >
+            <span
+              aria-hidden="true"
+              style={{
+                width: 7,
+                height: 7,
+                borderRadius: '50%',
+                background: '#ffffff',
+                opacity: isReadyAlertPulsing ? 1 : 0.9,
+                animation: isReadyAlertPulsing ? 'handheldReadyDot 1.2s ease-in-out infinite' : 'none',
+              }}
+            />
+            <span>Ready · {foodReadyAlert.tableName}</span>
+            {isReadyAlertOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+          </button>
+
+          {isReadyAlertOpen && (
+            <div
+              role="region"
+              aria-label="Food ready details"
+              style={{
+                marginTop: 6,
+                width: 'min(340px, calc(100vw - 24px))',
+                background: 'rgba(16, 19, 26, 0.96)',
+                backdropFilter: 'blur(16px)',
+                WebkitBackdropFilter: 'blur(16px)',
+                border: '1px solid rgba(16, 185, 129, 0.45)',
+                borderRadius: 12,
+                padding: '10px 12px',
+                boxShadow: '0 14px 30px -8px rgba(0, 0, 0, 0.6)',
+                color: '#ffffff',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 8,
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <div style={{ fontWeight: 800, fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    <span>{foodReadyAlert.tableName}</span>
+                    <span className="handheld-ready-tag">FOOD READY</span>
+                    {foodReadyAlert.waiterName && (
+                      <span style={{ fontSize: 10.5, fontWeight: 700, padding: '1px 6px', borderRadius: 4, background: 'rgba(59, 130, 246, 0.24)', color: '#bfdbfe' }}>
+                        {foodReadyAlert.waiterName}
+                      </span>
+                    )}
+                  </div>
+                  <div style={{ fontSize: 12, color: '#cbd5e1', marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {foodReadyAlert.itemName}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="handheld-ready-dismiss-btn"
+                  onClick={handleDismissAlert}
+                  title="Dismiss alert"
+                  aria-label="Dismiss alert"
+                >
+                  <X size={16} />
+                </button>
               </div>
-              <div style={{ fontSize: 11.5, color: 'rgba(255,255,255,0.9)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {foodReadyAlert.itemName}
-              </div>
+              <button
+                type="button"
+                className="handheld-ready-pickup-btn"
+                style={{ width: '100%', justifyContent: 'center', height: 36 }}
+                onClick={() => {
+                  setIsReadyAlertOpen(false);
+                  handleAcknowledgePickedUp(foodReadyAlert.orderId);
+                }}
+              >
+                ✓ Picked Up
+              </button>
             </div>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
-            <button
-              type="button"
-              className="handheld-ready-pickup-btn"
-              onClick={() => handleAcknowledgePickedUp(foodReadyAlert.orderId)}
-            >
-              ✓ Picked Up
-            </button>
-            <button
-              type="button"
-              className="handheld-ready-dismiss-btn"
-              onClick={handleDismissAlert}
-              title="Dismiss alert"
-              aria-label="Dismiss alert"
-            >
-              <X size={16} />
-            </button>
-          </div>
+          )}
+
+          <style>{`
+            @keyframes handheldReadyPulse {
+              0%, 100% {
+                box-shadow: 0 4px 14px -4px rgba(5, 150, 105, 0.6), 0 0 0 0 rgba(16, 185, 129, 0.55);
+              }
+              50% {
+                box-shadow: 0 4px 18px -2px rgba(5, 150, 105, 0.75), 0 0 0 7px rgba(16, 185, 129, 0);
+              }
+            }
+            @keyframes handheldReadyDot {
+              0%, 100% { opacity: 1; transform: scale(1); }
+              50% { opacity: 0.45; transform: scale(0.85); }
+            }
+          `}</style>
         </div>
       )}
 
@@ -833,12 +960,9 @@ export default function MobileWaiterHandheld({
               if (hasModifiers) {
                 hapticTap('light');
                 setActiveModifierItem(item);
-              } else if (cartQty === 0) {
-                hapticTap('light');
-                addItem(item);
               } else {
                 hapticTap('light');
-                updateQty(item.id, cartQty + 1);
+                addItem(item);
               }
             };
 
@@ -847,10 +971,8 @@ export default function MobileWaiterHandheld({
               hapticTap('light');
               if (hasModifiers) {
                 setActiveModifierItem(item);
-              } else if (cartQty === 0) {
-                addItem(item);
               } else {
-                updateQty(item.id, cartQty + 1);
+                addItem(item);
               }
             };
 
@@ -859,12 +981,19 @@ export default function MobileWaiterHandheld({
               hapticTap('light');
               if (hasModifiers) {
                 if (singleCartItem) {
-                  updateQty(singleCartItem.id, singleCartItem.qty - 1, singleCartItem.selectedModifiers);
+                  updateQty(singleCartItem.id, singleCartItem.qty - 1, singleCartItem.selectedModifiers, Boolean(singleCartItem.sentToKitchen), singleCartItem._lineId);
                 } else {
                   setShowCartSheet(true);
                 }
               } else {
-                updateQty(item.id, cartQty - 1);
+                const matchingLines = items.filter(ci => ci.id === item.id);
+                const unsentLine = matchingLines.find(ci => !ci.sentToKitchen);
+                const targetLine = unsentLine || (matchingLines.length === 1 ? matchingLines[0] : null);
+                if (targetLine) {
+                  updateQty(targetLine.id, targetLine.qty - 1, targetLine.selectedModifiers, Boolean(targetLine.sentToKitchen), targetLine._lineId);
+                } else {
+                  setShowCartSheet(true);
+                }
               }
             };
 
@@ -1159,7 +1288,7 @@ export default function MobileWaiterHandheld({
                         <button
                           type="button"
                           className="handheld-step-btn minus"
-                          onClick={() => updateQty(cartItem.id, cartItem.qty - 1, cartItem.selectedModifiers)}
+                          onClick={() => updateQty(cartItem.id, cartItem.qty - 1, cartItem.selectedModifiers, Boolean(cartItem.sentToKitchen), cartItem._lineId)}
                         >
                           <Minus size={12} />
                         </button>
@@ -1172,7 +1301,7 @@ export default function MobileWaiterHandheld({
                               qty: cartItem.qty,
                               unitPrice: cartItem.price,
                               onConfirm: (newQ) => {
-                                updateQty(cartItem.id, newQ, cartItem.selectedModifiers);
+                                updateQty(cartItem.id, newQ, cartItem.selectedModifiers, Boolean(cartItem.sentToKitchen), cartItem._lineId);
                               }
                             });
                           }}
@@ -1183,7 +1312,7 @@ export default function MobileWaiterHandheld({
                         <button
                           type="button"
                           className="handheld-step-btn plus"
-                          onClick={() => updateQty(cartItem.id, cartItem.qty + 1, cartItem.selectedModifiers)}
+                          onClick={() => updateQty(cartItem.id, cartItem.qty + 1, cartItem.selectedModifiers, Boolean(cartItem.sentToKitchen), cartItem._lineId)}
                         >
                           <Plus size={12} />
                         </button>
@@ -1191,7 +1320,7 @@ export default function MobileWaiterHandheld({
                         <button
                           type="button"
                           className="handheld-cart-row-del"
-                          onClick={() => removeItem(cartItem.id, cartItem.selectedModifiers)}
+                          onClick={() => removeItem(cartItem.id, cartItem.selectedModifiers, Boolean(cartItem.sentToKitchen), cartItem._lineId)}
                           title="Remove item"
                         >
                           <Trash2 size={13} />

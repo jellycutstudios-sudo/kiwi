@@ -466,6 +466,13 @@ const KDSTicketCard = memo(function KDSTicketCard({
                                         : `${item.name} marked 86 (Out of Stock)`,
                                       { icon: res.available ? '✅' : '🚫', id: `kds-86-${targetId}` }
                                     );
+                                  } else {
+                                    toast.error(
+                                      res?.error?.toLowerCase().includes('permission')
+                                        ? 'Ask a manager to mark items 86 (Out of Stock)'
+                                        : `Could not update 86 status for ${item.name}`,
+                                      { id: `kds-86-err-${targetId}` }
+                                    );
                                   }
                                 }}
                                 title="Toggle 86 / Out of Stock on POS & Online"
@@ -688,7 +695,8 @@ export default function KDS() {
     } catch {}
   }, []);
   
-  const prevCountRef = useRef(0);
+  const seenActiveOrderIdsRef = useRef(new Set());
+  const hasSeededOrdersRef = useRef(false);
   const prevAddonKeyRef = useRef('');
 
   const stationsList = useMemo(() => {
@@ -869,6 +877,7 @@ export default function KDS() {
   }, [activeOrders, expiryTick]);
 
   const handleRecallOrder = useCallback(async (order) => {
+    if (!restaurant?.id || !order?.id) return;
     try {
       await updateKDSStationStatus(restaurant.id, order, 'All', 'preparing');
       toast.success('Recalled order to kitchen!');
@@ -877,8 +886,10 @@ export default function KDS() {
     }
   }, [restaurant?.id, updateKDSStationStatus]);
 
-  const totalActiveKitchenCount = useMemo(() => {
-    return activeOrders.filter(o => ['pending', 'accepted', 'preparing'].includes(o.status)).length;
+  const activeKitchenOrderIds = useMemo(() => {
+    return activeOrders
+      .filter(o => ['pending', 'accepted', 'preparing'].includes(o.status) && o.id)
+      .map(o => o.id);
   }, [activeOrders]);
 
   const latestAddonKey = useMemo(() => {
@@ -890,15 +901,25 @@ export default function KDS() {
   }, [activeOrders]);
 
   useEffect(() => {
-    const prev = prevCountRef.current;
-    if (totalActiveKitchenCount > prev && prev > 0) {
-      if (soundEnabled) {
-        playKitchenChime();
-        toast('New kitchen ticket received!');
+    const currentSet = new Set(activeKitchenOrderIds);
+    if (!hasSeededOrdersRef.current) {
+      seenActiveOrderIdsRef.current = currentSet;
+      hasSeededOrdersRef.current = true;
+      return;
+    }
+    let hasNewTicket = false;
+    for (const id of currentSet) {
+      if (!seenActiveOrderIdsRef.current.has(id)) {
+        hasNewTicket = true;
+        break;
       }
     }
-    prevCountRef.current = totalActiveKitchenCount;
-  }, [totalActiveKitchenCount, soundEnabled]);
+    if (hasNewTicket && soundEnabled) {
+      playKitchenChime();
+      toast('New kitchen ticket received!');
+    }
+    seenActiveOrderIdsRef.current = currentSet;
+  }, [activeKitchenOrderIds, soundEnabled]);
 
   useEffect(() => {
     const prevKey = prevAddonKeyRef.current;
@@ -936,11 +957,13 @@ export default function KDS() {
   }, [activeOrders, stationsList]);
 
   const handleStartPreparing = useCallback(async (order, station) => {
+    if (!restaurant?.id || !order?.id) return;
     await updateKDSStationStatus(restaurant.id, order, station, 'preparing');
     toast('Station preparation started...');
   }, [restaurant?.id, updateKDSStationStatus]);
 
   const handleMarkReady = useCallback(async (order, station) => {
+    if (!restaurant?.id || !order?.id) return;
     const res = await updateKDSStationStatus(restaurant.id, order, station, 'ready');
     toast.success('Station items marked as ready!');
 
@@ -955,8 +978,10 @@ export default function KDS() {
   }, [restaurant?.id, modes, updateKDSStationStatus, callSpecificToken]);
 
   const cycleItemStatus = useCallback(async (order, itemIndex, currentStatus) => {
-    // 1-tap fast bump: if pending or preparing -> mark ready. If ready or served -> revert to pending (instant undo)
-    const nextStatus = (currentStatus === 'ready' || currentStatus === 'served') ? 'pending' : 'ready';
+    if (!restaurant?.id || !order?.id) return;
+    if (currentStatus === 'served') return;
+    // 1-tap fast bump: if pending or preparing -> mark ready. If ready -> revert to pending (instant undo)
+    const nextStatus = currentStatus === 'ready' ? 'pending' : 'ready';
     const res = await updateKDSItemStatus(restaurant.id, order, itemIndex, nextStatus);
     if (nextStatus === 'ready' && res?.overallStatus === 'ready' && order.token && modes.includes('token')) {
       try {
@@ -969,6 +994,7 @@ export default function KDS() {
   }, [restaurant?.id, modes, updateKDSItemStatus, callSpecificToken]);
 
   const handleRingWaiter = useCallback(async (order, itemName = null) => {
+    if (!restaurant?.id || !order?.id) return;
     await ringWaiterForOrder(restaurant.id, order, itemName);
     toast.success(`Rang waiter for ${order.tableName ? `Table ${order.tableName}` : (order.tableId ? `Table ${order.tableId}` : 'Order')}!`);
   }, [restaurant?.id, ringWaiterForOrder]);
@@ -976,7 +1002,17 @@ export default function KDS() {
   // ── Commercial Hardware Bump Bar & Keyboard Shortcuts ──
   useEffect(() => {
     const handleKeyDown = (e) => {
-      // Ignore if typing in text inputs, dialogs, or activating a focused button/select
+      // Escape always closes open modals/menus
+      if (e.key === 'Escape') {
+        setShowBumpBarHelp(false);
+        setShowKdsMenu(false);
+        return;
+      }
+
+      // Ignore if typing in text inputs, dialogs, or activating a focused button/select, or while help/menu is open
+      if (showBumpBarHelp || showKdsMenu) {
+        return;
+      }
       if (e.target && (['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(e.target.tagName) || e.target.isContentEditable)) {
         return;
       }
@@ -1069,7 +1105,7 @@ export default function KDS() {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [kdsOrders, recentReadyOrders, activeStation, stationsList, kdsSortOrder, handleSortOrderChange, toggleFullscreen, handleMarkReady, handleRecallOrder, modes]);
+  }, [kdsOrders, recentReadyOrders, activeStation, stationsList, kdsSortOrder, handleSortOrderChange, toggleFullscreen, handleMarkReady, handleRecallOrder, modes, showBumpBarHelp, showKdsMenu]);
 
 
 
