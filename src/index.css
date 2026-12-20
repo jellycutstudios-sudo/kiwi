@@ -39499,7 +39499,7 @@ html.dark .menu-editor-clean textarea.form-input:focus {
 
   .pos-menu-panel.categories-left .pos-category-scroll {
     gap: 6px !important;
-    padding: 0 !important;
+    padding: 0 0 calc(84px + env(safe-area-inset-bottom, 0px)) !important;
   }
 
   .pos-menu-panel.categories-left .category-chip {
@@ -39530,7 +39530,7 @@ html.dark .menu-editor-clean textarea.form-input:focus {
   .menu-grid.dense:not(.toast-board),
   .pos-menu-panel.categories-left .menu-grid.dense:not(.toast-board) {
     gap: 12px !important;
-    padding: 2px 0 8px !important;
+    padding: 2px 0 calc(88px + env(safe-area-inset-bottom, 0px)) !important;
   }
 
   .menu-item-card .menu-item-img-wrap {
