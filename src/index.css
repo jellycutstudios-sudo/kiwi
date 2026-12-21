@@ -25628,6 +25628,54 @@ html.dark .btn-secondary:hover {
   color: #3b82f6;
 }
 
+.orders-topbar-dropdown-divider {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--color-separator, #e5e7eb);
+}
+
+.orders-topbar-dropdown-label {
+  padding: 4px 10px 2px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-label-tertiary, #64748b);
+}
+
+.orders-chip-count.is-on-pill {
+  background: rgba(16, 185, 129, 0.16);
+  color: #059669;
+  font-weight: 800;
+}
+
+.orders-topbar-row2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  background: var(--color-bg-elevated, #ffffff);
+  border-bottom: 1px solid var(--color-separator, #e5e7eb);
+  flex-shrink: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.orders-topbar-row2::-webkit-scrollbar {
+  display: none;
+}
+
+[data-theme="dark"] .orders-topbar-row2 {
+  background: #141a24;
+  border-bottom-color: rgba(255, 255, 255, 0.08);
+}
+
+.orders-sort-trigger {
+  gap: 5px;
+  white-space: nowrap;
+}
+
 [data-theme="dark"] .orders-topbar-row1 {
   background: #1a202c;
   border-bottom-color: rgba(255, 255, 255, 0.1);

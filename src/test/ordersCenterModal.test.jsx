@@ -77,14 +77,15 @@ describe('Orders Center & Kitchen Pass Redesign', () => {
       />
     );
 
-    // Split View renders order queue + right itemized inspector + Order Ready progression
+    // Split View renders order queue + right itemized inspector + Order Ready progression (Oldest first by default)
     expect(screen.getAllByText(/Table T4/i).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/Token #18/i).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getAllByText(/Table T4/i)[0]);
     expect(screen.getAllByText(/Buffalo Wings/i).length).toBeGreaterThan(0);
     expect(document.getElementById('orders-mark-ready-btn')).toBeInTheDocument();
 
-    // Switch to Table View via Layout dropdown and verify table columns
-    fireEvent.click(screen.getByRole('button', { name: /^Layout$/i }));
+    // Switch to Table View via More options (⋯) menu and verify table columns
+    fireEvent.click(screen.getByRole('button', { name: /^More options$/i }));
     fireEvent.click(screen.getByRole('menuitem', { name: /Table View/i }));
     expect(screen.getByText('Time')).toBeInTheDocument();
     expect(screen.getByText('Order / Table')).toBeInTheDocument();
@@ -138,7 +139,7 @@ describe('Orders Center & Kitchen Pass Redesign', () => {
       />
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /^Layout$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^More options$/i }));
     const cardsToggle = screen.getByRole('menuitem', { name: /Cards View/i });
     fireEvent.click(cardsToggle);
 
@@ -146,8 +147,8 @@ describe('Orders Center & Kitchen Pass Redesign', () => {
       expect(localStorage.getItem('kiwi_orders_view_mode')).toBe('cards');
     }
 
-    // Re-open Layout dropdown and verify active state & Table View option
-    fireEvent.click(screen.getByRole('button', { name: /^Layout$/i }));
+    // Re-open More options menu and verify active state & Table View option
+    fireEvent.click(screen.getByRole('button', { name: /^More options$/i }));
     expect(screen.getByRole('menuitem', { name: /Cards View/i }).className).toContain('is-active');
     expect(screen.getByRole('menuitem', { name: /Table View/i })).toBeInTheDocument();
   });
@@ -624,7 +625,7 @@ describe('Orders Center & Kitchen Pass Redesign', () => {
       />
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /Ready \(1\)/i }));
+    fireEvent.click(screen.getByRole('tab', { name: /Ready\s*1/i }));
     expect(screen.queryByText(/Table T8/i)).not.toBeInTheDocument();
 
     useOrderStore.setState(s => ({
