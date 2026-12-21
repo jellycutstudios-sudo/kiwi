@@ -2792,7 +2792,7 @@ export default function TableMap() {
                   const vacantTargets = tables.filter(t => {
                     if (t.id === selectedTable.id) return false;
                     const order = tableOrders[t.id];
-                    const hasActiveOrder = order && order.status !== 'billed' && order.status !== 'cancelled';
+                    const hasActiveOrder = order && !['billed', 'cancelled', 'void', 'merged'].includes(order.status);
                     return !hasActiveOrder && t.status !== 'occupied' && t.status !== 'reserved';
                   });
                   if (vacantTargets.length === 0) {
@@ -2859,7 +2859,9 @@ export default function TableMap() {
                 {tables.filter(t => {
                   if (t.id === selectedTable.id) return false;
                   const order = tableOrders[t.id];
-                  const hasActiveOrder = order && order.status !== 'billed' && order.status !== 'cancelled';
+                  const pm = String(order?.paymentMethod || '').toLowerCase().trim();
+                  const isPaid = order?.paid === true || (Boolean(pm) && pm !== 'unpaid' && !pm.includes('unpaid'));
+                  const hasActiveOrder = order && !['billed', 'cancelled', 'void', 'merged'].includes(order.status) && !isPaid;
                   return hasActiveOrder;
                 }).map(t => (
                   <button key={t.id} type="button" className="btn btn-secondary" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 14px' }}
@@ -2877,7 +2879,9 @@ export default function TableMap() {
                 {tables.filter(t => {
                   if (t.id === selectedTable.id) return false;
                   const order = tableOrders[t.id];
-                  const hasActiveOrder = order && order.status !== 'billed' && order.status !== 'cancelled';
+                  const pm = String(order?.paymentMethod || '').toLowerCase().trim();
+                  const isPaid = order?.paid === true || (Boolean(pm) && pm !== 'unpaid' && !pm.includes('unpaid'));
+                  const hasActiveOrder = order && !['billed', 'cancelled', 'void', 'merged'].includes(order.status) && !isPaid;
                   return hasActiveOrder;
                 }).length === 0 && (
                   <div style={{ textAlign: 'center', padding: 'var(--space-4)', color: 'var(--color-label-tertiary)' }}>No other occupied tables</div>

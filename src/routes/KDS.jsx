@@ -804,8 +804,10 @@ export default function KDS() {
       .filter(o => !dismissedKdsMap[o.id])
       .filter(o => {
         const orderTime = getOrderTimestampMs(o);
-        if (orderTime && (now - orderTime) > LIVE_KDS_MS) return false;
-        const activeItems = (o.items || []).filter(i => i.prepState !== 'hold' && i.status !== 'cancelled' && i.status !== 'void');
+        const lastAddonTime = getOrderTimestampMs(o.lastAddonAt);
+        const effectiveTime = Math.max(orderTime || 0, lastAddonTime || 0) || orderTime;
+        if (effectiveTime && (now - effectiveTime) > LIVE_KDS_MS) return false;
+        const activeItems = (o.items || []).filter(i => !i.skipKitchen && i.prepState !== 'hold' && i.status !== 'cancelled' && i.status !== 'void');
         if (activeStation === 'All') {
           return activeItems.length > 0;
         }
@@ -844,12 +846,14 @@ export default function KDS() {
       .filter(o => !dismissedKdsMap[o.id])
       .filter(o => {
         const orderTime = getOrderTimestampMs(o);
-        if (!orderTime) return false;
-        const age = now - orderTime;
+        const lastAddonTime = getOrderTimestampMs(o.lastAddonAt);
+        const effectiveTime = Math.max(orderTime || 0, lastAddonTime || 0) || orderTime;
+        if (!effectiveTime) return false;
+        const age = now - effectiveTime;
         return age > LIVE_KDS_MS && age <= STALE_KDS_MS;
       })
       .filter(o => {
-        const activeItems = (o.items || []).filter(i => i.prepState !== 'hold' && i.status !== 'cancelled' && i.status !== 'void');
+        const activeItems = (o.items || []).filter(i => !i.skipKitchen && i.prepState !== 'hold' && i.status !== 'cancelled' && i.status !== 'void');
         return activeStation === 'All' ? activeItems.length > 0 : activeItems.some(i => i.station === activeStation);
       })
       .slice()
@@ -943,7 +947,7 @@ export default function KDS() {
     for (const o of activeOrders) {
       if (!['pending', 'accepted', 'preparing'].includes(o.status)) continue;
       const unreadyItems = (o.items || []).filter(
-        i => i.status !== 'ready' && i.status !== 'served' && i.status !== 'cancelled' && i.status !== 'void' && i.prepState !== 'hold'
+        i => !i.skipKitchen && i.status !== 'ready' && i.status !== 'served' && i.status !== 'cancelled' && i.status !== 'void' && i.prepState !== 'hold'
       );
       if (unreadyItems.length > 0) {
         counts.All = (counts.All || 0) + 1;

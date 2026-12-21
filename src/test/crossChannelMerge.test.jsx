@@ -180,4 +180,113 @@ describe('Cross-Channel Order Merging (Dine-In + Takeaway + Delivery)', () => {
       expect(secondary.status).toBe('merged');
     });
   });
+
+  it('re-opens a ready primary order to preparing and notifies KDS when merging a pending Takeaway order', async () => {
+    useSandboxStore.setState({
+      enabled: true,
+      ordersByRestaurant: {
+        'rest-m1': [
+          {
+            id: 'sandbox_ready_t2',
+            type: 'dine-in',
+            tableId: 'tbl-2',
+            tableName: '2',
+            status: 'ready',
+            paid: false,
+            paymentMethod: 'unpaid',
+            items: [
+              { id: 'biryani', name: 'Chicken Biryani', price: 300, qty: 1, status: 'ready', isTakeaway: false }
+            ],
+            subtotal: 300,
+            total: 300
+          },
+          {
+            id: 'sandbox_pending_tk',
+            type: 'takeaway',
+            token: 22,
+            status: 'pending',
+            paid: false,
+            paymentMethod: 'unpaid',
+            items: [
+              { id: 'paneer', name: 'Paneer Tikka', price: 240, qty: 1, status: 'pending' }
+            ],
+            subtotal: 240,
+            total: 240
+          }
+        ]
+      },
+      tablesByRestaurant: {}
+    });
+
+    useOrderStore.setState({ activeOrders: useSandboxStore.getState().getOrders('rest-m1') });
+
+    const res = await useOrderStore.getState().mergeOrders('rest-m1', 'sandbox_ready_t2', 'sandbox_pending_tk');
+    expect(res.ok).toBe(true);
+
+    const updated = useSandboxStore.getState().getOrders('rest-m1');
+    const primary = updated.find(o => o.id === 'sandbox_ready_t2');
+    const secondary = updated.find(o => o.id === 'sandbox_pending_tk');
+
+    expect(secondary.status).toBe('merged');
+    expect(primary.status).toBe('preparing');
+    expect(primary.lastAddonAt).toBeTruthy();
+
+    const newItem = primary.items.find(i => i.id === 'paneer');
+    expect(newItem).toMatchObject({
+      status: 'pending',
+      isTakeaway: true,
+      isAddon: true,
+      mergedFromLabel: 'Takeaway'
+    });
+  });
+
+  it('does not collapse a pending item into an already-ready item with the same id during merge', async () => {
+    useSandboxStore.setState({
+      enabled: true,
+      ordersByRestaurant: {
+        'rest-m1': [
+          {
+            id: 'sandbox_p_table',
+            type: 'dine-in',
+            tableId: 'tbl-5',
+            tableName: '5',
+            status: 'ready',
+            paid: false,
+            paymentMethod: 'unpaid',
+            items: [
+              { id: 'biryani', name: 'Chicken Biryani', price: 300, qty: 1, status: 'ready', isTakeaway: false }
+            ],
+            subtotal: 300,
+            total: 300
+          },
+          {
+            id: 'sandbox_s_table',
+            type: 'dine-in',
+            tableId: 'tbl-6',
+            tableName: '6',
+            status: 'pending',
+            paid: false,
+            paymentMethod: 'unpaid',
+            items: [
+              { id: 'biryani', name: 'Chicken Biryani', price: 300, qty: 2, status: 'pending', isTakeaway: false }
+            ],
+            subtotal: 600,
+            total: 600
+          }
+        ]
+      },
+      tablesByRestaurant: {}
+    });
+
+    useOrderStore.setState({ activeOrders: useSandboxStore.getState().getOrders('rest-m1') });
+
+    const res = await useOrderStore.getState().mergeOrders('rest-m1', 'sandbox_p_table', 'sandbox_s_table');
+    expect(res.ok).toBe(true);
+
+    const primary = useSandboxStore.getState().getOrders('rest-m1').find(o => o.id === 'sandbox_p_table');
+    expect(primary.status).toBe('preparing');
+    expect(primary.items).toHaveLength(2);
+    expect(primary.items.find(i => i.status === 'ready')?.qty).toBe(1);
+    expect(primary.items.find(i => i.status === 'pending')).toMatchObject({ qty: 2, isAddon: true });
+  });
 });

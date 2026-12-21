@@ -1055,6 +1055,29 @@ export const useOrderStore = create((set, get) => ({
         return { ok: false, error: 'Only open unpaid orders can be merged' };
       }
 
+      const nowIso = new Date().toISOString();
+      const canonicalizeModifiers = (mods) => {
+        if (!mods) return '';
+        if (Array.isArray(mods)) {
+          return JSON.stringify(
+            mods.map(m => (m && typeof m === 'object'
+              ? Object.keys(m).sort().reduce((acc, k) => { acc[k] = m[k]; return acc; }, {})
+              : m))
+          );
+        }
+        if (typeof mods === 'object') {
+          return JSON.stringify(
+            Object.keys(mods).sort().reduce((acc, k) => { acc[k] = mods[k]; return acc; }, {})
+          );
+        }
+        return String(mods);
+      };
+      const isItemActiveKitchen = (item) =>
+        Boolean(item) &&
+        !item.skipKitchen &&
+        item.prepState !== 'hold' &&
+        !['ready', 'served', 'cancelled', 'void'].includes(item.status);
+
       const secondaryIsParcel = ['takeaway', 'pickup', 'delivery', 'online'].includes(secondaryOrder.type);
       const secondaryChannelTag = secondaryOrder.type === 'delivery'
         ? 'Delivery'
@@ -1065,23 +1088,44 @@ export const useOrderStore = create((set, get) => ({
             : (secondaryOrder.tableName ? `Table ${secondaryOrder.tableName}` : '');
 
       const mergedItems = (primaryOrder.items || []).map(i => ({ ...i }));
+      let hasPendingMergedKitchenItems = false;
 
       (secondaryOrder.items || []).forEach(secItem => {
         const effectiveTakeaway = Boolean(secItem.isTakeaway || secondaryIsParcel);
+        const secActiveKitchen = isItemActiveKitchen(secItem);
         const normalizedSecItem = {
           ...secItem,
           isTakeaway: effectiveTakeaway,
-          ...(secondaryChannelTag && !secItem.mergedFromLabel ? { mergedFromLabel: secondaryChannelTag } : {})
+          ...(secondaryChannelTag && !secItem.mergedFromLabel ? { mergedFromLabel: secondaryChannelTag } : {}),
+          ...(secActiveKitchen ? { isAddon: true, addedAt: secItem.addedAt || nowIso } : {})
         };
+        if (secActiveKitchen) hasPendingMergedKitchenItems = true;
+
+        const secModKey = canonicalizeModifiers(normalizedSecItem.selectedModifiers);
+        const secStatus = normalizedSecItem.status || 'pending';
+        const secPrepState = normalizedSecItem.prepState || '';
+        const secStation = normalizedSecItem.station || '';
+        const secSkipKitchen = Boolean(normalizedSecItem.skipKitchen);
+        const secMergedLabel = normalizedSecItem.mergedFromLabel || '';
+
         const existing = mergedItems.find(pItem =>
           pItem.id === normalizedSecItem.id &&
           (pItem.selectedVariant || '') === (normalizedSecItem.selectedVariant || '') &&
           (pItem.itemNote || '') === (normalizedSecItem.itemNote || '') &&
           Boolean(pItem.isTakeaway) === Boolean(normalizedSecItem.isTakeaway) &&
-          JSON.stringify(pItem.selectedModifiers || null) === JSON.stringify(normalizedSecItem.selectedModifiers || null)
+          (pItem.status || 'pending') === secStatus &&
+          (pItem.prepState || '') === secPrepState &&
+          (pItem.station || '') === secStation &&
+          Boolean(pItem.skipKitchen) === secSkipKitchen &&
+          (pItem.mergedFromLabel || '') === secMergedLabel &&
+          canonicalizeModifiers(pItem.selectedModifiers) === secModKey
         );
         if (existing) {
           existing.qty = (Number(existing.qty) || 1) + (Number(normalizedSecItem.qty) || 1);
+          if (secActiveKitchen) {
+            existing.isAddon = true;
+            existing.addedAt = existing.addedAt || nowIso;
+          }
         } else {
           mergedItems.push(normalizedSecItem);
         }
@@ -1134,7 +1178,9 @@ export const useOrderStore = create((set, get) => ({
         ...(Array.isArray(primaryOrder.mergedFromOrderIds) ? primaryOrder.mergedFromOrderIds : []),
         secondaryOrderId
       ]));
-      const nowIso = new Date().toISOString();
+      const shouldReopenPrimaryForKitchen =
+        hasPendingMergedKitchenItems &&
+        ['ready', 'served', 'completed'].includes(primaryOrder.status);
 
       const mergedUpdates = {
         items: mergedItems,
@@ -1157,6 +1203,8 @@ export const useOrderStore = create((set, get) => ({
         total: bill.total,
         mergedFromOrderIds: mergedFromIds,
         billPrinted: false,
+        ...(shouldReopenPrimaryForKitchen ? { status: 'preparing' } : {}),
+        ...(hasPendingMergedKitchenItems ? { lastAddonAt: nowIso } : {}),
         updatedAt: nowIso
       };
 
@@ -1170,14 +1218,12 @@ export const useOrderStore = create((set, get) => ({
         useSandboxStore.getState().updateOrder(restaurantId, primaryOrderId, mergedUpdates);
         useSandboxStore.getState().updateOrder(restaurantId, secondaryOrderId, secondaryMergePatch);
       } else if (!isOffline && !isLocalOnly && !isNetworkOffline) {
-        try {
-          const primaryOrderRef = doc(db, 'restaurants', restaurantId, 'orders', primaryOrderId);
-          const secondaryOrderRef = doc(db, 'restaurants', restaurantId, 'orders', secondaryOrderId);
-          await updateDoc(primaryOrderRef, { ...mergedUpdates, updatedAt: serverTimestamp() });
-          await updateDoc(secondaryOrderRef, { ...secondaryMergePatch, updatedAt: serverTimestamp() });
-        } catch (cloudErr) {
-          console.warn('[mergeOrders] Cloud update deferred, merged locally:', cloudErr?.message);
-        }
+        const primaryOrderRef = doc(db, 'restaurants', restaurantId, 'orders', primaryOrderId);
+        const secondaryOrderRef = doc(db, 'restaurants', restaurantId, 'orders', secondaryOrderId);
+        const batch = writeBatch(db);
+        batch.update(primaryOrderRef, { ...mergedUpdates, updatedAt: serverTimestamp() });
+        batch.update(secondaryOrderRef, { ...secondaryMergePatch, updatedAt: serverTimestamp() });
+        await batch.commit();
       }
 
       // Update in activeOrders locally & broadcast to other tabs
