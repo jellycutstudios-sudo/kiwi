@@ -1038,6 +1038,16 @@ export default function POS() {
 
   useEffect(() => {
     if (!restaurant?.id) return;
+    const SALES_COUNTS_TTL_MS = 24 * 60 * 60 * 1000;
+    try {
+      if (typeof localStorage !== 'undefined') {
+        const cachedTs = Number(localStorage.getItem(`kiwi_sales_counts_ts_${restaurant.id}`) || 0);
+        const cachedData = localStorage.getItem(`kiwi_sales_counts_${restaurant.id}`);
+        if (cachedData && cachedTs > 0 && (Date.now() - cachedTs) < SALES_COUNTS_TTL_MS) {
+          return;
+        }
+      }
+    } catch { }
     let isMounted = true;
     const q = query(
       collection(db, 'restaurants', restaurant.id, 'orders'),
@@ -1061,6 +1071,7 @@ export default function POS() {
       setHistoricalSalesMap(counts);
       try {
         localStorage.setItem(`kiwi_sales_counts_${restaurant.id}`, JSON.stringify(counts));
+        localStorage.setItem(`kiwi_sales_counts_ts_${restaurant.id}`, String(Date.now()));
       } catch { }
     }).catch(err => {
       console.warn('Could not fetch historical sales for bestsellers:', err);

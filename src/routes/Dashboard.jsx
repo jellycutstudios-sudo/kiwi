@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo, memo } from 'react';
+import { useEffect, useState, useMemo, useRef, memo } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../stores/authStore';
 import { useOrderStore } from '../stores/orderStore';
@@ -8,6 +8,9 @@ import { useOfflineQueueStore } from '../stores/offlineQueueStore';
 import { useSandboxStore } from '../stores/sandboxStore';
 import { getOrderTimestampMs, getBusinessDayStartMs, getBusinessDayRange, formatCutoffHourLabel, isAfterTransactionReset } from '../utils/timezoneUtils';
 import { formatCurrency } from '../utils/formatCurrency';
+
+const DASHBOARD_ANALYTICS_TTL_MS = 30 * 60 * 1000;
+const dashboardAnalyticsCache = new Map();
 import { printReceipt } from '../utils/print';
 import { isOnlineAggregatorMethod } from '../stores/shiftStore';
 import { collection, query, where, orderBy, onSnapshot, getDoc, getDocs, limit, writeBatch, serverTimestamp, doc } from 'firebase/firestore';
@@ -268,6 +271,14 @@ export default function Dashboard() {
   const [loading, setLoading] = useState(true);
   const [analyticsOrders, setAnalyticsOrders] = useState([]);
   const [tablesCount, setTablesCount] = useState(0);
+  const tablesCountRef = useRef(0);
+  useEffect(() => {
+    tablesCountRef.current = tablesCount;
+    setTodayStats(prev => {
+      const nextTurnover = tablesCount > 0 ? Number(((prev.settledOrders || 0) / tablesCount).toFixed(1)) : 0;
+      return prev.tableTurnover === nextTurnover ? prev : { ...prev, tableTurnover: nextTurnover };
+    });
+  }, [tablesCount]);
   const currency = restaurant?.currency ?? 'INR';
   // ── Owner Intelligence State ──
   const [cancellations, setCancellations] = useState(0);
@@ -345,6 +356,12 @@ export default function Dashboard() {
       setAnalyticsOrders(sbDocs);
       return;
     }
+    const cacheKey = `${restaurant.id}:${restaurant?.transactionResetAt || ''}`;
+    const cached = dashboardAnalyticsCache.get(cacheKey);
+    if (cached && (Date.now() - cached.fetchedAt) < DASHBOARD_ANALYTICS_TTL_MS) {
+      setAnalyticsOrders(cached.docs);
+      return;
+    }
     const start = new Date();
     start.setDate(start.getDate() - 14);
 
@@ -357,11 +374,12 @@ export default function Dashboard() {
     getDocs(q).then(snap => {
       const docs = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(d => isAfterTransactionReset(d, restaurant));
       const salesDocs = docs.filter(d => (d.status === 'billed' || d.status === 'completed' || (d.paymentMethod && d.paymentMethod !== 'unpaid')) && d.status !== 'cancelled' && d.status !== 'void' && d.status !== 'refunded');
+      dashboardAnalyticsCache.set(cacheKey, { fetchedAt: Date.now(), docs: salesDocs });
       setAnalyticsOrders(salesDocs);
     }).catch(err => {
       console.error("Dashboard analytics query failed:", err);
     });
-  }, [restaurant?.id, sandboxEnabled, sandboxOrdersByRest]);
+  }, [restaurant?.id, restaurant?.transactionResetAt, sandboxEnabled, sandboxOrdersByRest]);
 
   // Derive yesterday's shift sales (full & pace-adjusted) and same-day-last-week from analyticsOrders
   const yesterdayStats = useMemo(() => {
@@ -769,7 +787,7 @@ export default function Dashboard() {
         paymentSplit,
         paymentAmountSplit,
         topItem,
-        tableTurnover: tablesCount > 0 ? Number((billedOrders / tablesCount).toFixed(1)) : 0
+        tableTurnover: tablesCountRef.current > 0 ? Number((billedOrders / tablesCountRef.current).toFixed(1)) : 0
       });
     };
 
@@ -790,7 +808,7 @@ export default function Dashboard() {
     });
 
     return unsub;
-  }, [restaurant?.id, currentDateStr, tablesCount, businessDayCutoffHour, sandboxEnabled, sandboxOrdersByRest]);
+  }, [restaurant?.id, currentDateStr, businessDayCutoffHour, sandboxEnabled, sandboxOrdersByRest]);
 
   const effectiveOpenSales = liveOpenSales;
   const effectiveOpenOrders = liveOpenOrders;

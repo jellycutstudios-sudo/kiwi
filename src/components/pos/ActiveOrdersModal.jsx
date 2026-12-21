@@ -23,6 +23,9 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 
+const HISTORY_CACHE_TTL_MS = 90 * 1000;
+const activeOrdersHistoryCache = new Map();
+
 export const isOrderUnpaid = (order) => {
   if (!order) return false;
   if (order.paid === true) return false;
@@ -426,6 +429,16 @@ export default function ActiveOrdersModal({
       return;
     }
 
+    const cacheKey = `${restaurant.id}:${historyRange}:${restaurant?.transactionResetAt || ''}`;
+    const cached = activeOrdersHistoryCache.get(cacheKey);
+    if (cached) {
+      setHistoryOrders(cached.docs);
+      if ((Date.now() - cached.fetchedAt) < HISTORY_CACHE_TTL_MS) {
+        setHistoryLoading(false);
+        return;
+      }
+    }
+
     const fetchLimit = historyRange === 'today' ? 250 : (historyRange === 'yesterday' ? 400 : 800);
     const q = query(
       collection(db, 'restaurants', restaurant.id, 'orders'),
@@ -433,16 +446,17 @@ export default function ActiveOrdersModal({
       limit(fetchLimit)
     );
 
-    setHistoryLoading(true);
+    if (!cached) setHistoryLoading(true);
     getDocs(q).then(snap => {
       const docs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      activeOrdersHistoryCache.set(cacheKey, { fetchedAt: Date.now(), docs });
       setHistoryOrders(docs);
     }).catch(err => {
       console.warn('[ActiveOrdersModal] Failed to fetch history orders:', err);
     }).finally(() => {
       setHistoryLoading(false);
     });
-  }, [isOpen, restaurant?.id, historyRange, sandboxEnabled, sandboxOrdersByRest]);
+  }, [isOpen, restaurant?.id, restaurant?.transactionResetAt, historyRange, sandboxEnabled, sandboxOrdersByRest]);
 
   // Combine Firestore history + offline-queued orders with durable local settlement overrides
   const allCombinedHistoryOrders = useMemo(() => {

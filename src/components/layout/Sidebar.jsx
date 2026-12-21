@@ -89,8 +89,11 @@ export default function Sidebar({ collapsed, setCollapsed, mobileOpen, setMobile
   }, [outletMenuOpen]);
 
   // Query sibling branches for franchise owner or super admin
+  const restId = restaurant?.id;
+  const restBrandId = restaurant?.brandId;
   useEffect(() => {
-    if (role !== 'super_admin' && !restaurant?.id) {
+    const currentRest = useAuthStore.getState().restaurant;
+    if (role !== 'super_admin' && !restId) {
       setAvailableOutlets([]);
       return;
     }
@@ -99,34 +102,36 @@ export default function Sidebar({ collapsed, setCollapsed, mobileOpen, setMobile
     if (role === 'super_admin') {
       q = collection(db, 'restaurants');
     } else if (role === 'admin' && !staffDoc?.isPinLogin) {
-      if (restaurant?.brandId) {
-        q = query(collection(db, 'restaurants'), where('brandId', '==', restaurant.brandId));
+      if (restBrandId) {
+        q = query(collection(db, 'restaurants'), where('brandId', '==', restBrandId));
       } else if (user?.uid) {
         q = query(collection(db, 'restaurants'), where('ownerUid', '==', user.uid));
       }
     }
 
     if (!q) {
-      setAvailableOutlets(restaurant ? [restaurant] : []);
+      setAvailableOutlets(currentRest ? [currentRest] : []);
       return;
     }
 
     const unsub = onSnapshot(q, (snap) => {
+      const latestRest = useAuthStore.getState().restaurant;
       const list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
       const filtered = role === 'super_admin'
         ? list
         : list.filter(r => {
-          const isMatch = (restaurant?.brandId && r.brandId === restaurant.brandId) || (user?.uid && r.ownerUid === user.uid);
-          return isMatch && (r.id === restaurant?.id || r.status === 'approved');
+          const isMatch = (restBrandId && r.brandId === restBrandId) || (user?.uid && r.ownerUid === user.uid);
+          return isMatch && (r.id === restId || r.status === 'approved');
         });
-      setAvailableOutlets(filtered.length > 0 ? filtered : (restaurant ? [restaurant] : []));
+      setAvailableOutlets(filtered.length > 0 ? filtered : (latestRest ? [latestRest] : []));
     }, (err) => {
       console.warn('Sidebar availableOutlets listener:', err);
-      setAvailableOutlets(restaurant ? [restaurant] : []);
+      const latestRest = useAuthStore.getState().restaurant;
+      setAvailableOutlets(latestRest ? [latestRest] : []);
     });
 
     return unsub;
-  }, [restaurant, user?.uid, role, staffDoc?.isPinLogin]);
+  }, [restId, restBrandId, user?.uid, role, staffDoc?.isPinLogin]);
 
   // Back-Office vs Live Terminals scope: Back-Office is always default for Admins/Managers
   const isBackOfficeRoute = location.pathname.startsWith('/admin') || location.pathname === '/dashboard' || location.pathname === '/reports';

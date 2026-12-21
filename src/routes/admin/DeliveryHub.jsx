@@ -260,32 +260,26 @@ export default function DeliveryHub() {
     end: '16:00'
   });
 
-  // 1. Fetch restaurant settings & integrations status
+  // 1. Sync restaurant settings & integrations status from global AppShell listener (avoids duplicate onSnapshot)
   useEffect(() => {
     if (!restaurant?.id) return;
-    const unsub = onSnapshot(doc(db, 'restaurants', restaurant.id), docSnap => {
-      if (docSnap.exists()) {
-        const data = docSnap.data();
-        setIntegrations(data.deliveryIntegrations || {});
-        
-        // Initialize admin configuration values
-        setAutoAccept(data.deliverySettings?.autoAccept ?? false);
-        setPrepTimeBuffer(data.deliverySettings?.prepTimeBuffer ?? 0);
-        setCommissions({
-          talabat: data.deliverySettings?.commissions?.talabat ?? 22,
-          snoonu: data.deliverySettings?.commissions?.snoonu ?? 20,
-          rafeeq: data.deliverySettings?.commissions?.rafeeq ?? 20,
-          jahez: data.deliverySettings?.commissions?.jahez ?? 20,
-          deliveroo: data.deliverySettings?.commissions?.deliveroo ?? 20,
-          ubereats: data.deliverySettings?.commissions?.ubereats ?? 20,
-          zomato: data.deliverySettings?.commissions?.zomato ?? 18,
-          swiggy: data.deliverySettings?.commissions?.swiggy ?? 18
-        });
-        setBusyHours(data.deliverySettings?.busyHours ?? []);
-      }
+    setIntegrations(restaurant.deliveryIntegrations || {});
+
+    // Initialize admin configuration values
+    setAutoAccept(restaurant.deliverySettings?.autoAccept ?? false);
+    setPrepTimeBuffer(restaurant.deliverySettings?.prepTimeBuffer ?? 0);
+    setCommissions({
+      talabat: restaurant.deliverySettings?.commissions?.talabat ?? 22,
+      snoonu: restaurant.deliverySettings?.commissions?.snoonu ?? 20,
+      rafeeq: restaurant.deliverySettings?.commissions?.rafeeq ?? 20,
+      jahez: restaurant.deliverySettings?.commissions?.jahez ?? 20,
+      deliveroo: restaurant.deliverySettings?.commissions?.deliveroo ?? 20,
+      ubereats: restaurant.deliverySettings?.commissions?.ubereats ?? 20,
+      zomato: restaurant.deliverySettings?.commissions?.zomato ?? 18,
+      swiggy: restaurant.deliverySettings?.commissions?.swiggy ?? 18
     });
-    return unsub;
-  }, [restaurant?.id]);
+    setBusyHours(restaurant.deliverySettings?.busyHours ?? []);
+  }, [restaurant]);
 
   // 2. Fetch delivery orders for analytics (bounded to most recent 250)
   useEffect(() => {

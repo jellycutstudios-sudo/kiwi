@@ -96,35 +96,40 @@ export default function Restaurants() {
     return unsub;
   }, [isSuperAdmin]);
 
+  const currentRestId = currentRestaurant?.id;
+  const currentRestBrandId = currentRestaurant?.brandId;
+  const currentRestOwnerUid = currentRestaurant?.ownerUid;
   useEffect(() => {
     let q;
     if (isSuperAdmin) {
       // Super admin can see all restaurants across the SaaS platform
       q = collection(db, 'restaurants');
-    } else if (currentRestaurant?.brandId) {
+    } else if (currentRestBrandId) {
       // Franchise owner: only see branches belonging to their brand
-      q = query(collection(db, 'restaurants'), where('brandId', '==', currentRestaurant.brandId));
-    } else if (currentRestaurant?.ownerUid) {
+      q = query(collection(db, 'restaurants'), where('brandId', '==', currentRestBrandId));
+    } else if (currentRestOwnerUid) {
       // Restaurant owner: only see branches registered under their owner UID
-      q = query(collection(db, 'restaurants'), where('ownerUid', '==', currentRestaurant.ownerUid));
-    } else if (currentRestaurant?.id) {
+      q = query(collection(db, 'restaurants'), where('ownerUid', '==', currentRestOwnerUid));
+    } else if (currentRestId) {
       // Fallback: only view the currently active restaurant
-      q = query(collection(db, 'restaurants'), where('__name__', '==', currentRestaurant.id));
+      q = query(collection(db, 'restaurants'), where('__name__', '==', currentRestId));
     } else {
       setRestaurants([]);
       return;
     }
 
     return onSnapshot(q, snap => {
+      const latestRest = useAuthStore.getState().restaurant;
       const list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-      setRestaurants(list.length > 0 ? list : (currentRestaurant ? [currentRestaurant] : []));
+      setRestaurants(list.length > 0 ? list : (latestRest ? [latestRest] : []));
     }, err => {
       console.warn("Restaurants snapshot listener:", err);
-      if (currentRestaurant) {
-        setRestaurants([currentRestaurant]);
+      const latestRest = useAuthStore.getState().restaurant;
+      if (latestRest) {
+        setRestaurants([latestRest]);
       }
     });
-  }, [isSuperAdmin, currentRestaurant]);
+  }, [isSuperAdmin, currentRestId, currentRestBrandId, currentRestOwnerUid]);
 
   const fetchConsolidatedData = useCallback(async () => {
     const request = ++analyticsRequest.current;
