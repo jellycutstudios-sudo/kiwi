@@ -123,27 +123,38 @@ function _runBrowserPrintJob(html, width = 360, height = 640) {
     ? window.open('', '_blank', `width=${width},height=${height}`)
     : null;
   if (win) {
-    win.document.write(html);
-    win.document.close();
-    win.focus();
+    let settled = false;
+    const done = () => {
+      if (settled) return;
+      settled = true;
+      try { win.close(); } catch {}
+      _finishBrowserPrintJob();
+    };
+    try {
+      win.document.write(html);
+      win.document.close();
+      win.focus();
+    } catch {
+      done();
+      return false;
+    }
     const hasLifecycleEvents = typeof win.addEventListener === 'function';
     if (hasLifecycleEvents) {
-      let settled = false;
-      const done = () => {
-        if (settled) return;
-        settled = true;
-        try { win.close(); } catch {}
-        _finishBrowserPrintJob();
-      };
       try {
         win.addEventListener('afterprint', done, { once: true });
       } catch {}
       setTimeout(() => {
-        _waitForDocumentImages(win.document, 600).then(() => {
-          try { win.print(); } catch {}
-          // Fallback release if browser does not fire afterprint (e.g. headless/popup)
-          setTimeout(done, 800);
-        });
+        try {
+          _waitForDocumentImages(win.document, 600)
+            .then(() => {
+              try { win.print(); } catch {}
+              // Fallback release if browser does not fire afterprint (e.g. headless/popup)
+              setTimeout(done, 800);
+            })
+            .catch(done);
+        } catch {
+          done();
+        }
       }, 400);
     } else {
       // Test/mock window without DOM event lifecycle: release queue synchronously
@@ -237,7 +248,18 @@ function wrapEscPosWords(text, maxLen, indent = '') {
   const lines = [];
   let current = indent;
   const limit = Math.max(8, maxLen);
+  const contentLimit = Math.max(4, limit - indent.length);
   for (const w of words) {
+    if (w.length > contentLimit) {
+      if (current.length > indent.length) {
+        lines.push(current);
+        current = indent;
+      }
+      for (let i = 0; i < w.length; i += contentLimit) {
+        lines.push(indent + w.slice(i, i + contentLimit));
+      }
+      continue;
+    }
     if (current === indent) {
       current += w;
     } else if (current.length + 1 + w.length <= limit) {
@@ -792,22 +814,23 @@ function compileEscPosKitchenTicket({ restaurant, order, items, staffName, print
     }
     if (i.allergies && i.allergies.length > 0) {
       writeBytes(BOLD_ON);
-      const allergyLabel = `  ! ALLERGY: ${i.allergies.map(a => a.replace(/_/g, ' ').toUpperCase()).join(', ')}`;
+      const allergyLabel = `  ! ALLERGY: ${i.allergies.map(a => String(a ?? '').replace(/_/g, ' ').toUpperCase()).filter(Boolean).join(', ')}`;
       wrapEscPosWords(allergyLabel, lineWidth, '  ').forEach(writeTextLine);
       writeBytes(BOLD_OFF);
     }
     if (i.itemNote || i.notes) {
       wrapEscPosWords(`  Note: ${i.itemNote || i.notes}`, lineWidth, '  ').forEach(writeTextLine);
     }
-    // Variant axis modifiers — print on bold dedicated lines
-    const variantMods = (i.selectedModifiers ?? []).filter(m => m.isVariantAxis);
-    const regularMods = (i.selectedModifiers ?? []).filter(m => !m.isVariantAxis);
+    // Variant axis modifiers — print on bold dedicated wrapped lines
+    const rawMods = (i.selectedModifiers?.length ? i.selectedModifiers : (i.modifiers || [])).filter(Boolean);
+    const variantMods = rawMods.filter(m => m.isVariantAxis);
+    const regularMods = rawMods.filter(m => !m.isVariantAxis);
     if (variantMods.length > 0) {
       writeBytes(BOLD_ON);
       variantMods.forEach(m => {
         const grp = m.modifierGroupName ? `${String(m.modifierGroupName).toUpperCase()}: ` : '';
         const label = `  *** ${grp}${String(m.name || '').toUpperCase()}`;
-        writeTextLine(toEscPosSafeText(label).slice(0, lineWidth));
+        wrapEscPosWords(label, lineWidth, '  ').forEach(writeTextLine);
       });
       writeBytes(BOLD_OFF);
     }
@@ -1644,14 +1667,18 @@ export function printReceiptSingle({ restaurant, order, items, taxInfo, staffNam
 function getKotItemKey(item) {
   if (item?.cartKey) return item.cartKey;
   const id = item?.menuItemId || item?.id || item?.name || '';
-  const mods = (item?.modifiers || item?.selectedModifiers || [])
+  const rawMods = (item?.modifiers?.length ? item.modifiers : (item?.selectedModifiers || [])).filter(Boolean);
+  const mods = rawMods
     .map(m => (m?.modifierGroupName ? `${m.modifierGroupName}:${m?.name || m?.id || ''}` : (m?.name || m?.id || '')))
     .filter(Boolean)
     .sort()
     .join('|');
+  const variant = String(item?.selectedVariant || item?.variantName || '').trim();
+  const seat = item?.seatNumber ? String(item.seatNumber) : '';
+  const allergies = Array.isArray(item?.allergies) ? item.allergies.map(a => String(a ?? '').trim()).filter(Boolean).sort().join(',') : '';
   const note = (item?.itemNote || item?.notes || item?.note || '').trim();
   const pack = item?.isTakeaway ? 'pack' : 'dine';
-  return `${id}::${mods}::${note}::${pack}`;
+  return `${id}::${variant}::${mods}::${seat}::${allergies}::${note}::${pack}`;
 }
 
 /**
@@ -1705,18 +1732,28 @@ export function filterItemsForKitchenPrinter(items, printer) {
   const normalizedStations = new Set(printerStations.map(s => String(s).trim().toLowerCase()));
   return items.filter(item => {
     const matchesCat = printerCats.length === 0 || (() => {
-      const itemCatId = getCategoryForMenuItem(item.menuItemId || item.id);
+      const itemCatId = item?.categoryId || getCategoryForMenuItem(item?.menuItemId || item?.id);
       return Boolean(itemCatId && printerCats.includes(itemCatId));
     })();
     const matchesStation = normalizedStations.size === 0 ||
-      normalizedStations.has(String(item.station || 'Kitchen').trim().toLowerCase());
+      normalizedStations.has(String(item?.station || 'Kitchen').trim().toLowerCase());
     return matchesCat && matchesStation;
   });
 }
 
+export function isPrintableKitchenItem(item) {
+  return Boolean(
+    item &&
+    !item.skipKitchen &&
+    item.prepState !== 'hold' &&
+    item.status !== 'cancelled' &&
+    item.status !== 'void'
+  );
+}
+
 export function printKitchenTickets({ restaurant, order, items, staffName, ticketTitle: overrideTitle }) {
   if (restaurant?.businessType === 'bill_only' || restaurant?.businessType === 'retail' || restaurant?.businessType === 'service') return;
-  const printableItems = (items ?? []).filter(i => !i.skipKitchen);
+  const printableItems = (items ?? []).filter(isPrintableKitchenItem);
   if (printableItems.length === 0) return;
   items = printableItems;
   const kitchenConfig = restaurant?.kitchenConfig;
@@ -1798,9 +1835,9 @@ export function printSingleKitchenTicket({ restaurant, order, items, staffName, 
   const kitchenPrinters = printers.filter(p => p.type === 'kitchen');
   const targetPrinter = (printerId ? kitchenPrinters.find(p => p.id === printerId) : null) || kitchenPrinters[0];
 
-  const orderItems = items || order?.items || [];
+  const orderItems = (items || order?.items || []).filter(isPrintableKitchenItem);
   if (orderItems.length === 0) {
-    toast.error('No items to print on kitchen ticket');
+    toast.error('No printable kitchen items on this ticket');
     return;
   }
 
@@ -1949,8 +1986,9 @@ export function printKitchenVoidTicket({ restaurant, order, items, reason, staff
   if (voidItems.length === 0) return;
 
   if (kitchenPrinters.length === 0) {
-    if (kitchenMode === 'printer_only') {
+    if (kitchenMode === 'printer_only' || kitchenMode === 'both') {
       printKitchenBrowser({
+        restaurant,
         order,
         items: voidItems.map(i => ({ ...i, name: `[CANCEL] ${i.name}` })),
         printerName: 'Kitchen (3" Thermal)',
@@ -2564,10 +2602,11 @@ function printKitchenBrowser({ restaurant, order, items, printerName, paperSize 
     const seatTag = (i.seatNumber && Number(i.seatNumber) > 0) ? ` <span style="font-size:11px;background:#000;color:#fff;padding:1px 5px;border-radius:3px;font-weight:900;">[SEAT ${escapeHtml(i.seatNumber)}]</span>` : '';
     const courseTag = i.course ? ` <span style="font-size:11px;color:#555;font-weight:bold;">(${escapeHtml(i.course)})</span>` : '';
     const holdTag = i.prepState === 'hold' ? `<tr><td colspan="2" style="font-size:12px;color:#b91c1c;font-weight:900;padding-left:2mm;padding-bottom:2px;">⚠️ [HOLD - DO NOT PREP]</td></tr>` : '';
-    const allergyTag = (i.allergies && i.allergies.length > 0) ? `<tr><td colspan="2" style="font-size:12px;color:#dc2626;font-weight:900;padding-left:2mm;padding-bottom:2px;">⚠️ ALLERGY: ${i.allergies.map(a => escapeHtml(a.replace(/_/g, ' ').toUpperCase())).join(', ')}</td></tr>` : '';
-    const noteTag = (i.itemNote || i.notes) ? `<tr><td colspan="2" style="font-size:11px;color:#333;font-style:italic;padding-left:2mm;padding-bottom:2px;">📝 Note: ${escapeHtml(i.itemNote || i.notes)}</td></tr>` : '';
-    const modRow = (i.selectedModifiers && i.selectedModifiers.length > 0)
-      ? `<tr><td colspan="2" style="font-size:11px; color:#222; font-weight:bold; padding-left:2mm; padding-bottom: 4px;">${i.selectedModifiers.map(m => escapeHtml(m.modifierGroupName ? `${m.modifierGroupName}: ${m.name}` : `+ ${m.name}`)).join(', ')}</td></tr>`
+    const allergyTag = (i.allergies && i.allergies.length > 0) ? `<tr><td colspan="2" style="font-size:12px;color:#dc2626;font-weight:900;padding-left:2mm;padding-bottom:2px;">⚠️ ALLERGY: ${i.allergies.map(a => escapeHtml(String(a ?? '').replace(/_/g, ' ').toUpperCase())).filter(Boolean).join(', ')}</td></tr>` : '';
+    const noteTag = (i.itemNote || i.notes || i.note) ? `<tr><td colspan="2" style="font-size:11px;color:#333;font-style:italic;padding-left:2mm;padding-bottom:2px;">📝 Note: ${escapeHtml(i.itemNote || i.notes || i.note)}</td></tr>` : '';
+    const itemMods = (i.selectedModifiers?.length ? i.selectedModifiers : (i.modifiers || [])).filter(Boolean);
+    const modRow = itemMods.length > 0
+      ? `<tr><td colspan="2" style="font-size:11px; color:#222; font-weight:bold; padding-left:2mm; padding-bottom: 4px;">${itemMods.map(m => escapeHtml(m.modifierGroupName ? `${m.modifierGroupName}: ${m.name}` : `+ ${m.name}`)).join(', ')}</td></tr>`
       : '';
 
     return `<tr>
@@ -2612,24 +2651,24 @@ function printKitchenBrowser({ restaurant, order, items, printerName, paperSize 
 </style>
 </head>
 <body>
-${(order.isSandbox || useSandboxStore.getState().enabled) ? `<div class="center bold" style="font-size:12px;margin-bottom:4px;border:1px solid #000;padding:2px;">*** SANDBOX KOT ***</div>` : ''}
+${(order?.isSandbox || useSandboxStore.getState().enabled) ? `<div class="center bold" style="font-size:12px;margin-bottom:4px;border:1px solid #000;padding:2px;">*** SANDBOX KOT ***</div>` : ''}
 <div class="center bold large">${escapeHtml(title)}</div>
 <div class="center bold" style="font-size: ${is58mm ? '12px' : '14px'};">Station: ${escapeHtml(printerName)}</div>
 <div class="divider"></div>
 <div style="font-size: ${is58mm ? '13px' : '15px'}; font-weight: 900;">${escapeHtml(orderTypeLabel)}</div>
 <div>Time: ${new Date().toLocaleTimeString()}</div>
-${order.customerName ? `<div>Customer: ${escapeHtml(order.customerName)}</div>` : ''}
-${order.customerPhone ? `<div>Phone: ${escapeHtml(order.customerPhone)}</div>` : ''}
-${(order.customerGstin || order.customer?.gstin) ? `<div>Buyer GSTIN: ${escapeHtml(order.customerGstin || order.customer?.gstin)}</div>` : ''}
-${(order.deliveryAddress || order.customer?.address) ? `<div>Address: ${escapeHtml(order.deliveryAddress || order.customer?.address)}</div>` : ''}
-${order.assignedRiderName ? `<div>Rider: ${escapeHtml(order.assignedRiderName)}</div>` : ''}
+${order?.customerName ? `<div>Customer: ${escapeHtml(order.customerName)}</div>` : ''}
+${order?.customerPhone ? `<div>Phone: ${escapeHtml(order.customerPhone)}</div>` : ''}
+${(order?.customerGstin || order?.customer?.gstin) ? `<div>Buyer GSTIN: ${escapeHtml(order.customerGstin || order.customer?.gstin)}</div>` : ''}
+${(order?.deliveryAddress || order?.customer?.address) ? `<div>Address: ${escapeHtml(order.deliveryAddress || order.customer?.address)}</div>` : ''}
+${order?.assignedRiderName ? `<div>Rider: ${escapeHtml(order.assignedRiderName)}</div>` : ''}
 <div class="divider"></div>
 <table>
   <tbody>${itemRows}</tbody>
 </table>
 <div class="divider"></div>
-${order.note ? `<div style="font-size:${is58mm ? '12px' : '14px'}; font-weight:bold; background:#eee; padding:2px 4px; margin: 2px 0;">⚠️ Note: ${escapeHtml(order.note)}</div><div class="divider"></div>` : ''}
-<div class="center" style="font-size: 10px; color: #444;">Order #${escapeHtml(order.id?.slice(-6) ?? '')}</div>
+${order?.note ? `<div style="font-size:${is58mm ? '12px' : '14px'}; font-weight:bold; background:#eee; padding:2px 4px; margin: 2px 0;">⚠️ Note: ${escapeHtml(order.note)}</div><div class="divider"></div>` : ''}
+<div class="center" style="font-size: 10px; color: #444;">Order #${escapeHtml(order?.id?.slice(-6) ?? '')}</div>
 </body>
 </html>
 `;

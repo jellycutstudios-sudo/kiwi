@@ -48,6 +48,20 @@ export default function Payroll() {
     overtimeRate: '1.5'
   });
 
+  const [credentialsByStaffId, setCredentialsByStaffId] = useState({});
+
+  // Subscribe to admin-only staff credentials for compensation rates (kept off staff-readable /staff docs)
+  useEffect(() => {
+    if (!restaurant?.id || !db) return;
+    return onSnapshot(collection(db, 'restaurants', restaurant.id, 'staff_credentials'), snap => {
+      const map = {};
+      snap.docs.forEach(d => {
+        map[d.id] = d.data() || {};
+      });
+      setCredentialsByStaffId(map);
+    }, () => {});
+  }, [restaurant?.id]);
+
   // 2. Fetch Payroll Entries for selected month
   useEffect(() => {
     if (!restaurant?.id || !selectedMonth) return;
@@ -71,11 +85,12 @@ export default function Payroll() {
   const payrollRecords = useMemo(() => {
     return staffList.map(staff => {
       const entry = payrollEntries[staff.id] || {};
+      const cred = credentialsByStaffId[staff.id] || {};
       
-      // Fall back to staff base settings if no monthly entry exists
-      const salaryType = entry.salaryType || staff.salaryType || 'monthly';
-      const salaryRate = entry.salaryRate !== undefined ? entry.salaryRate : (staff.salaryRate || 0);
-      const overtimeRate = entry.overtimeRate !== undefined ? entry.overtimeRate : (staff.overtimeRate || 1.5);
+      // Fall back to admin-only staff_credentials (then legacy staff fields) if no monthly entry exists
+      const salaryType = entry.salaryType || cred.salaryType || staff.salaryType || 'monthly';
+      const salaryRate = entry.salaryRate !== undefined ? entry.salaryRate : (cred.salaryRate !== undefined ? cred.salaryRate : (staff.salaryRate || 0));
+      const overtimeRate = entry.overtimeRate !== undefined ? entry.overtimeRate : (cred.overtimeRate !== undefined ? cred.overtimeRate : (staff.overtimeRate || 1.5));
       
       const hoursWorked = entry.hoursWorked || 0;
       const overtimeHours = entry.overtimeHours || 0;
@@ -107,7 +122,7 @@ export default function Payroll() {
         hasSavedEntry: !!payrollEntries[staff.id]
       };
     }).filter(record => record.active || record.hasSavedEntry); // Show active staff, or inactive staff who have a payroll entry for this month
-  }, [staffList, payrollEntries]);
+  }, [staffList, payrollEntries, credentialsByStaffId]);
 
   // Filter records by search query
   const filteredRecords = useMemo(() => {
@@ -199,12 +214,14 @@ export default function Payroll() {
         updatedAt: new Date()
       });
 
-      // 2. Also sync base salary rates back to the staff document if they changed
-      const staffRef = doc(db, 'restaurants', restaurant.id, 'staff', editingStaff.staffId);
-      await setDoc(staffRef, {
+      // 2. Sync base salary rates to admin-only staff_credentials (not staff-readable /staff doc)
+      const credRef = doc(db, 'restaurants', restaurant.id, 'staff_credentials', editingStaff.staffId);
+      await setDoc(credRef, {
+        staffId: editingStaff.staffId,
         salaryType: type,
         salaryRate: rate,
-        overtimeRate: type === 'hourly' ? otRate : null
+        overtimeRate: type === 'hourly' ? otRate : null,
+        updatedAt: new Date()
       }, { merge: true });
     } catch (e) {
       console.warn('Payroll cloud save deferred:', e);

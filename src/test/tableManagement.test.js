@@ -78,8 +78,8 @@ describe('Table Management & Lifecycle Logic', () => {
     const active = useOrderStore.getState().activeOrders;
     expect(active.find(o => o.id === 'ord_table_99')).toBeUndefined();
 
-    // freeTable must have been called for t_99
-    expect(freeTableSpy).toHaveBeenCalledWith('rest_demo_123', 't_99');
+    // freeTable must have been called for t_99 with the orderId ownership guard
+    expect(freeTableSpy).toHaveBeenCalledWith('rest_demo_123', 't_99', 'ord_table_99');
 
     freeTableSpy.mockRestore();
   });

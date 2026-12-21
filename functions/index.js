@@ -106,6 +106,57 @@ async function verifyAuthToken(req, res) {
   }
 }
 
+async function assertRestaurantAuth(request, restaurantId, allowedRoles = null) {
+  if (!request.auth) {
+    throw new HttpsError('unauthenticated', 'Authentication required.');
+  }
+  const uid = request.auth.uid;
+  const token = request.auth.token || {};
+  if (token.role === 'super_admin') return;
+
+  const db = admin.firestore();
+  let role = token.role || null;
+  let memberRestId = token.restaurantId || null;
+
+  // Prefer authoritative /users/{uid} record over potentially stale custom claims
+  const userDoc = await db.collection('users').doc(uid).get();
+  if (userDoc.exists) {
+    const userData = userDoc.data() || {};
+    if (userData.role === 'super_admin') return;
+    if (userData.active === false || userData.status === 'suspended') {
+      throw new HttpsError('permission-denied', 'Account is inactive or suspended.');
+    }
+    if (userData.role) role = userData.role;
+    if (userData.restaurantId) memberRestId = userData.restaurantId;
+  }
+
+  // For custom-token PIN staff, verify staff/{staffId} still exists and is active
+  if (token.staffId) {
+    const staffSnap = await db.collection('restaurants').doc(restaurantId).collection('staff').doc(String(token.staffId)).get();
+    if (!staffSnap.exists || staffSnap.data()?.active === false) {
+      throw new HttpsError('permission-denied', 'Staff account is inactive.');
+    }
+    if (staffSnap.data()?.role) role = staffSnap.data().role;
+  }
+
+  if (memberRestId !== restaurantId) {
+    const restSnap = await db.collection('restaurants').doc(restaurantId).get();
+    if (!restSnap.exists || restSnap.data()?.ownerUid !== uid) {
+      throw new HttpsError('permission-denied', 'Not authorized for this restaurant.');
+    }
+    role = 'owner';
+  }
+
+  if (Array.isArray(allowedRoles) && allowedRoles.length > 0) {
+    const normalizedAllowed = allowedRoles.includes('admin') && !allowedRoles.includes('owner')
+      ? [...allowedRoles, 'owner']
+      : allowedRoles;
+    if (!normalizedAllowed.includes(role)) {
+      throw new HttpsError('permission-denied', 'Insufficient role permissions.');
+    }
+  }
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // FCM: Notify staff when a new online order arrives
 // ─────────────────────────────────────────────────────────────────────────────
@@ -486,7 +537,8 @@ const PIN_MAX_ATTEMPTS = 5;
 const PIN_LOCKOUT_MS = 15 * 60 * 1000; // 15 minutes lockout window
 
 exports.validatePin = onCall(async (request) => {
-  const { restaurantId, pin } = request.data || {};
+  const { restaurantId, pin, purpose = 'login' } = request.data || {};
+  const cleanPurpose = purpose === 'manager_override' ? 'manager_override' : 'login';
   
   if (!restaurantId || !pin) {
     throw new HttpsError('invalid-argument', 'Missing restaurantId or pin');
@@ -495,8 +547,22 @@ exports.validatePin = onCall(async (request) => {
   const rawReq = request.rawRequest;
   const clientIp = rawReq?.ip || rawReq?.headers?.['x-forwarded-for'] || 'client';
   const cleanRestId = String(restaurantId).trim();
-  const rateLimitKey = `${clientIp}_${cleanRestId}`;
+  const rateLimitKey = `${clientIp}_${cleanRestId}_${cleanPurpose}`;
   const now = Date.now();
+
+  const sanitizeStaffPayload = (id, data = {}) => ({
+    id,
+    name: data.name || 'Staff',
+    role: data.role || 'cashier',
+    active: data.active !== false,
+    ...(data.email ? { email: data.email } : {}),
+    ...(data.phone ? { phone: data.phone } : {}),
+    ...(data.avatar ? { avatar: data.avatar } : {}),
+    ...(data.department ? { department: data.department } : {}),
+    ...(data.station ? { station: data.station } : {}),
+    ...(data.title ? { title: data.title } : {}),
+    ...(Array.isArray(data.permissions) ? { permissions: data.permissions } : {}),
+  });
 
   try {
     const db = admin.firestore();
@@ -567,8 +633,10 @@ exports.validatePin = onCall(async (request) => {
     }
 
     // Rate limiter reference: persistent in Firestore to survive cold starts and serverless instances
+    // Separate bucket for manager_override so low-privilege waiter logins cannot reset override attempts
     const sanitizedIp = String(clientIp).replace(/[^a-zA-Z0-9_-]/g, '_');
-    const attemptDocRef = db.collection('restaurants').doc(actualRestId).collection('_pin_attempts').doc(sanitizedIp);
+    const attemptDocId = cleanPurpose === 'manager_override' ? `${sanitizedIp}__override` : sanitizedIp;
+    const attemptDocRef = db.collection('restaurants').doc(actualRestId).collection('_pin_attempts').doc(attemptDocId);
 
     let attempts = pinAttemptCache.get(rateLimitKey);
     if (!attempts) {
@@ -596,24 +664,33 @@ exports.validatePin = onCall(async (request) => {
     }
 
     // Lookup staff by PIN (checks secure staff_auth first, then staff_credentials, then legacy staff)
+    // Always re-verify authoritative staff/{staffId} doc so stale staff_auth cannot grant access
     const cleanPin = String(pin).trim();
     let staffDocId = null;
     let staffData = null;
 
     const authSnap = await db.collection('restaurants').doc(actualRestId).collection('staff_auth').doc(cleanPin).get();
-    if (authSnap.exists && authSnap.data().active !== false) {
-      const d = authSnap.data();
-      staffDocId = d.staffId || authSnap.id;
-      staffData = { id: staffDocId, name: d.name, role: d.role };
+    if (authSnap.exists) {
+      const d = authSnap.data() || {};
+      if (d.active !== false) {
+        const candidateId = d.staffId || authSnap.id;
+        const sSnap = await db.collection('restaurants').doc(actualRestId).collection('staff').doc(candidateId).get();
+        if (sSnap.exists && sSnap.data()?.active !== false) {
+          staffDocId = candidateId;
+          staffData = sanitizeStaffPayload(staffDocId, sSnap.data());
+        }
+      }
+      // Do NOT fall through to staff_credentials/legacy when staff_auth explicitly exists as inactive/stale
     } else {
       const credQuery = await db.collection('restaurants').doc(actualRestId).collection('staff_credentials')
         .where('pin', '==', cleanPin)
         .get();
       if (!credQuery.empty) {
-        staffDocId = credQuery.docs[0].id;
-        const sSnap = await db.collection('restaurants').doc(actualRestId).collection('staff').doc(staffDocId).get();
-        if (sSnap.exists && sSnap.data().active !== false) {
-          staffData = { id: staffDocId, ...sSnap.data() };
+        const candidateId = credQuery.docs[0].id;
+        const sSnap = await db.collection('restaurants').doc(actualRestId).collection('staff').doc(candidateId).get();
+        if (sSnap.exists && sSnap.data()?.active !== false) {
+          staffDocId = candidateId;
+          staffData = sanitizeStaffPayload(staffDocId, sSnap.data());
         }
       } else {
         const legacyQuery = await db.collection('restaurants').doc(actualRestId).collection('staff')
@@ -622,7 +699,7 @@ exports.validatePin = onCall(async (request) => {
           .get();
         if (!legacyQuery.empty) {
           staffDocId = legacyQuery.docs[0].id;
-          staffData = { id: staffDocId, ...legacyQuery.docs[0].data() };
+          staffData = sanitizeStaffPayload(staffDocId, legacyQuery.docs[0].data());
         }
       }
     }
@@ -669,7 +746,7 @@ exports.validatePin = onCall(async (request) => {
 
     return { 
       token: customToken, 
-      staff: { id: staffDocId, ...staffData },
+      staff: staffData,
       restaurantId: actualRestId
     };
 
@@ -691,13 +768,18 @@ exports.syncUserCustomClaims = onDocumentWritten('users/{userId}', async (event)
   try {
     if (!after?.exists) {
       await admin.auth().setCustomUserClaims(userId, null);
+      await admin.auth().revokeRefreshTokens(userId).catch(() => {});
       return null;
     }
     const data = after.data() || {};
+    const prevData = event.data?.before?.data() || {};
     const claims = {};
     if (data.role) claims.role = String(data.role);
     if (data.restaurantId) claims.restaurantId = String(data.restaurantId);
     await admin.auth().setCustomUserClaims(userId, Object.keys(claims).length ? claims : null);
+    if (data.active === false || data.status === 'suspended' || (prevData.role && prevData.role !== data.role)) {
+      await admin.auth().revokeRefreshTokens(userId).catch(() => {});
+    }
     return null;
   } catch (err) {
     console.warn(`[syncUserCustomClaims] Failed for ${userId}:`, err?.message);
@@ -844,6 +926,7 @@ exports.sendDailySalesReportEmail = onCall(async (request) => {
   if (!restaurantId) {
     throw new HttpsError('invalid-argument', 'restaurantId is required');
   }
+  await assertRestaurantAuth(request, restaurantId, ['admin', 'manager', 'owner']);
 
   const db = admin.firestore();
   const restDoc = await db.collection('restaurants').doc(restaurantId).get();
@@ -858,16 +941,14 @@ exports.sendDailySalesReportEmail = onCall(async (request) => {
   }
 
   const senderEmail = restData.reportSenderEmail || process.env.GMAIL_USER || 'smanpk@gmail.com';
-  let appPassword = restData.reportGmailAppPassword;
-  if (!appPassword) {
-    try {
-      const secretSnap = await db.collection('restaurants').doc(restaurantId).collection('secrets').doc('credentials').get();
-      if (secretSnap.exists) {
-        appPassword = secretSnap.data().reportGmailAppPassword;
-      }
-    } catch (secErr) {
-      console.warn('Could not read secure credentials subcollection:', secErr?.message);
+  let appPassword = null;
+  try {
+    const secretSnap = await db.collection('restaurants').doc(restaurantId).collection('secrets').doc('credentials').get();
+    if (secretSnap.exists) {
+      appPassword = secretSnap.data().reportGmailAppPassword;
     }
+  } catch (secErr) {
+    console.warn('Could not read secure credentials subcollection:', secErr?.message);
   }
   appPassword = appPassword || process.env.GMAIL_APP_PASS || process.env.GMAIL_PASS;
 
@@ -972,11 +1053,15 @@ exports.createTerminalConnectionToken = onCall(async (request) => {
   if (!restaurantId) {
     throw new HttpsError('invalid-argument', 'restaurantId is required');
   }
+  await assertRestaurantAuth(request, restaurantId);
 
   try {
-    const restDoc = await admin.firestore().collection('restaurants').doc(restaurantId).get();
-    const restData = restDoc.data() || {};
-    const stripeSecretKey = restData.stripeSecretKey || process.env.STRIPE_SECRET_KEY;
+    let stripeSecretKey = null;
+    const secretSnap = await admin.firestore().collection('restaurants').doc(restaurantId).collection('secrets').doc('credentials').get();
+    if (secretSnap.exists) {
+      stripeSecretKey = secretSnap.data()?.stripeSecretKey || null;
+    }
+    stripeSecretKey = stripeSecretKey || process.env.STRIPE_SECRET_KEY;
 
     if (!stripeSecretKey) {
       return {

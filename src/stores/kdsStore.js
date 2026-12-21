@@ -52,7 +52,7 @@ function buildKdsOrderUpdates(order, updatedItems, newStatus, alertItemName, res
     }
   }
 
-  if (newStatus === 'preparing' && (order.status === 'pending' || order.status === 'ready')) {
+  if (newStatus === 'preparing' && ['pending', 'accepted', 'ready'].includes(order.status)) {
     overallStatus = 'preparing';
     updates.status = 'preparing';
     updates.readyAt = null;
@@ -68,7 +68,7 @@ function buildKdsOrderUpdates(order, updatedItems, newStatus, alertItemName, res
     const startTime = order.prepStartedAt ? toDate(order.prepStartedAt) : (order.createdAt ? toDate(order.createdAt) : new Date());
     const durationSeconds = Math.floor((new Date() - startTime) / 1000);
     updates.prepDuration = !isNaN(durationSeconds) && durationSeconds >= 0 ? durationSeconds : 0;
-  } else if (hasPreparing && (overallStatus === 'pending' || overallStatus === 'ready')) {
+  } else if (hasPreparing && ['pending', 'accepted', 'ready'].includes(overallStatus)) {
     overallStatus = 'preparing';
     updates.status = 'preparing';
     updates.readyAt = null;
@@ -118,6 +118,8 @@ export const useKdsStore = create(() => ({
   updateKDSItemStatus: async (restaurantId, order, itemIndex, newStatus) => {
     const updatedItems = (order?.items || []).map((item, idx) => {
       if (idx === itemIndex) {
+        const isImmutable = Boolean(item.skipKitchen) || item.status === 'cancelled' || item.status === 'void' || item.status === 'served' || item.prepState === 'hold';
+        if (isImmutable) return item;
         return {
           ...item,
           status: newStatus,
@@ -139,9 +141,13 @@ export const useKdsStore = create(() => ({
   },
 
   updateKDSStationStatus: async (restaurantId, order, stationName, newStatus) => {
+    const normalizedTarget = stationName && stationName !== 'All'
+      ? String(stationName).trim().toLowerCase()
+      : null;
     const updatedItems = (order?.items || []).map(item => {
       const isImmutable = Boolean(item.skipKitchen) || item.status === 'cancelled' || item.status === 'void' || item.status === 'served' || item.prepState === 'hold';
-      if (!isImmutable && (stationName === 'All' || item.station === stationName)) {
+      const itemStationNorm = String(item.station || 'Kitchen').trim().toLowerCase();
+      if (!isImmutable && (!normalizedTarget || itemStationNorm === normalizedTarget)) {
         return {
           ...item,
           status: newStatus,

@@ -50,23 +50,32 @@ service cloud.firestore {
       );
     }
     
-    // Staff member check: requires super_admin, valid restaurant custom token claim (from validatePin or syncUserCustomClaims), registered user profile, restaurant owner, or verified staff document
+    // Verify custom-token PIN staff are still present and active in Firestore
+    function isPinTokenStaffActive(restaurantId) {
+      return !('staffId' in request.auth.token) || (
+        exists(/databases/$(database)/documents/restaurants/$(restaurantId)/staff/$(request.auth.token.staffId)) &&
+        get(/databases/$(database)/documents/restaurants/$(restaurantId)/staff/$(request.auth.token.staffId)).data.active != false
+      );
+    }
+
+    // Staff member check: requires super_admin, valid active restaurant custom token claim (from validatePin or syncUserCustomClaims), registered user profile, restaurant owner, or active verified staff document
     function isStaffMember(restaurantId) {
        return isSignedIn() && (
          isSuperAdmin() || (isRestaurantOperational(restaurantId) && (
-         ('restaurantId' in request.auth.token && request.auth.token.restaurantId == restaurantId) ||
+         ('restaurantId' in request.auth.token && request.auth.token.restaurantId == restaurantId && isPinTokenStaffActive(restaurantId)) ||
          (hasUserDoc() && getUserDoc().data.restaurantId == restaurantId) ||
          (get(/databases/$(database)/documents/restaurants/$(restaurantId)).data.ownerUid == uid()) ||
-         exists(/databases/$(database)/documents/restaurants/$(restaurantId)/staff/$(uid()))
+         (exists(/databases/$(database)/documents/restaurants/$(restaurantId)/staff/$(uid())) &&
+          get(/databases/$(database)/documents/restaurants/$(restaurantId)/staff/$(uid())).data.active != false)
          ))
        );
     }
 
-    // Manager or Admin check: requires admin/manager custom token claim or registered user profile
+    // Manager or Admin check: requires admin/manager custom token claim (active if PIN staff) or registered user profile
     function isStaffManagerOrAdmin(restaurantId) {
       return isUserAdmin(restaurantId) || (
         isSignedIn() && isRestaurantOperational(restaurantId) && (
-          ('role' in request.auth.token && request.auth.token.role in ['admin', 'manager', 'super_admin'] && 'restaurantId' in request.auth.token && request.auth.token.restaurantId == restaurantId) ||
+          ('role' in request.auth.token && request.auth.token.role in ['admin', 'manager', 'super_admin'] && 'restaurantId' in request.auth.token && request.auth.token.restaurantId == restaurantId && isPinTokenStaffActive(restaurantId)) ||
           (hasUserDoc() && getUserDoc().data.role in ['admin', 'manager', 'super_admin'] && getUserDoc().data.restaurantId == restaurantId)
         )
       );
@@ -75,7 +84,7 @@ service cloud.firestore {
     function hasRestaurantRole(restaurantId, roles) {
       return isUserAdmin(restaurantId) || (
         isSignedIn() && isRestaurantOperational(restaurantId) && (
-          ('restaurantId' in request.auth.token && request.auth.token.restaurantId == restaurantId && 'role' in request.auth.token && request.auth.token.role in roles) ||
+          ('restaurantId' in request.auth.token && request.auth.token.restaurantId == restaurantId && 'role' in request.auth.token && request.auth.token.role in roles && isPinTokenStaffActive(restaurantId)) ||
           (hasUserDoc() && getUserDoc().data.restaurantId == restaurantId && getUserDoc().data.role in roles)
         )
       );
@@ -193,10 +202,9 @@ service cloud.firestore {
       }
 
       // Staff Single-Key PIN Authentication & Manager Overrides
-      // Public login uses the rate-limited validatePin Cloud Function (Admin SDK).
-      // Client reads are restricted to authenticated staff of the same restaurant (for manager override prompts).
+      // All login and manager override checks go strictly through the rate-limited validatePin Cloud Function (Admin SDK).
       match /staff_auth/{pin} {
-        allow get:   if isStaffMember(restaurantId);
+        allow get:   if false;
         allow list:  if false;
         allow write: if isUserAdmin(restaurantId);
       }

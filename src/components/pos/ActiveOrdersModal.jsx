@@ -405,6 +405,10 @@ export default function ActiveOrdersModal({
     if (isOpen) {
       setFilterType(initialFilter);
     }
+    useOrderStore.getState().setActiveOrdersModalOpen?.(Boolean(isOpen));
+    return () => {
+      if (isOpen) useOrderStore.getState().setActiveOrdersModalOpen?.(false);
+    };
   }, [isOpen, initialFilter]);
 
   useEffect(() => {
@@ -872,10 +876,12 @@ export default function ActiveOrdersModal({
       ? Math.max(0, Math.round(((Number(order.total) || 0) - settledChecksSum) * 100) / 100)
       : order.total;
     try {
-      if (hasAdditional) {
-        await settleOrder(restaurant.id, order.id, normalizedMethod, remainingToSettle, additionalFields);
-      } else {
-        await settleOrder(restaurant.id, order.id, normalizedMethod, remainingToSettle);
+      const settleRes = hasAdditional
+        ? await settleOrder(restaurant.id, order.id, normalizedMethod, remainingToSettle, additionalFields)
+        : await settleOrder(restaurant.id, order.id, normalizedMethod, remainingToSettle);
+      if (!settleRes?.ok) {
+        toast.error('Settle failed: ' + (settleRes?.error || 'Could not settle order'), { id: 'pos-action' });
+        return;
       }
       if (order.tableId) {
         useTableStore.getState()?.freeTable?.(restaurant.id, order.tableId, order.id);
@@ -1032,7 +1038,12 @@ export default function ActiveOrdersModal({
       const isSandboxOrder = Boolean(sandboxEnabled || order.isSandbox || String(order.id).startsWith('sandbox_'));
       if (isSandboxOrder) {
         useSandboxStore.getState().updateOrder(restaurant.id, order.id, patch);
-      } else if (!isOfflineOrder && !restaurant?.localStorageOnly && typeof navigator !== 'undefined' && navigator.onLine) {
+      } else if (!isOfflineOrder && !restaurant?.localStorageOnly) {
+        if (typeof navigator !== 'undefined' && !navigator.onLine) {
+          useOrderStore.getState().patchActiveOrder?.(order.id, previousSnapshot);
+          toast.error('Offline — connect to the internet to update discount or tip.');
+          return;
+        }
         await useAuthStore.getState().ensureAnonymousAuth?.();
         await updateDoc(doc(db, 'restaurants', restaurant.id, 'orders', order.id), {
           ...patch,
@@ -1084,7 +1095,7 @@ export default function ActiveOrdersModal({
     try {
       await updateOrderStatus(restaurant.id, order.id, 'completed');
       if (order.tableId) {
-        useTableStore.getState()?.freeTable?.(restaurant.id, order.tableId);
+        useTableStore.getState()?.freeTable?.(restaurant.id, order.tableId, order.id);
       }
       const nowIso = new Date().toISOString();
       setHistoryOrders(prev => [
@@ -1146,6 +1157,12 @@ export default function ActiveOrdersModal({
       toast.error('Waiters cannot cancel orders — ask a Manager or Cashier');
       return;
     }
+    if (isOrderPaid(order)) {
+      const confirmed = typeof window === 'undefined' || window.confirm(
+        `This order is ALREADY PAID (${formatCurrency(order.total || 0, currency)}). Cancelling will refund the active shift and restore inventory. Continue?`
+      );
+      if (!confirmed) return;
+    }
     try {
       const nowIso = new Date().toISOString();
       await updateOrderStatus(restaurant.id, order.id, 'cancelled', {
@@ -1153,7 +1170,7 @@ export default function ActiveOrdersModal({
         cancelledAt: nowIso
       });
       if (order.tableId) {
-        useTableStore.getState()?.freeTable?.(restaurant.id, order.tableId);
+        useTableStore.getState()?.freeTable?.(restaurant.id, order.tableId, order.id);
       }
       setHistoryOrders(prev => [
         { ...order, status: 'cancelled', cancelReason: 'Cancelled from Orders', cancelledAt: nowIso, updatedAt: nowIso },
@@ -1198,7 +1215,7 @@ export default function ActiveOrdersModal({
               title="POS Terminal (Esc)"
               className="orders-seg-tab"
             >
-              <ArrowLeft size={14} />
+              <ArrowLeft size={14} strokeWidth={2.2} />
               <span>POS</span>
             </button>
             {onOpenTables && (
@@ -1418,7 +1435,6 @@ export default function ActiveOrdersModal({
               aria-label="Search orders"
               title="Search orders"
               className="orders-view-btn orders-search-trigger-btn"
-              style={{ width: 40, padding: 0 }}
             >
               <Search size={16} />
             </button>
@@ -1437,8 +1453,7 @@ export default function ActiveOrdersModal({
                 aria-expanded={showMoreMenu}
                 aria-label="More options"
                 title="Layout & print options"
-                className={`orders-view-btn ${showMoreMenu ? 'active' : ''}`}
-                style={{ width: 40, padding: 0 }}
+                className={`orders-view-btn orders-more-btn ${showMoreMenu ? 'active' : ''}`}
               >
                 <MoreHorizontal size={18} />
               </button>

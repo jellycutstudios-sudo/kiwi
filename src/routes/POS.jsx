@@ -568,7 +568,7 @@ export default function POS() {
       }));
 
     return [
-      { key: 'own', label: 'Own Rider', color: '#f59e0b', emoji: '🛵' },
+      { key: 'own', label: 'Own Rider', color: '#d97706', textColor: '#92400e', emoji: '🛵' },
       ...platformPills
     ];
   }, [restaurant]);
@@ -738,12 +738,20 @@ export default function POS() {
     }
   }, [isModernGrid, activeCat]);
 
+  const totalMenuItemCount = useMemo(
+    () => categories.reduce((sum, c) => sum + (Array.isArray(c.items) ? c.items.length : 0), 0),
+    [categories]
+  );
+  const showAllItemsBtn = totalMenuItemCount < 60;
+
   // Reset stale persisted category if branch switched or category was deleted
   useEffect(() => {
     if (activeCat !== 'all' && activeCat !== 'deals' && categories.length > 0 && !categories.some(c => c.id === activeCat)) {
-      setActiveCat('all');
+      setActiveCat(showAllItemsBtn ? 'all' : categories[0].id);
+    } else if (!showAllItemsBtn && !isModernGrid && !isCategoryFirst && activeCat === 'all' && categories.length > 0) {
+      setActiveCat(categories[0].id);
     }
-  }, [activeCat, categories, setActiveCat]);
+  }, [activeCat, categories, setActiveCat, showAllItemsBtn, isModernGrid, isCategoryFirst]);
 
   // Reset subcategory filter whenever main category changes
   useEffect(() => {
@@ -1024,6 +1032,21 @@ export default function POS() {
     lastAutoConnectKeyRef.current = printerAutoConnectKey;
     autoConnectCashierPrinters(restaurant);
   }, [restaurant, printerAutoConnectKey]);
+
+  // Pre-warm TableMap & ActiveOrdersModal chunks during idle time so POS <-> Tables <-> Orders swaps instantly
+  useEffect(() => {
+    const prefetch = () => {
+      import('./TableMap').catch(() => {});
+      import('../components/pos/ActiveOrdersModal').catch(() => {});
+    };
+    if (typeof window === 'undefined') return undefined;
+    if (typeof window.requestIdleCallback === 'function') {
+      const id = window.requestIdleCallback(prefetch, { timeout: 2500 });
+      return () => window.cancelIdleCallback?.(id);
+    }
+    const timer = window.setTimeout(prefetch, 1200);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   // Historical sales counts for calculating Bestsellers dynamically
   const [historicalSalesMap, setHistoricalSalesMap] = useState(() => {
@@ -1853,42 +1876,44 @@ export default function POS() {
     }
 
     try {
-      // Verify manager PIN via single-key lookup (no collection listing/scraping)
+      // Verify manager override PIN strictly via rate-limited validatePin Cloud Function
+      // (even on manager/admin terminals, never accept an arbitrary non-empty PIN string)
       let managerDocId = null;
       let managerName = 'Manager';
-
-      // If current logged-in user is already a manager or admin, accept their own PIN or role
-      if (['admin', 'super_admin', 'manager'].includes(staffDoc?.role)) {
-        managerDocId = staffDoc?.id || 'admin';
-        managerName = staffDoc?.name || 'Manager';
-      } else {
+      {
         const cleanPin = managerPin.trim();
         let authData = null;
         let staffId = null;
 
-        // Try validatePin Cloud Function if available
-        if (functions) {
-          try {
-            const validatePinFn = httpsCallable(functions, 'validatePin');
-            const res = await validatePinFn({ restaurantId: restaurant.id, pin: cleanPin });
-            const s = res.data?.staff;
-            if (s) {
-              authData = s;
-              staffId = s.id;
-            }
-          } catch {
-            // Function unavailable or not deployed, fall back to direct single-key verification
+        if (!functions) {
+          toast.error('Manager PIN verification service unavailable. Have a manager log in directly.');
+          return;
+        }
+        try {
+          const validatePinFn = httpsCallable(functions, 'validatePin');
+          const res = await validatePinFn({ restaurantId: restaurant.id, pin: cleanPin, purpose: 'manager_override' });
+          const s = res.data?.staff;
+          if (s) {
+            authData = s;
+            staffId = s.id;
           }
+        } catch (fnErr) {
+          const code = String(fnErr?.code || '');
+          if (code === 'resource-exhausted' || code.endsWith('/resource-exhausted')) {
+            toast.error(fnErr?.message || 'Terminal locked due to too many failed attempts');
+          } else if (code === 'unauthenticated' || code.endsWith('/unauthenticated')) {
+            toast.error('Invalid Manager PIN');
+          } else if (code === 'permission-denied' || code.endsWith('/permission-denied') || code === 'not-found' || code.endsWith('/not-found')) {
+            toast.error(fnErr?.message || 'Unable to verify Manager PIN');
+          } else {
+            toast.error('Cannot verify Manager PIN right now. Have a manager log in directly.');
+          }
+          return;
         }
 
         if (!authData) {
-          const authSnap = await getDoc(doc(db, 'restaurants', restaurant.id, 'staff_auth', cleanPin));
-          if (!authSnap.exists()) {
-            toast.error('Invalid Manager PIN');
-            return;
-          }
-          authData = authSnap.data();
-          staffId = authData.staffId || authSnap.id;
+          toast.error('Invalid Manager PIN');
+          return;
         }
 
         if (authData.active === false) {
@@ -2550,10 +2575,26 @@ export default function POS() {
     if (!tableId) return;
     const targetTableId = tableId;
     const targetTableName = tableName;
+    const linkedOrderId = editingOrderId;
+    const linkedOrder = linkedOrderId
+      ? (useOrderStore.getState().activeOrders || []).find(o => o.id === linkedOrderId)
+      : null;
+    const isLinkedPaid = Boolean(
+      linkedOrder && (
+        linkedOrder.paid === true ||
+        (linkedOrder.paid !== false && linkedOrder.paymentMethod && linkedOrder.paymentMethod !== 'unpaid')
+      )
+    );
     toast((toastItem) => (
       <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', minWidth: '220px' }}>
         <span style={{ fontWeight: 600, fontSize: '13px' }}>Release Table {targetTableName}?</span>
-        <span style={{ fontSize: '12px', color: 'var(--color-label-secondary)' }}>This will mark the table as free and clear your cart.</span>
+        <span style={{ fontSize: '12px', color: 'var(--color-label-secondary)' }}>
+          {linkedOrderId
+            ? (isLinkedPaid
+              ? 'This will close the paid order, mark the table free, and clear your cart.'
+              : 'This will cancel the unpaid active order, mark the table free, and clear your cart.')
+            : 'This will mark the table as free and clear your cart.'}
+        </span>
         <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end', marginTop: '6px' }}>
           <button
             type="button"
@@ -2568,7 +2609,16 @@ export default function POS() {
             onClick={async () => {
               toast.dismiss(toastItem.id);
               try {
-                await useTableStore.getState().freeTable(restaurant.id, targetTableId);
+                if (linkedOrderId) {
+                  if (isLinkedPaid) {
+                    await useOrderStore.getState().updateOrderStatus(restaurant.id, linkedOrderId, 'billed');
+                  } else {
+                    await useOrderStore.getState().updateOrderStatus(restaurant.id, linkedOrderId, 'cancelled', {
+                      cancelReason: 'Released from POS'
+                    });
+                  }
+                }
+                await useTableStore.getState().freeTable(restaurant.id, targetTableId, linkedOrderId || null);
                 clearCart();
                 toast.success(`Table ${targetTableName} is now free.`);
               } catch (e) {
@@ -3342,8 +3392,8 @@ export default function POS() {
 
               {/* Category Display (Horizontal Scrollable Chromatic Bar for Template 1, Vertical Rail for Template 2) */}
               <div className="pos-category-scroll" role="tablist">
-                {/* All Items Quick Toggle */}
-                {(() => {
+                {/* All Items Quick Toggle (hidden on large menus with 60+ items) */}
+                {showAllItemsBtn && (() => {
                   const colors = getCategoryChromaticColors('all');
                   const isActive = activeCat === 'all';
                   const selectAll = () => { hapticTap('light'); setActiveCat('all'); setCatFirstOverview(false); setSearch(''); };
@@ -3373,7 +3423,13 @@ export default function POS() {
                 {activeOffers.length > 0 && (() => {
                   const colors = getCategoryChromaticColors('deals');
                   const isActive = activeCat === 'deals';
-                  const selectDeals = () => { hapticTap('light'); setActiveCat(isActive ? 'all' : 'deals'); setCatFirstOverview(false); setSearch(''); };
+                  const selectDeals = () => {
+                    hapticTap('light');
+                    const fallbackCat = showAllItemsBtn ? 'all' : (categories[0]?.id || 'all');
+                    setActiveCat(isActive ? fallbackCat : 'deals');
+                    setCatFirstOverview(false);
+                    setSearch('');
+                  };
                   return (
                     <button
                       id="cat-deals-rail"
@@ -3527,7 +3583,8 @@ export default function POS() {
                 </div>
 
                 <div className="pos-category-cards-grid">
-                  {/* All Items Card */}
+                  {/* All Items Card (hidden on large menus with 60+ items) */}
+                  {showAllItemsBtn && (
                   <div
                     className="pos-category-card pos-cat-theme-emerald"
                     id="cat-card-all"
@@ -3548,11 +3605,12 @@ export default function POS() {
                     </div>
                     <div className="pos-cat-card-footer">
                       <span className="pos-cat-card-count">
-                        {categories.reduce((acc, c) => acc + (c.items?.length || 0), 0)} items
+                        {totalMenuItemCount} items
                       </span>
                       <span className="pos-cat-card-arrow">→</span>
                     </div>
                   </div>
+                  )}
 
                   {/* Each Category Card */}
                   {categories.map((c, idx) => {
@@ -3985,9 +4043,9 @@ export default function POS() {
                     className={`cart-delivery-source-chip ${isSelected ? 'is-active' : ''}`}
                     style={isSelected ? {
                       '--channel-color': opt.color,
+                      '--channel-text': opt.textColor || opt.color,
                       borderColor: opt.color,
-                      background: `${opt.color}18`,
-                      color: opt.color
+                      background: `${opt.color}1c`,
                     } : undefined}
                     onClick={() => selectDeliveryChannel(opt.key)}
                     title={opt.key === 'zomato' ? 'Zomato Order (Alt+Z)' : opt.key === 'swiggy' ? 'Swiggy Order (Alt+S)' : 'Direct delivery with own rider (Alt+O)'}
@@ -4240,8 +4298,8 @@ export default function POS() {
               >
                 {orderType === 'delivery' ? (
                   <>
-                    <MapPin size={15} className="cart-unified-icon" style={{ color: '#f59e0b' }} />
-                    <span className="cart-unified-label" style={{ color: '#f59e0b', fontWeight: 750 }}>Delivery Info</span>
+                    <MapPin size={15} className="cart-unified-icon cart-delivery-info-accent" />
+                    <span className="cart-unified-label cart-delivery-info-accent" style={{ fontWeight: 750 }}>Delivery Info</span>
                   </>
                 ) : (
                   <>
@@ -6521,9 +6579,19 @@ export default function POS() {
                   if (kitchenMode !== 'display_only' && kitchenMode !== 'disabled' && kitchenConfig?.autoPrintOnDineIn !== false) {
                     printKitchenTickets({
                       restaurant,
-                      order: { id: activeOrder.id, tableName: name, tableId: id, type: 'dine-in' },
+                      order: {
+                        id: activeOrder.id,
+                        tableName: name,
+                        tableId: id,
+                        type: 'dine-in',
+                        token: modes.includes('token') ? (activeOrder.token || mergedState.tokenNumber || null) : null,
+                        customerName: mergedState.customerName || (mergedState.customer?.name ?? ''),
+                        note: mergedState.note || '',
+                        isOffline: Boolean(res.isOffline),
+                      },
                       items: currentCartItems,
-                      staffName: staffDoc?.name || 'Waiter'
+                      staffName: staffDoc?.name || 'Waiter',
+                      ticketTitle: 'ADD-ON KOT',
                     });
                   }
                   if (shouldAlsoPrintBill && snapBillOrder) {

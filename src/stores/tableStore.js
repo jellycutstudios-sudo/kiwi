@@ -90,7 +90,10 @@ export const useTableStore = create((set, get) => {
               console.debug('[useTableStore] LocalStorage cache write skipped:', e);
             }
 
-            return { tables: applySandboxTableOverrides(restaurantId, merged) };
+            const nextSelected = state.selectedTable
+              ? (merged.find(t => t.id === state.selectedTable.id) || state.selectedTable)
+              : null;
+            return { tables: applySandboxTableOverrides(restaurantId, merged), selectedTable: nextSelected };
           });
         },
         (error) => {
@@ -173,6 +176,16 @@ export const useTableStore = create((set, get) => {
             const docRef = doc(db, 'restaurants', restaurantId, 'tables', newTable.id);
             const { _isLocalPending: _, ...firestorePayload } = newTable;
             await setDoc(docRef, firestorePayload);
+            // Clear _isLocalPending locally & in cache so a future deletion on another device never resurrects this table
+            set(s => {
+              const cleaned = s.tables.map(t => t.id === newTable.id ? { ...t, _isLocalPending: false } : t);
+              try {
+                if (typeof localStorage !== 'undefined' && restaurantId) {
+                  localStorage.setItem(`dineos_cached_tables_${restaurantId}`, JSON.stringify(cleaned));
+                }
+              } catch {}
+              return { tables: cleaned };
+            });
           } catch (e) {
             console.warn('[useTableStore] addTable cloud sync queued in local cache:', e?.message);
           }
@@ -194,7 +207,10 @@ export const useTableStore = create((set, get) => {
             }
           } catch {}
         }
-        return { tables: updated };
+        return {
+          tables: updated,
+          ...(s.selectedTable?.id === tableId ? { selectedTable: { ...s.selectedTable, ...data } } : {})
+        };
       });
 
       if (isSandbox || isLocalOnly) return;
@@ -315,6 +331,14 @@ export const useTableStore = create((set, get) => {
           activeOrderId: null,
         });
         return;
+      }
+      // Ownership guard: if orderId was specified and the table is now occupied by a different order, leave it occupied
+      if (orderId) {
+        const table = (get().tables || []).find(t => t.id === tableId);
+        const currentTableOrderId = table?.currentOrderId || table?.activeOrderId || null;
+        if (currentTableOrderId && currentTableOrderId !== orderId) {
+          return;
+        }
       }
       await get().setTableStatus(restaurantId, tableId, 'free', null);
     },

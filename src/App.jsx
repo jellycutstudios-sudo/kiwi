@@ -43,7 +43,8 @@ const SelfServiceKiosk = lazyWithRetry(() => import('./routes/SelfServiceKiosk')
 export default function App() {
   const { i18n } = useTranslation();
   const { initAuthListener, loading, user, staffDoc, restaurant } = useAuthStore();
-  const userRole = staffDoc?.role ?? (user && !user.isAnonymous && !user.isPinLogin ? 'admin' : null);
+  const isEmailUser = Boolean(user && !user.isAnonymous && user.email);
+  const userRole = staffDoc?.role ?? (isEmailUser ? 'admin' : null);
   const isSuperAdmin = userRole === 'super_admin';
   const isApproved = isSuperAdmin || restaurant?.status === 'approved' || (!restaurant?.status && restaurant?.status !== 'pending' && restaurant?.status !== 'suspended') || restaurant?.status === 'active';
 
@@ -71,7 +72,7 @@ export default function App() {
     document.documentElement.setAttribute('lang', i18n.language);
   }, [i18n.language]);
 
-  const isAuth = Boolean(staffDoc || (user && !user.isAnonymous && !user.isPinLogin));
+  const isAuth = Boolean(staffDoc || isEmailUser);
 
   // Preload core POS, TableMap & KDS chunks after sign-in
   useEffect(() => {

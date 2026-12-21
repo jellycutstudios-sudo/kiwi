@@ -54,6 +54,7 @@ export default function WaiterReadySlidePopup() {
   const isEditMode = location.search.includes('edit=true');
   const { restaurant, staffDoc } = useAuthStore();
   const activeOrders = useOrderStore(s => s.activeOrders);
+  const isActiveOrdersModalOpen = useOrderStore(s => s.isActiveOrdersModalOpen);
   const updateOrderStatus = useOrderStore(s => s.updateOrderStatus);
   const markOrderOrItemsServed = useOrderStore(s => s.markOrderOrItemsServed);
 
@@ -429,22 +430,25 @@ export default function WaiterReadySlidePopup() {
     }
   };
 
-  const isOnPosRoute = location.pathname === '/pos';
-  // On /pos, the existing header "N Ready" button already pulses green and opens Ready Orders —
-  // avoid rendering a floating pill over it while keeping chime/vibration/tab-title active above.
-  if (isOnPosRoute) return null;
+  const isSuppressedRoute = ['/pos', '/orders', '/kds'].includes(location.pathname);
+  // On /pos, /orders, /kds, or whenever ActiveOrdersModal is open (including from /tables),
+  // hide the duplicate floating pill while keeping chime/vibration/tab-title alerts active above.
+  if (isSuppressedRoute || isActiveOrdersModalOpen) return null;
 
   const allTakeaway = readyOrdersList.every(o => o.type === 'takeaway' || o.type === 'delivery' || o.type === 'pickup');
   const pillCount = readyOrdersList.length;
+
+  const hasCompactTopbar = location.pathname === '/tables';
 
   return (
     <div
       ref={containerRef}
       id="waiter-ready-ambient-banner"
-      className={isOnPosRoute ? 'on-pos' : undefined}
       style={{
         position: 'fixed',
-        top: 'calc(10px + env(safe-area-inset-top, 0px))',
+        top: hasCompactTopbar
+          ? 'calc(68px + env(safe-area-inset-top, 0px))'
+          : 'calc(10px + env(safe-area-inset-top, 0px))',
         left: '50%',
         transform: 'translateX(-50%)',
         zIndex: 99999,
@@ -815,18 +819,18 @@ export default function WaiterReadySlidePopup() {
         }
         @keyframes readyPillPulseGreen {
           0%, 100% {
-            box-shadow: 0 4px 14px -4px rgba(5, 150, 105, 0.6), 0 0 0 0 rgba(16, 185, 129, 0.55);
+            box-shadow: 0 3px 10px -2px rgba(5, 150, 105, 0.35), 0 0 0 0 rgba(16, 185, 129, 0.35);
           }
           50% {
-            box-shadow: 0 4px 18px -2px rgba(5, 150, 105, 0.75), 0 0 0 7px rgba(16, 185, 129, 0);
+            box-shadow: 0 4px 12px -2px rgba(5, 150, 105, 0.45), 0 0 0 5px rgba(16, 185, 129, 0);
           }
         }
         @keyframes readyPillPulseAmber {
           0%, 100% {
-            box-shadow: 0 4px 14px -4px rgba(217, 119, 6, 0.6), 0 0 0 0 rgba(245, 158, 11, 0.55);
+            box-shadow: 0 3px 10px -2px rgba(217, 119, 6, 0.35), 0 0 0 0 rgba(245, 158, 11, 0.35);
           }
           50% {
-            box-shadow: 0 4px 18px -2px rgba(217, 119, 6, 0.75), 0 0 0 7px rgba(245, 158, 11, 0);
+            box-shadow: 0 4px 12px -2px rgba(217, 119, 6, 0.45), 0 0 0 5px rgba(245, 158, 11, 0);
           }
         }
         @keyframes readyDotBlink {

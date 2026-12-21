@@ -253,197 +253,13 @@ export const useAuthStore = create(
             }
           }
 
-          // 3. Direct single-key PIN verification against staff_auth (only while online)
+          // 3. Do NOT fall back to direct client staff_auth getDoc (blocked by Firestore rules).
+          // Fail cleanly when online and validatePin is unreachable.
           const isOnline = typeof navigator === 'undefined' || navigator.onLine !== false;
-          if (db && isOnline) {
-            try {
-              let actualRestId = cleanRestId;
-              let restData = null;
-
-              // Always fetch live restaurant document from Firestore to ensure up-to-date plan and modes
-              let rSnap = await getDoc(doc(db, 'restaurants', actualRestId));
-              if (!rSnap.exists()) {
-                const lowerRestId = cleanRestId.toLowerCase();
-                // A. Try customId
-                const qCustom = query(collection(db, 'restaurants'), where('customId', 'in', [cleanRestId, lowerRestId]));
-                const sCustom = await getDocs(qCustom);
-                if (sCustom?.docs?.length) {
-                  rSnap = sCustom.docs[0];
-                  actualRestId = rSnap.id;
-                } else {
-                  // B. Try slug
-                  const qSlug = query(collection(db, 'restaurants'), where('slug', 'in', [cleanRestId, lowerRestId]));
-                  const sSlug = await getDocs(qSlug);
-                  if (sSlug?.docs?.length) {
-                    rSnap = sSlug.docs[0];
-                    actualRestId = rSnap.id;
-                  }
-                }
-
-                // C. Try phone number (if input looks like digits)
-                if (!rSnap || !rSnap.exists()) {
-                  const digits = cleanRestId.replace(/\D/g, '');
-                  if (digits.length >= 6) {
-                    const phoneCandidates = [digits];
-                    if (digits.length > 10) phoneCandidates.push(digits.slice(-10));
-                    if (digits.length === 10) phoneCandidates.push(`+91${digits}`, `91${digits}`);
-                    const qPhone = query(collection(db, 'restaurants'), where('phone', 'in', phoneCandidates));
-                    const sPhone = await getDocs(qPhone);
-                    if (sPhone?.docs?.length) {
-                      rSnap = sPhone.docs[0];
-                      actualRestId = rSnap.id;
-                    }
-                  }
-                }
-
-                // D. Try name match (case-insensitive / slug-normalized)
-                if (!rSnap || !rSnap.exists()) {
-                  const qName = query(collection(db, 'restaurants'), where('name', '==', cleanRestId));
-                  const sName = await getDocs(qName);
-                  if (sName?.docs?.length) {
-                    rSnap = sName.docs[0];
-                    actualRestId = rSnap.id;
-                  } else {
-                    try {
-                      const allRests = await getDocs(collection(db, 'restaurants'));
-                      const cleanNorm = cleanRestId.toLowerCase().replace(/[^a-z0-9]/g, '');
-                      for (const d of (allRests?.docs || [])) {
-                        const dName = (d.data?.()?.name || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-                        const dSlug = (d.data?.()?.slug || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-                        if (cleanNorm && (dName === cleanNorm || dSlug === cleanNorm)) {
-                          rSnap = d;
-                          actualRestId = d.id;
-                          break;
-                        }
-                      }
-                    } catch {}
-                  }
-                }
-              }
-              if (rSnap && rSnap.exists()) {
-                restData = { id: rSnap.id, ...rSnap.data() };
-              }
-
-              if (!restData || !restData.id) {
-                const notFoundMsg = `Restaurant "${cleanRestId}" not found. Enter your Restaurant ID, Name, or Phone.`;
-                set({ loading: false, error: notFoundMsg });
-                return { ok: false, error: notFoundMsg };
-              }
-
-              if (restData?.status === 'suspended') {
-                set({ loading: false, error: 'Restaurant account has been suspended' });
-                return { ok: false, error: 'Restaurant account has been suspended' };
-              }
-
-              const authSnap = await getDoc(doc(db, 'restaurants', actualRestId, 'staff_auth', cleanPin));
-              if (authSnap.exists()) {
-                const authData = authSnap.data();
-                if (authData.active === false) {
-                  set({ loading: false, error: 'Staff member is inactive' });
-                  return { ok: false, error: 'Staff member is inactive' };
-                }
-
-                const staffData = {
-                  id: authData.staffId || authSnap.id,
-                  name: authData.name || 'Staff',
-                  role: authData.role || 'staff',
-                  isPinLogin: true,
-                  restaurantId: actualRestId
-                };
-
-                const finalRest = restData || { id: actualRestId, status: 'approved', name: cleanRestId };
-                if (finalRest && finalRest.status !== 'suspended' && finalRest.status !== 'pending') {
-                  finalRest.status = 'approved';
-                }
-
-                // Ensure an active Firebase Auth anonymous session for Firestore rules
-                let firebaseUser = null;
-                if (auth) {
-                  if (auth.currentUser) {
-                    firebaseUser = auth.currentUser;
-                  } else {
-                    try {
-                      const cred = await signInAnonymously(auth);
-                      firebaseUser = cred.user;
-                    } catch (anonErr) {
-                      console.warn('Anonymous sign-in for staff PIN session deferred:', anonErr?.message);
-                    }
-                  }
-                }
-
-                clearFailedAttempts();
-                set({
-                  user: firebaseUser || { uid: staffData.id, isPinLogin: true },
-                  staffDoc: staffData,
-                  restaurant: finalRest,
-                  loading: false,
-                  error: null
-                });
-
-                return { ok: true, role: staffData.role };
-              } else {
-                // Fallback A: Check local cached staff scoped strictly to this restaurant
-                let matched = null;
-                try {
-                  const cachedRaw = safeStorage.getItem(`dineos_cached_staff_${actualRestId}`)
-                    || (cleanRestId !== actualRestId ? safeStorage.getItem(`dineos_cached_staff_${cleanRestId}`) : null);
-                  const cachedList = JSON.parse(cachedRaw || '[]');
-                  matched = cachedList.find(s => String(s.pin || '').trim() === cleanPin && s.active !== false && (!s.restaurantId || s.restaurantId === actualRestId || s.restaurantId === cleanRestId));
-                } catch {}
-
-                if (matched) {
-                  const staffData = {
-                    id: matched.id,
-                    name: matched.name || 'Staff',
-                    role: matched.role || 'cashier',
-                    isPinLogin: true,
-                    restaurantId: actualRestId
-                  };
-                  const finalRest = restData || { id: actualRestId, status: 'approved', name: cleanRestId };
-                  if (finalRest && finalRest.status !== 'suspended' && finalRest.status !== 'pending') {
-                    finalRest.status = 'approved';
-                  }
-
-                  let firebaseUser = null;
-                  if (auth) {
-                    if (auth.currentUser) {
-                      firebaseUser = auth.currentUser;
-                    } else {
-                      try {
-                        const cred = await signInAnonymously(auth);
-                        firebaseUser = cred.user;
-                      } catch (anonErr) {
-                        console.warn('Anonymous sign-in for staff PIN session deferred:', anonErr?.message);
-                      }
-                    }
-                  }
-
-                  clearFailedAttempts();
-                  set({
-                    user: firebaseUser || { uid: staffData.id, isPinLogin: true },
-                    staffDoc: staffData,
-                    restaurant: finalRest,
-                    loading: false,
-                    error: null
-                  });
-
-                  return { ok: true, role: staffData.role };
-                }
-
-                // Restaurant was verified, but PIN does not exist in staff_auth or local cache
-                const failMsg = recordFailedAttempt();
-                set({ loading: false, error: failMsg });
-                return { ok: false, error: failMsg };
-              }
-            } catch (authErr) {
-              console.warn('[loginWithPin] staff_auth lookup check error:', authErr.message);
-              // Do not record failed attempt on server permission/network error
-              const errMsg = authErr.message?.includes('permission')
-                ? 'Permission denied accessing staff records. Please check restaurant setup.'
-                : 'Unable to verify PIN with server. Please check your network connection.';
-              set({ loading: false, error: errMsg });
-              return { ok: false, error: errMsg };
-            }
+          if (isOnline) {
+            const errMsg = 'Unable to verify PIN with server right now. Please check your connection and try again.';
+            set({ loading: false, error: errMsg });
+            return { ok: false, error: errMsg };
           }
 
           // 4. Offline / local fallback (uses cached staff roster scoped strictly to this restaurant)
@@ -678,7 +494,7 @@ export const useAuthStore = create(
             // Case 1: Staff session already active (waiter, cashier, kitchen, etc.)
             if (isStaffSession) {
               set({ user, loading: false });
-              // Validate restaurant status without signing out on transient network errors
+              // Validate restaurant and active staff profile without signing out on transient network errors
               const restId = currentRest?.id || currentStaff?.restaurantId;
               if (restId && db) {
                 try {
@@ -687,12 +503,24 @@ export const useAuthStore = create(
                     const rData = rSnap.data();
                     if (rData.status === 'suspended') {
                       await get().signOut();
-                    } else {
-                      set({ restaurant: { id: restId, ...rData } });
+                      return;
+                    }
+                    set({ restaurant: { id: restId, ...rData } });
+                  }
+                  if (currentStaff?.id && !currentRest?.localStorageOnly) {
+                    const sSnap = await getDoc(doc(db, 'restaurants', restId, 'staff', currentStaff.id));
+                    if (!sSnap.exists() || sSnap.data()?.active === false) {
+                      await get().signOut();
+                      set({ error: 'Your staff account has been deactivated. Contact your manager.' });
+                      return;
+                    }
+                    const sData = sSnap.data() || {};
+                    if (sData.role && sData.role !== currentStaff.role) {
+                      set({ staffDoc: { ...currentStaff, role: sData.role, name: sData.name || currentStaff.name } });
                     }
                   }
                 } catch (restErr) {
-                  console.warn('Could not verify restaurant status online (offline mode):', restErr);
+                  console.warn('Could not verify restaurant/staff status online (offline mode):', restErr);
                 }
               }
               return;

@@ -26,6 +26,8 @@ import { useUpdateStore } from '../stores/updateStore';
 import { getOrderElapsedSeconds, getOrderTimestampMs, formatElapsedMinutes } from '../utils/timezoneUtils';
 import ThemeToggle from '../components/shared/ThemeToggle';
 import './admin/FloorPlanEditor.css';
+import '../styles/table-map.css';
+import '../styles/table-properties-modal.css';
 
 function isTableOrderUnpaid(order) {
   if (!order) return false;
@@ -753,8 +755,12 @@ export default function TableMap() {
       settledAt: new Date().toISOString()
     };
     try {
-      await settleOrder(restaurant.id, selectedOrder.id, method, selectedOrder.total);
-      await freeTable(restaurant.id, selected);
+      const settleRes = await settleOrder(restaurant.id, selectedOrder.id, method, selectedOrder.total);
+      if (!settleRes?.ok) {
+        toast.error('Settle failed: ' + (settleRes?.error || 'Could not settle order'));
+        return;
+      }
+      await freeTable(restaurant.id, selected, selectedOrder.id);
       setSelected(null);
       toast.success(`Settled via ${method.toUpperCase()} ✓ Table freed`);
 
@@ -900,7 +906,10 @@ export default function TableMap() {
       }
     }
     const isPassOverdue = isFoodReady && passElapsedSecs >= 180;
-    const passTimerStr = `${Math.floor(passElapsedSecs / 60)}:${String(passElapsedSecs % 60).padStart(2, '0')}`;
+    const passMins = Math.floor(passElapsedSecs / 60);
+    const passTimerStr = passMins >= 60
+      ? `${Math.floor(passMins / 60)}h ${passMins % 60}m`
+      : `${passMins}:${String(passElapsedSecs % 60).padStart(2, '0')}`;
     const itemCount = hasOrder && order?.items ? order.items.reduce((sum, item) => sum + (item.quantity || 1), 0) : 0;
 
     const statusKey = isFoodReady
@@ -1823,7 +1832,7 @@ export default function TableMap() {
           >
             <div
               ref={popoverRef}
-              className={isDesktopViewport ? undefined : 'animate-scale-in'}
+              className={isDesktopViewport ? 'tm-split-drawer' : 'animate-scale-in'}
               style={{
                 position: 'relative',
                 width: '100%',
@@ -1832,13 +1841,12 @@ export default function TableMap() {
                 maxHeight: isDesktopViewport ? '100%' : '90vh',
                 zIndex: 1001,
                 overflowY: isDesktopViewport ? 'hidden' : 'auto',
-                boxShadow: isDesktopViewport
-                  ? '0 12px 32px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.08)'
-                  : '0 24px 70px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.12)',
+                ...(isDesktopViewport
+                  ? {}
+                  : { boxShadow: '0 24px 70px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.12)', border: '1px solid var(--color-separator-opaque, rgba(255, 255, 255, 0.1))' }),
                 borderRadius: isDesktopViewport ? '16px' : '24px',
                 pointerEvents: 'all',
                 background: 'var(--color-bg-elevated)',
-                border: '1px solid var(--color-separator-opaque, rgba(255, 255, 255, 0.1))',
                 display: 'flex',
                 flexDirection: 'column',
               }}
@@ -1975,9 +1983,19 @@ export default function TableMap() {
                           flexShrink: 0
                         }}
                         onClick={async () => {
-                          if (window.confirm(`Release ${selectedTable.name} and clear this overdue order?`)) {
-                            await updateOrderStatus(restaurant.id, selOrder.id, 'completed');
-                            await freeTable(restaurant.id, selectedTable.id);
+                          const isUnpaid = isTableOrderUnpaid(selOrder);
+                          const msg = isUnpaid
+                            ? `Release ${selectedTable.name} and cancel this unpaid overdue order?`
+                            : `Release ${selectedTable.name} and close this paid overdue order?`;
+                          if (window.confirm(msg)) {
+                            if (isUnpaid) {
+                              await updateOrderStatus(restaurant.id, selOrder.id, 'cancelled', {
+                                cancelReason: 'Overdue table released'
+                              });
+                            } else {
+                              await updateOrderStatus(restaurant.id, selOrder.id, 'billed');
+                            }
+                            await freeTable(restaurant.id, selectedTable.id, selOrder.id);
                             setSelected(null);
                             toast.success(`Table ${selectedTable.name} freed!`);
                           }
@@ -1991,7 +2009,7 @@ export default function TableMap() {
                   {/* High-Frequency 1-Tap Actions: Add Items (POS) & Print Bill */}
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, flexShrink: 0 }}>
                     <button
-                      className="btn btn-primary"
+                      className="btn tm-add-items-btn"
                       style={{
                         height: 50,
                         borderRadius: '12px',
@@ -2002,7 +2020,6 @@ export default function TableMap() {
                         justifyContent: 'center',
                         gap: 8,
                         touchAction: 'manipulation',
-                        boxShadow: '0 4px 14px rgba(0,0,0,0.15)'
                       }}
                       onClick={handleAddItems}
                       title="Open order in POS to add more items"
@@ -2353,9 +2370,19 @@ export default function TableMap() {
                           className="btn btn-ghost btn-sm"
                           style={{ flex: 1, height: 46, fontSize: 13.5, fontWeight: 700, border: '1px solid var(--color-separator)', color: '#ef4444', borderRadius: 11, touchAction: 'manipulation', gap: 6 }}
                           onClick={async () => {
-                            if (window.confirm(`Release and free ${selectedTable.name}? The active order will be closed.`)) {
-                              await updateOrderStatus(restaurant.id, selOrder.id, 'cancelled');
-                              await freeTable(restaurant.id, selectedTable.id);
+                            const isUnpaid = isTableOrderUnpaid(selOrder);
+                            const msg = isUnpaid
+                              ? `Release and free ${selectedTable.name}? The unpaid active order will be cancelled.`
+                              : `Close this paid order and free ${selectedTable.name}?`;
+                            if (window.confirm(msg)) {
+                              if (isUnpaid) {
+                                await updateOrderStatus(restaurant.id, selOrder.id, 'cancelled', {
+                                  cancelReason: 'Released from Table Map'
+                                });
+                              } else {
+                                await updateOrderStatus(restaurant.id, selOrder.id, 'billed');
+                              }
+                              await freeTable(restaurant.id, selectedTable.id, selOrder.id);
                               setSelected(null);
                               toast.success(`${selectedTable.name} freed ✓`);
                             }
@@ -2479,18 +2506,24 @@ export default function TableMap() {
                   <div className="tm-prop-header-icon">
                     <LayoutGrid size={17} strokeWidth={2.2} />
                   </div>
-                  <h3 className="tm-prop-header-title">
-                    Table {selectedEditTable.name}
-                  </h3>
+                  <div className="tm-prop-header-meta">
+                    <h3 className="tm-prop-header-title">
+                      Table {selectedEditTable.name}
+                    </h3>
+                    <span className="tm-prop-header-sub">
+                      {selectedEditTable.floor || 'Ground Floor'} · {selectedEditTable.capacity || 4} seats
+                    </span>
+                  </div>
                 </div>
                 <div className="tm-prop-header-actions">
                   <button
                     type="button"
                     className="tm-prop-action-btn duplicate"
                     onClick={() => handleDuplicateTable(selectedEditTable)}
-                    title="Clone this table and its seats"
+                    title="Duplicate table"
+                    aria-label="Duplicate table"
                   >
-                    <Copy size={13} /> Duplicate
+                    <Copy size={15} />
                   </button>
                   {isOwnerOrAdmin && (
                     <button
@@ -2509,9 +2542,10 @@ export default function TableMap() {
                           toast.success(`Table ${selectedEditTable.name} permanently removed`);
                         }
                       }}
-                      title="Permanently remove this table (Owner/Admin only)"
+                      title="Delete table (Owner/Admin only)"
+                      aria-label="Delete table"
                     >
-                      <Trash2 size={13} /> Delete
+                      <Trash2 size={15} />
                     </button>
                   )}
                   <button
@@ -2605,7 +2639,7 @@ export default function TableMap() {
                   <div className="tm-prop-label fpe-label">
                     <span>Seats</span>
                     <span className={`tm-prop-span-badge ${Number(selectedEditTable.capacity) >= 6 ? 'wide' : 'standard'}`}>
-                      {Number(selectedEditTable.capacity) >= 6 ? '★ Wide Card (2 cols)' : 'Standard Card (1 col)'}
+                      {Number(selectedEditTable.capacity) >= 6 ? 'Wide card · 2 cols' : 'Standard · 1 col'}
                     </span>
                   </div>
 
@@ -2622,55 +2656,59 @@ export default function TableMap() {
                     ))}
                   </div>
 
-                  <div className="tm-prop-stepper-row">
-                    <button
-                      type="button"
-                      className="tm-prop-stepper-btn"
-                      onClick={() => {
-                        const cur = Math.max(1, (parseInt(selectedEditTable.capacity, 10) || 4) - 1);
-                        updateTable(restaurant.id, selectedEditTable.id, { capacity: cur });
-                      }}
-                      disabled={Number(selectedEditTable.capacity) <= 1}
-                      title="Decrease seats"
-                    >
-                      <Minus size={15} strokeWidth={2.5} />
-                    </button>
-                    <input
-                      className="tm-prop-stepper-input fpe-input"
-                      type="number"
-                      min={1}
-                      max={50}
-                      value={selectedEditTable.capacity ?? ''}
-                      onChange={e => {
-                        const val = e.target.value;
-                        if (val === '') {
-                          updateTable(restaurant.id, selectedEditTable.id, { capacity: '' });
-                        } else {
-                          const num = parseInt(val, 10);
-                          if (!isNaN(num)) updateTable(restaurant.id, selectedEditTable.id, { capacity: num });
-                        }
-                      }}
-                      onBlur={() => {
-                        if (!selectedEditTable.capacity || selectedEditTable.capacity < 1) {
-                          updateTable(restaurant.id, selectedEditTable.id, { capacity: 1 });
-                        } else if (selectedEditTable.capacity > 50) {
-                          updateTable(restaurant.id, selectedEditTable.id, { capacity: 50 });
-                        }
-                      }}
-                      placeholder="Seats (1–50)"
-                    />
-                    <button
-                      type="button"
-                      className="tm-prop-stepper-btn"
-                      onClick={() => {
-                        const cur = Math.min(50, (parseInt(selectedEditTable.capacity, 10) || 4) + 1);
-                        updateTable(restaurant.id, selectedEditTable.id, { capacity: cur });
-                      }}
-                      disabled={Number(selectedEditTable.capacity) >= 50}
-                      title="Increase seats"
-                    >
-                      <Plus size={15} strokeWidth={2.5} />
-                    </button>
+                  <div className="tm-prop-custom-seats-row">
+                    <span className="tm-prop-custom-seats-label">Custom seats</span>
+                    <div className="tm-prop-stepper-row">
+                      <button
+                        type="button"
+                        className="tm-prop-stepper-btn"
+                        onClick={() => {
+                          const cur = Math.max(1, (parseInt(selectedEditTable.capacity, 10) || 4) - 1);
+                          updateTable(restaurant.id, selectedEditTable.id, { capacity: cur });
+                        }}
+                        disabled={Number(selectedEditTable.capacity) <= 1}
+                        title="Decrease seats"
+                      >
+                        <Minus size={14} strokeWidth={2.5} />
+                      </button>
+                      <input
+                        className="tm-prop-stepper-input"
+                        type="number"
+                        min={1}
+                        max={50}
+                        value={selectedEditTable.capacity ?? ''}
+                        onChange={e => {
+                          const val = e.target.value;
+                          if (val === '') {
+                            updateTable(restaurant.id, selectedEditTable.id, { capacity: '' });
+                          } else {
+                            const num = parseInt(val, 10);
+                            if (!isNaN(num)) updateTable(restaurant.id, selectedEditTable.id, { capacity: num });
+                          }
+                        }}
+                        onBlur={() => {
+                          if (!selectedEditTable.capacity || selectedEditTable.capacity < 1) {
+                            updateTable(restaurant.id, selectedEditTable.id, { capacity: 1 });
+                          } else if (selectedEditTable.capacity > 50) {
+                            updateTable(restaurant.id, selectedEditTable.id, { capacity: 50 });
+                          }
+                        }}
+                        placeholder="4"
+                        aria-label="Custom seat count"
+                      />
+                      <button
+                        type="button"
+                        className="tm-prop-stepper-btn"
+                        onClick={() => {
+                          const cur = Math.min(50, (parseInt(selectedEditTable.capacity, 10) || 4) + 1);
+                          updateTable(restaurant.id, selectedEditTable.id, { capacity: cur });
+                        }}
+                        disabled={Number(selectedEditTable.capacity) >= 50}
+                        title="Increase seats"
+                      >
+                        <Plus size={14} strokeWidth={2.5} />
+                      </button>
+                    </div>
                   </div>
                 </div>
 
@@ -2991,8 +3029,12 @@ export default function TableMap() {
                       status: 'completed',
                       settledAt: new Date().toISOString()
                     };
-                    await settleOrder(restaurant.id, orderId, 'upi', total, upiRef ? { upiRef } : {});
-                    await freeTable(restaurant.id, tableId);
+                    const settleRes = await settleOrder(restaurant.id, orderId, 'upi', total, upiRef ? { upiRef } : {});
+                    if (!settleRes?.ok) {
+                      toast.error('Settle failed: ' + (settleRes?.error || 'Could not settle order'));
+                      return;
+                    }
+                    await freeTable(restaurant.id, tableId, orderId);
                     clearUpiSettle();
                     setSelected(null);
                     toast.success('Bill settled via UPI! Table freed.');

@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
+import '../../styles/staff-manager.css';
 import { useAuthStore } from '../../stores/authStore';
 import { useStaffStore } from '../../stores/staffStore';
 import { useBusinessConfig } from '../../hooks/useBusinessConfig';
@@ -70,6 +71,7 @@ export default function StaffManager() {
   const { staff } = useStaffStore();
   const { isBillOnly } = useBusinessConfig();
   const [credentials, setCredentials] = useState({});
+  const [credentialsLoaded, setCredentialsLoaded] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [showPin, setShowPin] = useState(false);
   const [editId, setEditId] = useState(null);
@@ -125,6 +127,8 @@ export default function StaffManager() {
 
   // Subscribe to isolated staff credentials (admin-only)
   useEffect(() => {
+    setCredentials({});
+    setCredentialsLoaded(false);
     if (!restaurant?.id || !db) return;
     const unsub = onSnapshot(
       collection(db, 'restaurants', restaurant.id, 'staff_credentials'),
@@ -132,8 +136,12 @@ export default function StaffManager() {
         const map = {};
         snap.forEach(d => { map[d.id] = d.data(); });
         setCredentials(map);
+        setCredentialsLoaded(true);
       },
-      (err) => console.warn('[StaffManager] Credentials listener error:', err.message)
+      (err) => {
+        console.warn('[StaffManager] Credentials listener error:', err.message);
+        setCredentialsLoaded(false);
+      }
     );
     return () => unsub();
   }, [restaurant?.id]);
@@ -152,31 +160,8 @@ export default function StaffManager() {
     });
   }, [staff, credentials]);
 
-  // Auto-heal / sync staff_auth documents for all staff members with a valid PIN (admin-only)
-  useEffect(() => {
-    if (!restaurant?.id || !db || staffList.length === 0) return;
-    if (!['admin', 'super_admin'].includes(currentUser?.role)) return;
-    staffList.forEach(async (s) => {
-      const pin = String(s.pin || '').trim();
-      if (pin && pin.length === 4) {
-        try {
-          const authRef = doc(db, 'restaurants', restaurant.id, 'staff_auth', pin);
-          const authSnap = await getDoc(authRef);
-          if (!authSnap.exists()) {
-            await setDoc(authRef, {
-              staffId: s.id,
-              name: s.name,
-              role: s.role || 'cashier',
-              active: s.active !== false,
-              updatedAt: new Date()
-            });
-          }
-        } catch {
-          // ignore background sync warnings
-        }
-      }
-    });
-  }, [restaurant?.id, staffList]);
+  // Note: client getDoc on staff_auth/{pin} is blocked by Firestore rules (allow get: if false).
+  // staff_auth docs are kept in sync on explicit create/edit/toggle/delete writes below.
 
   const togglePinVisibility = (id) => {
     setRevealedPins(prev => ({
@@ -242,13 +227,18 @@ export default function StaffManager() {
     }
 
     try {
+      const shouldSyncCloud = !restaurant.localStorageOnly;
+      if (shouldSyncCloud && !credentialsLoaded) {
+        toast.error('Still loading staff credentials — please wait a moment and try again.');
+        return;
+      }
       if (editId) {
-        const oldPin = credentials[editId]?.pin || staffList.find(s => s.id === editId)?.pin;
-        const targetPin = cleanPin || oldPin;
+        const oldPin = credentials[editId]?.pin || staffList.find(s => s.id === editId)?.pin || '';
+        const targetPin = cleanPin || oldPin || '';
         if (targetPin) {
-          const isPinInUse = staffList.some(s => s.id !== editId && s.pin === targetPin && s.active !== false);
+          const isPinInUse = staffList.some(s => s.id !== editId && s.pin === targetPin);
           if (isPinInUse) {
-            toast.error('PIN already in use — choose a different PIN');
+            toast.error('PIN already in use by another staff member — choose a different PIN');
             return;
           }
         }
@@ -264,7 +254,6 @@ export default function StaffManager() {
 
         const existingStaff = staff.find(s => s.id === editId);
         const isActive = existingStaff?.active !== false;
-        const shouldSyncCloud = !restaurant.localStorageOnly;
         if (shouldSyncCloud) {
           const batch = writeBatch(db);
           batch.set(doc(db, 'restaurants', restaurant.id, 'staff', editId), {
@@ -275,14 +264,15 @@ export default function StaffManager() {
             salaryType: form.salaryType,
             updatedAt: new Date()
           }, { merge: true });
-          batch.set(doc(db, 'restaurants', restaurant.id, 'staff_credentials', editId), {
+          const credPayload = {
             staffId: editId,
-            pin: targetPin,
             salaryType: form.salaryType,
             salaryRate: Number(form.salaryRate) || 0,
             overtimeRate: form.salaryType === 'hourly' ? (Number(form.overtimeRate) || 1.5) : null,
             updatedAt: new Date()
-          }, { merge: true });
+          };
+          if (targetPin) credPayload.pin = targetPin;
+          batch.set(doc(db, 'restaurants', restaurant.id, 'staff_credentials', editId), credPayload, { merge: true });
           if (cleanPin && oldPin && cleanPin !== oldPin) {
             batch.delete(doc(db, 'restaurants', restaurant.id, 'staff_auth', oldPin));
           }
@@ -298,12 +288,12 @@ export default function StaffManager() {
           await batch.commit();
         }
 
-        const updatedList = staff.map(s => s.id === editId ? { ...s, ...publicMember, pin: targetPin } : s);
+        const updatedList = staff.map(s => s.id === editId ? { ...s, ...publicMember, ...(targetPin ? { pin: targetPin } : {}) } : s);
         useStaffStore.getState().setStaffList(updatedList);
 
         toast.success('Staff updated!');
       } else {
-        const isPinInUse = staffList.some(s => s.pin === cleanPin && s.active !== false);
+        const isPinInUse = staffList.some(s => s.pin === cleanPin);
         if (isPinInUse) {
           toast.error('PIN already in use — choose a different PIN');
           return;
@@ -395,6 +385,10 @@ export default function StaffManager() {
       }
 
       const shouldSyncCloud = !restaurant.localStorageOnly;
+      if (shouldSyncCloud && !credentialsLoaded) {
+        toast.error('Still loading staff credentials — please wait a moment and try again.');
+        return;
+      }
       if (shouldSyncCloud) {
         const batch = writeBatch(db);
         batch.set(doc(db, 'restaurants', restaurant.id, 'staff', id), {
@@ -428,6 +422,10 @@ export default function StaffManager() {
       }
       const targetPin = credentials[id]?.pin || staffList.find(s => s.id === id)?.pin;
       const shouldSyncCloud = !restaurant.localStorageOnly;
+      if (shouldSyncCloud && !credentialsLoaded) {
+        toast.error('Still loading staff credentials — please wait a moment and try again.');
+        return;
+      }
       if (shouldSyncCloud) {
         const batch = writeBatch(db);
         batch.delete(doc(db, 'restaurants', restaurant.id, 'staff', id));

@@ -5,6 +5,8 @@ import { hapticTap } from '../../utils/soundNotifications';
 const SWIPE_OPEN_OFFSET = -76;
 const PEEK_THRESHOLD = -36;
 const FULL_DELETE_THRESHOLD = -130;
+const FLICK_DELETE_MIN_DISTANCE = -80;
+const FLICK_DELETE_VELOCITY = -0.55; // px/ms leftward
 const MAX_LEFT_DRAG = -165;
 const PEEK_RIGHT_THRESHOLD = 36;
 const MAX_RIGHT_DRAG = 165;
@@ -29,9 +31,17 @@ export default function SwipeToDeleteRow({
 
   const startXRef = useRef(0);
   const startYRef = useRef(0);
+  const startTimeRef = useRef(0);
   const baseOffsetRef = useRef(0);
+  const currentOffsetRef = useRef(0);
+  const crossedDeleteRef = useRef(false);
   const lockAxisRef = useRef(null); // null | 'x' | 'y'
   const suppressClickRef = useRef(false);
+
+  const setOffsetSync = (next) => {
+    currentOffsetRef.current = next;
+    setOffsetX(next);
+  };
 
   const hasRightActions = Boolean(onToggleHold || onTogglePack);
   const rightActionCount = (onToggleHold ? 1 : 0) + (onTogglePack ? 1 : 0);
@@ -42,7 +52,9 @@ export default function SwipeToDeleteRow({
     if (!touch) return;
     startXRef.current = touch.clientX;
     startYRef.current = touch.clientY;
-    baseOffsetRef.current = offsetX;
+    startTimeRef.current = Date.now();
+    baseOffsetRef.current = currentOffsetRef.current;
+    crossedDeleteRef.current = currentOffsetRef.current <= FULL_DELETE_THRESHOLD;
     lockAxisRef.current = null;
     suppressClickRef.current = false;
     setIsDragging(true);
@@ -68,7 +80,26 @@ export default function SwipeToDeleteRow({
 
     const maxRight = hasRightActions ? MAX_RIGHT_DRAG : 0;
     const next = Math.max(MAX_LEFT_DRAG, Math.min(maxRight, baseOffsetRef.current + dx));
-    setOffsetX(next);
+
+    // Tactile tick once when crossing the full-delete threshold
+    if (next <= FULL_DELETE_THRESHOLD && !crossedDeleteRef.current) {
+      crossedDeleteRef.current = true;
+      hapticTap('light');
+    } else if (next > FULL_DELETE_THRESHOLD && crossedDeleteRef.current) {
+      crossedDeleteRef.current = false;
+    }
+
+    setOffsetSync(next);
+  };
+
+  const handleTouchCancel = () => {
+    setIsDragging(false);
+    lockAxisRef.current = null;
+    crossedDeleteRef.current = false;
+    setOffsetSync(0);
+    setTimeout(() => {
+      suppressClickRef.current = false;
+    }, 60);
   };
 
   const handleTouchEnd = () => {
@@ -78,30 +109,41 @@ export default function SwipeToDeleteRow({
       return;
     }
     lockAxisRef.current = null;
+    crossedDeleteRef.current = false;
 
-    if (offsetX <= FULL_DELETE_THRESHOLD) {
+    // Read synchronous ref — avoids stale React state on fast flicks
+    const finalOffset = currentOffsetRef.current;
+    const dt = Math.max(1, Date.now() - startTimeRef.current);
+    const totalDx = finalOffset - baseOffsetRef.current;
+    const velocity = totalDx / dt; // px/ms (negative = leftward)
+
+    const isFullDelete =
+      finalOffset <= FULL_DELETE_THRESHOLD ||
+      (finalOffset <= FLICK_DELETE_MIN_DISTANCE && velocity <= FLICK_DELETE_VELOCITY);
+
+    if (isFullDelete) {
       hapticTap('medium');
       suppressClickRef.current = false;
-      setOffsetX(0);
+      setOffsetSync(0);
       onDelete?.();
       return;
     }
 
-    if (offsetX <= PEEK_THRESHOLD) {
+    if (finalOffset <= PEEK_THRESHOLD) {
       hapticTap('light');
       suppressClickRef.current = false;
-      setOffsetX(SWIPE_OPEN_OFFSET);
+      setOffsetSync(SWIPE_OPEN_OFFSET);
       return;
     }
 
-    if (hasRightActions && offsetX >= PEEK_RIGHT_THRESHOLD) {
+    if (hasRightActions && finalOffset >= PEEK_RIGHT_THRESHOLD) {
       hapticTap('light');
       suppressClickRef.current = false;
-      setOffsetX(rightOpenOffset);
+      setOffsetSync(rightOpenOffset);
       return;
     }
 
-    setOffsetX(0);
+    setOffsetSync(0);
     setTimeout(() => {
       suppressClickRef.current = false;
     }, 60);
@@ -113,11 +155,11 @@ export default function SwipeToDeleteRow({
       return;
     }
     // If row is currently slid open, tapping the row closes the tray instead of opening modal
-    if (offsetX !== 0) {
+    if (currentOffsetRef.current !== 0) {
       e.stopPropagation();
       e.preventDefault();
       suppressClickRef.current = false;
-      setOffsetX(0);
+      setOffsetSync(0);
       return;
     }
     if (suppressClickRef.current) {
@@ -136,7 +178,7 @@ export default function SwipeToDeleteRow({
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
-      onTouchCancel={handleTouchEnd}
+      onTouchCancel={handleTouchCancel}
       onClickCapture={handleClickCapture}
     >
       {showDeleteTray && (
@@ -147,7 +189,7 @@ export default function SwipeToDeleteRow({
             onClick={(e) => {
               e.stopPropagation();
               hapticTap('medium');
-              setOffsetX(0);
+              setOffsetSync(0);
               onDelete?.();
             }}
             aria-label={`Delete ${itemLabel}`}
@@ -167,7 +209,7 @@ export default function SwipeToDeleteRow({
               onClick={(e) => {
                 e.stopPropagation();
                 hapticTap('light');
-                setOffsetX(0);
+                setOffsetSync(0);
                 onToggleHold();
               }}
               aria-label={isHeld ? `Fire ${itemLabel}` : `Hold ${itemLabel}`}
@@ -183,7 +225,7 @@ export default function SwipeToDeleteRow({
               onClick={(e) => {
                 e.stopPropagation();
                 hapticTap('light');
-                setOffsetX(0);
+                setOffsetSync(0);
                 onTogglePack();
               }}
               aria-label={isPacked ? `Unpack ${itemLabel}` : `Pack ${itemLabel}`}

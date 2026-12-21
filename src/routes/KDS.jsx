@@ -95,13 +95,34 @@ function computeKdsUrgency(elapsedSeconds) {
   };
 }
 
+// Shared single 1-second clock across KDS header and ticket stopwatches
+const kdsClockListeners = new Set();
+let kdsClockInterval = null;
+function useSharedKdsSecond() {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const listener = (ts) => setNow(ts);
+    kdsClockListeners.add(listener);
+    if (!kdsClockInterval) {
+      kdsClockInterval = setInterval(() => {
+        const ts = Date.now();
+        kdsClockListeners.forEach(fn => fn(ts));
+      }, 1000);
+    }
+    return () => {
+      kdsClockListeners.delete(listener);
+      if (kdsClockListeners.size === 0 && kdsClockInterval) {
+        clearInterval(kdsClockInterval);
+        kdsClockInterval = null;
+      }
+    };
+  }, []);
+  return now;
+}
+
 // Independent ticking clock for kitchen topbar — prevents parent KDS re-renders
 const KDSClock = memo(function KDSClock() {
-  const [time, setTime] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setTime(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, []);
+  const time = useSharedKdsSecond();
   return (
     <div className="kds-clock-box">
       {new Date(time).toLocaleTimeString()}
@@ -109,7 +130,13 @@ const KDSClock = memo(function KDSClock() {
   );
 });
 
-// Independent ticking ticket card — stopwatch & urgency update locally without parent re-renders
+// Tiny leaf stopwatch so only the time string re-renders each second instead of the whole ticket card
+const KDSTicketStopwatch = memo(function KDSTicketStopwatch({ order }) {
+  const now = useSharedKdsSecond();
+  return <>{formatOrderStopwatch(order, now)}</>;
+});
+
+// Independent ticket card — urgency updates every 15s (stopwatch ticks in leaf span via shared clock)
 const KDSTicketCard = memo(function KDSTicketCard({
   order,
   orderIdx,
@@ -127,16 +154,22 @@ const KDSTicketCard = memo(function KDSTicketCard({
   const [headerRang, setHeaderRang] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1000);
+    const timer = setInterval(() => setNow(Date.now()), 15000);
     return () => clearInterval(timer);
   }, []);
 
   const elapsedSeconds = getOrderElapsedSeconds(order, now);
-  const stopwatch = formatOrderStopwatch(order, now);
   const urgency = computeKdsUrgency(elapsedSeconds);
 
+  const normalizedActiveStation = activeStation && activeStation !== 'All'
+    ? String(activeStation).trim().toLowerCase()
+    : null;
   const stationItems = (order.items ?? []).filter(
-    i => !i.skipKitchen && (activeStation === 'All' || i.station === activeStation) && i.prepState !== 'hold' && i.status !== 'cancelled' && i.status !== 'void'
+    i => !i.skipKitchen &&
+      (!normalizedActiveStation || String(i.station || 'Kitchen').trim().toLowerCase() === normalizedActiveStation) &&
+      i.prepState !== 'hold' &&
+      i.status !== 'cancelled' &&
+      i.status !== 'void'
   );
   const anyStationPending = stationItems.some(i => !i.status || i.status === 'pending');
   const allStationReady = stationItems.length > 0 && stationItems.every(i => ['ready', 'served'].includes(i.status));
@@ -224,7 +257,7 @@ const KDSTicketCard = memo(function KDSTicketCard({
               gap: 4
             }}>
               <Clock size={11} />
-              {stopwatch}
+              <KDSTicketStopwatch order={order} />
             </span>
             <button
               type="button"
@@ -307,11 +340,22 @@ const KDSTicketCard = memo(function KDSTicketCard({
               style={{ justifyContent: 'flex-start', gap: 6, padding: '6px 8px', fontSize: 12 }}
               onClick={() => {
                 setMenuOpen(false);
+                const kitchenPrinters = (restaurant?.peripheralConfig?.printers ?? []).filter(p => p.type === 'kitchen');
+                const normalizedActive = activeStation && activeStation !== 'All'
+                  ? String(activeStation).trim().toLowerCase()
+                  : null;
+                const matchedPrinter = normalizedActive
+                  ? kitchenPrinters.find(p =>
+                      Array.isArray(p.stations) &&
+                      p.stations.some(s => String(s).trim().toLowerCase() === normalizedActive)
+                    )
+                  : null;
                 printSingleKitchenTicket({
                   restaurant,
                   order,
-                  items: order.items,
-                  staffName: order.staffName
+                  items: stationItems,
+                  staffName: order.staffName,
+                  printerId: matchedPrinter?.id
                 });
               }}
             >
@@ -345,7 +389,8 @@ const KDSTicketCard = memo(function KDSTicketCard({
             courseItems: (order.items ?? [])
               .map((item, idx) => ({ ...item, originalIndex: idx }))
               .filter(item => {
-                const matchesStation = !item.skipKitchen && (activeStation === 'All' || item.station === activeStation);
+                const itemStationNorm = String(item.station || 'Kitchen').trim().toLowerCase();
+                const matchesStation = !item.skipKitchen && (!normalizedActiveStation || itemStationNorm === normalizedActiveStation);
                 const matchesCourse = (item.course === courseName) || (!COURSES.includes(item.course) && courseName === 'Mains');
                 const isActiveItem = item.prepState !== 'hold' && item.status !== 'cancelled' && item.status !== 'void';
                 return matchesStation && matchesCourse && isActiveItem;
@@ -366,7 +411,10 @@ const KDSTicketCard = memo(function KDSTicketCard({
                   const isServed = item.status === 'served';
                   const isPreparing = item.status === 'preparing';
                   const isDone = isReady || isServed;
-                  const isDisabledDone = isServed || (isReady && Boolean(order.lastAddonAt));
+                  const addonMs = order.lastAddonAt ? getOrderTimestampMs(order.lastAddonAt) : 0;
+                  const itemReadyMs = item.readyAt ? getOrderTimestampMs(item.readyAt) : 0;
+                  const isLockedPreAddon = isReady && !item.isAddon && addonMs > 0 && itemReadyMs > 0 && itemReadyMs < addonMs;
+                  const isDisabledDone = isServed || isLockedPreAddon;
                   const originalIndex = item.originalIndex;
 
                   return (
@@ -509,9 +557,9 @@ const KDSTicketCard = memo(function KDSTicketCard({
                               <span key={a} style={{
                                 fontSize: 11,
                                 fontWeight: 900,
-                                background: 'rgba(239, 68, 68, 0.16)',
-                                color: '#f87171',
-                                border: '1px solid rgba(239, 68, 68, 0.45)',
+                                background: 'rgba(239, 68, 68, 0.14)',
+                                color: '#b91c1c',
+                                border: '1px solid rgba(185, 28, 28, 0.45)',
                                 padding: '2px 7px',
                                 borderRadius: 4,
                                 textTransform: 'uppercase',
@@ -592,7 +640,7 @@ const KDSTicketCard = memo(function KDSTicketCard({
           </div>
         ) : (
           <div style={{ display: 'flex', gap: 6, width: '100%' }}>
-            {order.status === 'pending' && anyStationPending && (
+            {['pending', 'accepted'].includes(order.status) && anyStationPending && (
               <button
                 type="button"
                 className="kds-toast-start-btn"
@@ -802,7 +850,8 @@ export default function KDS() {
         if (activeStation === 'All') {
           return activeItems.length > 0;
         }
-        return activeItems.some(i => i.station === activeStation);
+        const activeNorm = String(activeStation).trim().toLowerCase();
+        return activeItems.some(i => String(i.station || 'Kitchen').trim().toLowerCase() === activeNorm);
       });
 
     return list.slice().sort((a, b) => {
@@ -845,7 +894,8 @@ export default function KDS() {
       })
       .filter(o => {
         const activeItems = (o.items || []).filter(i => !i.skipKitchen && i.prepState !== 'hold' && i.status !== 'cancelled' && i.status !== 'void');
-        return activeStation === 'All' ? activeItems.length > 0 : activeItems.some(i => i.station === activeStation);
+        const activeNorm = String(activeStation).trim().toLowerCase();
+        return activeStation === 'All' ? activeItems.length > 0 : activeItems.some(i => String(i.station || 'Kitchen').trim().toLowerCase() === activeNorm);
       })
       .slice()
       .sort((a, b) => (getOrderTimestampMs(b) || 0) - (getOrderTimestampMs(a) || 0));
@@ -866,8 +916,9 @@ export default function KDS() {
         const readyTimeMs = getOrderTimestampMs(o.prepCompletedAt || o.updatedAt || o);
         if (readyTimeMs && (now - readyTimeMs) > 30 * 60 * 1000) return false;
         if (activeStation === 'All') return true;
+        const activeNorm = String(activeStation).trim().toLowerCase();
         return (o.items || []).some(
-          i => !i.skipKitchen && i.station === activeStation && i.status !== 'cancelled' && i.status !== 'void'
+          i => !i.skipKitchen && String(i.station || 'Kitchen').trim().toLowerCase() === activeNorm && i.status !== 'cancelled' && i.status !== 'void'
         );
       })
       .slice()
@@ -894,17 +945,20 @@ export default function KDS() {
       .map(o => o.id);
   }, [activeOrders]);
 
-  const latestAddonKey = useMemo(() => {
-    return activeOrders
-      .filter(o => ['pending', 'accepted', 'preparing'].includes(o.status) && o.lastAddonAt)
-      .map(o => `${o.id}:${o.lastAddonAt}`)
-      .sort()
-      .join('|');
+  const latestAddonMap = useMemo(() => {
+    const map = new Map();
+    for (const o of activeOrders) {
+      if (!['pending', 'accepted', 'preparing'].includes(o.status) || !o.id || !o.lastAddonAt) continue;
+      const ms = getOrderTimestampMs(o.lastAddonAt);
+      if (ms > 0) map.set(o.id, ms);
+    }
+    return map;
   }, [activeOrders]);
 
   useEffect(() => {
     const currentSet = new Set(activeKitchenOrderIds);
     if (!hasSeededOrdersRef.current) {
+      if (currentSet.size === 0) return;
       seenActiveOrderIdsRef.current = currentSet;
       hasSeededOrdersRef.current = true;
       return;
@@ -924,22 +978,38 @@ export default function KDS() {
   }, [activeKitchenOrderIds, soundEnabled]);
 
   useEffect(() => {
-    const prevKey = prevAddonKeyRef.current;
-    if (latestAddonKey && prevKey && latestAddonKey !== prevKey) {
-      if (soundEnabled) {
-        playKitchenChime();
-        toast('New items added to kitchen ticket!');
+    const prevMap = prevAddonKeyRef.current instanceof Map ? prevAddonKeyRef.current : null;
+    if (!prevMap) {
+      // Wait until initial active orders load so existing tickets don't trigger an add-on siren on reload
+      if (activeKitchenOrderIds.length === 0) return;
+      prevAddonKeyRef.current = latestAddonMap;
+      return;
+    }
+    let hasNewAddon = false;
+    for (const [id, ms] of latestAddonMap.entries()) {
+      const prevMs = prevMap.get(id) || 0;
+      if (ms > prevMs) {
+        hasNewAddon = true;
+        break;
       }
     }
-    prevAddonKeyRef.current = latestAddonKey;
-  }, [latestAddonKey, soundEnabled]);
+    if (hasNewAddon && soundEnabled) {
+      playKitchenChime();
+      toast('New items added to kitchen ticket!');
+    }
+    prevAddonKeyRef.current = latestAddonMap;
+  }, [latestAddonMap, activeKitchenOrderIds.length, soundEnabled]);
 
   // Single-pass count calculation across all stations (matches kdsOrders dismissed & live window filters)
   const stationCounts = useMemo(() => {
     void expiryTick;
     const now = Date.now();
     const counts = { All: 0 };
-    for (const s of stationsList) counts[s] = 0;
+    const canonicalByNorm = new Map();
+    for (const s of stationsList) {
+      counts[s] = 0;
+      canonicalByNorm.set(String(s).trim().toLowerCase(), s);
+    }
     for (const o of activeOrders) {
       if (!['pending', 'accepted', 'preparing'].includes(o.status)) continue;
       if (dismissedKdsMap[o.id]) continue;
@@ -954,10 +1024,11 @@ export default function KDS() {
         counts.All = (counts.All || 0) + 1;
         const seen = new Set();
         for (const item of unreadyItems) {
-          const st = item.station;
-          if (st && !seen.has(st)) {
-            seen.add(st);
-            counts[st] = (counts[st] || 0) + 1;
+          const norm = String(item.station || 'Kitchen').trim().toLowerCase();
+          const canonical = canonicalByNorm.get(norm) || item.station || 'Kitchen';
+          if (!seen.has(norm)) {
+            seen.add(norm);
+            counts[canonical] = (counts[canonical] || 0) + 1;
           }
         }
       }
@@ -1005,7 +1076,7 @@ export default function KDS() {
   const handleRingWaiter = useCallback(async (order, itemName = null) => {
     if (!restaurant?.id || !order?.id) return;
     await ringWaiterForOrder(restaurant.id, order, itemName);
-    toast.success(`Rang waiter for ${order.tableName ? `Table ${order.tableName}` : (order.tableId ? `Table ${order.tableId}` : 'Order')}!`);
+    toast.success(`Rang waiter for ${order.tableName ? `Table ${String(order.tableName).replace(/^Table\s+/i, '')}` : (order.tableId ? `Table ${String(order.tableId).replace(/^Table\s+/i, '')}` : 'Order')}!`);
   }, [restaurant?.id, ringWaiterForOrder]);
 
   // ── Commercial Hardware Bump Bar & Keyboard Shortcuts ──
@@ -1430,27 +1501,30 @@ export default function KDS() {
                         )}
                       </span>
                     </div>
-                    <div style={{ fontSize: 11, color: 'var(--color-label-secondary)', marginTop: 3 }}>
+                    <div style={{ fontSize: 11, color: '#475569', marginTop: 3 }}>
                       Order #{order.id.slice(-6).toUpperCase()}
                     </div>
                   </div>
                 </div>
                 <div className="kds-order-items">
-                  {order.items?.map((item, idx) => (
-                    <div key={idx} style={{ display: 'flex', flexDirection: 'column', padding: '6px 0', borderBottom: '1px solid var(--color-separator-opaque)' }}>
+                  {(order.items || [])
+                    .filter(item => item && !item.skipKitchen && item.prepState !== 'hold' && item.status !== 'cancelled' && item.status !== 'void' && (activeStation === 'All' || String(item.station || 'Kitchen').trim().toLowerCase() === String(activeStation).trim().toLowerCase()))
+                    .map((item, idx) => (
+                    <div key={idx} style={{ display: 'flex', flexDirection: 'column', padding: '6px 0', borderBottom: '1px solid rgba(30, 41, 59, 0.14)' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                         <span className="kds-item-qty">×{item.qty}</span>
-                        <span style={{ color: 'var(--color-label)', fontSize: 14, fontWeight: 600 }}>{item.name}</span>
+                        <span style={{ color: '#0f172a', fontSize: 14, fontWeight: 600 }}>{item.name}</span>
                       </div>
                       {item.selectedModifiers && item.selectedModifiers.length > 0 && (() => {
-                        const vm = item.selectedModifiers.filter(m => m.isVariantAxis);
-                        const rm = item.selectedModifiers.filter(m => !m.isVariantAxis);
+                        const safeMods = item.selectedModifiers.filter(Boolean);
+                        const vm = safeMods.filter(m => m.isVariantAxis);
+                        const rm = safeMods.filter(m => !m.isVariantAxis);
                         return (
                           <div style={{ paddingLeft: 36, marginTop: 4, display: 'flex', flexDirection: 'column', gap: 3 }}>
                             {vm.length > 0 && (
                               <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
                                 {vm.map((m, i) => (
-                                  <span key={i} style={{ background: i === 0 ? 'var(--color-yellow-light)' : 'var(--color-purple-light)', color: i === 0 ? 'var(--color-yellow)' : 'var(--color-purple)', border: `1.5px solid ${i === 0 ? 'var(--color-yellow)' : 'var(--color-purple)'}`, padding: '2px 8px', borderRadius: 5, fontSize: 11, fontWeight: 800, textTransform: 'uppercase' }}>
+                                  <span key={i} style={{ background: i === 0 ? 'rgba(217, 119, 6, 0.16)' : 'rgba(126, 34, 206, 0.14)', color: i === 0 ? '#92400e' : '#6b21a8', border: `1.5px solid ${i === 0 ? '#b45309' : '#7e22ce'}`, padding: '2px 8px', borderRadius: 5, fontSize: 11, fontWeight: 800, textTransform: 'uppercase' }}>
                                     {m.modifierGroupName}: {m.name}
                                   </span>
                                 ))}
@@ -1459,7 +1533,7 @@ export default function KDS() {
                             {rm.length > 0 && (
                               <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
                                 {rm.map((m, i) => (
-                                  <span key={i} style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-label-secondary)', border: '1px solid var(--color-separator-opaque)', padding: '1px 5px', borderRadius: 4, fontSize: 10, fontWeight: 700 }}>
+                                  <span key={i} style={{ background: 'rgba(15, 23, 42, 0.08)', color: '#334155', border: '1px solid rgba(15, 23, 42, 0.16)', padding: '1px 5px', borderRadius: 4, fontSize: 10, fontWeight: 700 }}>
                                     {m.modifierGroupName ? `${m.modifierGroupName}: ${m.name}` : `+ ${m.name}`}
                                   </span>
                                 ))}
@@ -1479,9 +1553,9 @@ export default function KDS() {
                       padding: '10px',
                       fontSize: 13,
                       fontWeight: 800,
-                      background: 'var(--color-yellow-light)',
-                      color: 'var(--color-yellow)',
-                      border: '1px solid var(--color-yellow)',
+                      background: 'rgba(217, 119, 6, 0.16)',
+                      color: '#92400e',
+                      border: '1px solid #b45309',
                       borderRadius: 10,
                       cursor: 'pointer',
                       display: 'flex',
@@ -1531,16 +1605,16 @@ export default function KDS() {
                 <div className="kds-order-header">
                   <div>
                     <div className="kds-order-title">
-                      {order.tableName ? `Table ${order.tableName}` : (order.token ? `#${order.token}` : `#${order.id.slice(-4).toUpperCase()}`)}
+                      {order.tableName ? `Table ${String(order.tableName).replace(/^Table\s+/i, '')}` : (order.token ? `#${order.token}` : `#${order.id.slice(-4).toUpperCase()}`)}
                     </div>
-                    <div style={{ fontSize: 11.5, color: 'var(--color-label-tertiary)' }}>
-                      {Math.floor(getOrderElapsedSeconds(order, Date.now()) / 3600)}h+ old · {(order.items || []).length} items
+                    <div style={{ fontSize: 11.5, color: '#475569' }}>
+                      {Math.floor(getOrderElapsedSeconds(order, Date.now()) / 3600)}h+ old · {(order.items || []).filter(i => !i.skipKitchen && i.prepState !== 'hold' && i.status !== 'cancelled' && i.status !== 'void' && (activeStation === 'All' || String(i.station || 'Kitchen').trim().toLowerCase() === String(activeStation).trim().toLowerCase())).length} items
                     </div>
                   </div>
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4, padding: '6px 0' }}>
-                  {(order.items || []).filter(i => i.status !== 'cancelled' && i.status !== 'void').map((it, idx) => (
-                    <div key={idx} style={{ fontSize: 12.5, color: 'var(--color-label-secondary)', display: 'flex', justifyContent: 'space-between' }}>
+                  {(order.items || []).filter(i => !i.skipKitchen && i.prepState !== 'hold' && i.status !== 'cancelled' && i.status !== 'void' && (activeStation === 'All' || String(i.station || 'Kitchen').trim().toLowerCase() === String(activeStation).trim().toLowerCase())).map((it, idx) => (
+                    <div key={idx} style={{ fontSize: 12.5, color: '#1e293b', display: 'flex', justifyContent: 'space-between' }}>
                       <span>{it.qty || 1}x {it.name}</span>
                     </div>
                   ))}

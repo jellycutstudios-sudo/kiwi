@@ -966,6 +966,12 @@ export const useOrderStore = create((set, get) => ({
       if (!sourceTableId || !targetTableId || sourceTableId === targetTableId) {
         return { ok: false, error: 'Source and target tables must be different' };
       }
+      // Prevent overwriting an already-occupied target table
+      const targetTable = (useTableStore.getState().tables || []).find(t => t.id === targetTableId);
+      const targetOccupiedOrderId = targetTable?.currentOrderId || targetTable?.activeOrderId || null;
+      if (targetTable?.status === 'occupied' && targetOccupiedOrderId && targetOccupiedOrderId !== orderId) {
+        return { ok: false, error: 'Target table is already occupied. Use Merge instead.' };
+      }
       const isSandbox = useSandboxStore.getState().enabled || String(orderId).startsWith('sandbox_');
       const isOffline = typeof orderId === 'string' && orderId.startsWith('offline_');
       const isLocalOnly = Boolean(useAuthStore.getState().restaurant?.localStorageOnly);
@@ -1293,13 +1299,11 @@ export const useOrderStore = create((set, get) => ({
         await batch.commit();
       }
 
-      // Update in activeOrders locally & broadcast to other tabs
+      // Update in activeOrders locally (remove merged secondary order immediately) & broadcast to other tabs
       set(s => ({
-        activeOrders: (s.activeOrders || []).map(o => {
-          if (o.id === primaryOrderId) return { ...o, ...mergedUpdates };
-          if (o.id === secondaryOrderId) return { ...o, ...secondaryMergePatch };
-          return o;
-        })
+        activeOrders: (s.activeOrders || [])
+          .filter(o => o.id !== secondaryOrderId)
+          .map(o => (o.id === primaryOrderId ? { ...o, ...mergedUpdates } : o))
       }));
 
       if (!isSandbox) {
@@ -1332,7 +1336,7 @@ export const useOrderStore = create((set, get) => ({
       // Free the secondary order's table only if it actually occupied a different table
       const secondaryTableId = options?.secondaryTableId ?? secondaryOrder.tableId;
       if (secondaryTableId && secondaryTableId !== primaryOrder.tableId) {
-        await useTableStore.getState().freeTable(restaurantId, secondaryTableId);
+        await useTableStore.getState().freeTable(restaurantId, secondaryTableId, secondaryOrderId);
       }
 
       const currentEditingId = get().editingOrderId;
@@ -2760,14 +2764,10 @@ export const useOrderStore = create((set, get) => ({
       method: effectiveOrder?.paymentMethod || 'cash',
       splitPayments: effectiveOrder?.splitPayments || []
     } : null;
-        if (['cancelled', 'void', 'billed'].includes(status)) {
+    if (['cancelled', 'void', 'billed'].includes(status)) {
       if (targetOrder?.tableId) {
         try {
-          if (String(orderId || '').startsWith('sandbox_')) {
-            useTableStore.getState().freeTable(restaurantId, targetOrder.tableId, orderId);
-          } else {
-            useTableStore.getState().freeTable(restaurantId, targetOrder.tableId);
-          }
+          useTableStore.getState().freeTable(restaurantId, targetOrder.tableId, orderId);
         } catch (tableErr) {
           console.warn('Failed to free table on status update:', tableErr);
         }
@@ -2983,7 +2983,7 @@ export const useOrderStore = create((set, get) => ({
         existingOverride?.paid === true ||
         (existingOverride?.paid !== false && Boolean(existingOverride?.paymentMethod) && existingOverride?.paymentMethod !== 'unpaid');
 
-      const settlementTotal = totalAmount || existingOrder?.total || 0;
+      const settlementTotal = Number(totalAmount ?? existingOrder?.total ?? 0);
       const nowIso = new Date().toISOString();
       // Keep non-dine-in orders in Kitchen/KDS if they are still cooking when counter collects payment early
       const keepInKitchen = Boolean(
@@ -3042,15 +3042,11 @@ export const useOrderStore = create((set, get) => ({
         isSandbox: false
       });
 
-      // 3. Free table in local store immediately
+      // 3. Free table in local store immediately (with orderId ownership guard)
       const targetTableId = existingOrder?.tableId || additionalFields?.tableId;
       if (targetTableId) {
         try {
-          if (String(orderId || '').startsWith('sandbox_')) {
-            useTableStore.getState().freeTable(restaurantId, targetTableId, orderId);
-          } else {
-            useTableStore.getState().freeTable(restaurantId, targetTableId);
-          }
+          useTableStore.getState().freeTable(restaurantId, targetTableId, orderId);
         } catch (tableErr) {
           console.warn('Failed to free table on settle:', tableErr);
         }
@@ -3125,7 +3121,8 @@ export const useOrderStore = create((set, get) => ({
               ...additionalFields
             });
 
-            // Cloud update for shift
+            // Cloud update for shift (track success so retry doesn't double-count shift sales)
+            let didSyncShiftToCloud = false;
             let cloudShiftPromise = Promise.resolve();
             if (activeShift?.id && !wasAlreadyPaid) {
               const shiftUpdate = buildShiftSaleIncrement({
@@ -3135,9 +3132,11 @@ export const useOrderStore = create((set, get) => ({
               });
               if (shiftUpdate) {
                 const shiftRef = doc(db, 'restaurants', restaurantId, 'shifts', activeShift.id);
-                cloudShiftPromise = updateDoc(shiftRef, shiftUpdate).catch(e => {
-                  console.warn('[settleOrder] Shift sync deferred:', e?.message);
-                });
+                cloudShiftPromise = updateDoc(shiftRef, shiftUpdate)
+                  .then(() => { didSyncShiftToCloud = true; })
+                  .catch(e => {
+                    console.warn('[settleOrder] Shift sync deferred:', e?.message);
+                  });
               }
             }
 
@@ -3167,7 +3166,7 @@ export const useOrderStore = create((set, get) => ({
               new Promise(resolve => setTimeout(() => resolve([{ status: 'pending_timeout' }]), 2500))
             ]);
             if (orderRes?.status === 'rejected') {
-              enqueueSettlementRetry();
+              enqueueSettlementRetry(didSyncShiftToCloud);
             }
           }
         } catch (cloudErr) {
@@ -3222,12 +3221,19 @@ localSyncChannel.subscribe((msg) => {
       } catch {}
     }
   } else if (type === 'LOCAL_ORDER_UPDATED' && payload.orderId) {
-    useOrderStore.setState(s => ({
-      activeOrders: ['billed', 'cancelled', 'void', 'completed'].includes(payload.partial?.status)
-        ? (s.activeOrders || []).filter(o => o.id !== payload.orderId)
-        : (s.activeOrders || []).map(o => o.id === payload.orderId ? { ...o, ...payload.partial } : o),
-      settledOrderOverrides: syncSettledOverrideIfPresent(s.settledOrderOverrides, payload.orderId, payload.partial)
-    }));
+    useOrderStore.setState(s => {
+      const targetOrder = (s.activeOrders || []).find(o => o.id === payload.orderId);
+      const effectiveOrder = targetOrder ? { ...targetOrder, ...(s.settledOrderOverrides?.[payload.orderId] || {}), ...payload.partial } : payload.partial;
+      const shouldRemove =
+        ['billed', 'cancelled', 'void', 'merged'].includes(payload.partial?.status) ||
+        (payload.partial?.status === 'completed' && isOrderSettledPaid(effectiveOrder));
+      return {
+        activeOrders: shouldRemove
+          ? (s.activeOrders || []).filter(o => o.id !== payload.orderId)
+          : (s.activeOrders || []).map(o => o.id === payload.orderId ? { ...o, ...payload.partial } : o),
+        settledOrderOverrides: syncSettledOverrideIfPresent(s.settledOrderOverrides, payload.orderId, payload.partial)
+      };
+    });
   } else if (type === 'LOCAL_ORDER_STATUS_CHANGED' && payload.orderId) {
     useOrderStore.setState(s => {
       const targetOrder = (s.activeOrders || []).find(o => o.id === payload.orderId);
