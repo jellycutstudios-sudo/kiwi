@@ -16,7 +16,8 @@ export class AdyenTerminalAdapter extends BaseTerminalAdapter {
   }
 
   async initiatePayment({ amount, currency = 'EUR', orderId, terminalId }) {
-    const txId = `adyen_tx_${Date.now()}`;
+    const serviceId = `${Date.now()}`.slice(-10);
+    const txId = `adyen_tx_${serviceId}`;
     const targetTid = terminalId || this.terminalId || this.config.terminalId || 'ADYEN-V400m-01';
 
     // If API key and merchant account are configured and not in explicit demo mode, make live Terminal API request
@@ -27,7 +28,6 @@ export class AdyenTerminalAdapter extends BaseTerminalAdapter {
           ? `https://${this.config.livePrefix || 'live'}-terminal-api-live.adyen.com/sync`
           : 'https://terminal-api-test.adyen.com/sync');
 
-        const serviceId = `${Date.now()}`.slice(-10);
         const saleId = this.config.saleId || 'DineOS_POS';
 
         const payload = {

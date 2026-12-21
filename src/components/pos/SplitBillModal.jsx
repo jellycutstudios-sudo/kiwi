@@ -62,6 +62,7 @@ export default function SplitBillModal({
   }, []);
   const [terminalDispatchCheck, setTerminalDispatchCheck] = useState(null);
   const [terminalDispatchStatus, setTerminalDispatchStatus] = useState('waiting'); // 'waiting' | 'approved' | 'declined'
+  const [terminalDispatchSimulated, setTerminalDispatchSimulated] = useState(false);
 
   // Compute base order subtotal
   const orderSubtotal = useMemo(() => {
@@ -149,15 +150,79 @@ export default function SplitBillModal({
   const checkRemainingDue = useMemo(() => getRemainingBalance(currentChecks), [currentChecks]);
   const isOrderFullyPaid = useMemo(() => areAllChecksSettled(currentChecks), [currentChecks]);
 
+  const alreadySettledTotal = useMemo(() => {
+    const sum = (settledChecks || []).reduce((acc, c) => acc + (Number(c?.total) || 0), 0);
+    return Math.round(sum * 100) / 100;
+  }, [settledChecks]);
+
+  const effectiveMixedDue = useMemo(() => {
+    return Math.round(Math.max(0, overallTotals.total - alreadySettledTotal) * 100) / 100;
+  }, [overallTotals.total, alreadySettledTotal]);
+
   const mixedEnteredTotal = useMemo(() => {
     return Math.round(mixedLegs.reduce((sum, leg) => sum + Math.max(0, Number(leg.amount) || 0), 0) * 100) / 100;
   }, [mixedLegs]);
   const mixedRemaining = useMemo(() => {
-    return Math.round(Math.max(0, overallTotals.total - mixedEnteredTotal) * 100) / 100;
-  }, [overallTotals.total, mixedEnteredTotal]);
+    return Math.round(Math.max(0, effectiveMixedDue - mixedEnteredTotal) * 100) / 100;
+  }, [effectiveMixedDue, mixedEnteredTotal]);
   const mixedChange = useMemo(() => {
-    return Math.round(Math.max(0, mixedEnteredTotal - overallTotals.total) * 100) / 100;
-  }, [overallTotals.total, mixedEnteredTotal]);
+    return Math.round(Math.max(0, mixedEnteredTotal - effectiveMixedDue) * 100) / 100;
+  }, [effectiveMixedDue, mixedEnteredTotal]);
+
+  // Keep customChecks synced when modal reopens or items/discounts/settledChecks change
+  const itemsSignature = useMemo(
+    () => items.map(i => `${i._lineId || i.id}:${i.qty}:${i.price}:${i.seatNumber ?? ''}`).join('|'),
+    [items]
+  );
+  useEffect(() => {
+    if (!isOpen) return;
+    setCustomChecks(prev => {
+      const seatInitial = createSeatChecks(items, {
+        restaurant,
+        orderDiscount,
+        orderDiscountType,
+        sharedHandling: 'separate'
+      });
+      const baseChecks = seatInitial.map(chk => {
+        const settled = settledChecks.find(s => s.checkId === chk.id || (s.seatNumber != null && s.seatNumber === chk.seatNumber));
+        if (settled) {
+          return {
+            ...chk,
+            isPaid: true,
+            paidAt: settled.paidAt,
+            paymentDetails: settled.paymentDetails || { method: settled.paymentMethod, amount: settled.total }
+          };
+        }
+        return chk;
+      });
+      if (baseChecks.length === 1) {
+        const existingCheck2 = prev.find(c => c.id === 'check-custom-2');
+        if (existingCheck2 && existingCheck2.items?.length > 0 && !existingCheck2.isPaid) {
+          return prev;
+        }
+        return [
+          baseChecks[0],
+          {
+            id: 'check-custom-2',
+            checkNumber: 2,
+            title: 'Check 2',
+            seatNumber: null,
+            items: [],
+            subtotal: 0,
+            taxTotal: 0,
+            serviceChargeAmount: 0,
+            discountAmount: 0,
+            total: 0,
+            isPaid: false,
+            paidAt: null,
+            paymentDetails: null
+          }
+        ];
+      }
+      return baseChecks;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, itemsSignature, orderDiscount, orderDiscountType, settledChecks]);
 
   const totalPaid = splitMode === 'mixed' ? mixedEnteredTotal : checkTotalPaid;
   const remainingDue = splitMode === 'mixed' ? mixedRemaining : checkRemainingDue;
@@ -172,7 +237,7 @@ export default function SplitBillModal({
     hapticTap('light');
     setMixedLegs(prev => {
       const otherSum = prev.reduce((s, l) => (l.id === legId ? s : s + Math.max(0, Number(l.amount) || 0)), 0);
-      const fillAmt = Math.max(0, Math.round((overallTotals.total - otherSum) * 100) / 100);
+      const fillAmt = Math.max(0, Math.round((effectiveMixedDue - otherSum) * 100) / 100);
       return prev.map(l => (l.id === legId ? { ...l, amount: fillAmt > 0 ? String(fillAmt) : '' } : l));
     });
   };
@@ -194,8 +259,8 @@ export default function SplitBillModal({
     const validLegs = mixedLegs
       .map(l => ({ method: l.method, amount: Math.round((Number(l.amount) || 0) * 100) / 100 }))
       .filter(l => l.amount > 0);
-    if (validLegs.length === 0 || mixedEnteredTotal < overallTotals.total - 0.01) {
-      toast.error(`Please enter full ${formatCurrency(overallTotals.total, currency)} across payment methods`);
+    if (validLegs.length === 0 || mixedEnteredTotal < effectiveMixedDue - 0.01) {
+      toast.error(`Please enter full ${formatCurrency(effectiveMixedDue, currency)} across payment methods`);
       return;
     }
     if (isSettlingMixed) return;
@@ -237,7 +302,7 @@ export default function SplitBillModal({
   // Move item between checks in custom mode
   const handleMoveItemToCheck = (targetCheckId) => {
     if (!movingItemContext) return;
-    const { item, fromCheckId } = movingItemContext;
+    const { item, fromCheckId, fromIndex } = movingItemContext;
     if (fromCheckId === targetCheckId) {
       setMovingItemContext(null);
       return;
@@ -247,7 +312,11 @@ export default function SplitBillModal({
     setCustomChecks(prev => {
       return prev.map(chk => {
         if (chk.id === fromCheckId) {
-          const updatedItems = chk.items.filter(i => i.id !== item.id);
+          const updatedItems = chk.items.filter((i, idx) => {
+            if (item._lineId && i._lineId) return i._lineId !== item._lineId;
+            if (typeof fromIndex === 'number') return idx !== fromIndex;
+            return i !== item;
+          });
           const totals = computeCheckTotals(updatedItems, {
             restaurant,
             orderDiscount,
@@ -350,20 +419,52 @@ export default function SplitBillModal({
 
     if (method === 'terminal') {
       const adapter = getTerminalAdapter(restaurant?.terminalConfig);
+      const isSimulatedProvider = (restaurant?.terminalConfig?.provider || 'simulator') === 'simulator' || Boolean(restaurant?.terminalConfig?.demoMode);
+      setTerminalDispatchSimulated(isSimulatedProvider);
       setTerminalDispatchCheck(check);
       setTerminalDispatchStatus('waiting');
-      adapter.initiatePayment({
-        amount: check.total,
-        currency,
-        orderId: check.id,
-        terminalId: restaurant?.terminalConfig?.terminalId
-      }).catch(err => {
+      try {
+        const res = await adapter.initiatePayment({
+          amount: check.total,
+          currency,
+          orderId: check.id,
+          terminalId: restaurant?.terminalConfig?.terminalId
+        });
+        if (!isMountedRef.current) return;
+        if (res?.status === 'DECLINED' || res?.success === false) {
+          setTerminalDispatchCheck(null);
+          setTerminalDispatchStatus('declined');
+          toast.error(res?.errorMessage || 'Terminal payment declined');
+          return;
+        }
+        if (res?.status === 'APPROVED') {
+          setTerminalDispatchStatus('approved');
+          const paymentDetails = {
+            method: 'terminal',
+            amount: check.total,
+            authCode: res.authCode || null,
+            rrn: res.rrn || null,
+            cardBrand: res.cardBrand || 'Contactless EMV',
+            provider: res.provider || restaurant?.terminalConfig?.provider || 'terminal',
+            terminalId: res.terminalId || restaurant?.terminalConfig?.terminalId || 'COUNTER-01',
+            paidAt: new Date().toISOString()
+          };
+          if (terminalTimerRef.current) clearTimeout(terminalTimerRef.current);
+          terminalTimerRef.current = setTimeout(() => {
+            if (!isMountedRef.current) return;
+            setTerminalDispatchCheck(null);
+            executeCheckSettlement(check, 'terminal', paymentDetails);
+          }, 700);
+          return;
+        }
+        setTerminalDispatchSimulated(Boolean(isSimulatedProvider || res?.isSimulated));
+      } catch (err) {
         console.warn('Terminal init error:', err);
         if (!isMountedRef.current) return;
         setTerminalDispatchCheck(null);
-        setTerminalDispatchStatus('idle');
+        setTerminalDispatchStatus('declined');
         toast.error(err?.message || 'Terminal payment initiation failed');
-      });
+      }
       return;
     }
 
@@ -708,7 +809,7 @@ export default function SplitBillModal({
                               onClick={(e) => {
                                 e.stopPropagation();
                                 hapticTap('light');
-                                setMovingItemContext({ item: it, fromCheckId: check.id });
+                                setMovingItemContext({ item: it, fromCheckId: check.id, fromIndex: idx });
                               }}
                             >
                               <ArrowRightLeft size={12} />
@@ -852,7 +953,7 @@ export default function SplitBillModal({
                   </span>
                 ) : (
                   <span className="summary--all-paid">
-                    <CheckCircle2 size={16} /> Ready to settle {formatCurrency(overallTotals.total, currency)}
+                    <CheckCircle2 size={16} /> Ready to settle {formatCurrency(effectiveMixedDue, currency)}
                     {mixedChange > 0.01 ? ` (Change: ${formatCurrency(mixedChange, currency)})` : ''}
                   </span>
                 )
@@ -881,16 +982,16 @@ export default function SplitBillModal({
                 <button
                   type="button"
                   className="btn btn-primary btn-md"
-                  disabled={isSettlingMixed || mixedEnteredTotal < overallTotals.total - 0.01}
+                  disabled={isSettlingMixed || mixedEnteredTotal < effectiveMixedDue - 0.01}
                   onClick={handleConfirmMixedPayment}
                   style={{
-                    background: mixedEnteredTotal >= overallTotals.total - 0.01 ? '#10b981' : undefined,
-                    borderColor: mixedEnteredTotal >= overallTotals.total - 0.01 ? '#10b981' : undefined,
+                    background: mixedEnteredTotal >= effectiveMixedDue - 0.01 ? '#10b981' : undefined,
+                    borderColor: mixedEnteredTotal >= effectiveMixedDue - 0.01 ? '#10b981' : undefined,
                     fontWeight: 800,
                   }}
                 >
                   <Check size={16} />
-                  {isSettlingMixed ? 'Settling...' : `Complete Payment (${formatCurrency(overallTotals.total, currency)})`}
+                  {isSettlingMixed ? 'Settling...' : `Complete Payment (${formatCurrency(effectiveMixedDue, currency)})`}
                 </button>
               </>
             ) : (
@@ -955,14 +1056,16 @@ export default function SplitBillModal({
                 </div>
 
                 <div className="terminal-sim-actions">
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-md btn-simulate-tap"
-                    onClick={() => handleTerminalApprove(terminalDispatchCheck)}
-                  >
-                    <CheckCircle2 size={16} />
-                    <span>Customer Taps Card / Phone</span>
-                  </button>
+                  {terminalDispatchSimulated && (
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-md btn-simulate-tap"
+                      onClick={() => handleTerminalApprove(terminalDispatchCheck)}
+                    >
+                      <CheckCircle2 size={16} />
+                      <span>Customer Taps Card / Phone</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="btn btn-ghost btn-sm btn-cancel-terminal"

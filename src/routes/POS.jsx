@@ -2372,9 +2372,9 @@ export default function POS() {
       discountType,
       discountAmount,
       appliedOffer: storeState?.appliedOffer ?? null,
-      promoDiscount: storeState?.promoDiscount ?? 0,
-      pointsDiscount: storeState?.pointsDiscount ?? 0,
-      serviceChargeAmount: storeState?.serviceChargeAmount ?? 0,
+      promoDiscount: storeState?.getPromoDiscountAmount ? storeState.getPromoDiscountAmount() : 0,
+      pointsDiscount: storeState?.getPointsDiscountAmount ? storeState.getPointsDiscountAmount() : 0,
+      serviceChargeAmount: storeState?.getServiceChargeAmount ? storeState.getServiceChargeAmount(restaurant) : 0,
       packagingAmount,
       roundOffAmount,
       giftCardCode: giftCardState?.giftCardCode ?? null,
@@ -2728,9 +2728,9 @@ export default function POS() {
       const snapSplitPayments = snapOrderState.splitPayments ?? [];
       const snapTipAmount = snapOrderState.tipAmount ?? 0;
       const snapAppliedOffer = snapOrderState.appliedOffer ?? null;
-      const snapPromoDiscount = snapOrderState.promoDiscount ?? 0;
-      const snapPointsDiscount = snapOrderState.pointsDiscount ?? 0;
-      const snapServiceCharge = snapOrderState.serviceChargeAmount ?? 0;
+      const snapPromoDiscount = snapOrderState.getPromoDiscountAmount ? snapOrderState.getPromoDiscountAmount() : 0;
+      const snapPointsDiscount = snapOrderState.getPointsDiscountAmount ? snapOrderState.getPointsDiscountAmount() : 0;
+      const snapServiceCharge = snapOrderState.getServiceChargeAmount ? snapOrderState.getServiceChargeAmount(restaurant) : 0;
       const snapTaxInfo = taxInfo;
       const snapStaffName = staffDoc?.name || 'Cashier';
       const snapNote = note;
@@ -2817,9 +2817,7 @@ export default function POS() {
       };
 
       // Print tickets in background without blocking POS interface
-      if (shouldPrintReceipt && res.orderId) {
-        markBillPrinted(restaurant.id, res.orderId, snapStaffName);
-      }
+      // (billPrinted is already written inside submitOrder when shouldPrintReceipt is true)
       setTimeout(() => {
         if (shouldPrintReceipt) {
           printReceipt({
@@ -2848,7 +2846,7 @@ export default function POS() {
 
         const issuedToken = res.token || token;
         if (modes.includes('token') && issuedToken) {
-          printTokenTicket({ token: issuedToken, orderType: snapOrderType, customerName: snapCustomerName, restaurant, isOffline: Boolean(res.isOffline) });
+          printTokenTicket({ token: issuedToken, orderType: snapOrderType, customerName: snapCustomerName, restaurant, isOffline: Boolean(res.isOffline), isSandbox: Boolean(res.isSandbox) });
         }
       }, 50);
 
@@ -3233,6 +3231,13 @@ export default function POS() {
               });
               setShowSplitBillModal(false);
               await handlePaymentConfirm({ shouldPrintReceipt: true });
+            }}
+            onCompleteOrder={async () => {
+              setShowSplitBillModal(false);
+              if (tableId) {
+                useTableStore.getState().setTableStatus(restaurant?.id, tableId, 'free', null);
+              }
+              clearCart();
             }}
           />
         )}
@@ -6415,6 +6420,15 @@ export default function POS() {
           currency={currency}
           tableOrders={tableOrders}
           selectedTableName={!editingOrderId ? tableName : null}
+          pendingItemCount={!editingOrderId ? items.reduce((s, i) => s + (Number(i.qty) || 1), 0) : 0}
+          pendingTotal={!editingOrderId ? total : 0}
+          confirmActionLabel={
+            tableSelAction === 'kitchen-print'
+              ? 'Add & Print Bill'
+              : tableSelAction === 'kitchen'
+                ? 'Add & Send KOT'
+                : null
+          }
           onClearTable={() => {
             hapticTap('light');
             setTable(null, null);
@@ -6448,27 +6462,39 @@ export default function POS() {
                 const isKitchenAction = tableSelAction === 'kitchen' || tableSelAction === 'kitchen-print';
                 const shouldAlsoPrintBill = tableSelAction === 'kitchen-print';
                 if (isKitchenAction) {
+                  const mergedState = useOrderStore.getState();
+                  const mergedItems = [...(mergedState.items || [])];
+                  const mergedTaxInfo = mergedState.getTaxInfo(restaurant);
+                  const mergedSubtotal = mergedState.getSubtotal();
+                  const mergedDiscountAmount = mergedState.getDiscountAmount();
+                  const mergedPackagingAmount = mergedState.getPackagingAmount ? mergedState.getPackagingAmount(restaurant) : 0;
+                  const mergedRoundOffAmount = mergedState.getRoundOffAmount ? mergedState.getRoundOffAmount(restaurant) : 0;
+                  const mergedTotal = mergedState.getTotal(restaurant);
                   const snapBillOrder = shouldAlsoPrintBill ? {
                     id: activeOrder.id,
                     type: 'dine-in',
                     tableName: name,
-                    token: modes.includes('token') ? (activeOrder.token || tokenNumber) : null,
-                    customerName: customerName || (customer?.name ?? ''),
-                    customerPhone,
-                    customerGstin: customerGstin || customer?.gstin || '',
-                    subtotal,
-                    discount,
-                    discountType,
-                    discountAmount,
-                    packagingAmount,
-                    roundOffAmount,
-                    total,
+                    token: modes.includes('token') ? (activeOrder.token || mergedState.tokenNumber) : null,
+                    customerName: mergedState.customerName || (mergedState.customer?.name ?? ''),
+                    customerPhone: mergedState.customerPhone,
+                    customerGstin: mergedState.customerGstin || mergedState.customer?.gstin || '',
+                    subtotal: mergedSubtotal,
+                    discount: mergedState.discount,
+                    discountType: mergedState.discountType,
+                    discountAmount: mergedDiscountAmount,
+                    appliedOffer: mergedState.appliedOffer ?? null,
+                    promoDiscount: mergedState.getPromoDiscountAmount ? mergedState.getPromoDiscountAmount() : 0,
+                    pointsDiscount: mergedState.getPointsDiscountAmount ? mergedState.getPointsDiscountAmount() : 0,
+                    serviceChargeAmount: mergedState.getServiceChargeAmount ? mergedState.getServiceChargeAmount(restaurant) : 0,
+                    packagingAmount: mergedPackagingAmount,
+                    roundOffAmount: mergedRoundOffAmount,
+                    total: mergedTotal,
                     paymentMethod: 'UNPAID',
                     currency,
-                    note,
+                    note: mergedState.note,
                   } : null;
-                  const snapTaxInfo = taxInfo;
-                  if (modes.includes('token') && !tokenNumber && !activeOrder.token) {
+                  const snapTaxInfo = mergedTaxInfo;
+                  if (modes.includes('token') && !mergedState.tokenNumber && !activeOrder.token) {
                     const issued = await issueToken(restaurant.id);
                     setToken(issued);
                   }
@@ -6494,7 +6520,7 @@ export default function POS() {
                     printReceipt({
                       restaurant,
                       order: snapBillOrder,
-                      items: currentCartItems,
+                      items: mergedItems,
                       taxInfo: snapTaxInfo,
                       staffName: staffDoc?.name || 'Cashier',
                       isManual: true,

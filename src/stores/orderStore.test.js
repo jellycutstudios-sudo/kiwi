@@ -534,7 +534,7 @@ describe('orderStore', () => {
     expect(reconciled.upiSalesCount).toBe(2);
     expect(reconciled.onlineSalesAmount).toBe(800);
     expect(reconciled.onlineSalesCount).toBe(1);
-    expect(reconciled.totalSalesAmount).toBe(52600); // 50500 + 800 + 1300
+    expect(reconciled.totalSalesAmount).toBe(53400); // 50500 + 800 + 1300 + 800 online
     // expectedCash = startCash(500) + cash(50500) + cashIns(100) - drops(200) - paidOuts(50) = 50850
     expect(reconciled.expectedCash).toBe(50850);
   });

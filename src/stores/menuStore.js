@@ -1,6 +1,8 @@
 import { create } from 'zustand';
 import { collection, onSnapshot, doc, writeBatch, updateDoc } from 'firebase/firestore';
 import { db } from '../firebase';
+import { useAuthStore } from './authStore';
+import { useSandboxStore } from './sandboxStore';
 
 export function sortCategories(cats) {
   if (!Array.isArray(cats)) return [];
@@ -251,7 +253,12 @@ export const useMenuStore = create((set, get) => {
       if (!targetCatId) return { ok: false, error: 'Menu item not found' };
       get().setCategories(updatedCats);
 
-      if (restaurantId && typeof navigator !== 'undefined' && navigator.onLine) {
+      if (useSandboxStore.getState().enabled) {
+        return { ok: true, available: resolvedAvailable, name: targetItemName, isSandbox: true };
+      }
+
+      const isLocalOnly = Boolean(useAuthStore.getState().restaurant?.localStorageOnly);
+      if (!isLocalOnly && restaurantId && typeof navigator !== 'undefined' && navigator.onLine) {
         try {
           const targetCat = updatedCats.find(c => c.id === targetCatId);
           const docRef = doc(db, 'restaurants', restaurantId, 'menu', targetCatId);
@@ -264,11 +271,8 @@ export const useMenuStore = create((set, get) => {
       }
 
       try {
-        if (typeof localStorage !== 'undefined') {
-          localStorage.setItem('dineos_cached_menu', JSON.stringify(updatedCats));
-          if (restaurantId) {
-            localStorage.setItem(`dineos_cached_menu_${restaurantId}`, JSON.stringify(updatedCats));
-          }
+        if (typeof localStorage !== 'undefined' && restaurantId) {
+          localStorage.setItem(`dineos_cached_menu_${restaurantId}`, JSON.stringify(updatedCats));
         }
       } catch (e) {
         console.debug('[useMenuStore] LocalStorage availability cache write skipped:', e);

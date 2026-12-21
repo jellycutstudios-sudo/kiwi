@@ -333,7 +333,9 @@ describe('Orders Center & Kitchen Pass Redesign', () => {
         staffName="Cashier Sam"
       />
     );
-    expect(screen.getByText(/No active orders found/i)).toBeInTheDocument();
+    // Smart-default opens the Cooking tab when an early-paid order is still preparing; verify Open tab is empty
+    fireEvent.click(screen.getByRole('button', { name: /Open Orders \(0\)/i }));
+    expect(screen.getByText(/No active orders/i)).toBeInTheDocument();
   });
 
   it('normalizes unpaid paymentMethod to cash on loadOrderToCart and clearCart so Pay flow never submits unpaid', () => {
@@ -581,7 +583,8 @@ describe('Orders Center & Kitchen Pass Redesign', () => {
       />
     );
 
-    const payBtn = screen.getByRole('button', { name: /Card \/ UPI Payment/i });
+    fireEvent.click(screen.getByRole('button', { name: /Split, Discount & More Options/i }));
+    const payBtn = screen.getByRole('button', { name: /Seat Split \/ Voucher/i });
     fireEvent.click(payBtn);
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(onOpenPayment).toHaveBeenCalledTimes(1);

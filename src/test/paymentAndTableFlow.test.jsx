@@ -212,4 +212,96 @@ describe('PaymentModal & TableSelectModal Production Flows', () => {
     fireEvent.click(screen.getByRole('button', { name: /Complete Payment/i }));
     expect(onConfirm).toHaveBeenCalledWith({ shouldPrintReceipt: false, sendToKitchen: true });
   });
+
+  it('requires confirmation before adding new items to a busy table', () => {
+    const onSelect = vi.fn();
+    const activeOrder = {
+      id: 'ord-1',
+      total: 1640,
+      status: 'pending',
+      items: [{ id: 'i1', qty: 2 }, { id: 'i2', qty: 1 }],
+    };
+
+    render(
+      <TableSelectModal
+        restaurantId="rest-1"
+        currency="INR"
+        tableOrders={{ t1: activeOrder }}
+        pendingItemCount={2}
+        pendingTotal={380}
+        confirmActionLabel="Add & Send KOT"
+        onSelect={onSelect}
+        onClose={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText('3 items')).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toContain('Assigning 2 new items');
+
+    fireEvent.click(screen.getByText('G9'));
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(screen.getByRole('alertdialog')).toBeTruthy();
+    expect(screen.getByText('Table G9 is already busy')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Pick Another Table' }));
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+
+    fireEvent.click(screen.getByText('G9'));
+    fireEvent.click(screen.getByRole('button', { name: 'Add & Send KOT' }));
+    expect(onSelect).toHaveBeenCalledWith('t1', 'G9', activeOrder, expect.objectContaining({ id: 't1', name: 'G9' }));
+  });
+
+  it('allows 1-tap selection for free tables even with pending items and for busy tables with empty cart', () => {
+    const onSelect = vi.fn();
+    const activeOrder = { id: 'ord-1', total: 1640, status: 'pending', items: [{ id: 'i1', qty: 1 }] };
+
+    const { rerender } = render(
+      <TableSelectModal
+        restaurantId="rest-1"
+        currency="INR"
+        tableOrders={{ t1: activeOrder }}
+        pendingItemCount={2}
+        pendingTotal={380}
+        onSelect={onSelect}
+        onClose={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByText('T1'));
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    expect(onSelect).toHaveBeenCalledWith('t2', 'T1', undefined, expect.objectContaining({ id: 't2', name: 'T1' }));
+
+    onSelect.mockClear();
+    rerender(
+      <TableSelectModal
+        restaurantId="rest-1"
+        currency="INR"
+        tableOrders={{ t1: activeOrder }}
+        pendingItemCount={0}
+        onSelect={onSelect}
+        onClose={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByText('G9'));
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    expect(onSelect).toHaveBeenCalledWith('t1', 'G9', activeOrder, expect.objectContaining({ id: 't1', name: 'G9' }));
+  });
+
+  it('filters to occupied tables when clicking the Busy pill', () => {
+    render(
+      <TableSelectModal
+        restaurantId="rest-1"
+        currency="INR"
+        tableOrders={{ t1: { id: 'ord-1', total: 1640, status: 'pending' } }}
+        onSelect={vi.fn()}
+        onClose={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Busy (1)' }));
+    expect(screen.getByText('G9')).toBeTruthy();
+    expect(screen.queryByText('T1')).toBeNull();
+  });
 });

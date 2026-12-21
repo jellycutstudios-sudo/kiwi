@@ -19,13 +19,25 @@ export class StripeTerminalAdapter extends BaseTerminalAdapter {
     return new Promise((resolve, reject) => {
       const existingScript = document.querySelector('script[src*="terminal-v1.js"]');
       if (existingScript) {
-        existingScript.addEventListener('load', () => resolve(window.StripeTerminal));
+        if (window.StripeTerminal) {
+          resolve(window.StripeTerminal);
+          return;
+        }
+        if (existingScript.dataset.loaded === 'true') {
+          reject(new Error('Stripe Terminal SDK failed to initialize'));
+          return;
+        }
+        existingScript.addEventListener('load', () => resolve(window.StripeTerminal), { once: true });
+        existingScript.addEventListener('error', () => reject(new Error('Failed to load Stripe Terminal SDK')), { once: true });
         return;
       }
       const script = document.createElement('script');
       script.src = 'https://js.stripe.com/v3/terminal-v1.js';
       script.async = true;
-      script.onload = () => resolve(window.StripeTerminal);
+      script.onload = () => {
+        script.dataset.loaded = 'true';
+        resolve(window.StripeTerminal);
+      };
       script.onerror = () => reject(new Error('Failed to load Stripe Terminal SDK'));
       document.head.appendChild(script);
     });
@@ -53,7 +65,10 @@ export class StripeTerminalAdapter extends BaseTerminalAdapter {
         if (this.config.connectionToken) {
           return this.config.connectionToken;
         }
-        return 'simulated_connection_token';
+        if (this.config.demoMode) {
+          return 'simulated_connection_token';
+        }
+        throw new Error('Stripe ConnectionToken unavailable from backend.');
       },
       onUnexpectedReaderDisconnect: () => {
         console.warn('[StripeTerminal] Reader disconnected unexpectedly');

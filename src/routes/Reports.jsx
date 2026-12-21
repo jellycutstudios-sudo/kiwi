@@ -249,9 +249,14 @@ export default function Reports() {
     return { voidCount: voided.length, voidAmount, discountsGiven };
   }, [allOrders, data, activeDateRange]);
 
-  // 4. Fetch shifts
+  // 4. Fetch shifts (isolated in Sandbox mode)
   useEffect(() => {
     if (!restaurant?.id || activeTab !== 'till_shifts') return;
+    if (sandboxEnabled) {
+      setShifts([]);
+      setLoadingShifts(false);
+      return;
+    }
     const q = query(
       collection(db, 'restaurants', restaurant.id, 'shifts'),
       orderBy('openedAt', 'desc'),
@@ -262,12 +267,17 @@ export default function Reports() {
       setLoadingShifts(false);
     }, () => setLoadingShifts(false));
     return unsub;
-  }, [restaurant?.id, activeTab]);
+  }, [restaurant?.id, activeTab, sandboxEnabled]);
 
-  // 5. Fetch void logs when viewing Void Log inside Shifts tab
+  // 5. Fetch void logs when viewing Void Log inside Shifts tab (isolated in Sandbox mode)
   useEffect(() => {
     if (!restaurant?.id || activeTab !== 'till_shifts') return;
     if (hasMode('till_shift') && shiftsSubTab !== 'voids') return;
+    if (sandboxEnabled) {
+      setVoidLogs([]);
+      setLoadingVoids(false);
+      return;
+    }
     const q = query(
       collection(db, 'restaurants', restaurant.id, 'void_logs'),
       orderBy('timestamp', 'desc'),
@@ -278,7 +288,7 @@ export default function Reports() {
       setLoadingVoids(false);
     }, () => setLoadingVoids(false));
     return unsub;
-  }, [restaurant?.id, activeTab, shiftsSubTab, hasMode]);
+  }, [restaurant?.id, activeTab, shiftsSubTab, hasMode, sandboxEnabled]);
 
   const staffMap = useMemo(() => {
     return staff.reduce((acc, s) => {

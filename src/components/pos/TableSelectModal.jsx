@@ -2,14 +2,44 @@ import { useEffect, useState, useMemo, useCallback, useRef } from 'react';
 import { useTableStore } from '../../stores/tableStore';
 import { formatCurrency } from '../../utils/formatCurrency';
 import { compareTables, getTableFloor } from '../../utils/tableSort';
-import { X, Search, Armchair } from 'lucide-react';
+import { X, Search, Armchair, AlertTriangle } from 'lucide-react';
 
-export default function TableSelectModal({ restaurantId, currency = 'INR', tableOrders = {}, selectedTableName = null, onClearTable, onSelect, onClose, onOpenFloorMap }) {
+function getOrderItemCount(order) {
+  if (!order || !Array.isArray(order.items)) return 0;
+  return order.items.reduce((sum, item) => sum + (Number(item?.qty) || 1), 0);
+}
+
+export default function TableSelectModal({
+  restaurantId,
+  currency = 'INR',
+  tableOrders = {},
+  selectedTableName = null,
+  pendingItemCount = 0,
+  pendingTotal = 0,
+  confirmActionLabel = null,
+  onClearTable,
+  onSelect,
+  onClose,
+  onOpenFloorMap,
+}) {
   const { tables, subscribe } = useTableStore();
   const [filterStatus, setFilterStatus] = useState('all');
   const [search, setSearch] = useState('');
   const [selectedZone, setSelectedZone] = useState('all');
+  const [confirmBusyTarget, setConfirmBusyTarget] = useState(null);
   const modalBodyRef = useRef(null);
+
+  useEffect(() => {
+    if (!confirmBusyTarget) return;
+    const handleKey = (e) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setConfirmBusyTarget(null);
+      }
+    };
+    window.addEventListener('keydown', handleKey, true);
+    return () => window.removeEventListener('keydown', handleKey, true);
+  }, [confirmBusyTarget]);
 
   useEffect(() => {
     if (!restaurantId) return;
@@ -110,11 +140,20 @@ export default function TableSelectModal({ restaurantId, currency = 'INR', table
     setSelectedZone(zoneId);
   }, [selectedZone]);
 
+  const handleCardClick = useCallback((table, activeOrder) => {
+    if (activeOrder && pendingItemCount > 0) {
+      setConfirmBusyTarget({ id: table.id, name: table.name, activeOrder, table });
+      return;
+    }
+    onSelect(table.id, table.name, activeOrder, table);
+  }, [pendingItemCount, onSelect]);
+
   const renderCompactCard = useCallback((table) => {
     const activeOrder = tableOrders[table.id];
     const baseStatus = getEffectiveStatus(table);
     const isFoodReady = activeOrder?.status === 'ready';
     const status = isFoodReady ? 'ready' : baseStatus;
+    const activeItemCount = activeOrder ? getOrderItemCount(activeOrder) : 0;
 
     return (
       <button
@@ -122,14 +161,20 @@ export default function TableSelectModal({ restaurantId, currency = 'INR', table
         id={`table-select-${table.id}`}
         type="button"
         className={`table-compact-card ${status}`}
-        onClick={() => onSelect(table.id, table.name, activeOrder, table)}
-        title={`${table.name} · ${table.capacity || 4} seats · ${isFoodReady ? 'Food Ready' : status}`}
+        onClick={() => handleCardClick(table, activeOrder)}
+        title={`${table.name} · ${table.capacity || 4} seats · ${isFoodReady ? 'Food Ready' : status}${activeItemCount > 0 ? ` · ${activeItemCount} ${activeItemCount === 1 ? 'item' : 'items'}` : ''}`}
       >
         <div className="table-compact-card-top">
           <span className="table-compact-name">{table.name}</span>
-          <span className="table-compact-capacity">
-            {table.capacity || 4}p
-          </span>
+          {activeItemCount > 0 ? (
+            <span className="table-compact-item-count">
+              {activeItemCount} {activeItemCount === 1 ? 'item' : 'items'}
+            </span>
+          ) : (
+            <span className="table-compact-capacity">
+              {table.capacity || 4}p
+            </span>
+          )}
         </div>
 
         <div className="table-compact-bottom">
@@ -148,7 +193,7 @@ export default function TableSelectModal({ restaurantId, currency = 'INR', table
         </div>
       </button>
     );
-  }, [getEffectiveStatus, tableOrders, onSelect, currency]);
+  }, [getEffectiveStatus, tableOrders, handleCardClick, currency]);
 
   return (
     <div className="modal-overlay" onClick={e => e.target === e.currentTarget && onClose()}>
@@ -164,7 +209,10 @@ export default function TableSelectModal({ restaurantId, currency = 'INR', table
               value={search}
               inputMode="search"
               enterKeyHint="search"
-              onChange={e => setSearch(e.target.value)}
+              onChange={e => {
+                setConfirmBusyTarget(null);
+                setSearch(e.target.value);
+              }}
             />
             {search && (
               <button
@@ -183,10 +231,25 @@ export default function TableSelectModal({ restaurantId, currency = 'INR', table
             <button
               type="button"
               className={`table-filter-pill free ${filterStatus === 'free' ? 'active' : ''}`}
-              onClick={() => setFilterStatus(prev => prev === 'free' ? 'all' : 'free')}
+              onClick={() => {
+                setConfirmBusyTarget(null);
+                setFilterStatus(prev => prev === 'free' ? 'all' : 'free');
+              }}
               title="Show only free tables"
             >
               Free ({counts.free})
+            </button>
+
+            <button
+              type="button"
+              className={`table-filter-pill occupied ${filterStatus === 'occupied' ? 'active' : ''}`}
+              onClick={() => {
+                setConfirmBusyTarget(null);
+                setFilterStatus(prev => prev === 'occupied' ? 'all' : 'occupied');
+              }}
+              title="Show only busy tables"
+            >
+              Busy ({counts.occupied})
             </button>
 
             {selectedTableName && onClearTable && (
@@ -225,64 +288,133 @@ export default function TableSelectModal({ restaurantId, currency = 'INR', table
           </button>
         </div>
 
-        {/* Minimal Zone Strip */}
-        {zones.length > 0 && (
-          <div className="table-select-zones-strip">
-            <button
-              type="button"
-              className={`table-zone-chip ${selectedZone === 'all' ? 'active' : ''}`}
-              onClick={() => handleZoneClick('all')}
-            >
-              All ({tables.length})
-            </button>
-            {zones.map(z => (
-              <button
-                key={z.id}
-                type="button"
-                className={`table-zone-chip ${selectedZone === z.id ? 'active' : ''}`}
-                onClick={() => handleZoneClick(z.id)}
-              >
-                {z.label} ({z.count})
-              </button>
-            ))}
+        {/* Banner when cart already has new unsent items */}
+        {pendingItemCount > 0 && !confirmBusyTarget && (
+          <div className="table-select-assign-banner" role="status">
+            Assigning <strong>{pendingItemCount} new {pendingItemCount === 1 ? 'item' : 'items'}</strong>
+            {pendingTotal > 0 ? ` (${formatCurrency(pendingTotal, currency)})` : ''} — tap a <strong>Free</strong> table, or tap a <strong>Busy</strong> table to add to it.
           </div>
         )}
 
-        {/* Modal Body: Tables Rendering */}
-        <div ref={modalBodyRef} className="modal-body table-select-body">
-          <div key={`${selectedZone}_${filterStatus}`} className="table-select-grid-animated">
-            {groupedSections && groupedSections.length > 0 ? (
-              <div className="table-select-sections-container">
-                {groupedSections.map(sec => (
-                    <div key={sec.id} className="table-select-section-group" id={`table-zone-section-${sec.id}`}>
-                      <div className="table-select-section-header">
-                        <span className="table-select-section-name">{sec.label}</span>
-                        <span className="table-select-sec-count">{sec.tables.length}</span>
-                      </div>
-
-                      <div className="table-compact-grid">
-                        {sec.tables.map(renderCompactCard)}
-                      </div>
-                    </div>
-                  ))}
+        {/* Busy-Table Merge Confirmation View */}
+        {confirmBusyTarget ? (() => {
+          const { id, name, activeOrder, table } = confirmBusyTarget;
+          const activeItemCount = getOrderItemCount(activeOrder);
+          const actionLabel = confirmActionLabel || `Add to ${name}`;
+          return (
+            <div className="table-busy-confirm-panel" role="alertdialog" aria-modal="true" aria-labelledby="table-busy-confirm-title">
+              <div className="table-busy-confirm-icon">
+                <AlertTriangle size={28} />
               </div>
-            ) : (
-              <div className="table-compact-grid">
-                {filteredTables.map(renderCompactCard)}
-              </div>
-            )}
+              <h3 id="table-busy-confirm-title" className="table-busy-confirm-title">
+                Table {name} is already busy
+              </h3>
+              <p className="table-busy-confirm-subtitle">
+                Confirm you want to add these new items to the existing running bill on <strong>Table {name}</strong>.
+              </p>
 
-            {filteredTables.length === 0 && (
-              <div style={{ textAlign: 'center', color: 'var(--color-label-tertiary)', padding: '40px 20px' }}>
-                <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 8 }}>
-                  <Armchair size={32} color="var(--color-label-tertiary)" />
+              <div className="table-busy-confirm-summary">
+                <div className="table-busy-confirm-row">
+                  <span className="table-busy-confirm-label">Current bill on {name}</span>
+                  <span className="table-busy-confirm-val">
+                    {activeItemCount > 0 ? `${activeItemCount} ${activeItemCount === 1 ? 'item' : 'items'} · ` : ''}
+                    {formatCurrency(activeOrder?.total || 0, currency)}
+                  </span>
                 </div>
-                <div style={{ fontWeight: 600 }}>No tables matching your criteria</div>
-                <div style={{ fontSize: 12, marginTop: 4 }}>Try clearing search, changing zone, or adjusting party size.</div>
+                <div className="table-busy-confirm-row is-adding">
+                  <span className="table-busy-confirm-label">Adding now</span>
+                  <span className="table-busy-confirm-val">
+                    +{pendingItemCount} new {pendingItemCount === 1 ? 'item' : 'items'}
+                    {pendingTotal > 0 ? ` · ${formatCurrency(pendingTotal, currency)}` : ''}
+                  </span>
+                </div>
+              </div>
+
+              <div className="table-busy-confirm-actions">
+                <button
+                  type="button"
+                  id="table-busy-confirm-cancel"
+                  className="btn btn-secondary table-busy-confirm-btn"
+                  onClick={() => setConfirmBusyTarget(null)}
+                >
+                  Pick Another Table
+                </button>
+                <button
+                  type="button"
+                  id="table-busy-confirm-proceed"
+                  className="btn btn-primary table-busy-confirm-btn is-confirm"
+                  onClick={() => {
+                    setConfirmBusyTarget(null);
+                    onSelect(id, name, activeOrder, table);
+                  }}
+                >
+                  {actionLabel}
+                </button>
+              </div>
+            </div>
+          );
+        })() : (
+          <>
+            {/* Minimal Zone Strip */}
+            {zones.length > 0 && (
+              <div className="table-select-zones-strip">
+                <button
+                  type="button"
+                  className={`table-zone-chip ${selectedZone === 'all' ? 'active' : ''}`}
+                  onClick={() => handleZoneClick('all')}
+                >
+                  All ({tables.length})
+                </button>
+                {zones.map(z => (
+                  <button
+                    key={z.id}
+                    type="button"
+                    className={`table-zone-chip ${selectedZone === z.id ? 'active' : ''}`}
+                    onClick={() => handleZoneClick(z.id)}
+                  >
+                    {z.label} ({z.count})
+                  </button>
+                ))}
               </div>
             )}
-          </div>
-        </div>
+
+            {/* Modal Body: Tables Rendering */}
+            <div ref={modalBodyRef} className="modal-body table-select-body">
+              <div key={`${selectedZone}_${filterStatus}`} className="table-select-grid-animated">
+                {groupedSections && groupedSections.length > 0 ? (
+                  <div className="table-select-sections-container">
+                    {groupedSections.map(sec => (
+                        <div key={sec.id} className="table-select-section-group" id={`table-zone-section-${sec.id}`}>
+                          <div className="table-select-section-header">
+                            <span className="table-select-section-name">{sec.label}</span>
+                            <span className="table-select-sec-count">{sec.tables.length}</span>
+                          </div>
+
+                          <div className="table-compact-grid">
+                            {sec.tables.map(renderCompactCard)}
+                          </div>
+                        </div>
+                      ))}
+                  </div>
+                ) : (
+                  <div className="table-compact-grid">
+                    {filteredTables.map(renderCompactCard)}
+                  </div>
+                )}
+
+                {filteredTables.length === 0 && (
+                  <div style={{ textAlign: 'center', color: 'var(--color-label-tertiary)', padding: '40px 20px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 8 }}>
+                      <Armchair size={32} color="var(--color-label-tertiary)" />
+                    </div>
+                    <div style={{ fontWeight: 600 }}>No tables matching your criteria</div>
+                    <div style={{ fontSize: 12, marginTop: 4 }}>Try clearing search, changing zone, or adjusting party size.</div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </>
+        )}
 
       </div>
     </div>

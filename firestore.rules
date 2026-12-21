@@ -29,7 +29,7 @@ service cloud.firestore {
     }
 
     function isRestaurantOperational(restaurantId) {
-      return get(/databases/$(database)/documents/restaurants/$(restaurantId)).data.get('status', 'approved') == 'approved';
+      return get(/databases/$(database)/documents/restaurants/$(restaurantId)).data.get('status', 'approved') in ['approved', 'active'];
     }
 
     function validBusinessGroup() {
@@ -50,11 +50,10 @@ service cloud.firestore {
       );
     }
     
-    // Staff member check: requires super_admin, valid restaurant custom token claim, registered user profile, restaurant owner, verified staff document, or authenticated terminal session
+    // Staff member check: requires super_admin, valid restaurant custom token claim (from validatePin or syncUserCustomClaims), registered user profile, restaurant owner, or verified staff document
     function isStaffMember(restaurantId) {
        return isSignedIn() && (
          isSuperAdmin() || (isRestaurantOperational(restaurantId) && (
-         (request.auth.token.firebase.sign_in_provider == 'anonymous') ||
          ('restaurantId' in request.auth.token && request.auth.token.restaurantId == restaurantId) ||
          (hasUserDoc() && getUserDoc().data.restaurantId == restaurantId) ||
          (get(/databases/$(database)/documents/restaurants/$(restaurantId)).data.ownerUid == uid()) ||
@@ -194,9 +193,10 @@ service cloud.firestore {
       }
 
       // Staff Single-Key PIN Authentication & Manager Overrides
-      // Allows verifying a single entered PIN (get) without permitting enumeration or scraping (list forbidden)
+      // Public login uses the rate-limited validatePin Cloud Function (Admin SDK).
+      // Client reads are restricted to authenticated staff of the same restaurant (for manager override prompts).
       match /staff_auth/{pin} {
-        allow get:   if true;
+        allow get:   if isStaffMember(restaurantId);
         allow list:  if false;
         allow write: if isUserAdmin(restaurantId);
       }

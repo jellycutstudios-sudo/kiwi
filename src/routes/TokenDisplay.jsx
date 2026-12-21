@@ -18,6 +18,10 @@ export default function TokenDisplay() {
   const isPlayingRef = useRef(false);
   const audioQueueRef = useRef([]);
   const langRef = useRef('en');
+  const voiceEnabledRef = useRef(false);
+  useEffect(() => {
+    voiceEnabledRef.current = voiceEnabled;
+  }, [voiceEnabled]);
 
   // Resolve restaurant slug/customId to actual document ID
   useEffect(() => {
@@ -135,7 +139,7 @@ export default function TokenDisplay() {
       
       // 2. Wait 800ms before TTS
       setTimeout(() => {
-        if (!voiceEnabled) {
+        if (!voiceEnabledRef.current) {
           processAudioQueue();
           return;
         }

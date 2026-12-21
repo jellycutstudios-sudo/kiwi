@@ -4,6 +4,7 @@ import {
 } from 'firebase/firestore';
 import { db } from '../firebase';
 import { useAuthStore } from './authStore';
+import { useSandboxStore } from './sandboxStore';
 import { getOrderTimestampMs, isAfterTransactionReset } from '../utils/timezoneUtils';
 
 const getInitialShift = () => {
@@ -158,7 +159,9 @@ export function reconcileShiftFromOrders(shift, orders = [], options = {}) {
     upiSalesCount += buckets.upiCount;
     onlineSalesAmount += buckets.onlineAmt;
     onlineSalesCount += buckets.onlineCount;
-    totalSalesAmount += buckets.cashAmt + buckets.cardAmt + buckets.upiAmt;
+    // Include online aggregators in totalSalesAmount so shift Z-Reports match Dashboard/Reports revenue
+    // (expectedCash remains strictly cash-only; onlineSalesAmount stays broken out separately).
+    totalSalesAmount += buckets.cashAmt + buckets.cardAmt + buckets.upiAmt + buckets.onlineAmt;
   };
 
   const orderBelongsToShift = (order, tsMs) => {
@@ -294,7 +297,7 @@ export const useShiftStore = create((set, get) => ({
     }
 
     const rest = useAuthStore.getState().restaurant;
-    if (rest?.localStorageOnly || rest?.privateSalesMode) {
+    if (useSandboxStore.getState().enabled || rest?.localStorageOnly || rest?.privateSalesMode) {
       if (typeof onReady === 'function') onReady();
       return () => {};
     }
@@ -331,7 +334,7 @@ export const useShiftStore = create((set, get) => ({
 
   checkActiveShift: async (restaurantId, shiftMode, staffId) => {
     const rest = useAuthStore.getState().restaurant;
-    if (rest?.localStorageOnly || rest?.privateSalesMode || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+    if (useSandboxStore.getState().enabled || rest?.localStorageOnly || rest?.privateSalesMode || (typeof navigator !== 'undefined' && !navigator.onLine)) {
       const cur = get().activeShift;
       if (cur && cur.restaurantId && cur.restaurantId !== restaurantId) return null;
       return cur;
@@ -374,6 +377,9 @@ export const useShiftStore = create((set, get) => ({
       return _openingShiftPromise;
     }
     _openingShiftPromise = (async () => {
+      if (useSandboxStore.getState().enabled) {
+        return { ok: false, error: 'Cannot open a live cash shift while Sandbox Mode is active.' };
+      }
       const rest = useAuthStore.getState().restaurant;
       const isOnline = !rest?.localStorageOnly && !rest?.privateSalesMode && typeof navigator !== 'undefined' && navigator.onLine;
 
@@ -462,6 +468,9 @@ export const useShiftStore = create((set, get) => ({
   },
 
   recordCashTransaction: async (restaurantId, shiftId, amount, type, reason) => {
+    if (useSandboxStore.getState().enabled) {
+      return { ok: false, error: 'Cannot record cash transactions while Sandbox Mode is active.' };
+    }
     const numAmt = parseFloat(amount) || 0;
     if (numAmt <= 0) return { ok: false, error: 'Amount must be greater than 0' };
 
@@ -509,72 +518,39 @@ export const useShiftStore = create((set, get) => ({
   },
 
   applyRefundToActiveShift: (saleData) => {
+    if (useSandboxStore.getState().enabled) return;
     const currentShift = get().activeShift;
     if (!currentShift) return;
-    const { total = 0, method = 'cash', splitPayments = [] } = saleData || {};
-    const numTotal = Math.round((Number(total) || 0) * 100) / 100;
-    if (numTotal <= 0 || method === 'unpaid' || method === 'khata') return;
+    const currentRestId = useAuthStore.getState().restaurant?.id;
+    if (currentRestId && currentShift.restaurantId && currentShift.restaurantId !== currentRestId) return;
 
-    let refundCashAmt = 0;
-    let refundCashCount = 0;
-    let refundCardAmt = 0;
-    let refundCardCount = 0;
-    let refundUpiAmt = 0;
-    let refundUpiCount = 0;
-
-    if (method === 'cash') {
-      refundCashAmt = numTotal;
-      refundCashCount = 1;
-    } else if (method === 'card' || method === 'terminal') {
-      refundCardAmt = numTotal;
-      refundCardCount = 1;
-    } else if (method === 'upi') {
-      refundUpiAmt = numTotal;
-      refundUpiCount = 1;
-    } else if (method === 'split' && Array.isArray(splitPayments)) {
-      splitPayments.forEach(p => {
-        const m = p.method ?? 'cash';
-        const amt = Math.round((Number(p.amount) || 0) * 100) / 100;
-        if (amt <= 0) return;
-        if (m === 'cash') {
-          refundCashAmt += amt;
-          refundCashCount += 1;
-        } else if (m === 'card' || m === 'terminal') {
-          refundCardAmt += amt;
-          refundCardCount += 1;
-        } else if (m === 'upi') {
-          refundUpiAmt += amt;
-          refundUpiCount += 1;
-        }
-      });
-    } else {
-      return;
-    }
-
-    const effectiveTotal = method === 'split'
-      ? Math.round((refundCashAmt + refundCardAmt + refundUpiAmt) * 100) / 100
-      : numTotal;
-    if (effectiveTotal <= 0) return;
+    const buckets = classifySaleBuckets(saleData);
+    if (!buckets) return;
 
     const currentExpected = currentShift.expectedCash ?? currentShift.startCash ?? 0;
     const updatedShift = {
       ...currentShift,
-      totalSalesAmount: Math.max(0, Math.round(((Number(currentShift.totalSalesAmount) || 0) - effectiveTotal) * 100) / 100),
-      cashSalesCount: Math.max(0, (Number(currentShift.cashSalesCount) || 0) - refundCashCount),
-      cashSalesAmount: Math.max(0, Math.round(((Number(currentShift.cashSalesAmount) || 0) - refundCashAmt) * 100) / 100),
-      expectedCash: Math.round((currentExpected - refundCashAmt) * 100) / 100,
-      cardSalesCount: Math.max(0, (Number(currentShift.cardSalesCount) || 0) - refundCardCount),
-      cardSalesAmount: Math.max(0, Math.round(((Number(currentShift.cardSalesAmount) || 0) - refundCardAmt) * 100) / 100),
-      upiSalesCount: Math.max(0, (Number(currentShift.upiSalesCount) || 0) - refundUpiCount),
-      upiSalesAmount: Math.max(0, Math.round(((Number(currentShift.upiSalesAmount) || 0) - refundUpiAmt) * 100) / 100),
+      totalSalesAmount: Math.max(0, Math.round(((Number(currentShift.totalSalesAmount) || 0) - buckets.effectiveTotal) * 100) / 100),
+      cashSalesCount: Math.max(0, (Number(currentShift.cashSalesCount) || 0) - buckets.cashCount),
+      cashSalesAmount: Math.max(0, Math.round(((Number(currentShift.cashSalesAmount) || 0) - buckets.cashAmt) * 100) / 100),
+      expectedCash: Math.round((currentExpected - buckets.cashAmt) * 100) / 100,
+      cardSalesCount: Math.max(0, (Number(currentShift.cardSalesCount) || 0) - buckets.cardCount),
+      cardSalesAmount: Math.max(0, Math.round(((Number(currentShift.cardSalesAmount) || 0) - buckets.cardAmt) * 100) / 100),
+      upiSalesCount: Math.max(0, (Number(currentShift.upiSalesCount) || 0) - buckets.upiCount),
+      upiSalesAmount: Math.max(0, Math.round(((Number(currentShift.upiSalesAmount) || 0) - buckets.upiAmt) * 100) / 100),
+      onlineSalesCount: Math.max(0, (Number(currentShift.onlineSalesCount) || 0) - buckets.onlineCount),
+      onlineSalesAmount: Math.max(0, Math.round(((Number(currentShift.onlineSalesAmount) || 0) - buckets.onlineAmt) * 100) / 100),
     };
     set({ activeShift: updatedShift });
     saveShiftLocally(updatedShift);
   },
 
   applySaleToActiveShift: (saleData) => {
+    if (useSandboxStore.getState().enabled) return;
     const currentShift = get().activeShift;
     if (!currentShift) return;
+    const currentRestId = useAuthStore.getState().restaurant?.id;
+    if (currentRestId && currentShift.restaurantId && currentShift.restaurantId !== currentRestId) return;
 
     const buckets = classifySaleBuckets(saleData);
     if (!buckets) return;
@@ -599,6 +575,9 @@ export const useShiftStore = create((set, get) => ({
   },
 
   closeShift: async (restaurantId, shiftId, countedCash, staffId, staffName, keptFloat = 0, reconciledStats = null) => {
+    if (useSandboxStore.getState().enabled) {
+      return { ok: false, error: 'Cannot close a live cash shift while Sandbox Mode is active.' };
+    }
     const currentShift = get().activeShift;
     const baseData = currentShift || {};
     const data = reconciledStats ? { ...baseData, ...reconciledStats } : baseData;

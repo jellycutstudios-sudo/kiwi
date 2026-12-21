@@ -502,15 +502,68 @@ exports.validatePin = onCall(async (request) => {
     const db = admin.firestore();
     let actualRestId = cleanRestId;
 
-    // Support for customId or slug login
-    const restQuery = await db.collection('restaurants').where('customId', '==', cleanRestId).get();
-    if (!restQuery.empty) {
-      actualRestId = restQuery.docs[0].id;
-    } else {
-      const slugQuery = await db.collection('restaurants').where('slug', '==', cleanRestId).get();
-      if (!slugQuery.empty) {
-        actualRestId = slugQuery.docs[0].id;
+    // Resolve Restaurant ID: exact doc ID, customId, slug (case-insensitive), phone, or name
+    const lowerRestId = cleanRestId.toLowerCase();
+    let restDoc = await db.collection('restaurants').doc(actualRestId).get();
+    if (!restDoc.exists) {
+      const restQuery = await db.collection('restaurants').where('customId', 'in', [cleanRestId, lowerRestId]).get();
+      if (!restQuery.empty) {
+        restDoc = restQuery.docs[0];
+        actualRestId = restDoc.id;
       }
+    }
+    if (!restDoc.exists) {
+      const slugQuery = await db.collection('restaurants').where('slug', 'in', [cleanRestId, lowerRestId]).get();
+      if (!slugQuery.empty) {
+        restDoc = slugQuery.docs[0];
+        actualRestId = restDoc.id;
+      }
+    }
+    if (!restDoc.exists) {
+      const digits = cleanRestId.replace(/\D/g, '');
+      if (digits.length >= 6) {
+        const phoneCandidates = [digits];
+        if (digits.length > 10) phoneCandidates.push(digits.slice(-10));
+        if (digits.length === 10) phoneCandidates.push(`+91${digits}`, `91${digits}`);
+        const phoneQuery = await db.collection('restaurants').where('phone', 'in', phoneCandidates).get();
+        if (!phoneQuery.empty) {
+          restDoc = phoneQuery.docs[0];
+          actualRestId = restDoc.id;
+        }
+      }
+    }
+    if (!restDoc.exists) {
+      const nameQuery = await db.collection('restaurants').where('name', '==', cleanRestId).get();
+      if (!nameQuery.empty) {
+        restDoc = nameQuery.docs[0];
+        actualRestId = restDoc.id;
+      } else {
+        const cleanNorm = lowerRestId.replace(/[^a-z0-9]/g, '');
+        if (cleanNorm) {
+          const allRests = await db.collection('restaurants').get();
+          for (const d of allRests.docs) {
+            const dData = d.data() || {};
+            const dName = String(dData.name || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+            const dSlug = String(dData.slug || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+            const dCustom = String(dData.customId || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+            if (dName === cleanNorm || dSlug === cleanNorm || dCustom === cleanNorm) {
+              restDoc = d;
+              actualRestId = d.id;
+              break;
+            }
+          }
+        }
+      }
+    }
+    if (!restDoc.exists) {
+      throw new HttpsError('not-found', `Restaurant "${cleanRestId}" not found.`);
+    }
+    const restStatus = restDoc.data().status;
+    if (restStatus === 'suspended') {
+      throw new HttpsError('permission-denied', 'Restaurant account has been suspended');
+    }
+    if (restStatus && restStatus !== 'approved' && restStatus !== 'active') {
+      throw new HttpsError('permission-denied', 'Restaurant is pending approval or suspended');
     }
 
     // Rate limiter reference: persistent in Firestore to survive cold starts and serverless instances
@@ -602,17 +655,13 @@ exports.validatePin = onCall(async (request) => {
     pinAttemptCache.delete(rateLimitKey);
     attemptDocRef.delete().catch(() => {});
 
-    // Check if restaurant is approved
-    const restDoc = await db.collection('restaurants').doc(actualRestId).get();
-    if (!restDoc.exists || restDoc.data().status !== 'approved') {
-       throw new HttpsError('permission-denied', 'Restaurant is pending approval or suspended');
-    }
-
     // Create a custom token with scoped restaurant and role claims
-    const uid = staffDocId;
+    // Prefix UID by restaurantId so identical staff doc IDs across restaurants never collide in Firebase Auth
+    const uid = `pin_${actualRestId}_${staffDocId}`;
     const additionalClaims = {
       role: staffData.role,
       restaurantId: actualRestId,
+      staffId: staffDocId,
       isPinLogin: true
     };
     

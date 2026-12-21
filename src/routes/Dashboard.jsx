@@ -5,6 +5,7 @@ import { useOrderStore } from '../stores/orderStore';
 import { useMenuStore } from '../stores/menuStore';
 import { useTableStore } from '../stores/tableStore';
 import { useOfflineQueueStore } from '../stores/offlineQueueStore';
+import { useSandboxStore } from '../stores/sandboxStore';
 import { getOrderTimestampMs, getBusinessDayStartMs, getBusinessDayRange, formatCutoffHourLabel, isAfterTransactionReset } from '../utils/timezoneUtils';
 import { formatCurrency } from '../utils/formatCurrency';
 import { printReceipt } from '../utils/print';
@@ -71,6 +72,8 @@ export default function Dashboard() {
     (staffRole === 'cashier' && Boolean(restaurant?.allowCashierDashboard));
 
   const activeOrders = useOrderStore(s => s.activeOrders);
+  const sandboxEnabled = useSandboxStore(s => s.enabled);
+  const sandboxOrdersByRest = useSandboxStore(s => s.ordersByRestaurant);
 
   // Auto-filter out completed/paid orders so settled checks never show as open
   const displayedActiveOrders = useMemo(() => {
@@ -335,6 +338,13 @@ export default function Dashboard() {
   // Fetch completed orders for the last 14 days for Business Insights & comparisons (Yesterday + Same Day Last Week)
   useEffect(() => {
     if (!restaurant?.id) return;
+    if (sandboxEnabled) {
+      const sbDocs = (sandboxOrdersByRest[restaurant.id] || []).filter(
+        d => (d.status === 'billed' || d.status === 'completed' || (d.paymentMethod && d.paymentMethod !== 'unpaid')) && d.status !== 'cancelled' && d.status !== 'void' && d.status !== 'refunded'
+      );
+      setAnalyticsOrders(sbDocs);
+      return;
+    }
     const start = new Date();
     start.setDate(start.getDate() - 14);
 
@@ -351,7 +361,7 @@ export default function Dashboard() {
     }).catch(err => {
       console.error("Dashboard analytics query failed:", err);
     });
-  }, [restaurant?.id]);
+  }, [restaurant?.id, sandboxEnabled, sandboxOrdersByRest]);
 
   // Derive yesterday's shift sales (full & pace-adjusted) and same-day-last-week from analyticsOrders
   const yesterdayStats = useMemo(() => {
@@ -634,12 +644,15 @@ export default function Dashboard() {
     }
 
     const computeTodayStats = (rawDocs) => {
-      // Merge local offline orders & active orders so local-only mode and offline sales are fully reflected
-      const offlineOrders = (useOfflineQueueStore.getState().queue || []).filter(o => {
-        const orderTime = getOrderTimestampMs(o);
-        const matchesRest = o.restaurantId === restaurant.id || !o.restaurantId;
-        return matchesRest && (!orderTime || (orderTime >= todayStartMs && orderTime <= todayEndMs));
-      });
+      // Merge local offline orders & active orders strictly scoped to this restaurant
+      const offlineOrders = sandboxEnabled
+        ? []
+        : (useOfflineQueueStore.getState().queue || []).filter(o => {
+            if (!o || o.isSandbox || String(o.id || '').startsWith('sandbox_')) return false;
+            const orderTime = getOrderTimestampMs(o);
+            const matchesRest = Boolean(o.restaurantId && o.restaurantId === restaurant.id);
+            return matchesRest && (!orderTime || (orderTime >= todayStartMs && orderTime <= todayEndMs));
+          });
       // All active in-memory orders currently open in dining/kitchen are live orders regardless of midnight date boundaries
       const activeMemOrders = (useOrderStore.getState().activeOrders || []).filter(o => {
         const matchesRest = o.restaurantId === restaurant.id || !o.restaurantId;
@@ -760,6 +773,12 @@ export default function Dashboard() {
       });
     };
 
+    if (sandboxEnabled) {
+      computeTodayStats(sandboxOrdersByRest[restaurant.id] || []);
+      setLoading(false);
+      return undefined;
+    }
+
     const unsub = onSnapshot(q, snap => {
       const docs = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(d => isAfterTransactionReset(d, restaurant));
       computeTodayStats(docs);
@@ -771,7 +790,7 @@ export default function Dashboard() {
     });
 
     return unsub;
-  }, [restaurant?.id, currentDateStr, tablesCount, businessDayCutoffHour]);
+  }, [restaurant?.id, currentDateStr, tablesCount, businessDayCutoffHour, sandboxEnabled, sandboxOrdersByRest]);
 
   const effectiveOpenSales = liveOpenSales;
   const effectiveOpenOrders = liveOpenOrders;

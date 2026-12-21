@@ -176,7 +176,7 @@ export default function Transactions() {
             return;
           }
         } catch {}
-        const inMemOrders = useOrderStore.getState().orders.filter(o => isWithinRange(o) && isCompletedTransaction(o) && isAfterTransactionReset(o, restaurant));
+        const inMemOrders = (useOrderStore.getState().activeOrders || []).filter(o => isWithinRange(o) && isCompletedTransaction(o) && isAfterTransactionReset(o, restaurant));
         if (inMemOrders.length > 0) {
           setOrders(inMemOrders);
         } else {

@@ -14,10 +14,12 @@ const toDate = (ts) => {
   return new Date(ts);
 };
 
-function buildFoodReadyAlertData(order, itemName) {
+function buildFoodReadyAlertData(order, itemName, restaurantId = null, isSandbox = false) {
   return {
     timestamp: Date.now(),
     itemName,
+    restaurantId: restaurantId || order?.restaurantId || useAuthStore.getState().restaurant?.id || null,
+    isSandbox: Boolean(isSandbox),
     tableId: order?.tableId || null,
     tableName: order?.tableName || (order?.tableId ? `Table ${order.tableId}` : 'Takeaway'),
     waiterId: order?.assignedWaiterId || order?.waiterId || null,
@@ -26,9 +28,10 @@ function buildFoodReadyAlertData(order, itemName) {
   };
 }
 
-function buildKdsOrderUpdates(order, updatedItems, newStatus, alertItemName) {
+function buildKdsOrderUpdates(order, updatedItems, newStatus, alertItemName, restaurantId = null) {
+  const isSandbox = Boolean(useSandboxStore.getState().enabled || order?.isSandbox || String(order?.id || '').startsWith('sandbox_'));
   const activeItems = updatedItems.filter(
-    i => i.status !== 'cancelled' && i.status !== 'void' && i.prepState !== 'hold'
+    i => !i.skipKitchen && i.status !== 'cancelled' && i.status !== 'void' && i.prepState !== 'hold'
   );
   const hasPreparing = activeItems.some(i => i.status === 'preparing' || i.status === 'ready');
   const allReady = activeItems.length > 0 && activeItems.every(i => ['ready', 'served'].includes(i.status));
@@ -38,9 +41,15 @@ function buildKdsOrderUpdates(order, updatedItems, newStatus, alertItemName) {
   const updates = { items: updatedItems, updatedAt: nowIso };
 
   if (newStatus === 'ready') {
-    const alertData = buildFoodReadyAlertData(order, alertItemName);
-    updates.lastFoodReadyAlert = alertData;
-    localSyncChannel.broadcast('FOOD_READY_ALERT', alertData);
+    const alertData = buildFoodReadyAlertData(order, alertItemName, restaurantId, isSandbox);
+    const triggerMode = useAuthStore.getState().restaurant?.notifications?.foodReadyTriggerMode || 'full_order';
+    const shouldBroadcastReady = !isSandbox && (allReady || triggerMode === 'per_dish');
+    if (allReady || triggerMode === 'per_dish') {
+      updates.lastFoodReadyAlert = alertData;
+    }
+    if (shouldBroadcastReady) {
+      localSyncChannel.broadcast('FOOD_READY_ALERT', alertData);
+    }
   }
 
   if (newStatus === 'preparing' && (order.status === 'pending' || order.status === 'ready')) {
@@ -74,17 +83,19 @@ function buildKdsOrderUpdates(order, updatedItems, newStatus, alertItemName) {
 }
 
 async function syncKdsOrderUpdate(restaurantId, order, overallStatus, updates) {
+  const isSandbox = Boolean(useSandboxStore.getState().enabled || order?.isSandbox || String(order?.id || '').startsWith('sandbox_'));
   const localPatch = {
     ...updates,
     status: overallStatus
   };
   useOrderStore.getState().patchActiveOrder(order.id, localPatch);
-  useOfflineQueueStore.getState().updateQueuedOrder(order.id, localPatch);
 
-  if (useSandboxStore.getState().enabled || String(order?.id || '').startsWith('sandbox_')) {
+  if (isSandbox) {
     useSandboxStore.getState().updateOrder(restaurantId, order.id, localPatch);
-    return;
+    return { synced: true, isSandbox: true };
   }
+
+  useOfflineQueueStore.getState().updateQueuedOrder(order.id, localPatch);
 
   try {
     const isOfflineOrder = typeof order.id === 'string' && order.id.startsWith('offline_');
@@ -120,7 +131,8 @@ export const useKdsStore = create(() => ({
       order,
       updatedItems,
       newStatus,
-      order?.items?.[itemIndex]?.name || 'Dish'
+      order?.items?.[itemIndex]?.name || 'Dish',
+      restaurantId
     );
     await syncKdsOrderUpdate(restaurantId, order, overallStatus, updates);
     return { overallStatus, updates };
@@ -128,7 +140,7 @@ export const useKdsStore = create(() => ({
 
   updateKDSStationStatus: async (restaurantId, order, stationName, newStatus) => {
     const updatedItems = (order?.items || []).map(item => {
-      const isImmutable = item.status === 'cancelled' || item.status === 'void' || item.status === 'served' || item.prepState === 'hold';
+      const isImmutable = Boolean(item.skipKitchen) || item.status === 'cancelled' || item.status === 'void' || item.status === 'served' || item.prepState === 'hold';
       if (!isImmutable && (stationName === 'All' || item.station === stationName)) {
         return {
           ...item,
@@ -143,24 +155,29 @@ export const useKdsStore = create(() => ({
       order,
       updatedItems,
       newStatus,
-      stationName === 'All' ? 'Entire Order' : `${stationName} Dishes`
+      stationName === 'All' ? 'Entire Order' : `${stationName} Dishes`,
+      restaurantId
     );
     await syncKdsOrderUpdate(restaurantId, order, overallStatus, updates);
     return { overallStatus, updates };
   },
 
   ringWaiterForOrder: async (restaurantId, order, customItemName = null) => {
+    const isSandbox = Boolean(useSandboxStore.getState().enabled || order?.isSandbox || String(order?.id || '').startsWith('sandbox_'));
     const alertData = buildFoodReadyAlertData(
       order,
-      customItemName || (order?.items || []).filter(i => i.status === 'ready').map(i => i.name).join(', ') || 'Food Plated at Pass'
+      customItemName || (order?.items || []).filter(i => i.status === 'ready').map(i => i.name).join(', ') || 'Food Plated at Pass',
+      restaurantId,
+      isSandbox
     );
     useOrderStore.getState().patchActiveOrder(order.id, { lastFoodReadyAlert: alertData });
-    localSyncChannel.broadcast('FOOD_READY_ALERT', alertData);
 
-    if (useSandboxStore.getState().enabled || String(order?.id || '').startsWith('sandbox_')) {
+    if (isSandbox) {
       useSandboxStore.getState().updateOrder(restaurantId, order.id, { lastFoodReadyAlert: alertData });
       return;
     }
+
+    localSyncChannel.broadcast('FOOD_READY_ALERT', alertData);
 
     try {
       const isOfflineOrder = typeof order.id === 'string' && order.id.startsWith('offline_');

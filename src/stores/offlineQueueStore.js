@@ -85,8 +85,8 @@ export const useOfflineQueueStore = create((set, get) => {
       set({ queue: updatedQueue });
       savePersistedQueue(updatedQueue);
 
-      // Record offline paid order to active shift float immediately
-      if (existingIndex < 0 && orderPayload.paymentMethod !== 'unpaid' && (orderPayload.total ?? 0) > 0) {
+      // Record offline paid order to active shift float immediately (unless caller already updated local shift)
+      if (!orderPayload.skipLocalShiftUpdate && existingIndex < 0 && orderPayload.paymentMethod !== 'unpaid' && (orderPayload.total ?? 0) > 0) {
         useShiftStore.getState().applySaleToActiveShift({
           total: orderPayload.total,
           method: orderPayload.paymentMethod,
@@ -164,6 +164,15 @@ export const useOfflineQueueStore = create((set, get) => {
       const remainingQueue = [];
 
       for (const order of queue) {
+        // Never upload sandbox orders to live Firestore
+        if (order?.isSandbox || String(order?.id || '').startsWith('sandbox_')) {
+          continue;
+        }
+        // Strictly scope sync to the target restaurant so demo/other-branch orders never leak into live sales
+        if (!order?.restaurantId || order.restaurantId !== restaurantId) {
+          remainingQueue.push(order);
+          continue;
+        }
         const isPaid = order.paid === true || (order.paymentMethod && order.paymentMethod !== 'unpaid');
         if (isPrivateSales && isPaid) {
           // Private Sales Mode: Do NOT upload financial sales records to cloud
@@ -178,9 +187,16 @@ export const useOfflineQueueStore = create((set, get) => {
             : order.id;
 
           const isPaid = order.paid === true || (order.paymentMethod && order.paymentMethod !== 'unpaid');
-          const validCreatedAt = (typeof order.createdAt === 'string' && !isNaN(new Date(order.createdAt).getTime()))
-            ? Timestamp.fromDate(new Date(order.createdAt))
-            : (order.createdAt || serverTimestamp());
+          let validCreatedAt;
+          if (typeof order.createdAt === 'string' && !isNaN(new Date(order.createdAt).getTime())) {
+            validCreatedAt = Timestamp.fromDate(new Date(order.createdAt));
+          } else if (typeof order.createdAt?.toDate === 'function') {
+            validCreatedAt = order.createdAt;
+          } else if (typeof order.createdAt?.seconds === 'number') {
+            validCreatedAt = Timestamp.fromMillis(order.createdAt.seconds * 1000 + Math.floor((order.createdAt.nanoseconds || 0) / 1e6));
+          } else {
+            validCreatedAt = serverTimestamp();
+          }
           const firestoreOrder = {
             ...order,
             id: targetOrderId,
@@ -194,6 +210,8 @@ export const useOfflineQueueStore = create((set, get) => {
           // Remove offline metadata flags before writing
           delete firestoreOrder.syncAttempts;
           delete firestoreOrder.lastError;
+          delete firestoreOrder.syncedFromSettlement;
+          delete firestoreOrder.skipLocalShiftUpdate;
 
           const batch = writeBatch(db);
           const orderDocRef = doc(db, 'restaurants', restaurantId, 'orders', targetOrderId);
@@ -216,8 +234,8 @@ export const useOfflineQueueStore = create((set, get) => {
             }
           }
 
-          // Deplete aggregated inventory only for ingredient docs that still exist
-          const offlineUsage = aggregateRecipeUsage(order.items ?? []);
+          // Deplete aggregated inventory only for new offline orders (never re-deplete on settlement retries)
+          const offlineUsage = order.syncedFromSettlement ? {} : aggregateRecipeUsage(order.items ?? []);
           const usageEntries = Object.entries(offlineUsage).filter(([, amt]) => amt > 0);
           if (usageEntries.length > 0) {
             const ingSnaps = await Promise.all(
@@ -333,9 +351,11 @@ export const useOfflineQueueStore = create((set, get) => {
 
       const hasRetryableQueuedOrders = () => {
         const rest = useAuthStore.getState().restaurant;
-        if (rest?.localStorageOnly) return false;
+        if (rest?.localStorageOnly || !rest?.id) return false;
         const isPrivateSales = Boolean(rest?.privateSalesMode);
         return (get().queue || []).some(o => {
+          if (!o || o.isSandbox || String(o.id || '').startsWith('sandbox_')) return false;
+          if (!o.restaurantId || o.restaurantId !== rest.id) return false;
           if ((o.syncAttempts || 0) >= 3) return false;
           if (typeof o.lastError === 'string' && o.lastError.includes('permission-denied')) return false;
           const isPaid = o.paid === true || (o.paymentMethod && o.paymentMethod !== 'unpaid');
@@ -356,7 +376,7 @@ export const useOfflineQueueStore = create((set, get) => {
       // Resume instant connectivity check when waiter unlocks device or switches back to tab
       const handleVisibilityChange = () => {
         if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
-          fetch('/favicon.ico', { method: 'HEAD', cache: 'no-store' })
+          fetch('/favicon-16x16.png', { method: 'HEAD', cache: 'no-store' })
             .then(res => {
               const reachable = res !== null;
               if (reachable !== get().isOnline) {
@@ -390,7 +410,7 @@ export const useOfflineQueueStore = create((set, get) => {
 
         // Quick image fetch or online state check
         try {
-          const res = await fetch('/favicon.ico', { method: 'HEAD', cache: 'no-store' }).catch(() => null);
+          const res = await fetch('/favicon-16x16.png', { method: 'HEAD', cache: 'no-store' }).catch(() => null);
           const reachable = res !== null;
           if (reachable !== get().isOnline) {
             set({ isOnline: reachable });

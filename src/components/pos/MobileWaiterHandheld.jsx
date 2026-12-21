@@ -12,6 +12,7 @@ import { useTableStore } from '../../stores/tableStore';
 import { useUpdateStore } from '../../stores/updateStore';
 import { hapticTap, playNotificationTone, vibrateDevice } from '../../utils/soundNotifications';
 import { localSyncChannel } from '../../utils/localSyncChannel';
+import { useSandboxStore } from '../../stores/sandboxStore';
 import { transliterateFood, SUPPORTED_WAITER_LANGUAGES } from '../../utils/foodTransliteration';
 import { getCategoryChromaticColors } from '../../utils/categoryColors';
 import { splitItemModifiersForBill } from '../../utils/taxUtils';
@@ -342,8 +343,11 @@ export default function MobileWaiterHandheld({
   // Real-time kitchen food ready alerts via local sync channel
   useEffect(() => {
     const unsub = localSyncChannel.subscribe((msg) => {
-      if (msg.type === 'FOOD_READY_ALERT' && msg.payload) {
-        const payload = msg.payload;
+      const payload = msg?.payload;
+      if (!payload) return;
+      if (Boolean(payload.isSandbox) !== Boolean(useSandboxStore.getState().enabled)) return;
+      if (payload.restaurantId && restaurant?.id && payload.restaurantId !== restaurant.id) return;
+      if (msg.type === 'FOOD_READY_ALERT') {
         const alertKey = `${payload.orderId}_${payload.timestamp || ''}`;
         if (dismissedAlertsRef.current.has(alertKey)) {
           return;
@@ -383,7 +387,7 @@ export default function MobileWaiterHandheld({
     });
 
     return () => unsub();
-  }, [isAlertForCurrentWaiter, restaurant?.notifications]);
+  }, [isAlertForCurrentWaiter, restaurant?.id, restaurant?.notifications]);
 
   // Listen to active orders in tableOrders for any recent ready dishes
   useEffect(() => {

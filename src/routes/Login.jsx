@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useSearchParams, Link, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../stores/authStore';
 import toast from 'react-hot-toast';
@@ -28,6 +28,13 @@ export default function Login() {
   const [password, setPassword] = useState(() => isDemoMode && searchParams.get('demo') === 'admin' ? 'password123' : '');
   const [showPw, setShowPw] = useState(false);
   const [pin, setPin] = useState('');
+  const pinRef = useRef('');
+  const updatePin = useCallback((nextOrFn) => {
+    const next = typeof nextOrFn === 'function' ? nextOrFn(pinRef.current) : nextOrFn;
+    pinRef.current = next;
+    setPin(next);
+    return next;
+  }, []);
   const [restaurantId, setRestaurantId] = useState(() => {
     if (isDemoMode && searchParams.get('demo') === 'staff') return 'rest1';
     return '';
@@ -75,14 +82,14 @@ export default function Login() {
     const targetRest = String(restaurantId || '').trim();
     if (!targetRest) {
       toast.error('Please enter your Restaurant ID first');
-      setPin('');
+      updatePin('');
       document.getElementById('login-restaurant-id')?.focus();
       return;
     }
     const res = await loginWithPin(targetRest, p);
     if (!res.ok) {
       toast.error(res.error);
-      setPin('');
+      updatePin('');
     } else {
       toast.success('Welcome!');
       const role = res.role || useAuthStore.getState().staffDoc?.role;
@@ -96,7 +103,7 @@ export default function Login() {
         navigate('/dashboard', { replace: true });
       }
     }
-  }, [restaurantId, loginWithPin, navigate]);
+  }, [restaurantId, loginWithPin, navigate, updatePin]);
 
   const handlePinKey = useCallback((key) => {
     if (!String(restaurantId || '').trim()) {
@@ -104,15 +111,12 @@ export default function Login() {
       document.getElementById('login-restaurant-id')?.focus();
       return;
     }
-    setPin((prev) => {
-      if (prev.length >= 4) return prev;
-      const next = prev + key;
-      if (next.length === 4) {
-        submitPin(next);
-      }
-      return next;
-    });
-  }, [restaurantId, submitPin]);
+    if (pinRef.current.length >= 4) return;
+    const next = updatePin(pinRef.current + key);
+    if (next.length === 4) {
+      submitPin(next);
+    }
+  }, [restaurantId, submitPin, updatePin]);
 
   // Support typing PIN via physical keyboard on desktop
   useEffect(() => {
@@ -127,13 +131,13 @@ export default function Login() {
         handlePinKey(e.key);
       } else if (e.key === 'Backspace' || e.key === 'Delete') {
         e.preventDefault();
-        setPin((p) => p.slice(0, -1));
+        updatePin((p) => p.slice(0, -1));
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [mode, handlePinKey]);
+  }, [mode, handlePinKey, updatePin]);
 
   const handleRegister = async (e) => {
     e.preventDefault();
@@ -274,7 +278,7 @@ export default function Login() {
                 onClick={() => {
                   setMode(item.m);
                   clearError();
-                  setPin('');
+                  updatePin('');
                   if (item.m === 'pin' && !(isDemoMode && searchParams.get('demo') === 'staff')) {
                     setRestaurantId('');
                   }
@@ -416,7 +420,7 @@ export default function Login() {
                     id={k ? `pin-key-${k}` : undefined}
                     className={`pin-key ${k === '' ? 'empty' : ''}`}
                     onClick={() => {
-                      if (k === 'delete') setPin(p => p.slice(0, -1));
+                      if (k === 'delete') updatePin(p => p.slice(0, -1));
                       else if (k) handlePinKey(k);
                     }}
                     disabled={loading || k === ''}

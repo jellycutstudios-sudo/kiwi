@@ -10,7 +10,7 @@ export class PaxTerminalAdapter extends BaseTerminalAdapter {
   constructor(config = {}) {
     super(config);
     this.provider = 'pax';
-    this.terminalIp = config.terminalIp || '192.168.1.150';
+    this.terminalIp = config.terminalIp || '';
     this.terminalPort = config.terminalPort || 10009;
     this.ecrId = config.ecrId || 'KIWI_POS_01';
     this.timeoutMs = config.timeoutMs || (typeof process !== 'undefined' && process.env?.NODE_ENV === 'test' ? 300 : 8000);
@@ -88,19 +88,27 @@ export class PaxTerminalAdapter extends BaseTerminalAdapter {
           provider: 'pax'
         };
       }
-    } catch {
-      // Graceful fallback for local network / CORS browser protection:
-      // Emulate ready state for POS UI with clear diagnostics
+    } catch (err) {
+      if (this.config.demoMode) {
+        return {
+          success: true,
+          status: 'WAITING_FOR_CARD_OR_UPI',
+          isSimulated: true,
+          transactionId: txId,
+          amount,
+          currency,
+          orderId,
+          terminalId: targetTid,
+          provider: 'pax',
+          prompt: `Pax A920 (${this.terminalIp}) simulated waiting state.`
+        };
+      }
       return {
-        success: true,
-        status: 'WAITING_FOR_CARD_OR_UPI',
+        success: false,
+        status: 'DECLINED',
+        errorMessage: `Pax terminal (${this.terminalIp}:${this.terminalPort}) unreachable: ${err?.message || 'Network/CORS error'}`,
         transactionId: txId,
-        amount,
-        currency,
-        orderId,
-        terminalId: targetTid,
-        provider: 'pax',
-        prompt: `Pax A920 (${this.terminalIp}) awakened. Tap contactless Apple Pay or insert EMV card.`
+        provider: 'pax'
       };
     }
   }

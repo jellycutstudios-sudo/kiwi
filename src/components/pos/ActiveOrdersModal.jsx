@@ -4,13 +4,14 @@ import { useMenuStore } from '../../stores/menuStore';
 import { useAuthStore } from '../../stores/authStore';
 import { useOfflineQueueStore } from '../../stores/offlineQueueStore';
 import { useTableStore } from '../../stores/tableStore';
+import { useSandboxStore } from '../../stores/sandboxStore';
 import { formatCurrency } from '../../utils/formatCurrency';
 import { getOrderSplitBreakdown } from '../../utils/paymentBreakdown';
 import SlidingTabPill from '../shared/SlidingTabPill';
 import { printReceipt } from '../../utils/print';
 import { splitItemModifiersForBill, calculateBillSummary } from '../../utils/taxUtils';
 import { sendWhatsAppReceipt } from '../../services/whatsappService';
-import { getOrderElapsedSeconds, getOrderTimestampMs, formatElapsedMinutes, isAfterTransactionReset } from '../../utils/timezoneUtils';
+import { getOrderElapsedSeconds, getOrderTimestampMs, formatElapsedMinutes, isAfterTransactionReset, getBusinessDayRange } from '../../utils/timezoneUtils';
 import { collection, query, where, getDocs, orderBy, limit, doc, updateDoc } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { 
@@ -275,6 +276,8 @@ export default function ActiveOrdersModal({
   const markBillPrinted = useOrderStore(s => s.markBillPrinted);
   const offlineQueue = useOfflineQueueStore(s => s.queue);
   const tables = useTableStore(s => s.tables);
+  const sandboxEnabled = useSandboxStore(s => s.enabled);
+  const sandboxOrdersByRest = useSandboxStore(s => s.ordersByRestaurant);
   const [activeTableMenuOrderId, setActiveTableMenuOrderId] = useState(null);
   const [movingTableId, setMovingTableId] = useState(null);
   const [mergePickerState, setMergePickerState] = useState(null); // { sourceOrderId, primaryOrderId, targetOrderId }
@@ -413,9 +416,15 @@ export default function ActiveOrdersModal({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, onClose]);
 
-  // Fetch recent orders (using updatedAt index-free desc query; scales limit when viewing 7D/30D)
+  // Fetch recent orders (strictly isolated to local sandbox store while Sandbox Mode is active)
   useEffect(() => {
     if (!isOpen || !restaurant?.id) return;
+
+    if (sandboxEnabled) {
+      setHistoryOrders(sandboxOrdersByRest[restaurant.id] || []);
+      setHistoryLoading(false);
+      return;
+    }
 
     const fetchLimit = historyRange === 'today' ? 250 : (historyRange === 'yesterday' ? 400 : 800);
     const q = query(
@@ -433,7 +442,7 @@ export default function ActiveOrdersModal({
     }).finally(() => {
       setHistoryLoading(false);
     });
-  }, [isOpen, restaurant?.id, historyRange]);
+  }, [isOpen, restaurant?.id, historyRange, sandboxEnabled, sandboxOrdersByRest]);
 
   // Combine Firestore history + offline-queued orders with durable local settlement overrides
   const allCombinedHistoryOrders = useMemo(() => {
@@ -466,33 +475,29 @@ export default function ActiveOrdersModal({
     );
   }, [historyOrders, offlineQueue, restaurant?.id, settledOrderOverrides]);
 
-  // Strict Today slice (used to keep Open Orders orphan safeguard scoped to Today)
+  // Strict Today slice using restaurant business-day cutoff (keeps Open Orders orphan safeguard scoped to current shift)
+  const businessDayCutoffHour = restaurant?.businessDayCutoffHour ?? restaurant?.settings?.businessDayCutoffHour ?? 4;
   const todayHistoryOrders = useMemo(() => {
-    const startOfToday = new Date();
-    startOfToday.setHours(0, 0, 0, 0);
-    const startMs = startOfToday.getTime();
+    const { startMs } = getBusinessDayRange(businessDayCutoffHour, 0);
     return allCombinedHistoryOrders.filter(o => {
       const ts = resolveOrderTimestampMs(o, ['paidAt', 'cancelledAt', 'updatedAt', 'createdAt']);
       return !ts || ts >= startMs;
     });
-  }, [allCombinedHistoryOrders]);
+  }, [allCombinedHistoryOrders, businessDayCutoffHour]);
 
   // Range-filtered slice for Paid Bills & Voids (Today · Yesterday · 7D · 30D)
   const mergedHistoryOrders = useMemo(() => {
-    const startOfToday = new Date();
-    startOfToday.setHours(0, 0, 0, 0);
-    const todayMs = startOfToday.getTime();
-    const dayMs = 24 * 60 * 60 * 1000;
-
-    let minMs = todayMs;
+    const todayRange = getBusinessDayRange(businessDayCutoffHour, 0);
+    let minMs = todayRange.startMs;
     let maxMs = Infinity;
     if (historyRange === 'yesterday') {
-      minMs = todayMs - dayMs;
-      maxMs = todayMs;
+      const ydayRange = getBusinessDayRange(businessDayCutoffHour, -1);
+      minMs = ydayRange.startMs;
+      maxMs = ydayRange.endMs;
     } else if (historyRange === '7d') {
-      minMs = todayMs - 6 * dayMs;
+      minMs = getBusinessDayRange(businessDayCutoffHour, -6).startMs;
     } else if (historyRange === '30d') {
-      minMs = todayMs - 29 * dayMs;
+      minMs = getBusinessDayRange(businessDayCutoffHour, -29).startMs;
     }
 
     return allCombinedHistoryOrders.filter(o => {
@@ -500,7 +505,7 @@ export default function ActiveOrdersModal({
       if (!ts) return historyRange === 'today';
       return ts >= minMs && ts < maxMs;
     });
-  }, [allCombinedHistoryOrders, historyRange]);
+  }, [allCombinedHistoryOrders, historyRange, businessDayCutoffHour]);
 
   // 1. Running Open Orders (All unpaid/active checks + Ready handover checks; excludes early-paid in-kitchen orders already in Paid tab)
   const runningOrders = useMemo(() => {
@@ -801,37 +806,17 @@ export default function ActiveOrdersModal({
     const normOldName = String(order.tableName || '').trim().toLowerCase();
     const oldTableId = order.tableId || (tables || []).find(t => String(t.name || '').trim().toLowerCase() === normOldName)?.id;
     try {
-      await updateDoc(doc(db, 'restaurants', restaurant.id, 'orders', order.id), {
-        tableId: targetTable.id,
-        tableName: targetTable.name,
-        updatedAt: new Date().toISOString()
-      });
-      await Promise.all([
-        updateDoc(doc(db, 'restaurants', restaurant.id, 'tables', targetTable.id), {
-          status: 'occupied',
-          currentOrderId: order.id
-        }).catch(() => {}),
-        ...(oldTableId && oldTableId !== targetTable.id
-          ? [updateDoc(doc(db, 'restaurants', restaurant.id, 'tables', oldTableId), {
-              status: 'free',
-              currentOrderId: null
-            }).catch(() => {})]
-          : [])
-      ]);
-
-      useOrderStore.setState(state => ({
-        activeOrders: (state.activeOrders || []).map(o =>
-          o.id === order.id ? { ...o, tableId: targetTable.id, tableName: targetTable.name } : o
-        ),
-        ...(state.editingOrderId === order.id ? { tableId: targetTable.id, tableName: targetTable.name } : {})
-      }));
-      useTableStore.setState(state => ({
-        tables: (state.tables || []).map(t => {
-          if (t.id === targetTable.id) return { ...t, status: 'occupied', currentOrderId: order.id };
-          if (oldTableId && t.id === oldTableId) return { ...t, status: 'free', currentOrderId: null };
-          return t;
-        })
-      }));
+      const res = await useOrderStore.getState().transferTable(
+        restaurant.id,
+        oldTableId || targetTable.id,
+        targetTable.id,
+        order.id,
+        targetTable.name
+      );
+      if (!res?.ok) {
+        toast.error(res?.error || 'Failed to move table');
+        return;
+      }
       toast.success(`Moved to Table ${targetTable.name}`, { id: 'pos-action' });
       setActiveTableMenuOrderId(null);
     } catch (err) {
@@ -848,14 +833,21 @@ export default function ActiveOrdersModal({
     const normalizedMethod = method === 'upi' ? 'upi' : method === 'card' ? 'card' : method === 'split' ? 'split' : 'cash';
     const methodLabel = normalizedMethod === 'upi' ? 'UPI' : normalizedMethod === 'card' ? 'Card' : normalizedMethod === 'split' ? 'Split' : 'Cash';
     const hasAdditional = Boolean(additionalFields && Object.keys(additionalFields).length > 0);
+    const isSandboxOrder = Boolean(sandboxEnabled || order?.isSandbox || String(order?.id || '').startsWith('sandbox_'));
+    const settledChecksSum = Array.isArray(order?.settledChecks)
+      ? order.settledChecks.reduce((acc, c) => acc + (Number(c?.total) || 0), 0)
+      : 0;
+    const remainingToSettle = settledChecksSum > 0
+      ? Math.max(0, Math.round(((Number(order.total) || 0) - settledChecksSum) * 100) / 100)
+      : order.total;
     try {
       if (hasAdditional) {
-        await settleOrder(restaurant.id, order.id, normalizedMethod, order.total, additionalFields);
+        await settleOrder(restaurant.id, order.id, normalizedMethod, remainingToSettle, additionalFields);
       } else {
-        await settleOrder(restaurant.id, order.id, normalizedMethod, order.total);
+        await settleOrder(restaurant.id, order.id, normalizedMethod, remainingToSettle);
       }
       if (order.tableId) {
-        useTableStore.getState()?.freeTable?.(restaurant.id, order.tableId);
+        useTableStore.getState()?.freeTable?.(restaurant.id, order.tableId, order.id);
       }
 
       const keepInKitchen = Boolean(order.type !== 'dine-in' && ['pending', 'preparing'].includes(order.status));
@@ -874,11 +866,11 @@ export default function ActiveOrdersModal({
       setInlineTool(null);
       setMobileDetailOpen(false);
 
-      // Auto-dispatch WhatsApp digital receipt if enabled and customer phone is present
+      // Auto-dispatch WhatsApp digital receipt if enabled and customer phone is present (skipped in Sandbox)
       const custPhone = order.customerPhone || order.customer?.phone;
       const waConfig = restaurant?.whatsapp || restaurant?.settings?.whatsapp;
       const isWaActive = waConfig?.enabled === true || (waConfig?.enabled !== false && Boolean(waConfig?.phoneNumberId && waConfig?.accessToken));
-      if (custPhone && isWaActive) {
+      if (!isSandboxOrder && custPhone && isWaActive) {
         sendWhatsAppReceipt({
           restaurant,
           orderId: order.id,
@@ -987,11 +979,29 @@ export default function ActiveOrdersModal({
       updatedAt: nowIso,
     };
 
+    const previousSnapshot = {
+      discount: order.discount,
+      discountType: order.discountType,
+      discountAmount: order.discountAmount,
+      subtotal: order.subtotal,
+      serviceChargeAmount: order.serviceChargeAmount,
+      packagingAmount: order.packagingAmount,
+      taxInfo: order.taxInfo,
+      taxTotal: order.taxTotal,
+      rawTotal: order.rawTotal,
+      roundOffAmount: order.roundOffAmount,
+      tipAmount: order.tipAmount,
+      total: order.total,
+      billPrinted: order.billPrinted,
+      updatedAt: order.updatedAt,
+    };
     try {
       useOrderStore.getState().patchActiveOrder?.(order.id, patch);
       const isOfflineOrder = typeof order.id === 'string' && order.id.startsWith('offline_');
-      const isSandboxOrder = String(order.id).startsWith('sandbox_');
-      if (!isOfflineOrder && !isSandboxOrder && !restaurant?.localStorageOnly && typeof navigator !== 'undefined' && navigator.onLine) {
+      const isSandboxOrder = Boolean(sandboxEnabled || order.isSandbox || String(order.id).startsWith('sandbox_'));
+      if (isSandboxOrder) {
+        useSandboxStore.getState().updateOrder(restaurant.id, order.id, patch);
+      } else if (!isOfflineOrder && !restaurant?.localStorageOnly && typeof navigator !== 'undefined' && navigator.onLine) {
         await useAuthStore.getState().ensureAnonymousAuth?.();
         await updateDoc(doc(db, 'restaurants', restaurant.id, 'orders', order.id), {
           ...patch,
@@ -1005,6 +1015,7 @@ export default function ActiveOrdersModal({
         { id: 'pos-action' }
       );
     } catch (err) {
+      useOrderStore.getState().patchActiveOrder?.(order.id, previousSnapshot);
       toast.error('Could not update order: ' + (err?.message || 'Error'));
     }
   };

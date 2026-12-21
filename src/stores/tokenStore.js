@@ -105,22 +105,28 @@ export const useTokenStore = create((set, get) => ({
   callSpecificToken: async (restaurantId, tokenNumber) => {
     const cleanNum = Number(tokenNumber) || tokenNumber;
     const callTime = Date.now();
+    const isSandbox = useSandboxStore.getState().enabled;
     set(s => ({
       currentServing: cleanNum,
       lastCalledAt: callTime,
       queue: (s.queue || []).filter(t => t !== cleanNum)
     }));
 
+    // Sandbox Mode: never broadcast or write test tokens to live TV displays / Firestore
+    if (isSandbox) return;
+
     try {
       localSyncChannel.broadcast('TOKEN_CALLED', {
         tokenNumber: cleanNum,
         callTime,
-        restaurantId
+        restaurantId,
+        isSandbox: false
       });
     } catch {}
 
     try {
-      if (typeof navigator !== 'undefined' && navigator.onLine) {
+      const isLocalOnly = Boolean(useAuthStore.getState().restaurant?.localStorageOnly);
+      if (!isLocalOnly && typeof navigator !== 'undefined' && navigator.onLine) {
         const tokenRef = doc(db, 'restaurants', restaurantId, 'tokens', todayKey());
         await runTransaction(db, async (tx) => {
           const snap = await tx.get(tokenRef);
@@ -146,6 +152,7 @@ export const useTokenStore = create((set, get) => ({
       
       const tokenRef = doc(db, 'restaurants', restaurantId, 'tokens', todayKey());
       currentUnsub = onSnapshot(tokenRef, (snap) => {
+        if (useSandboxStore.getState().enabled) return;
         if (snap.exists()) {
           const { current = 0, latest = 0, lastCalledAt = null } = snap.data();
           const callTime = lastCalledAt?.toDate ? lastCalledAt.toDate().getTime() : Date.now();
@@ -183,6 +190,7 @@ export const useTokenStore = create((set, get) => ({
 localSyncChannel.subscribe((msg) => {
   const { type, payload } = msg || {};
   if (type === 'TOKEN_CALLED' && payload) {
+    if (Boolean(payload.isSandbox) !== Boolean(useSandboxStore.getState().enabled)) return;
     const currentRestId = useAuthStore.getState().restaurant?.id;
     if (payload.restaurantId && currentRestId && payload.restaurantId !== currentRestId) return;
     useTokenStore.setState(s => ({

@@ -71,14 +71,19 @@ export default function WaiterReadySlidePopup() {
   const isFloorStaff = ['waiter', 'server', 'runner', 'captain'].includes(userRole);
   const isManagerOrAdmin = ['admin', 'manager', 'owner', 'super_admin'].includes(userRole);
 
-  const [dismissedReadyMap, setDismissedReadyMap] = useState(() => {
+  const dismissedKey = restaurant?.id ? `kiwi_ready_dismissed_map_${restaurant.id}` : 'kiwi_ready_dismissed_map';
+  const loadDismissedMap = (key) => {
     try {
-      const raw = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('kiwi_ready_dismissed_map') : null;
+      const raw = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(key) : null;
       return raw ? JSON.parse(raw) : {};
     } catch {
       return {};
     }
-  });
+  };
+  const [dismissedReadyMap, setDismissedReadyMap] = useState(() => loadDismissedMap(dismissedKey));
+  useEffect(() => {
+    setDismissedReadyMap(loadDismissedMap(dismissedKey));
+  }, [dismissedKey]);
   const [currentOrder, setCurrentOrder] = useState(null);
   const [isServing, setIsServing] = useState(false);
   const [servingOrderId, setServingOrderId] = useState(null);
@@ -105,7 +110,7 @@ export default function WaiterReadySlidePopup() {
         const next = { ...prev, [orderId]: stamp };
         try {
           if (typeof sessionStorage !== 'undefined') {
-            sessionStorage.setItem('kiwi_ready_dismissed_map', JSON.stringify(next));
+            sessionStorage.setItem(dismissedKey, JSON.stringify(next));
           }
         } catch { /* ignore */ }
         return next;
@@ -210,7 +215,7 @@ export default function WaiterReadySlidePopup() {
               const itemList = (orderItem.items || []).map(i => `${i.qty}× ${i.name}`).slice(0, 3).join(', ');
               new Notification(`🔔 Order Ready: ${tableLabel}!`, {
                 body: itemList ? `${itemList} ready at pass` : 'Food plated and ready for pickup!',
-                icon: '/favicon.ico',
+                icon: '/favicon-32x32.png',
                 tag: `order-ready-${orderItem.id}-${getReadyEventStamp(orderItem)}`,
               });
             } catch (e) {
@@ -263,7 +268,7 @@ export default function WaiterReadySlidePopup() {
       }
       try {
         if (typeof sessionStorage !== 'undefined') {
-          sessionStorage.setItem('kiwi_ready_dismissed_map', JSON.stringify(next));
+          sessionStorage.setItem(dismissedKey, JSON.stringify(next));
         }
       } catch { /* ignore */ }
       return next;
@@ -290,7 +295,7 @@ export default function WaiterReadySlidePopup() {
       }
       try {
         if (typeof sessionStorage !== 'undefined') {
-          sessionStorage.setItem('kiwi_ready_dismissed_map', JSON.stringify(next));
+          sessionStorage.setItem(dismissedKey, JSON.stringify(next));
         }
       } catch { /* ignore */ }
       return next;
@@ -512,7 +517,8 @@ export default function WaiterReadySlidePopup() {
                 : (ord.token
                   ? `Token #${ord.token}`
                   : (ord.customerName ? `Takeaway · ${ord.customerName}` : `Takeaway ${ordShortRef}`));
-              const ordUnpaid = !ord.paymentMethod || String(ord.paymentMethod).toLowerCase().includes('unpaid');
+              const ordPm = String(ord.paymentMethod || '').toLowerCase().trim();
+              const ordUnpaid = ord.paid !== true && !ord.isComplimentary && ord.isPrivateSale !== true && (ord.paid === false || !ordPm || ordPm.includes('unpaid'));
               const ordReadyItems = ord.status === 'ready'
                 ? (ord.items || [])
                 : (ord.items || []).filter(it => it.status === 'ready');

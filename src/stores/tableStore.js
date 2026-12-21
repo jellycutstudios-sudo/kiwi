@@ -151,15 +151,21 @@ export const useTableStore = create((set, get) => {
       set(s => {
         const filtered = s.tables.filter(t => t.id !== newTable.id);
         const updated = [...filtered, newTable];
-        try {
-          if (typeof localStorage !== 'undefined' && restaurantId) {
-            localStorage.setItem(`dineos_cached_tables_${restaurantId}`, JSON.stringify(updated));
-          }
-        } catch {}
+        const isSandbox = useSandboxStore.getState().enabled;
+        if (!isSandbox) {
+          try {
+            if (typeof localStorage !== 'undefined' && restaurantId) {
+              localStorage.setItem(`dineos_cached_tables_${restaurantId}`, JSON.stringify(updated));
+            }
+          } catch {}
+        }
         return { tables: updated };
       });
 
-      // Always commit to Firestore (Firestore persistent cache handles offline & online sync)
+      // Always commit to Firestore unless in Sandbox or Local-Only mode
+      const isLocalOnly = Boolean(useAuthStore.getState().restaurant?.localStorageOnly);
+      if (useSandboxStore.getState().enabled || isLocalOnly) return newTable;
+
       if (restaurantId && db) {
         (async () => {
           try {
@@ -177,15 +183,21 @@ export const useTableStore = create((set, get) => {
     },
 
     updateTable: async (restaurantId, tableId, data) => {
+      const isSandbox = useSandboxStore.getState().enabled;
+      const isLocalOnly = Boolean(useAuthStore.getState().restaurant?.localStorageOnly);
       set(s => {
         const updated = s.tables.map(t => t.id === tableId ? { ...t, ...data } : t);
-        try {
-          if (typeof localStorage !== 'undefined' && restaurantId) {
-            localStorage.setItem(`dineos_cached_tables_${restaurantId}`, JSON.stringify(updated));
-          }
-        } catch {}
+        if (!isSandbox) {
+          try {
+            if (typeof localStorage !== 'undefined' && restaurantId) {
+              localStorage.setItem(`dineos_cached_tables_${restaurantId}`, JSON.stringify(updated));
+            }
+          } catch {}
+        }
         return { tables: updated };
       });
+
+      if (isSandbox || isLocalOnly) return;
 
       if (restaurantId && db) {
         (async () => {
@@ -200,18 +212,24 @@ export const useTableStore = create((set, get) => {
     },
 
     deleteTable: async (restaurantId, tableId) => {
+      const isSandbox = useSandboxStore.getState().enabled;
+      const isLocalOnly = Boolean(useAuthStore.getState().restaurant?.localStorageOnly);
       set(s => {
         const updated = s.tables.filter(t => t.id !== tableId);
-        try {
-          if (typeof localStorage !== 'undefined' && restaurantId) {
-            localStorage.setItem(`dineos_cached_tables_${restaurantId}`, JSON.stringify(updated));
-          }
-        } catch {}
+        if (!isSandbox) {
+          try {
+            if (typeof localStorage !== 'undefined' && restaurantId) {
+              localStorage.setItem(`dineos_cached_tables_${restaurantId}`, JSON.stringify(updated));
+            }
+          } catch {}
+        }
         return {
           tables: updated,
           ...(s.selectedTable?.id === tableId ? { selectedTable: null } : {})
         };
       });
+
+      if (isSandbox || isLocalOnly) return;
 
       if (restaurantId && db) {
         (async () => {
@@ -259,15 +277,23 @@ export const useTableStore = create((set, get) => {
     },
 
     setTableStatus: async (restaurantId, tableId, status, orderId = null) => {
+      const isSandboxOrder = String(orderId || '').startsWith('sandbox_');
+      const isSandbox = useSandboxStore.getState().enabled || isSandboxOrder;
+      const isLocalOnly = Boolean(useAuthStore.getState().restaurant?.localStorageOnly);
       const payload = {
         status,
         currentOrderId: orderId,
         activeOrderId: orderId,
       };
 
+      if (isSandboxOrder && !useSandboxStore.getState().enabled) {
+        useSandboxStore.getState().setTableOverride(restaurantId, tableId, payload);
+        return;
+      }
+
       get().setLocalTableStatus(restaurantId, tableId, status, orderId);
 
-      if (useSandboxStore.getState().enabled) return;
+      if (isSandbox || isLocalOnly) return;
 
       if (restaurantId && db) {
         (async () => {
@@ -281,7 +307,15 @@ export const useTableStore = create((set, get) => {
       }
     },
 
-    freeTable: async (restaurantId, tableId) => {
+    freeTable: async (restaurantId, tableId, orderId = null) => {
+      if (String(orderId || '').startsWith('sandbox_')) {
+        useSandboxStore.getState().setTableOverride(restaurantId, tableId, {
+          status: 'free',
+          currentOrderId: null,
+          activeOrderId: null,
+        });
+        return;
+      }
       await get().setTableStatus(restaurantId, tableId, 'free', null);
     },
 

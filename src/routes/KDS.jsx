@@ -143,7 +143,7 @@ const KDSTicketCard = memo(function KDSTicketCard({
 
   const stateClass = allStationReady
     ? 'is-ready'
-    : urgency.type === 'late'
+    : (urgency.type === 'late' || urgency.type === 'overdue')
       ? 'is-late'
       : (urgency.type === 'delayed' || order.status === 'preparing')
         ? 'is-preparing'
@@ -155,7 +155,9 @@ const KDSTicketCard = memo(function KDSTicketCard({
       ? (order.tableName ? `Table ${order.tableName.replace(/^Table\s+/i, '')}` : 'Dine-In')
       : order.type === 'takeaway'
         ? 'Takeaway'
-        : 'Online';
+        : (order.type === 'delivery' || order.orderType === 'delivery')
+          ? 'Delivery'
+          : 'Online';
 
   const channelLabel = order.type === 'dine-in' ? 'Dine In' : (order.type === 'takeaway' ? 'Takeaway' : 'Delivery');
   const pm = String(order.paymentMethod || '').toLowerCase().trim();
@@ -364,10 +366,7 @@ const KDSTicketCard = memo(function KDSTicketCard({
                   const isServed = item.status === 'served';
                   const isPreparing = item.status === 'preparing';
                   const isDone = isReady || isServed;
-                  const hasActiveNewItems = (order.items ?? []).some(
-                    i => i.status !== 'ready' && i.status !== 'served' && i.status !== 'cancelled' && i.status !== 'void' && i.prepState !== 'hold'
-                  );
-                  const isDisabledDone = isServed || (isReady && (Boolean(order.lastAddonAt) || hasActiveNewItems));
+                  const isDisabledDone = isServed || (isReady && Boolean(order.lastAddonAt));
                   const originalIndex = item.originalIndex;
 
                   return (
@@ -528,8 +527,8 @@ const KDSTicketCard = memo(function KDSTicketCard({
                           </div>
                         )}
                         {(item.itemNote || item.notes) && (
-                          <div style={{ fontSize: 12.5, fontStyle: 'italic', color: '#fbbf24', marginTop: 3, paddingLeft: 26, display: 'flex', alignItems: 'center', gap: 4 }}>
-                            <FileText size={11} />
+                          <div className="kds-item-note">
+                            <FileText size={12} style={{ flexShrink: 0 }} />
                             <span>{item.itemNote || item.notes}</span>
                           </div>
                         )}
@@ -561,20 +560,8 @@ const KDSTicketCard = memo(function KDSTicketCard({
         })()}
         
         {order.note && (
-          <div style={{
-            marginTop: 6,
-            color: 'var(--color-label)',
-            background: 'var(--color-brand-ochre-light)',
-            border: '1px solid var(--color-brand-ochre)',
-            padding: '6px 10px',
-            borderRadius: 6,
-            fontSize: 12,
-            fontWeight: 600,
-            display: 'flex',
-            alignItems: 'center',
-            gap: 6
-          }}>
-            <FileText size={12} style={{ flexShrink: 0 }} />
+          <div className="kds-order-note">
+            <FileText size={13} style={{ flexShrink: 0 }} />
             <span>{order.note}</span>
           </div>
         )}
@@ -767,9 +754,9 @@ export default function KDS() {
 
   // Locally dismissed stale KDS tickets (keeps POS billing intact while clearing forgotten KDS clutter)
   const dismissedStorageKey = restaurant?.id ? `kds_dismissed_${restaurant.id}` : 'kds_dismissed_default';
-  const [dismissedKdsMap, setDismissedKdsMap] = useState(() => {
+  const loadDismissedKdsMap = (key) => {
     try {
-      const raw = localStorage.getItem(dismissedStorageKey);
+      const raw = localStorage.getItem(key);
       if (!raw) return {};
       const parsed = JSON.parse(raw);
       const cutoff = Date.now() - 24 * 60 * 60 * 1000;
@@ -781,7 +768,11 @@ export default function KDS() {
     } catch {
       return {};
     }
-  });
+  };
+  const [dismissedKdsMap, setDismissedKdsMap] = useState(() => loadDismissedKdsMap(dismissedStorageKey));
+  useEffect(() => {
+    setDismissedKdsMap(loadDismissedKdsMap(dismissedStorageKey));
+  }, [dismissedStorageKey]);
 
   const dismissOrdersFromKds = useCallback((ids) => {
     const now = Date.now();
@@ -873,8 +864,11 @@ export default function KDS() {
       .filter(o => {
         if (o.status !== 'ready') return false;
         const readyTimeMs = getOrderTimestampMs(o.prepCompletedAt || o.updatedAt || o);
-        if (!readyTimeMs) return true;
-        return (now - readyTimeMs) <= 30 * 60 * 1000;
+        if (readyTimeMs && (now - readyTimeMs) > 30 * 60 * 1000) return false;
+        if (activeStation === 'All') return true;
+        return (o.items || []).some(
+          i => !i.skipKitchen && i.station === activeStation && i.status !== 'cancelled' && i.status !== 'void'
+        );
       })
       .slice()
       .sort((a, b) => {
@@ -882,17 +876,17 @@ export default function KDS() {
         const timeB = getOrderTimestampMs(b.prepCompletedAt || b.updatedAt || b) || 0;
         return timeB - timeA;
       });
-  }, [activeOrders, expiryTick]);
+  }, [activeOrders, activeStation, expiryTick]);
 
   const handleRecallOrder = useCallback(async (order) => {
     if (!restaurant?.id || !order?.id) return;
     try {
-      await updateKDSStationStatus(restaurant.id, order, 'All', 'preparing');
+      await updateKDSStationStatus(restaurant.id, order, activeStation, 'preparing');
       toast.success('Recalled order to kitchen!');
     } catch (err) {
       toast.error('Failed to recall order: ' + err.message);
     }
-  }, [restaurant?.id, updateKDSStationStatus]);
+  }, [restaurant?.id, activeStation, updateKDSStationStatus]);
 
   const activeKitchenOrderIds = useMemo(() => {
     return activeOrders
@@ -940,12 +934,19 @@ export default function KDS() {
     prevAddonKeyRef.current = latestAddonKey;
   }, [latestAddonKey, soundEnabled]);
 
-  // Single-pass count calculation across all stations — replaces O(N*S) repeated filtering
+  // Single-pass count calculation across all stations (matches kdsOrders dismissed & live window filters)
   const stationCounts = useMemo(() => {
+    void expiryTick;
+    const now = Date.now();
     const counts = { All: 0 };
     for (const s of stationsList) counts[s] = 0;
     for (const o of activeOrders) {
       if (!['pending', 'accepted', 'preparing'].includes(o.status)) continue;
+      if (dismissedKdsMap[o.id]) continue;
+      const orderTime = getOrderTimestampMs(o);
+      const lastAddonTime = getOrderTimestampMs(o.lastAddonAt);
+      const effectiveTime = Math.max(orderTime || 0, lastAddonTime || 0) || orderTime;
+      if (effectiveTime && (now - effectiveTime) > LIVE_KDS_MS) continue;
       const unreadyItems = (o.items || []).filter(
         i => !i.skipKitchen && i.status !== 'ready' && i.status !== 'served' && i.status !== 'cancelled' && i.status !== 'void' && i.prepState !== 'hold'
       );
@@ -962,7 +963,7 @@ export default function KDS() {
       }
     }
     return counts;
-  }, [activeOrders, stationsList]);
+  }, [activeOrders, stationsList, expiryTick, dismissedKdsMap]);
 
   const handleStartPreparing = useCallback(async (order, station) => {
     if (!restaurant?.id || !order?.id) return;
@@ -1025,8 +1026,9 @@ export default function KDS() {
         return;
       }
 
-      // Keys '1' to '9': Bump ticket at position 1..9
+      // Keys '1' to '9': Bump ticket at position 1..9 (active queue only)
       if (e.key >= '1' && e.key <= '9') {
+        if (viewTab !== 'active') return;
         const index = parseInt(e.key, 10) - 1;
         const targetOrder = kdsOrders[index];
         if (targetOrder) {
@@ -1038,8 +1040,9 @@ export default function KDS() {
         return;
       }
 
-      // Spacebar or Enter: Bump oldest/first ticket (FIFO)
+      // Spacebar or Enter: Bump oldest/first ticket (FIFO, active queue only)
       if (e.key === ' ' || e.key === 'Enter') {
+        if (viewTab !== 'active') return;
         if (kdsOrders.length > 0) {
           e.preventDefault();
           const oldestOrder = kdsOrders[0];
@@ -1102,18 +1105,11 @@ export default function KDS() {
         setShowBumpBarHelp(prev => !prev);
         return;
       }
-
-      // Escape: Close help modal or menu if open
-      if (e.key === 'Escape') {
-        setShowBumpBarHelp(false);
-        setShowKdsMenu(false);
-        return;
-      }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [kdsOrders, recentReadyOrders, activeStation, stationsList, kdsSortOrder, handleSortOrderChange, toggleFullscreen, handleMarkReady, handleRecallOrder, modes, showBumpBarHelp, showKdsMenu]);
+  }, [viewTab, kdsOrders, recentReadyOrders, activeStation, stationsList, kdsSortOrder, handleSortOrderChange, toggleFullscreen, handleMarkReady, handleRecallOrder, modes, showBumpBarHelp, showKdsMenu]);
 
 
 

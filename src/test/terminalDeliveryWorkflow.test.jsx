@@ -41,10 +41,9 @@ describe('Terminal Delivery Workflow & Safety Logic', () => {
     expect(paymentModalJsx).toContain('id="delivery-address-input"');
   });
 
-  it('POS displays prominent delivery destination bar with quick edit action', () => {
-    expect(posJsx).toContain('cart-delivery-destination-bar');
-    expect(posJsx).toContain('Tap to add delivery address & phone');
-    expect(posJsx).toContain('Edit ✎');
+  it('POS displays delivery customer & address quick trigger', () => {
+    expect(posJsx).toContain('Add delivery customer & address');
+    expect(posJsx).toContain('Delivery Info');
   });
 
   it('PaymentModal renders delivery dispatch card and rider selector', () => {
@@ -57,14 +56,14 @@ describe('Terminal Delivery Workflow & Safety Logic', () => {
     expect(paymentModalJsx).toContain('Own Fleet');
   });
 
-  it('print.js includes rider information across receipt, KOT, and invoices', () => {
+  it('print.js includes escaped rider information across receipt, KOT, and invoices', () => {
     // ESC/POS receipt & kitchen ticket
     expect(printJs).toContain('if (order.assignedRiderName) writeTextLine(`Rider: ${order.assignedRiderName}`);');
 
-    // Browser receipt
-    expect(printJs).toContain('${order.assignedRiderName ? `<div>Rider: ${order.assignedRiderName}</div>` : \'\'}');
+    // Browser receipt (HTML-escaped)
+    expect(printJs).toContain('${order.assignedRiderName ? `<div class="store-sub">Rider: ${escapeHtml(order.assignedRiderName)}</div>` : \'\'}');
 
-    // A4 invoice
-    expect(printJs).toContain('${order.assignedRiderName ? `<div style="font-size: 12px; color: #4b5563; margin-top: 2px;">Rider: ${order.assignedRiderName}</div>` : \'\'}');
+    // A4 invoice (HTML-escaped)
+    expect(printJs).toContain('${order.assignedRiderName ? `<div style="font-size: 12px; color: #4b5563; margin-top: 2px;">Rider: ${escapeHtml(order.assignedRiderName)}</div>` : \'\'}');
   });
 });

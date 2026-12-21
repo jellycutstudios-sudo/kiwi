@@ -5,6 +5,7 @@ import { useOrderStore } from '../../stores/orderStore';
 import { useStaffStore } from '../../stores/staffStore';
 import { useGiftCardStore } from '../../stores/giftCardStore';
 import { useAuthStore } from '../../stores/authStore';
+import { useSandboxStore } from '../../stores/sandboxStore';
 import { formatCurrency } from '../../utils/formatCurrency';
 import { X, Banknote, CreditCard, Smartphone, Split, Ticket, HeartHandshake, Tag, Check, Loader2, ChevronDown, Coins, Printer, Bike, MapPin, Phone, ChefHat, Delete } from 'lucide-react';
 import { doc, getDoc } from 'firebase/firestore';
@@ -47,6 +48,18 @@ function recordPaymentMethodUsage(method, splitLegs = []) {
     }
     localStorage.setItem(PAYMENT_COUNTS_KEY, JSON.stringify(counts));
   } catch { /* ignore storage errors */ }
+}
+
+function getCurrencySymbol(currency) {
+  const code = String(currency || 'INR').toUpperCase();
+  const known = { INR: '₹', USD: '$', EUR: '€', GBP: '£', AED: 'AED', SAR: 'SAR', QAR: 'QAR', OMR: 'OMR', KWD: 'KWD', BHD: 'BHD' };
+  if (known[code]) return known[code];
+  try {
+    const parts = new Intl.NumberFormat(undefined, { style: 'currency', currency: code }).formatToParts(0);
+    return parts.find(p => p.type === 'currency')?.value || code;
+  } catch {
+    return code;
+  }
 }
 
 export default function PaymentModal({ total, currency, onConfirm, onClose, onOpenSplitManager, isExistingOrder = false, kitchenEnabled = true }) {
@@ -139,7 +152,7 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
     }
     const name = customerName || customer?.name || 'Customer';
     setCustomer(name, clean);
-    setCustomerProfile({ name, phone: clean, points: customer?.points || 0 });
+    setCustomerProfile({ ...(customer || {}), name, phone: clean, points: customer?.points || 0 });
     setEditingWaPhone(false);
     setWaPhoneInput('');
     toast.success(`WhatsApp receipt attached to +${clean}`);
@@ -217,43 +230,43 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
     const candidates = new Set();
 
     // 1. Next round step of 10, 20, 50 (for small bills < 100)
-    if (total < 100) {
-      const next10 = Math.ceil(total / 10) * 10;
-      if (next10 > total) candidates.add(next10);
-      const next20 = Math.ceil(total / 20) * 20;
-      if (next20 > total) candidates.add(next20);
-      const next50 = Math.ceil(total / 50) * 50;
-      if (next50 > total) candidates.add(next50);
+    if (dueAmount < 100) {
+      const next10 = Math.ceil(dueAmount / 10) * 10;
+      if (next10 > dueAmount) candidates.add(next10);
+      const next20 = Math.ceil(dueAmount / 20) * 20;
+      if (next20 > dueAmount) candidates.add(next20);
+      const next50 = Math.ceil(dueAmount / 50) * 50;
+      if (next50 > dueAmount) candidates.add(next50);
     }
 
-    // 2. Next round step of 50 (if total < 500)
-    if (total < 500) {
-      const next50 = Math.ceil(total / 50) * 50;
-      if (next50 > total) candidates.add(next50);
+    // 2. Next round step of 50 (if dueAmount < 500)
+    if (dueAmount < 500) {
+      const next50 = Math.ceil(dueAmount / 50) * 50;
+      if (next50 > dueAmount) candidates.add(next50);
     }
 
     // 3. Next round step of 100
-    const next100 = Math.ceil(total / 100) * 100;
-    if (next100 > total) candidates.add(next100);
+    const next100 = Math.ceil(dueAmount / 100) * 100;
+    if (next100 > dueAmount) candidates.add(next100);
 
     // 4. Next round step of 500
-    const next500 = Math.ceil(total / 500) * 500;
-    if (next500 > total) candidates.add(next500);
+    const next500 = Math.ceil(dueAmount / 500) * 500;
+    if (next500 > dueAmount) candidates.add(next500);
 
     // 5. Next round step of 1000
-    const next1000 = Math.ceil(total / 1000) * 1000;
-    if (next1000 > total) candidates.add(next1000);
+    const next1000 = Math.ceil(dueAmount / 1000) * 1000;
+    if (next1000 > dueAmount) candidates.add(next1000);
 
     // 6. Next round step of 2000 (INR or high cash)
-    if (currency === 'INR' || total >= 500) {
-      const next2000 = Math.ceil(total / 2000) * 2000;
-      if (next2000 > total) candidates.add(next2000);
+    if (currency === 'INR' || dueAmount >= 500) {
+      const next2000 = Math.ceil(dueAmount / 2000) * 2000;
+      if (next2000 > dueAmount) candidates.add(next2000);
     }
 
     const sorted = Array.from(candidates).sort((a, b) => a - b);
     for (const amt of sorted) {
       if (result.length >= 4) break;
-      const changeAmt = Math.round((amt - total) * 100) / 100;
+      const changeAmt = Math.round((amt - dueAmount) * 100) / 100;
       const isBanknote = [10, 20, 50, 100, 200, 500, 1000, 2000].includes(amt);
       result.push({
         amount: amt,
@@ -265,12 +278,12 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
     // Fallback if less than 4 options (e.g. large catering bills)
     let mul = 2;
     while (result.length < 4) {
-      const nextVal = Math.ceil((total * mul) / 1000) * 1000;
-      if (nextVal > total && !result.some(r => r.amount === nextVal)) {
+      const nextVal = Math.ceil((dueAmount * mul) / 1000) * 1000;
+      if (nextVal > dueAmount && !result.some(r => r.amount === nextVal)) {
         result.push({
           amount: nextVal,
           label: 'Round',
-          change: Math.round((nextVal - total) * 100) / 100
+          change: Math.round((nextVal - dueAmount) * 100) / 100
         });
       }
       mul++;
@@ -278,13 +291,16 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
     }
 
     return result;
-  }, [total, currency, effectiveDue]);
+  }, [currency, effectiveDue]);
 
   // Terminal Simulator states
   const [terminalStatus, setTerminalStatus] = useState(null); // null | 'connecting' | 'waiting' | 'processing' | 'success' | 'declined'
   const [terminalDeclineReason, setTerminalDeclineReason] = useState('Insufficient Funds');
   const [terminalSimDecline, setTerminalSimDecline] = useState(false);
   const [terminalInstantMode, setTerminalInstantMode] = useState(false);
+  const [terminalIsSimulated, setTerminalIsSimulated] = useState(false);
+  const [activeTerminalTxId, setActiveTerminalTxId] = useState(null);
+  const activeTerminalAdapterRef = useRef(null);
 
   const [qrDataUrl, setQrDataUrl] = useState('');
 
@@ -350,18 +366,18 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
     setCashTendered('');
   }
 
-  const [prevSplitParams, setPrevSplitParams] = useState({ numGuests, total, paymentMethod, splitMode });
+  const [prevSplitParams, setPrevSplitParams] = useState({ numGuests, effectiveDue, paymentMethod, splitMode });
   if (
     prevSplitParams.numGuests !== numGuests ||
-    prevSplitParams.total !== total ||
+    prevSplitParams.effectiveDue !== effectiveDue ||
     prevSplitParams.paymentMethod !== paymentMethod ||
     prevSplitParams.splitMode !== splitMode
   ) {
-    setPrevSplitParams({ numGuests, total, paymentMethod, splitMode });
+    setPrevSplitParams({ numGuests, effectiveDue, paymentMethod, splitMode });
     if (paymentMethod === 'split' && splitMode === 'equal') {
-      const splitAmt = Math.round((total / numGuests) * 100) / 100;
+      const splitAmt = Math.round((effectiveDue / numGuests) * 100) / 100;
       const splits = Array.from({ length: numGuests }).map((_, idx) => {
-        const amt = idx === numGuests - 1 ? total - splitAmt * (numGuests - 1) : splitAmt;
+        const amt = idx === numGuests - 1 ? effectiveDue - splitAmt * (numGuests - 1) : splitAmt;
         const existing = guestSplits[idx];
         return {
           id: idx + 1,
@@ -374,17 +390,17 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
     }
   }
 
-  const [prevMixedParams, setPrevMixedParams] = useState({ mixedPayments, total, paymentMethod, splitMode });
+  const [prevMixedParams, setPrevMixedParams] = useState({ mixedPayments, effectiveDue, paymentMethod, splitMode });
   if (
     prevMixedParams.mixedPayments !== mixedPayments ||
-    prevMixedParams.total !== total ||
+    prevMixedParams.effectiveDue !== effectiveDue ||
     prevMixedParams.paymentMethod !== paymentMethod ||
     prevMixedParams.splitMode !== splitMode
   ) {
-    setPrevMixedParams({ mixedPayments, total, paymentMethod, splitMode });
+    setPrevMixedParams({ mixedPayments, effectiveDue, paymentMethod, splitMode });
     if (paymentMethod === 'split' && splitMode === 'mixed') {
       const totalPaid = mixedPayments.reduce((sum, p) => sum + p.amount, 0);
-      const remaining = Math.max(0, total - totalPaid);
+      const remaining = Math.max(0, effectiveDue - totalPaid);
       if (remaining > 0) {
         setNextAmount(remaining.toFixed(2));
       } else {
@@ -394,14 +410,14 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
   }
 
   const change = paymentMethod === 'cash' && cashTendered
-    ? parseFloat(cashTendered) - total
+    ? parseFloat(cashTendered) - effectiveDue
     : null;
 
   const addMixedPayment = (methodOverride) => {
     const methodToAdd = methodOverride || nextMethod;
     const amt = parseFloat(nextAmount);
     const totalPaid = mixedPayments.reduce((sum, p) => sum + p.amount, 0);
-    const remaining = Math.max(0, total - totalPaid);
+    const remaining = Math.max(0, effectiveDue - totalPaid);
     
     if (!amt || amt <= 0 || remaining <= 0) return;
     const addedAmount = Math.round(Math.min(amt, remaining) * 100) / 100;
@@ -420,18 +436,22 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
 
   // Confirm validations
   const totalPaidMixed = mixedPayments.reduce((sum, p) => sum + p.amount, 0);
-  const remainingMixed = Math.max(0, total - totalPaidMixed);
+  const remainingMixed = Math.max(0, effectiveDue - totalPaidMixed);
 
   const allEqualPaid = splitMode === 'equal' && guestSplits.every(g => g.paid);
-  const allMixedPaid = splitMode === 'mixed' && (totalPaidMixed >= total - 0.01);
+  const allMixedPaid = splitMode === 'mixed' && (totalPaidMixed >= effectiveDue - 0.01);
   const splitPaid = paymentMethod === 'split' && (allEqualPaid || allMixedPaid);
 
   const canConfirm = paymentMethod !== 'split'
-    ? (!loading && (paymentMethod !== 'cash' || !cashTendered || parseFloat(cashTendered) >= total - 0.01) && (paymentMethod !== 'khata' || Boolean(customer?.phone || customerPhone)))
+    ? (!loading && (paymentMethod !== 'cash' || !cashTendered || parseFloat(cashTendered) >= effectiveDue - 0.01) && (paymentMethod !== 'khata' || Boolean(customer?.phone || customerPhone)))
     : (!loading && splitPaid);
 
   const handleVerifyGiftCard = async () => {
     if (!gcInput.trim()) return;
+    if (useSandboxStore.getState().enabled || restaurant?.localStorageOnly) {
+      toast.error('Gift card verification is disabled in Sandbox / Offline-only mode');
+      return;
+    }
     setVerifyingGc(true);
     try {
       const code = gcInput.trim().toUpperCase();
@@ -519,13 +539,13 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
               onPaymentStatusChange: (status) => {
                 if (import.meta.env.DEV) console.info('[Stripe] PaymentStatus:', status.status);
               },
-              tokenProvider
+              onFetchConnectionToken: tokenProvider
             });
 
             toast.success(`Connected to Stripe Reader: ${readerId}`);
-            
+            setTerminalIsSimulated(Boolean(restaurant?.terminalConfig?.demoMode));
             setTerminalStatus('waiting');
-            if (terminalInstantMode) {
+            if (terminalInstantMode && restaurant?.terminalConfig?.demoMode) {
               const tId = setTimeout(() => {
                 if (isMountedRef.current) processTerminalTap();
               }, 800);
@@ -546,12 +566,16 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
     }
 
     const adapter = getTerminalAdapter(restaurant?.terminalConfig);
+    activeTerminalAdapterRef.current = adapter;
+    const isSimulatedProvider = (restaurant?.terminalConfig?.provider || 'simulator') === 'simulator' || Boolean(restaurant?.terminalConfig?.demoMode);
+    setTerminalIsSimulated(isSimulatedProvider);
     const delay = terminalInstantMode ? 200 : 1200;
     const initTimer = setTimeout(async () => {
       if (!isMountedRef.current) return;
+      let initRes = null;
       try {
-        await adapter.initiatePayment({
-          amount: total,
+        initRes = await adapter.initiatePayment({
+          amount: effectiveDue,
           currency,
           orderId: `pos_${Date.now()}`,
           tokenNumber
@@ -566,12 +590,91 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
         return;
       }
       if (!isMountedRef.current) return;
+      if (initRes?.transactionId) {
+        setActiveTerminalTxId(initRes.transactionId);
+      }
+      if (initRes?.status === 'DECLINED' || initRes?.success === false) {
+        const msg = initRes?.errorMessage || 'Transaction declined by terminal';
+        setTerminalDeclineReason(msg);
+        setTerminalStatus('declined');
+        toast.error(`Terminal Declined: ${msg}`);
+        return;
+      }
+      if (initRes?.status === 'APPROVED') {
+        setTerminalTx({
+          provider: initRes.provider || restaurant?.terminalConfig?.provider || 'terminal',
+          terminalId: initRes.terminalId || restaurant?.terminalConfig?.terminalId || 'COUNTER-01',
+          transactionId: initRes.transactionId || null,
+          rrn: initRes.rrn || null,
+          authCode: initRes.authCode || null,
+          cardBrand: initRes.cardBrand || null,
+          last4: initRes.last4 || null,
+          paymentMethodUsed: initRes.paymentMethodUsed || 'card',
+          status: 'APPROVED',
+          timestamp: new Date().toISOString()
+        });
+        setTerminalStatus('success');
+        toast.success('Terminal Payment Approved!');
+        const confirmTimer = setTimeout(async () => {
+          if (!isMountedRef.current) return;
+          setSplitPayments([]);
+          setTerminalStatus(null);
+          await onConfirm({ shouldPrintReceipt, sendToKitchen: isExistingOrder ? true : sendToKitchen });
+        }, 800);
+        terminalTimersRef.current.push(confirmTimer);
+        return;
+      }
+
+      const simMode = Boolean(isSimulatedProvider || initRes?.isSimulated);
+      setTerminalIsSimulated(simMode);
       setTerminalStatus('waiting');
-      if (terminalInstantMode) {
+      if (simMode && terminalInstantMode) {
         const tapTimer = setTimeout(() => {
           if (isMountedRef.current) processTerminalTap();
         }, 600);
         terminalTimersRef.current.push(tapTimer);
+      } else if (!simMode && initRes?.transactionId && typeof adapter.checkStatus === 'function') {
+        // Real terminal: poll adapter.checkStatus() instead of allowing fake approval
+        const pollInterval = setInterval(async () => {
+          if (!isMountedRef.current) {
+            clearInterval(pollInterval);
+            return;
+          }
+          try {
+            const st = await adapter.checkStatus(initRes.transactionId);
+            if (!isMountedRef.current) {
+              clearInterval(pollInterval);
+              return;
+            }
+            if (st?.status === 'APPROVED') {
+              clearInterval(pollInterval);
+              setTerminalTx({
+                provider: st.provider || restaurant?.terminalConfig?.provider || 'terminal',
+                terminalId: initRes.terminalId || restaurant?.terminalConfig?.terminalId || 'COUNTER-01',
+                transactionId: initRes.transactionId,
+                rrn: st.rrn || null,
+                authCode: st.authCode || null,
+                paymentMethodUsed: st.paymentMethodUsed || 'card',
+                status: 'APPROVED',
+                timestamp: new Date().toISOString()
+              });
+              setTerminalStatus('success');
+              toast.success('Terminal Payment Approved!');
+              const confirmTimer = setTimeout(async () => {
+                if (!isMountedRef.current) return;
+                setSplitPayments([]);
+                setTerminalStatus(null);
+                await onConfirm({ shouldPrintReceipt, sendToKitchen: isExistingOrder ? true : sendToKitchen });
+              }, 800);
+              terminalTimersRef.current.push(confirmTimer);
+            } else if (st?.status === 'DECLINED' || st?.status === 'CANCELLED') {
+              clearInterval(pollInterval);
+              setTerminalDeclineReason(st.errorMessage || 'Transaction declined or cancelled on terminal');
+              setTerminalStatus('declined');
+            }
+          } catch {}
+        }, 2500);
+        terminalTimersRef.current.push(pollInterval);
       }
     }, delay);
     terminalTimersRef.current.push(initTimer);
@@ -623,7 +726,7 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
     if (!canConfirm) {
       if (paymentMethod === 'split') {
         toast.error('Full amount must be paid across splits before confirming.');
-      } else if (paymentMethod === 'cash' && cashTendered && parseFloat(cashTendered) < total - 0.01) {
+      } else if (paymentMethod === 'cash' && cashTendered && parseFloat(cashTendered) < effectiveDue - 0.01) {
         toast.error('Cash tendered is less than the total payable.');
       }
       return;
@@ -634,8 +737,8 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
         ? guestSplits.map(g => ({ method: g.method, amount: g.amount }))
         : mixedPayments;
       const splitTotal = finalSplits.reduce((s, p) => s + (p.amount || 0), 0);
-      if (splitTotal < total - 0.01) {
-        toast.error(`Split amount (${formatCurrency(splitTotal, currency)}) is less than total (${formatCurrency(total, currency)})`);
+      if (splitTotal < effectiveDue - 0.01) {
+        toast.error(`Split amount (${formatCurrency(splitTotal, currency)}) is less than total (${formatCurrency(effectiveDue, currency)})`);
         return;
       }
       if (splitMode === 'equal' && !guestSplits.every(g => g.paid)) {
@@ -709,7 +812,14 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
               <button 
                 type="button" 
                 className="btn btn-secondary" 
-                onClick={() => setTerminalStatus(null)}
+                onClick={() => {
+                  clearTerminalTimers();
+                  if (activeTerminalTxId && activeTerminalAdapterRef.current?.cancelPayment) {
+                    activeTerminalAdapterRef.current.cancelPayment(activeTerminalTxId).catch(() => {});
+                  }
+                  setActiveTerminalTxId(null);
+                  setTerminalStatus(null);
+                }}
                 style={{ padding: '2px 8px', height: '24px', fontSize: '11px' }}
               >
                 Cancel
@@ -742,27 +852,35 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
               )}
               {terminalStatus === 'waiting' && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'center', textAlign: 'center' }}>
-                  <span style={{ fontSize: '10px', background: 'rgba(245, 158, 11, 0.2)', color: '#fbbf24', padding: '2px 8px', borderRadius: '4px', fontWeight: 700, letterSpacing: '0.5px' }}>
-                    DEMO / SIMULATION MODE (TESTING ONLY)
-                  </span>
-                  <div style={{ color: '#38BDF8', fontSize: 13, fontWeight: 'bold' }}>AMOUNT: {formatCurrency(total, currency)}</div>
+                  {terminalIsSimulated && (
+                    <span style={{ fontSize: '10px', background: 'rgba(245, 158, 11, 0.2)', color: '#fbbf24', padding: '2px 8px', borderRadius: '4px', fontWeight: 700, letterSpacing: '0.5px' }}>
+                      DEMO / SIMULATION MODE (TESTING ONLY)
+                    </span>
+                  )}
+                  <div style={{ color: '#38BDF8', fontSize: 13, fontWeight: 'bold' }}>AMOUNT: {formatCurrency(effectiveDue, currency)}</div>
                   <div className="blink" style={{ color: '#34D399', margin: '8px 0', fontSize: 14, fontWeight: 'bold' }}>TAP / INSERT CARD OR SCAN UPI</div>
-                  <div style={{ display: 'flex', gap: 8, marginTop: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
-                    <button 
-                      type="button" 
-                      className="btn btn-success btn-sm"
-                      onClick={() => processTerminalPayment('card')}
-                    >
-                      Simulate Card Tap
-                    </button>
-                    <button 
-                      type="button" 
-                      className="btn btn-primary btn-sm"
-                      onClick={() => processTerminalPayment('upi')}
-                    >
-                      Simulate UPI Scan
-                    </button>
-                  </div>
+                  {terminalIsSimulated ? (
+                    <div style={{ display: 'flex', gap: 8, marginTop: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
+                      <button 
+                        type="button" 
+                        className="btn btn-success btn-sm"
+                        onClick={() => processTerminalPayment('card')}
+                      >
+                        Simulate Card Tap
+                      </button>
+                      <button 
+                        type="button" 
+                        className="btn btn-primary btn-sm"
+                        onClick={() => processTerminalPayment('upi')}
+                      >
+                        Simulate UPI Scan
+                      </button>
+                    </div>
+                  ) : (
+                    <div style={{ color: '#9CA3AF', fontSize: 11, marginTop: 6 }}>
+                      Waiting for confirmation from terminal...
+                    </div>
+                  )}
                 </div>
               )}
               {terminalStatus === 'processing' && (
@@ -796,7 +914,8 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
               )}
             </div>
 
-            {/* Sim Control panel */}
+            {/* Sim Control panel (only shown for simulator / explicit demoMode terminals) */}
+            {terminalIsSimulated && (
             <div style={{
               background: 'var(--color-bg-tertiary)',
               padding: '10px var(--space-3)',
@@ -850,6 +969,7 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
                 </div>
               )}
             </div>
+            )}
           </div>
         </div>
       </div>
@@ -1507,7 +1627,7 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
                   Cash Received
                 </span>
                 <span style={{ fontSize: 11, color: 'var(--color-label-secondary)' }}>
-                  Bill: <strong style={{ color: 'var(--color-label)' }}>{String(formatCurrency(total, currency) || '').replace(/\.00$/, '')}</strong>
+                  Bill: <strong style={{ color: 'var(--color-label)' }}>{String(formatCurrency(effectiveDue, currency) || '').replace(/\.00$/, '')}</strong>
                 </span>
               </div>
 
@@ -1523,7 +1643,7 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
                   color: 'var(--color-label-secondary)',
                   pointerEvents: 'none'
                 }}>
-                  {currency === 'INR' ? '₹' : (currency === 'USD' ? '$' : currency === 'EUR' ? '€' : '₹')}
+                  {getCurrencySymbol(currency)}
                 </span>
                 <input
                   id="cash-tendered-input"
@@ -1719,7 +1839,7 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
               <div className="payment-info-box">
                 <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--color-label-secondary)' }}>Amount to Charge:</span>
                 <span style={{ fontSize: 16, fontWeight: 900, color: 'var(--color-label)', fontVariantNumeric: 'tabular-nums' }}>
-                  {formatCurrency(total, currency)}
+                  {formatCurrency(effectiveDue, currency)}
                 </span>
               </div>
 
@@ -1794,7 +1914,7 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
                 <div className="payment-info-box">
                   <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--color-label-secondary)' }}>Ready for Customer Tap:</span>
                   <span style={{ fontSize: 16, fontWeight: 900, color: 'var(--color-accent)', fontVariantNumeric: 'tabular-nums' }}>
-                    {formatCurrency(total, currency)}
+                    {formatCurrency(effectiveDue, currency)}
                   </span>
                 </div>
 
@@ -2645,7 +2765,7 @@ export default function PaymentModal({ total, currency, onConfirm, onClose, onOp
       {isCashPadOpen && (() => {
         const draftNum = parseFloat(cashPadDraft) || 0;
         const draftChange = Math.round((draftNum - effectiveDue) * 100) / 100;
-        const currSymbol = currency === 'INR' ? '₹' : (currency === 'USD' ? '$' : currency === 'EUR' ? '€' : '₹');
+        const currSymbol = getCurrencySymbol(currency);
         const pressKey = (key) => {
           if (key === 'back') {
             if (cashPadFresh) {

@@ -123,7 +123,7 @@ const SETTLED_OVERRIDE_TTL_MS = 48 * 60 * 60 * 1000;
 
 const isOrderSettledPaid = (order) => {
   if (!order) return false;
-  if (order.paid === true || order.isComplimentary === true || order.isPrivateSale === true || order.autoArchived === true) return true;
+  if (order.paid === true || order.isComplimentary === true || order.isPrivateSale === true) return true;
   if (order.paid === false) return false;
   const pm = String(order.paymentMethod || '').toLowerCase().trim();
   return Boolean(pm && pm !== 'unpaid' && !pm.includes('unpaid'));
@@ -485,10 +485,16 @@ export const useOrderStore = create((set, get) => ({
         allergies: Array.isArray(i.allergies) ? i.allergies : [],
         itemNote: i.itemNote ?? (i.notes ?? ''),
         isTakeaway: Boolean(i.isTakeaway),
+        skipKitchen: Boolean(i.skipKitchen),
         sentToKitchen: true,
         ...(i.isAddon ? { isAddon: true } : {}),
         ...(i.addedAt ? { addedAt: i.addedAt } : {})
       })),
+      activeSeat: null,
+      customer: null,
+      redeemingPoints: false,
+      tipAmount: 0,
+      terminalTx: null,
       orderType: normalizedOrderType,
       deliveryChannel: order.type === 'online' && order.source && order.source !== 'native' ? order.source : 'own',
       externalOrderId: order.externalOrderId ?? '',
@@ -626,7 +632,15 @@ export const useOrderStore = create((set, get) => ({
     set({ items: newItems });
 
     // If an existing order is active in Firestore, sync the updated prepState
-    if (state.editingOrderId && restaurant?.id) {
+    const isSandbox = useSandboxStore.getState().enabled || String(state.editingOrderId || '').startsWith('sandbox_');
+    const isLocalOnly = Boolean(restaurant?.localStorageOnly);
+    if (isSandbox) {
+      if (state.editingOrderId && restaurant?.id) {
+        useSandboxStore.getState().updateOrder(restaurant.id, state.editingOrderId, { items: newItems, updatedAt: new Date().toISOString() });
+      }
+      return { firedCount: updatedCount, course, isSandbox: true };
+    }
+    if (!isLocalOnly && state.editingOrderId && restaurant?.id) {
       try {
         const orderRef = doc(db, 'restaurants', restaurant.id, 'orders', state.editingOrderId);
         await updateDoc(orderRef, {
@@ -678,6 +692,22 @@ export const useOrderStore = create((set, get) => ({
     const updatedSettled = [...(state.settledChecks || []), settledEntry];
     set({ settledChecks: updatedSettled });
 
+    const isSandbox = useSandboxStore.getState().enabled || String(orderId || '').startsWith('sandbox_');
+    const isLocalOnly = Boolean(restaurant?.localStorageOnly);
+    const isPrivateSales = Boolean(restaurant?.privateSalesMode);
+    if (isSandbox) {
+      if (orderId && restaurantId) {
+        useSandboxStore.getState().updateOrder(restaurantId, orderId, {
+          settledChecks: updatedSettled,
+          updatedAt: new Date().toISOString()
+        });
+      }
+      set(s => ({
+        activeOrders: (s.activeOrders || []).map(o => o.id === orderId ? { ...o, settledChecks: updatedSettled } : o)
+      }));
+      return { ok: true, settledEntry, settledChecks: updatedSettled, isSandbox: true };
+    }
+
     const activeShiftForSubCheck = useShiftStore.getState().activeShift;
     if (paymentMethod !== 'unpaid') {
       useShiftStore.getState().applySaleToActiveShift({
@@ -686,7 +716,7 @@ export const useOrderStore = create((set, get) => ({
       });
     }
 
-    if (orderId && restaurantId) {
+    if (orderId && restaurantId && !isLocalOnly && !isPrivateSales) {
       try {
         await useAuthStore.getState().ensureAnonymousAuth();
         const orderRef = doc(db, 'restaurants', restaurantId, 'orders', orderId);
@@ -710,7 +740,8 @@ export const useOrderStore = create((set, get) => ({
         localSyncChannel.broadcast('LOCAL_ORDER_UPDATED', {
           orderId,
           partial: { settledChecks: updatedSettled },
-          restaurantId
+          restaurantId,
+          isSandbox: false
         });
       } catch (e) {
         console.warn('[settleSubCheck] Remote sync deferred:', e?.message);
@@ -886,6 +917,19 @@ export const useOrderStore = create((set, get) => ({
 
   fireCourse: async (restaurantId, orderId, courseName) => {
     try {
+      const isSandbox = useSandboxStore.getState().enabled || String(orderId || '').startsWith('sandbox_');
+      const isLocalOnly = Boolean(useAuthStore.getState().restaurant?.localStorageOnly);
+      if (isSandbox) {
+        const order = useSandboxStore.getState().getOrders(restaurantId).find(o => o.id === orderId);
+        if (!order) return { ok: false, error: 'Order not found' };
+        const updatedItems = (order.items || []).map(i => (i.course === courseName && i.prepState === 'hold' ? { ...i, prepState: 'fired' } : i));
+        useSandboxStore.getState().updateOrder(restaurantId, orderId, { items: updatedItems });
+        if (get().editingOrderId === orderId) set({ items: updatedItems });
+        return { ok: true, isSandbox: true };
+      }
+      if (isLocalOnly) {
+        return { ok: false, error: 'Course firing is local-only in offline mode' };
+      }
       await useAuthStore.getState().ensureAnonymousAuth();
       const docRef = doc(db, 'restaurants', restaurantId, 'orders', orderId);
       const snap = await getDoc(docRef);
@@ -944,18 +988,20 @@ export const useOrderStore = create((set, get) => ({
         });
       }
 
-      // Update in offline queue if present
-      const queue = useOfflineQueueStore.getState().queue || [];
-      if (queue.some(o => o.id === orderId)) {
-        const updatedQueue = queue.map(o => o.id === orderId ? {
-          ...o,
-          tableId: targetTableId,
-          tableName: targetTableName
-        } : o);
-        useOfflineQueueStore.setState({ queue: updatedQueue });
-        try {
-          localStorage.setItem('dineos_offline_order_queue', JSON.stringify(updatedQueue));
-        } catch {}
+      // Update in offline queue only for non-sandbox orders
+      if (!isSandbox) {
+        const queue = useOfflineQueueStore.getState().queue || [];
+        if (queue.some(o => o.id === orderId)) {
+          const updatedQueue = queue.map(o => o.id === orderId ? {
+            ...o,
+            tableId: targetTableId,
+            tableName: targetTableName
+          } : o);
+          useOfflineQueueStore.setState({ queue: updatedQueue });
+          try {
+            localStorage.setItem('dineos_offline_order_queue', JSON.stringify(updatedQueue));
+          } catch {}
+        }
       }
 
       // Update in activeOrders & active POS cart locally, then broadcast to other tabs
@@ -969,14 +1015,17 @@ export const useOrderStore = create((set, get) => ({
           ? { tableId: targetTableId, tableName: targetTableName }
           : {})
       }));
-      localSyncChannel.broadcast('LOCAL_ORDER_UPDATED', {
-        orderId,
-        partial: { tableId: targetTableId, tableName: targetTableName },
-        restaurantId
-      });
+      if (!isSandbox) {
+        localSyncChannel.broadcast('LOCAL_ORDER_UPDATED', {
+          orderId,
+          partial: { tableId: targetTableId, tableName: targetTableName },
+          restaurantId,
+          isSandbox: false
+        });
+      }
 
       await useTableStore.getState().setTableStatus(restaurantId, targetTableId, 'occupied', orderId);
-      await useTableStore.getState().freeTable(restaurantId, sourceTableId);
+      await useTableStore.getState().freeTable(restaurantId, sourceTableId, orderId);
 
       return { ok: true };
     } catch (e) {
@@ -1135,14 +1184,30 @@ export const useOrderStore = create((set, get) => ({
       const categories = useMenuStore.getState().categories || [];
       const categoriesMap = Object.fromEntries(categories.map(c => [c.id, c]));
 
-      // Preserve percent discount from primary, or sum fixed discounts across both orders cleanly
+      // Preserve percent discount from primary, or convert secondary percent discount to fixed equivalent so no discount is dropped
       const primaryDiscType = primaryOrder.discountType || 'fixed';
       const primaryDiscVal = Number(primaryOrder.discount) || 0;
-      const secondaryDiscVal = (!secondaryOrder.discountType || secondaryOrder.discountType === 'fixed')
-        ? (Number(secondaryOrder.discount) || 0)
-        : 0;
-      const combinedDiscount = primaryDiscType === 'fixed'
-        ? Math.round((primaryDiscVal + secondaryDiscVal) * 100) / 100
+      const secondarySubtotal = (secondaryOrder.items || []).reduce(
+        (s, i) => s + (Number(i.price) || 0) * (Number(i.qty) || 1),
+        0
+      );
+      const secondaryDiscRaw = Number(secondaryOrder.discount) || 0;
+      const secondaryDiscAmt = (secondaryOrder.discountType === 'percent' && secondaryDiscRaw > 0)
+        ? Math.round(((secondarySubtotal * Math.min(100, secondaryDiscRaw)) / 100) * 100) / 100
+        : secondaryDiscRaw;
+      const primarySubtotal = (primaryOrder.items || []).reduce(
+        (s, i) => s + (Number(i.price) || 0) * (Number(i.qty) || 1),
+        0
+      );
+      const combinedDiscountType = (primaryDiscType === 'percent' && secondaryDiscAmt > 0)
+        ? 'fixed'
+        : primaryDiscType;
+      const combinedDiscount = combinedDiscountType === 'fixed'
+        ? Math.round((
+            (primaryDiscType === 'percent'
+              ? Math.round(((primarySubtotal * Math.min(100, primaryDiscVal)) / 100) * 100) / 100
+              : primaryDiscVal) + secondaryDiscAmt
+          ) * 100) / 100
         : primaryDiscVal;
       const combinedPromoDiscount = Math.round(
         ((Number(primaryOrder.promoDiscount ?? primaryOrder.appliedOffer?.discountAmount) || 0) +
@@ -1165,7 +1230,7 @@ export const useOrderStore = create((set, get) => ({
         restaurant: rest,
         orderType: primaryOrder.type || 'dine-in',
         discount: combinedDiscount,
-        discountType: primaryDiscType,
+        discountType: combinedDiscountType,
         promoDiscount: combinedPromoDiscount,
         pointsDiscount: combinedPointsDiscount,
         isComplimentary: Boolean(primaryOrder.isComplimentary),
@@ -1186,7 +1251,7 @@ export const useOrderStore = create((set, get) => ({
         items: mergedItems,
         subtotal: bill.subtotal,
         discount: combinedDiscount,
-        discountType: primaryDiscType,
+        discountType: combinedDiscountType,
         discountAmount: bill.discountAmount,
         promoDiscount: bill.promoDiscountAmount,
         pointsDiscount: combinedPointsDiscount,
@@ -1217,7 +1282,9 @@ export const useOrderStore = create((set, get) => ({
       if (isSandbox) {
         useSandboxStore.getState().updateOrder(restaurantId, primaryOrderId, mergedUpdates);
         useSandboxStore.getState().updateOrder(restaurantId, secondaryOrderId, secondaryMergePatch);
-      } else if (!isOffline && !isLocalOnly && !isNetworkOffline) {
+      } else if (!isOffline && !isLocalOnly && isNetworkOffline) {
+        return { ok: false, error: 'Device is offline. Connect to internet to merge orders.' };
+      } else if (!isOffline && !isLocalOnly) {
         const primaryOrderRef = doc(db, 'restaurants', restaurantId, 'orders', primaryOrderId);
         const secondaryOrderRef = doc(db, 'restaurants', restaurantId, 'orders', secondaryOrderId);
         const batch = writeBatch(db);
@@ -1844,13 +1911,13 @@ export const useOrderStore = create((set, get) => ({
           });
         }
 
-        if (shiftUpdate) {
+        if (!isOfflineEditing && shiftUpdate) {
           const shiftRef = doc(db, 'restaurants', restaurant.id, 'shifts', activeShift.id);
           batch.update(shiftRef, shiftUpdate);
         }
 
         // Deduct from gift card balance in Firestore (batch write)
-        if (giftCardCode && giftCardDeduction > 0) {
+        if (!isOfflineEditing && giftCardCode && giftCardDeduction > 0) {
           const newBalance = Math.max(0, giftCardBalance - giftCardDeduction);
           const gcRef = doc(db, 'restaurants', restaurant.id, 'gift_cards', giftCardCode);
           batch.update(gcRef, {
@@ -1861,44 +1928,54 @@ export const useOrderStore = create((set, get) => ({
         }
 
         // Calculate and apply ingredient stock difference
-        const oldUsage = aggregateRecipeUsage(oldItems);
-        const newUsage = aggregateRecipeUsage(items);
+        if (!isOfflineEditing) {
+          const oldUsage = aggregateRecipeUsage(oldItems);
+          const newUsage = aggregateRecipeUsage(items);
 
-        // Merge ingredient keys
-        const allIngredientIds = new Set([
-          ...Object.keys(oldUsage),
-          ...Object.keys(newUsage)
-        ]);
+          // Merge ingredient keys
+          const allIngredientIds = new Set([
+            ...Object.keys(oldUsage),
+            ...Object.keys(newUsage)
+          ]);
 
-        for (const ingredientId of allIngredientIds) {
-          const oldAmt = oldUsage[ingredientId] ?? 0;
-          const newAmt = newUsage[ingredientId] ?? 0;
-          const diff = newAmt - oldAmt;
-          if (diff !== 0) {
-            const ingRef = doc(db, 'restaurants', restaurant.id, 'inventory', ingredientId);
-            batch.set(ingRef, {
-              qty: increment(-diff)
-            }, { merge: true });
+          for (const ingredientId of allIngredientIds) {
+            const oldAmt = oldUsage[ingredientId] ?? 0;
+            const newAmt = newUsage[ingredientId] ?? 0;
+            const diff = newAmt - oldAmt;
+            if (diff !== 0) {
+              const ingRef = doc(db, 'restaurants', restaurant.id, 'inventory', ingredientId);
+              batch.set(ingRef, {
+                qty: increment(-diff)
+              }, { merge: true });
+            }
           }
         }
 
-        // Update or create customer profile with loyalty points, visit counts, and lifetime spends
+        // Update or create customer profile with loyalty points, visit counts, lifetime spends, and Khata credit balance
         const activeCustPhone = (customer?.phone || customerPhone || '').replace(/\D/g, '');
-        if (activeCustPhone && activeCustPhone.length >= 8 && isPaid) {
-          const oldWasPaid = hasOldOrder && (oldData.paid === true || (oldData.paymentMethod && oldData.paymentMethod !== 'unpaid'));
-          if (!oldWasPaid) {
-            const pointsEarned = orderData.loyaltyEarned ?? Math.floor(total / 10);
-            const pointsRedeemed = orderData.loyaltyRedeemed ?? 0;
+        if (!isOfflineEditing && activeCustPhone && activeCustPhone.length >= 8 && (isPaid || isKhata)) {
+          const oldWasPaid = hasOldOrder && (oldData.paid === true || (oldData.paymentMethod && oldData.paymentMethod !== 'unpaid' && oldData.paymentMethod !== 'khata'));
+          const oldWasKhata = hasOldOrder && (oldData.isKhata === true || oldData.paymentMethod === 'khata');
+          const shouldAwardLoyalty = isPaid && !oldWasPaid;
+          const shouldAddKhata = isKhata && !oldWasKhata;
+          if (shouldAwardLoyalty || shouldAddKhata) {
             const custDocRef = doc(db, 'restaurants', restaurant.id, 'customers', activeCustPhone);
             const custName = (customerName || customer?.name || '').trim();
             const custPayload = {
               phone: activeCustPhone,
               visitCount: increment(1),
-              lifetimeSpend: increment(total),
-              points: increment(pointsEarned - pointsRedeemed),
               lastVisit: serverTimestamp(),
               updatedAt: serverTimestamp()
             };
+            if (shouldAwardLoyalty) {
+              const pointsEarned = orderData.loyaltyEarned ?? Math.floor(total / 10);
+              const pointsRedeemed = orderData.loyaltyRedeemed ?? 0;
+              custPayload.lifetimeSpend = increment(total);
+              custPayload.points = increment(pointsEarned - pointsRedeemed);
+            }
+            if (shouldAddKhata) {
+              custPayload.khataBalance = increment(total);
+            }
             if (custName) {
               custPayload.name = custName;
             }
@@ -1906,14 +1983,22 @@ export const useOrderStore = create((set, get) => ({
           }
         }
 
-        if (orderType === 'dine-in' && tableId) {
+        if (!isOfflineEditing && orderType === 'dine-in' && tableId) {
           const tableRef = doc(db, 'restaurants', restaurant.id, 'tables', tableId);
-          batch.set(tableRef, isPaid ? {
+          batch.set(tableRef, (isPaid || isKhata) ? {
             status: 'free',
             currentOrderId: null
           } : {
             status: 'occupied',
             currentOrderId: orderId
+          }, { merge: true });
+        }
+        // Free previous table if order was moved to a different table during edit
+        if (!isOfflineEditing && hasOldOrder && oldData.tableId && oldData.tableId !== tableId) {
+          const oldTableRef = doc(db, 'restaurants', restaurant.id, 'tables', oldData.tableId);
+          batch.set(oldTableRef, {
+            status: 'free',
+            currentOrderId: null
           }, { merge: true });
         }
 
@@ -2068,6 +2153,7 @@ export const useOrderStore = create((set, get) => ({
             const safeOrderData = {
               ...orderData,
               id: orderId,
+              skipLocalShiftUpdate: Boolean(shiftUpdate),
               createdAt: (typeof orderData.createdAt === 'string' && !isNaN(new Date(orderData.createdAt).getTime()))
                 ? orderData.createdAt
                 : offlineNowIso,
@@ -2094,6 +2180,7 @@ export const useOrderStore = create((set, get) => ({
         const safeOrderData = {
           ...orderData,
           ...(editingOrderId ? { id: editingOrderId } : {}),
+          skipLocalShiftUpdate: Boolean(typeof shiftUpdate !== 'undefined' && shiftUpdate),
           createdAt: (typeof orderData.createdAt === 'string' && !isNaN(new Date(orderData.createdAt).getTime()))
             ? orderData.createdAt
             : offlineNowIso,
@@ -2129,8 +2216,17 @@ export const useOrderStore = create((set, get) => ({
           paid: isPaid,
           paymentMethod: effectivePaymentMethod,
           order: localActiveOrder,
-          restaurantId: restaurant?.id
+          restaurantId: restaurant?.id,
+          isSandbox: false
         });
+        if (orderType === 'dine-in' && tableId) {
+          useTableStore.getState().setLocalTableStatus?.(
+            restaurant?.id,
+            tableId,
+            (isPaid || isKhata) ? 'free' : 'occupied',
+            (isPaid || isKhata) ? null : offlineRes.orderId
+          );
+        }
         get().clearCart();
         return { ok: true, orderId: offlineRes.orderId, isOffline: true, token: offlineRes.token };
       }
@@ -2226,7 +2322,7 @@ export const useOrderStore = create((set, get) => ({
             if (!isNaN(p)) createdMs = p;
           }
         }
-        if (createdMs > 0 && (now - createdMs) > STALE_ORDER_MAX_AGE_MS) {
+        if (createdMs > 0 && (now - createdMs) > STALE_ORDER_MAX_AGE_MS && isOrderSettledPaid(o)) {
           staleOrders.push(o);
         } else {
           freshOrders.push(o);
@@ -2240,8 +2336,10 @@ export const useOrderStore = create((set, get) => ({
         return timeB - timeA;
       });
 
-      // Asynchronously auto-archive stale tickets (>12h old) and release existing tables in Firestore
-      const cloudStaleOrders = staleOrders.filter(s => s?.id && !String(s.id).startsWith('offline_'));
+      // Asynchronously auto-archive stale tickets (>12h old) and release existing tables in Firestore (never while in Sandbox)
+      const cloudStaleOrders = useSandboxStore.getState().enabled
+        ? []
+        : staleOrders.filter(s => s?.id && !String(s.id).startsWith('offline_') && !String(s.id).startsWith('sandbox_'));
       if (cloudStaleOrders.length > 0 && db && restaurantId) {
         (async () => {
           try {
@@ -2262,7 +2360,7 @@ export const useOrderStore = create((set, get) => ({
               batch.update(oRef, {
                 status: 'completed',
                 autoArchived: true,
-                archivedReason: 'stale_order_over_24h',
+                archivedReason: 'stale_order_over_12h',
                 archivedAt: serverTimestamp(),
               });
               if (stale.tableId && existingTableIds.has(stale.tableId)) {
@@ -2282,8 +2380,8 @@ export const useOrderStore = create((set, get) => ({
       }
       const online = orders.filter(o => o.type === 'online');
 
-      // Play chime and show toast notifications for order events
-      if (!isInitial) {
+      // Play chime and show toast notifications for order events (skipped while in Sandbox)
+      if (!isInitial && !useSandboxStore.getState().enabled) {
         snap.docChanges().forEach(change => {
           const data = change.doc.data();
           const orderId = change.doc.id;
@@ -2465,21 +2563,26 @@ export const useOrderStore = create((set, get) => ({
   },
 
   patchActiveOrder: (orderId, partial) => {
+    const isSandbox = useSandboxStore.getState().enabled || String(orderId || '').startsWith('sandbox_');
     const currentRestId = useAuthStore.getState().restaurant?.id;
     const nowIso = new Date().toISOString();
     set(s => ({
       activeOrders: ['billed', 'cancelled', 'void', 'completed'].includes(partial.status)
         ? (s.activeOrders || []).filter(o => o.id !== orderId)
         : (s.activeOrders || []).map(o => o.id === orderId ? { ...o, ...partial } : o),
-      settledOrderOverrides: syncSettledOverrideIfPresent(s.settledOrderOverrides, orderId, {
-        ...partial,
-        updatedAt: partial?.updatedAt || nowIso
+      ...(isSandbox ? {} : {
+        settledOrderOverrides: syncSettledOverrideIfPresent(s.settledOrderOverrides, orderId, {
+          ...partial,
+          updatedAt: partial?.updatedAt || nowIso
+        })
       })
     }));
+    if (isSandbox) return;
     localSyncChannel.broadcast('LOCAL_ORDER_UPDATED', {
       orderId,
       partial,
-      restaurantId: currentRestId
+      restaurantId: currentRestId,
+      isSandbox: false
     });
 
     const queue = useOfflineQueueStore.getState().queue || [];
@@ -2538,7 +2641,8 @@ export const useOrderStore = create((set, get) => ({
 
     // 2. Persist to Firestore in background without blocking POS interface
     try {
-      if (restaurantId && typeof navigator !== 'undefined' && navigator.onLine) {
+      const isLocalOnly = Boolean(useAuthStore.getState().restaurant?.localStorageOnly);
+      if (!isLocalOnly && restaurantId && typeof navigator !== 'undefined' && navigator.onLine) {
         useAuthStore.getState().ensureAnonymousAuth()
           .then(() => {
             setDoc(doc(db, 'restaurants', restaurantId, 'orders', orderId), {
@@ -2589,24 +2693,45 @@ export const useOrderStore = create((set, get) => ({
       ...(isCancelOrVoid && !extraFields.cancelledAt ? { cancelledAt: nowIso } : {})
     };
 
-    // 1. Immediately update active order status (and any cached settlement override) locally for zero UI lag
+    const isSandbox = useSandboxStore.getState().enabled || String(orderId || '').startsWith('sandbox_');
+
+    // 1. Immediately update active order status (and any cached settlement override for non-sandbox orders) locally
     set(s => ({
       activeOrders: shouldRemoveFromActive
         ? (s.activeOrders || []).filter(o => o.id !== orderId)
         : (s.activeOrders || []).map(o => o.id === orderId ? { ...o, ...localExtra, status, updatedAt: nowIso } : o),
-      settledOrderOverrides: syncSettledOverrideIfPresent(s.settledOrderOverrides, orderId, {
-        ...localExtra,
-        status,
-        updatedAt: nowIso
+      ...(isSandbox ? {} : {
+        settledOrderOverrides: syncSettledOverrideIfPresent(s.settledOrderOverrides, orderId, {
+          ...localExtra,
+          status,
+          updatedAt: nowIso
+        })
       }),
       notifiedReadyOrders: status === 'ready'
         ? ((s.notifiedReadyOrders || []).includes(orderId) ? s.notifiedReadyOrders : [...(s.notifiedReadyOrders || []), orderId])
         : (s.notifiedReadyOrders || []).filter(id => id !== orderId)
     }));
+
+    // Sandbox Mode: update strictly in local sandbox store (never broadcast, affect live Till shift, or free live tables)
+    if (isSandbox) {
+      useSandboxStore.getState().updateOrder(restaurantId, orderId, {
+        ...localExtra,
+        status,
+        updatedAt: nowIso
+      });
+      if (['cancelled', 'void', 'billed'].includes(status) && targetOrder?.tableId) {
+        try {
+          useTableStore.getState().freeTable(restaurantId, targetOrder.tableId, orderId);
+        } catch {}
+      }
+      return;
+    }
+
     localSyncChannel.broadcast('LOCAL_ORDER_STATUS_CHANGED', {
       orderId,
       status,
-      restaurantId
+      restaurantId,
+      isSandbox: false
     });
 
     if (isCancelOrVoid) {
@@ -2635,24 +2760,18 @@ export const useOrderStore = create((set, get) => ({
       method: effectiveOrder?.paymentMethod || 'cash',
       splitPayments: effectiveOrder?.splitPayments || []
     } : null;
-    if (['cancelled', 'void', 'billed'].includes(status)) {
+        if (['cancelled', 'void', 'billed'].includes(status)) {
       if (targetOrder?.tableId) {
         try {
-          useTableStore.getState().freeTable(restaurantId, targetOrder.tableId);
+          if (String(orderId || '').startsWith('sandbox_')) {
+            useTableStore.getState().freeTable(restaurantId, targetOrder.tableId, orderId);
+          } else {
+            useTableStore.getState().freeTable(restaurantId, targetOrder.tableId);
+          }
         } catch (tableErr) {
           console.warn('Failed to free table on status update:', tableErr);
         }
       }
-    }
-
-    // Sandbox Mode: update strictly in local sandbox store (never affect live Till shift)
-    if (useSandboxStore.getState().enabled || String(orderId).startsWith('sandbox_')) {
-      useSandboxStore.getState().updateOrder(restaurantId, orderId, {
-        ...localExtra,
-        status,
-        updatedAt: nowIso
-      });
-      return;
     }
 
     if (shouldRefundShift) {
@@ -2808,12 +2927,11 @@ export const useOrderStore = create((set, get) => ({
         notifiedReadyOrders: (s.notifiedReadyOrders || []).filter(id => id !== orderId)
       }));
     }
-    localSyncChannel.broadcast('LOCAL_FOOD_SERVED', { orderId, restaurantId });
-
     if (useSandboxStore.getState().enabled || String(orderId).startsWith('sandbox_')) {
       useSandboxStore.getState().updateOrder(restaurantId, orderId, updates);
       return;
     }
+    localSyncChannel.broadcast('LOCAL_FOOD_SERVED', { orderId, restaurantId, isSandbox: false });
 
     try {
       const isOfflineOrder = typeof orderId === 'string' && orderId.startsWith('offline_');
@@ -2840,19 +2958,30 @@ export const useOrderStore = create((set, get) => ({
 
   settleOrder: async (restaurantId, orderId, method, totalAmount, additionalFields = {}) => {
     try {
+      const isSandbox = useSandboxStore.getState().enabled || String(orderId).startsWith('sandbox_');
       const isOfflineOrder = typeof orderId === 'string' && orderId.startsWith('offline_');
       const isLocalOnly = Boolean(useAuthStore.getState().restaurant?.localStorageOnly);
       const isPrivateSales = Boolean(useAuthStore.getState().restaurant?.privateSalesMode);
       const isNetworkOffline = typeof navigator !== 'undefined' && !navigator.onLine;
 
-      // 1. Resolve existing order from activeOrders in memory or offline queue
+      // 1. Resolve existing order from sandbox/activeOrders/offline queue
       const active = get().activeOrders || [];
-      let existingOrder = active.find(o => o.id === orderId) || null;
+      let existingOrder = isSandbox
+        ? (active.find(o => o.id === orderId) || useSandboxStore.getState().getOrders(restaurantId).find(o => o.id === orderId) || null)
+        : (active.find(o => o.id === orderId) || null);
 
-      if (!existingOrder) {
+      if (!existingOrder && !isSandbox) {
         const queue = useOfflineQueueStore.getState().queue || [];
         existingOrder = queue.find(o => o.id === orderId) || null;
       }
+
+      // Snapshot prior paid state BEFORE recording the optimistic settledOrderOverride
+      const existingOverride = get().settledOrderOverrides?.[orderId];
+      const wasAlreadyPaid =
+        existingOrder?.paid === true ||
+        (existingOrder?.paid !== false && Boolean(existingOrder?.paymentMethod) && existingOrder?.paymentMethod !== 'unpaid') ||
+        existingOverride?.paid === true ||
+        (existingOverride?.paid !== false && Boolean(existingOverride?.paymentMethod) && existingOverride?.paymentMethod !== 'unpaid');
 
       const settlementTotal = totalAmount || existingOrder?.total || 0;
       const nowIso = new Date().toISOString();
@@ -2864,7 +2993,7 @@ export const useOrderStore = create((set, get) => ({
       );
       const nextStatus = keepInKitchen ? existingOrder.status : 'billed';
 
-      const activeShiftAtSettle = useShiftStore.getState().activeShift;
+      const activeShiftAtSettle = isSandbox ? null : useShiftStore.getState().activeShift;
       const settleStaffDoc = useAuthStore.getState().staffDoc;
       const settledPatch = {
         status: nextStatus,
@@ -2876,6 +3005,23 @@ export const useOrderStore = create((set, get) => ({
         ...(settleStaffDoc?.id ? { settledById: settleStaffDoc.id } : {}),
         ...additionalFields
       };
+
+      // Sandbox Mode: strictly local isolation — never touch settledOrderOverrides, BroadcastChannel, live tables, or live shift
+      if (isSandbox) {
+        useSandboxStore.getState().updateOrder(restaurantId, orderId, settledPatch);
+        set(s => ({
+          activeOrders: keepInKitchen
+            ? (s.activeOrders || []).map(o => o.id === orderId ? { ...o, ...settledPatch } : o)
+            : (s.activeOrders || []).filter(o => o.id !== orderId)
+        }));
+        const sandboxTableId = existingOrder?.tableId || additionalFields?.tableId;
+        if (sandboxTableId) {
+          try {
+            useTableStore.getState().freeTable(restaurantId, sandboxTableId, orderId);
+          } catch {}
+        }
+        return { ok: true, isSandbox: true };
+      }
 
       // 2. OPTIMISTIC INSTANT UPDATE (0ms delay) + durable local settlement override
       get().recordSettledOrderOverride(orderId, settledPatch);
@@ -2892,25 +3038,25 @@ export const useOrderStore = create((set, get) => ({
         status: nextStatus,
         paymentMethod: method,
         paid: true,
-        restaurantId
+        restaurantId,
+        isSandbox: false
       });
 
       // 3. Free table in local store immediately
       const targetTableId = existingOrder?.tableId || additionalFields?.tableId;
       if (targetTableId) {
         try {
-          useTableStore.getState().freeTable(restaurantId, targetTableId);
+          if (String(orderId || '').startsWith('sandbox_')) {
+            useTableStore.getState().freeTable(restaurantId, targetTableId, orderId);
+          } else {
+            useTableStore.getState().freeTable(restaurantId, targetTableId);
+          }
         } catch (tableErr) {
           console.warn('Failed to free table on settle:', tableErr);
         }
       }
 
       // 4. Update offline queue cleanly (writes both persistence keys via store action)
-      if (useSandboxStore.getState().enabled || String(orderId).startsWith('sandbox_')) {
-        useSandboxStore.getState().updateOrder(restaurantId, orderId, settledPatch);
-        return { ok: true, isSandbox: true };
-      }
-
       const offlineQueueState = useOfflineQueueStore.getState();
       if ((offlineQueueState.queue || []).some(o => o.id === orderId)) {
         offlineQueueState.updateQueuedOrder(orderId, {
@@ -2920,12 +3066,6 @@ export const useOrderStore = create((set, get) => ({
       }
 
       // 5. Apply immediately to activeShift for instant X/Z report & till drawer accuracy
-      const existingOverride = get().settledOrderOverrides?.[orderId];
-      const wasAlreadyPaid =
-        existingOrder?.paid === true ||
-        (existingOrder?.paid !== false && Boolean(existingOrder?.paymentMethod) && existingOrder?.paymentMethod !== 'unpaid') ||
-        existingOverride?.paid === true ||
-        (existingOverride?.paid !== false && Boolean(existingOverride?.paymentMethod) && existingOverride?.paymentMethod !== 'unpaid');
       const activeShift = useShiftStore.getState().activeShift;
       if (activeShift?.id && !wasAlreadyPaid) {
         useShiftStore.getState().applySaleToActiveShift({
@@ -2941,6 +3081,8 @@ export const useOrderStore = create((set, get) => ({
           useOfflineQueueStore.getState().enqueueOrder({
             ...(existingOrder || { id: orderId, total: settlementTotal }),
             id: orderId,
+            restaurantId,
+            syncedFromSettlement: true,
             ...settledPatch,
             ...(didSyncShiftToCloud ? { skipShiftUpdate: true } : {}),
           }, useAuthStore.getState().restaurant);
@@ -2953,7 +3095,16 @@ export const useOrderStore = create((set, get) => ({
           const orderRef = doc(db, 'restaurants', restaurantId, 'orders', orderId);
 
           if (isPrivateSales) {
-            // Private Sales Mode: Close order on cloud without sending payment amounts or financials
+            // Private Sales Mode: Close order on cloud without sending payment amounts or financials,
+            // and keep the settled financial record strictly local so Reports/Transactions retain it.
+            useOfflineQueueStore.getState().enqueueOrder({
+              ...(existingOrder || { id: orderId, total: settlementTotal }),
+              id: orderId,
+              restaurantId,
+              isPrivateSale: true,
+              skipLocalShiftUpdate: true,
+              ...settledPatch,
+            }, useAuthStore.getState().restaurant);
             await updateDoc(orderRef, {
               status: nextStatus === 'billed' ? 'completed' : nextStatus,
               isPrivateSale: true,
@@ -2993,7 +3144,7 @@ export const useOrderStore = create((set, get) => ({
             // Cloud update for customer loyalty
             let cloudLoyaltyPromise = Promise.resolve();
             const rawPhone = (existingOrder?.customerPhone || '').replace(/\D/g, '');
-            if (rawPhone && rawPhone.length >= 8 && existingOrder?.paymentMethod === 'unpaid') {
+            if (rawPhone && rawPhone.length >= 8 && !wasAlreadyPaid && method !== 'khata') {
               const pointsEarned = existingOrder.loyaltyEarned ?? Math.floor(settlementTotal / 10);
               const pointsRedeemed = existingOrder.loyaltyRedeemed ?? 0;
               const custDocRef = doc(db, 'restaurants', restaurantId, 'customers', rawPhone);
@@ -3045,11 +3196,16 @@ localSyncChannel.subscribe((msg) => {
   const currentRestId = useAuthStore.getState().restaurant?.id;
   const { type, payload } = msg || {};
   if (!payload) return;
+  if (Boolean(payload.isSandbox) !== Boolean(useSandboxStore.getState().enabled)) return;
   if (!payload.restaurantId || !currentRestId || payload.restaurantId !== currentRestId) {
     return;
   }
 
   if (type === 'LOCAL_ORDER_CREATED' && payload.order) {
+    const incomingStatus = payload.order.status;
+    if (['billed', 'cancelled', 'void'].includes(incomingStatus) || (incomingStatus === 'completed' && isOrderSettledPaid(payload.order))) {
+      return;
+    }
     useOrderStore.setState(s => {
       const existing = s.activeOrders || [];
       if (existing.some(o => o.id === payload.order.id)) {

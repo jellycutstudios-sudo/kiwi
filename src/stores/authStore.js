@@ -16,6 +16,8 @@ import { useMenuStore } from './menuStore';
 import { useStaffStore } from './staffStore';
 import { useTableStore } from './tableStore';
 import { useShiftStore } from './shiftStore';
+import { useSandboxStore } from './sandboxStore';
+import { useTokenStore } from './tokenStore';
 
 let isLoggingIn = false;
 let authLoadSequence = 0;
@@ -231,12 +233,18 @@ export const useAuthStore = create(
 
               return { ok: true, role: staffData.role };
             } catch (fnErr) {
-              if (fnErr.code === 'resource-exhausted') {
+              const code = String(fnErr?.code || '');
+              if (code === 'resource-exhausted' || code.endsWith('/resource-exhausted')) {
                 const msg = fnErr.message || 'Terminal locked due to too many failed attempts';
                 set({ loading: false, error: msg });
                 return { ok: false, error: msg };
               }
-              if (fnErr.code === 'unauthenticated') {
+              if (code === 'not-found' || code.endsWith('/not-found') || code === 'permission-denied' || code.endsWith('/permission-denied')) {
+                const msg = fnErr.message || 'Unable to sign in with this Restaurant ID.';
+                set({ loading: false, error: msg });
+                return { ok: false, error: msg };
+              }
+              if (code === 'unauthenticated' || code.endsWith('/unauthenticated')) {
                 const msg = recordFailedAttempt();
                 set({ loading: false, error: msg });
                 return { ok: false, error: msg };
@@ -245,16 +253,12 @@ export const useAuthStore = create(
             }
           }
 
-          // 3. Direct single-key PIN verification against staff_auth
-          if (db) {
+          // 3. Direct single-key PIN verification against staff_auth (only while online)
+          const isOnline = typeof navigator === 'undefined' || navigator.onLine !== false;
+          if (db && isOnline) {
             try {
               let actualRestId = cleanRestId;
               let restData = null;
-
-              // Map demo/kiwi aliases to rest1
-              if (['kiwi', 'demo'].includes(cleanRestId.toLowerCase())) {
-                actualRestId = 'rest1';
-              }
 
               // Always fetch live restaurant document from Firestore to ensure up-to-date plan and modes
               let rSnap = await getDoc(doc(db, 'restaurants', actualRestId));
@@ -378,26 +382,14 @@ export const useAuthStore = create(
 
                 return { ok: true, role: staffData.role };
               } else {
-                // Fallback A: Check local cached staff (if previously loaded on this device)
+                // Fallback A: Check local cached staff scoped strictly to this restaurant
                 let matched = null;
                 try {
-                  const cachedRaw = safeStorage.getItem(`dineos_cached_staff_${actualRestId}`) 
-                    || safeStorage.getItem(`dineos_cached_staff_${cleanRestId}`) 
-                    || safeStorage.getItem('dineos_cached_staff');
+                  const cachedRaw = safeStorage.getItem(`dineos_cached_staff_${actualRestId}`)
+                    || (cleanRestId !== actualRestId ? safeStorage.getItem(`dineos_cached_staff_${cleanRestId}`) : null);
                   const cachedList = JSON.parse(cachedRaw || '[]');
                   matched = cachedList.find(s => String(s.pin || '').trim() === cleanPin && s.active !== false && (!s.restaurantId || s.restaurantId === actualRestId || s.restaurantId === cleanRestId));
                 } catch {}
-
-                // Fallback B: Demo staff ONLY for explicit demo/kiwi aliases (never real store IDs like rest1)
-                if (!matched && ['demo', 'kiwi'].includes(cleanRestId.toLowerCase()) && cleanPin === '1234') {
-                  matched = {
-                    id: 'staff_demo_cashier',
-                    name: 'Demo Cashier',
-                    role: 'cashier',
-                    restaurantId: 'rest1',
-                    active: true
-                  };
-                }
 
                 if (matched) {
                   const staffData = {
@@ -454,14 +446,14 @@ export const useAuthStore = create(
             }
           }
 
-          // 4. Offline / local fallback (uses cached staff roster on this terminal when offline)
+          // 4. Offline / local fallback (uses cached staff roster scoped strictly to this restaurant)
           try {
-            const cachedStaff = JSON.parse(safeStorage.getItem(`dineos_cached_staff_${cleanRestId}`) || safeStorage.getItem('dineos_cached_staff') || '[]');
+            const cachedStaff = JSON.parse(safeStorage.getItem(`dineos_cached_staff_${cleanRestId}`) || '[]');
             const cleanPin = String(pin || '').trim();
             const matched = cachedStaff.find(s =>
               String(s.pin || '').trim() === cleanPin &&
               s.active !== false &&
-              (!s.restaurantId || s.restaurantId === cleanRestId || ['rest1', 'demo', 'kiwi'].includes(cleanRestId.toLowerCase()))
+              (!s.restaurantId || s.restaurantId === cleanRestId)
             );
             if (matched) {
               let actualRestId = matched.restaurantId || cleanRestId;
@@ -635,12 +627,32 @@ export const useAuthStore = create(
         } catch {}
         
         try {
+          useSandboxStore?.getState?.()?.setEnabled?.(false);
+        } catch {}
+
+        try {
           useOrderStore.getState().clearCart();
+          useOrderStore.getState().clearAllHeldOrders?.();
+          useOrderStore.setState?.({
+            activeOrders: [],
+            onlineOrders: [],
+            unreadOnlineCount: 0,
+            settledOrderOverrides: {},
+            notifiedReadyOrders: [],
+            lastSoundedAlertTimestamps: {},
+          });
+          safeStorage.removeItem('dineos_settled_orders_cache');
+          safeStorage.removeItem('dineos_held_orders');
+          safeStorage.removeItem('dineos_active_cart');
         } catch (e) {
           console.error('Failed to clear order cart on sign out', e);
         }
 
         try {
+          useMenuStore?.setState?.({ categories: [], search: '' });
+          useStaffStore?.setState?.({ staff: [] });
+          useTableStore?.setState?.({ tables: [], selectedTable: null });
+          useTokenStore?.setState?.({ currentServing: null, latestIssued: null, queue: [], lastCalledAt: null });
           useShiftStore.setState({ activeShift: null });
           safeStorage.removeItem('dineos_active_shift');
         } catch {}
@@ -756,12 +768,27 @@ export const useAuthStore = create(
           return { ok: true };
         }
         try {
+          useSandboxStore?.getState?.()?.setEnabled?.(false);
+        } catch {}
+        try {
           useOrderStore.getState().clearCart?.();
-          useOrderStore.setState({ activeOrders: [], onlineOrders: [] });
+          useOrderStore.getState().clearAllHeldOrders?.();
+          useOrderStore.setState?.({
+            activeOrders: [],
+            onlineOrders: [],
+            unreadOnlineCount: 0,
+            settledOrderOverrides: {},
+            notifiedReadyOrders: [],
+            lastSoundedAlertTimestamps: {},
+          });
+          safeStorage.removeItem('dineos_settled_orders_cache');
+          safeStorage.removeItem('dineos_held_orders');
+          safeStorage.removeItem('dineos_active_cart');
         } catch {}
         useMenuStore.setState({ categories: [], loading: true, search: '' });
         useStaffStore.setState({ staff: [], loading: true });
         useTableStore.setState({ tables: [], selectedTable: null });
+        useTokenStore?.setState?.({ currentServing: null, latestIssued: null, queue: [], lastCalledAt: null });
         useShiftStore.setState({ activeShift: null });
         safeStorage.removeItem('dineos_active_shift');
         set({ restaurant: target });
