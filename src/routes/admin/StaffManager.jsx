@@ -75,6 +75,7 @@ export default function StaffManager() {
   const [showForm, setShowForm] = useState(false);
   const [showPin, setShowPin] = useState(false);
   const [editId, setEditId] = useState(null);
+  const [isSaving, setIsSaving] = useState(false);
   const [revealedPins, setRevealedPins] = useState({});
   const [showAllPins, setShowAllPins] = useState(false);
 
@@ -146,18 +147,25 @@ export default function StaffManager() {
     return () => unsub();
   }, [restaurant?.id]);
 
-  // Merge public staff profile with admin-only credentials
+  // Merge public staff profile with admin-only credentials (deduped by id)
   const staffList = useMemo(() => {
-    return staff.map(s => {
-      const cred = credentials[s.id] || {};
-      return {
-        ...s,
-        pin: cred.pin || s.pin || '',
-        salaryType: cred.salaryType || s.salaryType || 'monthly',
-        salaryRate: cred.salaryRate !== undefined ? cred.salaryRate : (s.salaryRate || 0),
-        overtimeRate: cred.overtimeRate !== undefined ? cred.overtimeRate : (s.overtimeRate || '1.5'),
-      };
-    });
+    const seen = new Set();
+    return staff
+      .filter(s => {
+        if (!s?.id || seen.has(s.id)) return false;
+        seen.add(s.id);
+        return true;
+      })
+      .map(s => {
+        const cred = credentials[s.id] || {};
+        return {
+          ...s,
+          pin: cred.pin || s.pin || '',
+          salaryType: cred.salaryType || s.salaryType || 'monthly',
+          salaryRate: cred.salaryRate !== undefined ? cred.salaryRate : (s.salaryRate || 0),
+          overtimeRate: cred.overtimeRate !== undefined ? cred.overtimeRate : (s.overtimeRate || '1.5'),
+        };
+      });
   }, [staff, credentials]);
 
   // Note: client getDoc on staff_auth/{pin} is blocked by Firestore rules (allow get: if false).
@@ -193,6 +201,7 @@ export default function StaffManager() {
   };
 
   const saveStaff = async () => {
+    if (isSaving) return;
     if (!form.name.trim()) {
       toast.error('Staff name is required');
       return;
@@ -226,6 +235,7 @@ export default function StaffManager() {
       }
     }
 
+    setIsSaving(true);
     try {
       const shouldSyncCloud = !restaurant.localStorageOnly;
       if (shouldSyncCloud && !credentialsLoaded) {
@@ -288,8 +298,9 @@ export default function StaffManager() {
           await batch.commit();
         }
 
-        const updatedList = staff.map(s => s.id === editId ? { ...s, ...publicMember, ...(targetPin ? { pin: targetPin } : {}) } : s);
-        useStaffStore.getState().setStaffList(updatedList);
+        const latestStaff = useStaffStore.getState().staff || staff;
+        const updatedList = latestStaff.map(s => s.id === editId ? { ...s, ...publicMember, ...(targetPin ? { pin: targetPin } : {}) } : s);
+        useStaffStore.getState().setStaffList(updatedList, restaurant.id);
 
         toast.success('Staff updated!');
       } else {
@@ -343,7 +354,11 @@ export default function StaffManager() {
           await batch.commit();
           savedMember = { ...savedMember, id: profileRef.id };
         }
-        useStaffStore.getState().setStaffList([...staff, savedMember]);
+        const latestStaff = useStaffStore.getState().staff || staff;
+        useStaffStore.getState().setStaffList(
+          [...latestStaff.filter(s => s.id !== savedMember.id), savedMember],
+          restaurant.id
+        );
 
         toast.success('Staff member added!');
       }
@@ -363,6 +378,8 @@ export default function StaffManager() {
     } catch (err) {
       console.error(err);
       toast.error('Failed to save staff: ' + err.message);
+    } finally {
+      setIsSaving(false);
     }
   };
 
@@ -403,8 +420,9 @@ export default function StaffManager() {
         }
         await batch.commit();
       }
-      const updatedList = staff.map(s => s.id === id ? { ...s, active: nextActive, updatedAt: new Date().toISOString() } : s);
-      useStaffStore.getState().setStaffList(updatedList);
+      const latestStaff = useStaffStore.getState().staff || staff;
+      const updatedList = latestStaff.map(s => s.id === id ? { ...s, active: nextActive, updatedAt: new Date().toISOString() } : s);
+      useStaffStore.getState().setStaffList(updatedList, restaurant.id);
       toast(nextActive ? 'Staff activated' : 'Staff deactivated', { icon: nextActive ? '✅' : '🔒' });
     } catch (err) {
       console.error(err);
@@ -430,10 +448,24 @@ export default function StaffManager() {
         const batch = writeBatch(db);
         batch.delete(doc(db, 'restaurants', restaurant.id, 'staff', id));
         batch.delete(doc(db, 'restaurants', restaurant.id, 'staff_credentials', id));
-        if (targetPin) batch.delete(doc(db, 'restaurants', restaurant.id, 'staff_auth', targetPin));
+        const otherWithSamePin = targetPin
+          ? staffList.find(s => s.id !== id && s.pin === targetPin && s.active !== false)
+          : null;
+        if (targetPin && !otherWithSamePin) {
+          batch.delete(doc(db, 'restaurants', restaurant.id, 'staff_auth', targetPin));
+        } else if (otherWithSamePin) {
+          batch.set(doc(db, 'restaurants', restaurant.id, 'staff_auth', targetPin), {
+            staffId: otherWithSamePin.id,
+            name: otherWithSamePin.name,
+            role: otherWithSamePin.role || 'cashier',
+            active: true,
+            updatedAt: new Date()
+          });
+        }
         await batch.commit();
       }
-      useStaffStore.getState().setStaffList(staff.filter(s => s.id !== id));
+      const latestStaff = useStaffStore.getState().staff || staff;
+      useStaffStore.getState().setStaffList(latestStaff.filter(s => s.id !== id), restaurant.id);
       toast.success('Removed');
     } catch (err) {
       console.error(err);
@@ -1129,7 +1161,9 @@ export default function StaffManager() {
             </div>
             <div className="modal-footer">
               <button className="btn btn-secondary" onClick={() => setShowForm(false)}>Cancel</button>
-              <button className="btn btn-primary" id="save-staff-btn" onClick={saveStaff}>{editId ? 'Save Changes' : 'Add Staff'}</button>
+              <button className="btn btn-primary" id="save-staff-btn" onClick={saveStaff} disabled={isSaving}>
+                {isSaving ? 'Saving…' : (editId ? 'Save Changes' : 'Add Staff')}
+              </button>
             </div>
           </div>
         </div>

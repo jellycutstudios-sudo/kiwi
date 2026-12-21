@@ -23,13 +23,24 @@ export const useStaffStore = create((set) => {
     loading: initialStaff.length === 0,
     error: null,
 
-    setStaffList: (list) => {
+    setStaffList: (list, restaurantId = null) => {
+      const seen = new Set();
       const sanitized = Array.isArray(list)
-        ? list.map(({ pin: _p, salaryRate: _sr, overtimeRate: _or, ...publicProfile }) => publicProfile)
+        ? list
+            .filter(item => {
+              if (!item?.id || seen.has(item.id)) return false;
+              seen.add(item.id);
+              return true;
+            })
+            .map(({ pin: _p, salaryRate: _sr, overtimeRate: _or, ...publicProfile }) => publicProfile)
         : [];
+      const targetRestId = restaurantId || subscribedRestId;
       try {
         if (typeof localStorage !== 'undefined') {
           localStorage.setItem('dineos_cached_staff', JSON.stringify(sanitized));
+          if (targetRestId) {
+            localStorage.setItem(`dineos_cached_staff_${targetRestId}`, JSON.stringify(sanitized));
+          }
         }
       } catch {}
       set({ staff: sanitized });
