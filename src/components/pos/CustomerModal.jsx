@@ -91,14 +91,9 @@ export default function CustomerModal({
     setIsExisting(customer ? true : null);
     setExistingProfile(customer || null);
 
-    // Initial lookup if phone is already provided
-    if (startPhone.length >= 10) {
+    // Initial lookup if phone is already provided (no auto-focus on open so touch keyboards don't pop up over buttons)
+    if (startPhone.length >= 8) {
       lookupCustomer(startPhone);
-      // Only focus name if the complete 10-digit phone was already provided before opening!
-      setTimeout(() => nameInputRef.current?.focus(), 80);
-    } else {
-      if (startPhone.length >= 8) lookupCustomer(startPhone);
-      setTimeout(() => phoneInputRef.current?.focus(), 80);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);

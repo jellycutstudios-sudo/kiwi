@@ -1744,7 +1744,8 @@ html.dark .advisor-btn-icon {
 }
 
 .form-input::placeholder {
-  color: var(--color-label-tertiary);
+  color: var(--text-placeholder, #94a3b8);
+  font-weight: 400;
 }
 
 /* Native Date & Time Picker Controls */

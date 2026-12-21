@@ -39,7 +39,7 @@
   --text-primary: var(--text);
   --text-secondary: var(--text-2);
   --text-muted: var(--text-3);
-  --text-placeholder: var(--text-3);
+  --text-placeholder: #94A3B8;
   --text-on-accent: var(--on-accent);
 
   --border-subtle: var(--border);
