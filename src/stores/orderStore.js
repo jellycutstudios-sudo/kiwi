@@ -2178,7 +2178,7 @@ export const useOrderStore = create((set, get) => ({
       const localQueue = useOfflineQueueStore.getState().queue || [];
       const initialOverrides = get().settledOrderOverrides || {};
       const activeLocalOrders = localQueue.filter(o => {
-        if (o.restaurantId && o.restaurantId !== restaurantId) return false;
+        if (!o.restaurantId || o.restaurantId !== restaurantId) return false;
         const merged = initialOverrides[o.id] ? { ...o, ...initialOverrides[o.id] } : o;
         return ['pending', 'preparing', 'ready'].includes(merged.status || 'pending');
       });
@@ -2426,7 +2426,9 @@ export const useOrderStore = create((set, get) => ({
         const mergedRemote = orders
           .map(o => overrides[o.id] ? { ...o, ...overrides[o.id] } : o)
           .filter(o => !['billed', 'cancelled', 'void'].includes(o.status) && !(o.status === 'completed' && isOrderSettledPaid(o)));
-        const localBuffered = (s.activeOrders || []).filter(o => o.isOffline && !orders.some(rem => rem.id === o.id));
+        const localBuffered = (s.activeOrders || []).filter(
+          o => o.isOffline && o.restaurantId === restaurantId && !orders.some(rem => rem.id === o.id)
+        );
         const nextCloudActive = [...localBuffered, ...mergedRemote];
         latestCloudOrdersSnapshot = { activeOrders: nextCloudActive, onlineOrders: online };
         if (useSandboxStore.getState().enabled) {
@@ -3043,7 +3045,7 @@ localSyncChannel.subscribe((msg) => {
   const currentRestId = useAuthStore.getState().restaurant?.id;
   const { type, payload } = msg || {};
   if (!payload) return;
-  if (payload.restaurantId && currentRestId && payload.restaurantId !== currentRestId) {
+  if (!payload.restaurantId || !currentRestId || payload.restaurantId !== currentRestId) {
     return;
   }
 
