@@ -509,10 +509,26 @@ export default function ActiveOrdersModal({
 
   // 1. Running Open Orders (All unpaid/active checks + Ready handover checks; excludes early-paid in-kitchen orders already in Paid tab)
   const runningOrders = useMemo(() => {
+    const isOrphanGhostOrder = (o) => {
+      if (!o) return true;
+      const itemCount = Array.isArray(o.items) ? o.items.length : 0;
+      const totalAmt = Number(o.total || 0);
+      return (
+        itemCount === 0 &&
+        totalAmt <= 0 &&
+        !o.tableId &&
+        !o.tableName &&
+        !o.type &&
+        !o.orderType &&
+        !o.token &&
+        !o.source
+      );
+    };
     const overrides = settledOrderOverrides || {};
     const active = (activeOrders || [])
       .map(o => overrides[o.id] ? { ...o, ...overrides[o.id] } : o)
       .filter(o => {
+        if (isOrphanGhostOrder(o)) return false;
         if (['cancelled', 'void', 'billed', 'merged'].includes(o.status)) return false;
         if (o.status === 'completed' && isOrderPaid(o)) return false;
         // Early-paid Counter/Takeaway/Delivery orders still cooking stay in KDS & Cooking filter — only reappear in Open once Kitchen marks Ready
@@ -526,6 +542,7 @@ export default function ActiveOrdersModal({
     // Exclude IDs that were previously in activeOrders during this session (removed by live onSnapshot)
     const activeIds = new Set((activeOrders || []).map(a => a?.id).filter(Boolean));
     const historyUnpaid = todayHistoryOrders.filter(o =>
+      !isOrphanGhostOrder(o) &&
       isOrderUnpaid(o) &&
       !o.autoArchived &&
       o.status !== 'cancelled' &&

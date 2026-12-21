@@ -2642,13 +2642,13 @@ export const useOrderStore = create((set, get) => ({
     // 2. Persist to Firestore in background without blocking POS interface
     try {
       const isLocalOnly = Boolean(useAuthStore.getState().restaurant?.localStorageOnly);
-      if (!isLocalOnly && restaurantId && typeof navigator !== 'undefined' && navigator.onLine) {
+      if (!isLocalOnly && restaurantId && !String(orderId).startsWith('offline_') && typeof navigator !== 'undefined' && navigator.onLine) {
         useAuthStore.getState().ensureAnonymousAuth()
           .then(() => {
-            setDoc(doc(db, 'restaurants', restaurantId, 'orders', orderId), {
+            updateDoc(doc(db, 'restaurants', restaurantId, 'orders', orderId), {
               ...patch,
               updatedAt: serverTimestamp()
-            }, { merge: true }).catch(e => console.warn('[useOrderStore] markBillPrinted cloud sync deferred:', e?.message));
+            }).catch(e => console.warn('[useOrderStore] markBillPrinted cloud sync deferred:', e?.message));
           })
           .catch(e => console.warn('[useOrderStore] markBillPrinted auth deferred:', e?.message));
       }
