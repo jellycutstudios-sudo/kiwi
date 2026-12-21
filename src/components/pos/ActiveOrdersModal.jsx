@@ -59,11 +59,12 @@ export const formatOrderTimestamp = (order, preferredFields = ['paidAt', 'update
   return `${dateStr}, ${timeStr}`;
 };
 
-const renderOrderItemRows = (items, currency, { compact = false } = {}) => {
+const renderOrderItemRows = (items, currency, { compact = false, showItemStatus = false } = {}) => {
   const consolidated = [];
   (items || []).forEach((item) => {
     const modKey = JSON.stringify(item.selectedModifiers ?? []);
-    const key = `${item.id || item.name}__${Number(item.price) || 0}__${modKey}__${item.itemNote || ''}__${Boolean(item.isTakeaway)}__${Boolean(item.skipKitchen)}__${item.mergedFromLabel || ''}`;
+    const statusKey = showItemStatus ? (item.status || 'pending') : '';
+    const key = `${item.id || item.name}__${Number(item.price) || 0}__${modKey}__${item.itemNote || ''}__${Boolean(item.isTakeaway)}__${Boolean(item.skipKitchen)}__${item.mergedFromLabel || ''}__${statusKey}`;
     const existing = consolidated.find(c => c._key === key);
     const qty = Number(item.qty) || 1;
     if (existing) {
@@ -78,6 +79,8 @@ const renderOrderItemRows = (items, currency, { compact = false } = {}) => {
     const label = displayName || item.name;
     const parcelTag = item.mergedFromLabel || (item.isTakeaway ? 'Parcel' : '');
     const counterTag = item.skipKitchen ? 'Counter' : '';
+    const isItemReady = showItemStatus && !item.skipKitchen && item.status === 'ready';
+    const isItemServed = showItemStatus && !item.skipKitchen && item.status === 'served';
     return (
       <div
         key={idx}
@@ -86,13 +89,30 @@ const renderOrderItemRows = (items, currency, { compact = false } = {}) => {
           flexDirection: 'column',
           gap: 3,
           paddingBottom: compact ? 0 : 8,
-          borderBottom: compact ? 'none' : '1px solid var(--color-separator)'
+          borderBottom: compact ? 'none' : '1px solid var(--color-separator)',
+          ...(isItemReady && !compact ? {
+            background: 'rgba(16, 185, 129, 0.08)',
+            margin: '0 -8px',
+            padding: '6px 8px',
+            borderRadius: 8,
+            borderBottom: '1px solid rgba(16, 185, 129, 0.22)'
+          } : {})
         }}
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
           {compact ? (
             <span style={{ fontSize: 11.5, color: 'var(--color-label)' }}>
               <strong style={{ color: 'var(--color-label)' }}>{qtyNum}×</strong> {label}
+              {isItemReady && (
+                <span style={{ marginLeft: 5, fontSize: 9.5, fontWeight: 800, padding: '1px 5px', borderRadius: 4, background: 'rgba(16, 185, 129, 0.16)', color: '#059669' }}>
+                  ✓ Ready
+                </span>
+              )}
+              {isItemServed && (
+                <span style={{ marginLeft: 5, fontSize: 9.5, fontWeight: 700, padding: '1px 5px', borderRadius: 4, background: 'rgba(100, 116, 139, 0.14)', color: 'var(--text-2)' }}>
+                  Served
+                </span>
+              )}
               {parcelTag && (
                 <span style={{ marginLeft: 5, fontSize: 9.5, fontWeight: 700, padding: '1px 5px', borderRadius: 4, background: 'rgba(245, 158, 11, 0.14)', color: '#d97706' }}>
                   {parcelTag}
@@ -106,10 +126,20 @@ const renderOrderItemRows = (items, currency, { compact = false } = {}) => {
             </span>
           ) : (
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flexWrap: 'wrap' }}>
-              <span style={{ minWidth: 22, height: 22, borderRadius: 6, background: 'var(--color-fill)', color: 'var(--color-label)', fontSize: 11.5, fontWeight: 800, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+              <span style={{ minWidth: 22, height: 22, borderRadius: 6, background: isItemReady ? 'rgba(16, 185, 129, 0.18)' : 'var(--color-fill)', color: isItemReady ? '#059669' : 'var(--color-label)', fontSize: 11.5, fontWeight: 800, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                 {qtyNum}
               </span>
               <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-label)' }}>{label}</span>
+              {isItemReady && (
+                <span style={{ fontSize: 10, fontWeight: 800, padding: '1px 7px', borderRadius: 999, background: 'rgba(16, 185, 129, 0.16)', color: '#059669', border: '1px solid rgba(16, 185, 129, 0.35)', display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                  <Check size={10} strokeWidth={3} /> Ready
+                </span>
+              )}
+              {isItemServed && (
+                <span style={{ fontSize: 10, fontWeight: 700, padding: '1px 6px', borderRadius: 999, background: 'rgba(100, 116, 139, 0.14)', color: 'var(--text-2)', border: '1px solid rgba(100, 116, 139, 0.25)' }}>
+                  Served
+                </span>
+              )}
               {parcelTag && (
                 <span style={{ fontSize: 10, fontWeight: 700, padding: '1px 6px', borderRadius: 999, background: 'rgba(245, 158, 11, 0.14)', color: '#d97706', border: '1px solid rgba(245, 158, 11, 0.3)' }}>
                   {parcelTag}
@@ -1552,6 +1582,12 @@ export default function ActiveOrdersModal({
                           const ticketNum = order.token ? `#${order.token}` : `#${order.id.slice(-4).toUpperCase()}`;
                           const isSelected = selectedOrder?.id === order.id;
                           const itemsCount = (order.items || []).reduce((sum, i) => sum + (i.qty || 1), 0);
+                          const activeKitchenItems = (order.items || []).filter(
+                            i => !i.skipKitchen && i.prepState !== 'hold' && !['cancelled', 'void'].includes(i.status)
+                          );
+                          const readyKitchenCount = activeKitchenItems.filter(i => i.status === 'ready').length;
+                          const totalKitchenCount = activeKitchenItems.length;
+                          const hasPartialReady = !isReady && !isServed && readyKitchenCount > 0 && readyKitchenCount < totalKitchenCount;
 
                           return (
                             <button
@@ -1642,6 +1678,23 @@ export default function ActiveOrdersModal({
                                   <span className="orders-split-meta" style={{ fontSize: 13, color: 'var(--text-2)', fontWeight: 600 }}>
                                     · {itemsCount} {itemsCount === 1 ? 'item' : 'items'}
                                   </span>
+                                  {hasPartialReady && (
+                                    <span style={{
+                                      fontSize: 11,
+                                      fontWeight: 800,
+                                      padding: '2px 7px',
+                                      borderRadius: 999,
+                                      background: isSelected ? 'rgba(255, 255, 255, 0.24)' : 'rgba(16, 185, 129, 0.15)',
+                                      color: isSelected ? '#ffffff' : '#059669',
+                                      border: isSelected ? '1px solid rgba(255, 255, 255, 0.4)' : '1px solid rgba(16, 185, 129, 0.35)',
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      gap: 3,
+                                      flexShrink: 0,
+                                    }}>
+                                      <Check size={10} strokeWidth={3} /> {readyKitchenCount}/{totalKitchenCount} Ready
+                                    </span>
+                                  )}
                                   {order.billPrinted && (
                                     <span style={{
                                       fontSize: 11,
@@ -1908,7 +1961,7 @@ export default function ActiveOrdersModal({
 
                             {/* Inspector Itemized Bill Breakdown (Scrollable items; Summary pinned cleanly above action bar) */}
                             <div style={{ flex: 1, overflowY: 'auto', padding: '12px 16px', display: 'flex', flexDirection: 'column', gap: 8 }}>
-                              {renderOrderItemRows(selectedOrder.items, currency)}
+                              {renderOrderItemRows(selectedOrder.items, currency, { showItemStatus: true })}
                             </div>
 
                             {/* Inline Zero-Popup Separated Discount / Tip / Touch Split Panel */}
@@ -2921,6 +2974,12 @@ export default function ActiveOrdersModal({
                             const elapsedSec = getOrderElapsedSeconds(order, now);
                             const elapsedMins = Math.floor(elapsedSec / 60);
                             const itemsCount = (order.items || []).reduce((sum, i) => sum + (i.qty || 1), 0);
+                          const activeKitchenItems = (order.items || []).filter(
+                            i => !i.skipKitchen && i.prepState !== 'hold' && !['cancelled', 'void'].includes(i.status)
+                          );
+                          const readyKitchenCount = activeKitchenItems.filter(i => i.status === 'ready').length;
+                          const totalKitchenCount = activeKitchenItems.length;
+                          const hasPartialReady = !isReady && !isServed && readyKitchenCount > 0 && readyKitchenCount < totalKitchenCount;
                             const isExpanded = expandedOrderIds.has(order.id);
                             const ticketNum = order.token ? `#${order.token}` : `#${order.id.slice(-4).toUpperCase()}`;
 
@@ -3030,7 +3089,7 @@ export default function ActiveOrdersModal({
                                         flexDirection: 'column',
                                         gap: 3
                                       }}>
-                                        {renderOrderItemRows(order.items, currency, { compact: true })}
+                                        {renderOrderItemRows(order.items, currency, { compact: true, showItemStatus: true })}
                                       </div>
                                     )}
                                   </div>
