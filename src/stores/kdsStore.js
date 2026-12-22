@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { updateDoc, doc, serverTimestamp } from 'firebase/firestore';
+import toast from 'react-hot-toast';
 import { db } from '../firebase';
 import { useAuthStore } from './authStore';
 import { useOrderStore } from './orderStore';
@@ -92,6 +93,12 @@ async function syncKdsOrderUpdate(restaurantId, order, overallStatus, updates) {
 
   if (isSandbox) {
     useSandboxStore.getState().updateOrder(restaurantId, order.id, localPatch);
+    localSyncChannel.broadcast('LOCAL_ORDER_UPDATED', {
+      orderId: order.id,
+      partial: localPatch,
+      restaurantId,
+      isSandbox: true
+    });
     return { synced: true, isSandbox: true };
   }
 
@@ -109,8 +116,21 @@ async function syncKdsOrderUpdate(restaurantId, order, overallStatus, updates) {
     }
     return { synced: true };
   } catch (e) {
-    console.warn('[useKdsStore] KDS cloud sync deferred:', e?.message);
-    return { synced: false, error: e?.message || 'Cloud sync failed' };
+    const errMsg = e?.message || 'Cloud sync failed';
+    console.warn('[useKdsStore] KDS cloud sync deferred:', errMsg);
+    const isPermissionOrInvalid = /permission|insufficient|invalid-argument|not-found/i.test(errMsg);
+    if (isPermissionOrInvalid) {
+      // Revert optimistic local flip so KDS doesn't silently diverge from POS/Firestore
+      useOrderStore.setState(s => ({
+        activeOrders: (s.activeOrders || []).map(o => o.id === order.id ? order : o)
+      }));
+      if (typeof toast?.error === 'function') {
+        toast.error(`KDS update rejected: ${errMsg}`, { id: `kds-sync-err-${order.id}`, duration: 4500 });
+      }
+    } else if (typeof toast?.error === 'function') {
+      toast.error('KDS update not synced yet — check connection', { id: `kds-sync-offline-${order.id}`, duration: 3500 });
+    }
+    return { synced: false, error: errMsg, reverted: isPermissionOrInvalid };
   }
 }
 

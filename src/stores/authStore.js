@@ -9,6 +9,7 @@ import {
 } from 'firebase/auth';
 import { httpsCallable } from 'firebase/functions';
 import { doc, getDoc, updateDoc, collection, query, where, getDocs } from 'firebase/firestore';
+import toast from 'react-hot-toast';
 import { auth, db, functions } from '../firebase';
 import { useOrderStore } from './orderStore';
 import { canSwitchBranch } from '../utils/branchBilling';
@@ -493,6 +494,13 @@ export const useAuthStore = create(
           if (user) {
             // Case 1: Staff session already active (waiter, cashier, kitchen, etc.)
             if (isStaffSession) {
+              if (user.isAnonymous) {
+                console.warn('[authStore] Staff PIN session has an anonymous Auth token; signing out so staff can re-authenticate.');
+                toast.error('Staff session expired — please sign in again with your PIN', { id: 'auth-perm-err', duration: 6000 });
+                await get().signOut();
+                set({ error: 'Your staff session expired. Please sign in again with your PIN.' });
+                return;
+              }
               set({ user, loading: false });
               // Validate restaurant and active staff profile without signing out on transient network errors
               const restId = currentRest?.id || currentStaff?.restaurantId;
@@ -520,6 +528,13 @@ export const useAuthStore = create(
                     }
                   }
                 } catch (restErr) {
+                  if (restErr?.code === 'permission-denied') {
+                    console.error('[authStore] Staff session denied by Firestore rules — forcing re-login:', restErr);
+                    toast.error('Session lacks permission for this branch — please sign in again with your PIN', { id: 'auth-perm-err', duration: 6000 });
+                    await get().signOut();
+                    set({ error: 'Your staff session no longer has permission for this branch. Please sign in again with your PIN.' });
+                    return;
+                  }
                   console.warn('Could not verify restaurant/staff status online (offline mode):', restErr);
                 }
               }
@@ -629,10 +644,12 @@ export const useAuthStore = create(
         }));
       },
 
-      // Ensures a valid Firebase Auth session exists for Firestore writes.
+      // Ensures a valid Firebase Auth session exists for public/unauthenticated Firestore writes.
+      // Never downgrade an active staff PIN session into a claim-less anonymous Auth user.
       ensureAnonymousAuth: async () => {
         if (!auth) return;
         if (auth.currentUser) return;
+        if (get().staffDoc?.isPinLogin) return;
         try {
           const cred = await signInAnonymously(auth);
           set({ user: cred.user });

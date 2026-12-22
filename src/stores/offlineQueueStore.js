@@ -200,6 +200,7 @@ export const useOfflineQueueStore = create((set, get) => {
           const firestoreOrder = {
             ...order,
             id: targetOrderId,
+            isOffline: false,
             syncedFromOffline: true,
             syncedAt: serverTimestamp(),
             createdAt: validCreatedAt,

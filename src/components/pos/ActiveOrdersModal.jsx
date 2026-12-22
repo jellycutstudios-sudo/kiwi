@@ -69,7 +69,8 @@ const renderOrderItemRows = (items, currency, { compact = false, showItemStatus 
   (items || []).forEach((item) => {
     const modKey = JSON.stringify(item.selectedModifiers ?? []);
     const statusKey = showItemStatus ? (item.status || 'pending') : '';
-    const key = `${item.id || item.name}__${Number(item.price) || 0}__${modKey}__${item.itemNote || ''}__${Boolean(item.isTakeaway)}__${Boolean(item.skipKitchen)}__${item.mergedFromLabel || ''}__${statusKey}`;
+    const isHeld = item.prepState === 'hold';
+    const key = `${item.id || item.name}__${Number(item.price) || 0}__${modKey}__${item.itemNote || ''}__${Boolean(item.isTakeaway)}__${Boolean(item.skipKitchen)}__${isHeld}__${item.mergedFromLabel || ''}__${statusKey}`;
     const existing = consolidated.find(c => c._key === key);
     const qty = Number(item.qty) || 1;
     if (existing) {
@@ -84,8 +85,9 @@ const renderOrderItemRows = (items, currency, { compact = false, showItemStatus 
     const label = displayName || item.name;
     const parcelTag = item.mergedFromLabel || (item.isTakeaway ? 'Parcel' : '');
     const counterTag = item.skipKitchen ? 'Counter' : '';
-    const isItemReady = showItemStatus && !item.skipKitchen && item.status === 'ready';
-    const isItemServed = showItemStatus && !item.skipKitchen && item.status === 'served';
+    const isItemHeld = !item.skipKitchen && item.prepState === 'hold';
+    const isItemReady = showItemStatus && !item.skipKitchen && !isItemHeld && item.status === 'ready';
+    const isItemServed = showItemStatus && !item.skipKitchen && !isItemHeld && item.status === 'served';
     return (
       <div
         key={idx}
@@ -118,6 +120,11 @@ const renderOrderItemRows = (items, currency, { compact = false, showItemStatus 
                   Served
                 </span>
               )}
+              {isItemHeld && (
+                <span style={{ marginLeft: 5, fontSize: 9.5, fontWeight: 700, padding: '1px 5px', borderRadius: 4, background: 'rgba(245, 158, 11, 0.16)', color: '#b45309' }}>
+                  Hold
+                </span>
+              )}
               {parcelTag && (
                 <span style={{ marginLeft: 5, fontSize: 9.5, fontWeight: 700, padding: '1px 5px', borderRadius: 4, background: 'rgba(245, 158, 11, 0.14)', color: '#d97706' }}>
                   {parcelTag}
@@ -143,6 +150,11 @@ const renderOrderItemRows = (items, currency, { compact = false, showItemStatus 
               {isItemServed && (
                 <span style={{ fontSize: 10, fontWeight: 700, padding: '1px 6px', borderRadius: 999, background: 'rgba(100, 116, 139, 0.14)', color: 'var(--text-2)', border: '1px solid rgba(100, 116, 139, 0.25)' }}>
                   Served
+                </span>
+              )}
+              {isItemHeld && (
+                <span style={{ fontSize: 10, fontWeight: 750, padding: '1px 6px', borderRadius: 999, background: 'rgba(245, 158, 11, 0.16)', color: '#b45309', border: '1px solid rgba(245, 158, 11, 0.35)' }}>
+                  Hold · Not Sent
                 </span>
               )}
               {parcelTag && (

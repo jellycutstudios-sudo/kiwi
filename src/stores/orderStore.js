@@ -129,6 +129,93 @@ const isOrderSettledPaid = (order) => {
   return Boolean(pm && pm !== 'unpaid' && !pm.includes('unpaid'));
 };
 
+const stripUndefinedPlain = (val) => {
+  if (Array.isArray(val)) return val.map(stripUndefinedPlain);
+  if (val && typeof val === 'object' && Object.getPrototypeOf(val) === Object.prototype) {
+    const out = {};
+    for (const [k, v] of Object.entries(val)) {
+      if (v !== undefined) out[k] = stripUndefinedPlain(v);
+    }
+    return out;
+  }
+  return val;
+};
+
+const applyAddonEditMetadata = ({
+  oldData = {},
+  newItems = [],
+  hasOldOrder = false,
+  isPaid = false,
+  isKhata = false,
+  skipKitchen = false,
+  orderType = 'dine-in',
+  nowIso = new Date().toISOString(),
+  fallbackStatus = 'pending',
+}) => {
+  const oldItems = Array.isArray(oldData?.items) ? oldData.items : [];
+  const totalOldQty = oldItems.reduce((sum, i) => sum + (Number(i?.qty) || 1), 0);
+  const totalNewQty = newItems.reduce((sum, i) => sum + (Number(i?.qty) || 1), 0);
+  const hasNewItemsAdded = hasOldOrder && (totalNewQty > totalOldQty || newItems.length > oldItems.length);
+  const hasNewKitchenItemsAdded = hasNewItemsAdded && newItems.some((item, idx) => {
+    if (item.skipKitchen) return false;
+    const oldAtIdx = oldItems[idx];
+    return idx >= oldItems.length || !oldAtIdx || oldAtIdx.id !== item.id || (Number(item.qty) || 1) > (Number(oldAtIdx.qty) || 1);
+  });
+
+  let taggedItems = newItems;
+  let lastAddonAt = null;
+  if (hasNewItemsAdded && !(isPaid && skipKitchen)) {
+    const oldOrderWasDone = ['ready', 'served', 'completed'].includes(oldData?.status);
+    const fallbackDoneStatus = oldData?.status === 'served' ? 'served' : 'ready';
+    taggedItems = newItems.map((item, idx) => {
+      const oldAtIdx = oldItems[idx];
+      const isNewLine = idx >= oldItems.length || !oldAtIdx || oldAtIdx.id !== item.id;
+      const isQtyIncreased = Boolean(oldAtIdx && oldAtIdx.id === item.id && (Number(item.qty) || 1) > (Number(oldAtIdx.qty) || 1));
+      if ((isNewLine || isQtyIncreased) && !item.skipKitchen) {
+        if (!item.status || item.status === 'pending') {
+          return { ...item, isAddon: true, addedAt: item.addedAt || nowIso };
+        }
+        if (isQtyIncreased) {
+          const wasDone = item.status === 'ready' || item.status === 'served';
+          return {
+            ...item,
+            status: wasDone ? 'pending' : item.status,
+            ...(wasDone ? { readyAt: null } : {}),
+            isAddon: true,
+            addedAt: nowIso,
+          };
+        }
+      }
+      if (!isNewLine && !isQtyIncreased && oldOrderWasDone && (!item.status || item.status === 'pending' || item.status === 'preparing')) {
+        return { ...item, status: fallbackDoneStatus };
+      }
+      return item;
+    });
+    if (hasNewKitchenItemsAdded) {
+      lastAddonAt = nowIso;
+    }
+  }
+
+  let status = fallbackStatus;
+  if ((isPaid || isKhata) && (skipKitchen || (!hasNewKitchenItemsAdded && ['ready', 'served', 'completed'].includes(oldData?.status)) || (orderType === 'dine-in' && (!hasOldOrder || totalNewQty <= totalOldQty)))) {
+    status = 'billed';
+  } else if (hasNewKitchenItemsAdded && ['ready', 'served', 'completed'].includes(oldData?.status)) {
+    status = 'preparing';
+  } else if (oldData?.status && oldData.status !== 'billed' && oldData.status !== 'completed') {
+    status = oldData.status;
+  }
+
+  return {
+    items: taggedItems,
+    status,
+    lastAddonAt,
+    hasNewItemsAdded,
+    hasNewKitchenItemsAdded,
+    totalOldQty,
+    totalNewQty,
+  };
+};
+
 const syncSettledOverrideIfPresent = (overrides, orderId, patch) => {
   if (!overrides || !overrides[orderId] || !patch) return overrides;
   const updated = {
@@ -489,7 +576,7 @@ export const useOrderStore = create((set, get) => ({
         sentToKitchen: true,
         ...(i.isAddon ? { isAddon: true } : {}),
         ...(i.addedAt ? { addedAt: i.addedAt } : {})
-      })),
+      })).map(stripUndefinedPlain),
       activeSeat: null,
       customer: null,
       redeemingPoints: false,
@@ -1579,7 +1666,7 @@ export const useOrderStore = create((set, get) => ({
         sentToKitchen: true,
         ...(i.isAddon ? { isAddon: true } : {}),
         ...(i.addedAt ? { addedAt: i.addedAt } : {})
-      })),
+      })).map(stripUndefinedPlain),
       settledChecks: get().settledChecks ?? [],
       subtotal,
       discount,
@@ -1656,25 +1743,25 @@ export const useOrderStore = create((set, get) => ({
         ? (get().activeOrders || []).find(o => o.id === editingOrderId) ||
           useSandboxStore.getState().getOrders(restaurant?.id).find(o => o.id === editingOrderId)
         : null;
-      let sbStatus = orderData.status || 'pending';
-      if (editingOrderId && (isPaid || isKhata)) {
-        if (orderType === 'dine-in' || ['ready', 'served', 'completed'].includes(sbExisting?.status)) {
-          sbStatus = 'billed';
-        } else if (sbExisting?.status && sbExisting.status !== 'billed') {
-          sbStatus = sbExisting.status;
-        }
-      } else if (editingOrderId && sbExisting && ['ready', 'served', 'completed'].includes(sbExisting.status)) {
-        const sbOldItems = sbExisting.items || [];
-        const hasNewSbKitchen = orderData.items.some((item, idx) => {
-          if (item.skipKitchen) return false;
-          const oldAtIdx = sbOldItems[idx];
-          return idx >= sbOldItems.length || !oldAtIdx || oldAtIdx.id !== item.id || (Number(item.qty) || 1) > (Number(oldAtIdx.qty) || 1);
-        });
-        sbStatus = hasNewSbKitchen ? 'preparing' : sbExisting.status;
-      }
+      const sbMeta = editingOrderId
+        ? applyAddonEditMetadata({
+            oldData: sbExisting || {},
+            newItems: orderData.items,
+            hasOldOrder: Boolean(sbExisting),
+            isPaid,
+            isKhata,
+            skipKitchen,
+            orderType,
+            nowIso: sbNowIso,
+            fallbackStatus: orderData.status || 'pending',
+          })
+        : { items: orderData.items, status: orderData.status || 'pending', lastAddonAt: null };
+      const sbStatus = sbMeta.status;
       const sbId = editingOrderId || `sandbox_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
       const sbOrder = {
         ...orderData,
+        items: sbMeta.items,
+        ...(sbMeta.lastAddonAt ? { lastAddonAt: sbMeta.lastAddonAt } : (sbExisting?.lastAddonAt ? { lastAddonAt: sbExisting.lastAddonAt } : {})),
         id: sbId,
         restaurantId: restaurant?.id || null,
         isSandbox: true,
@@ -1692,6 +1779,26 @@ export const useOrderStore = create((set, get) => ({
             ? (s.activeOrders || []).map(o => o.id === editingOrderId ? sbOrder : o)
             : [sbOrder, ...(s.activeOrders || [])]
       }));
+
+      // Broadcast sandbox updates so multi-tab Demo/Sandbox KDS stays in sync
+      if (sbStatus === 'billed') {
+        localSyncChannel.broadcast('LOCAL_ORDER_STATUS_CHANGED', {
+          orderId: sbId,
+          status: 'billed',
+          paymentMethod: effectivePaymentMethod,
+          paid: isPaid,
+          restaurantId: restaurant?.id,
+          isSandbox: true,
+        });
+      } else {
+        localSyncChannel.broadcast(editingOrderId ? 'LOCAL_ORDER_UPDATED' : 'LOCAL_ORDER_CREATED', {
+          orderId: sbId,
+          order: sbOrder,
+          partial: sbOrder,
+          restaurantId: restaurant?.id,
+          isSandbox: true,
+        });
+      }
 
       if (orderType === 'dine-in' && tableId) {
         useTableStore.getState().setTableStatus(
@@ -1719,24 +1826,24 @@ export const useOrderStore = create((set, get) => ({
     if (isTrueNetworkOffline || isLocalOnlySale || isOfflineEditing) {
       const offlineNowIso = new Date().toISOString();
       const existingEditingOrder = editingOrderId ? (get().activeOrders || []).find(o => o.id === editingOrderId) : null;
-      let offlineStatus = orderData.status || 'pending';
-      if (editingOrderId && (isPaid || isKhata)) {
-        if (orderType === 'dine-in' || ['ready', 'served', 'completed'].includes(existingEditingOrder?.status)) {
-          offlineStatus = 'billed';
-        } else if (existingEditingOrder?.status && existingEditingOrder.status !== 'billed') {
-          offlineStatus = existingEditingOrder.status;
-        }
-      } else if (editingOrderId && existingEditingOrder && ['ready', 'served', 'completed'].includes(existingEditingOrder.status)) {
-        const offOldItems = existingEditingOrder.items || [];
-        const hasNewOffKitchen = orderData.items.some((item, idx) => {
-          if (item.skipKitchen) return false;
-          const oldAtIdx = offOldItems[idx];
-          return idx >= offOldItems.length || !oldAtIdx || oldAtIdx.id !== item.id || (Number(item.qty) || 1) > (Number(oldAtIdx.qty) || 1);
-        });
-        offlineStatus = hasNewOffKitchen ? 'preparing' : existingEditingOrder.status;
-      }
+      const offMeta = editingOrderId
+        ? applyAddonEditMetadata({
+            oldData: existingEditingOrder || {},
+            newItems: orderData.items,
+            hasOldOrder: Boolean(existingEditingOrder),
+            isPaid,
+            isKhata,
+            skipKitchen,
+            orderType,
+            nowIso: offlineNowIso,
+            fallbackStatus: orderData.status || 'pending',
+          })
+        : { items: orderData.items, status: orderData.status || 'pending', lastAddonAt: null };
+      const offlineStatus = offMeta.status;
       const offlineOrderData = {
         ...orderData,
+        items: offMeta.items,
+        ...(offMeta.lastAddonAt ? { lastAddonAt: offMeta.lastAddonAt } : (existingEditingOrder?.lastAddonAt ? { lastAddonAt: existingEditingOrder.lastAddonAt } : {})),
         status: offlineStatus,
         createdAt: editingOrderId ? (existingEditingOrder?.createdAt || orderData.createdAt || offlineNowIso) : (orderData.createdAt || offlineNowIso),
         updatedAt: offlineNowIso,
@@ -1850,48 +1957,27 @@ export const useOrderStore = create((set, get) => ({
         if (oldData.createdAt) {
           orderData.createdAt = oldData.createdAt;
         }
-        const totalOldQty = oldItems.reduce((sum, i) => sum + (Number(i.qty) || 1), 0);
-        const totalNewQty = items.reduce((sum, i) => sum + (Number(i.qty) || 1), 0);
-        const hasNewItemsAdded = hasOldOrder && (totalNewQty > totalOldQty || orderData.items.length > oldItems.length);
-        const hasNewKitchenItemsAdded = hasNewItemsAdded && orderData.items.some((item, idx) => {
-          if (item.skipKitchen) return false;
-          const oldAtIdx = oldItems[idx];
-          return idx >= oldItems.length || !oldAtIdx || oldAtIdx.id !== item.id || (Number(item.qty) || 1) > (Number(oldAtIdx.qty) || 1);
+        const editMeta = applyAddonEditMetadata({
+          oldData,
+          newItems: orderData.items,
+          hasOldOrder,
+          isPaid,
+          isKhata,
+          skipKitchen,
+          orderType,
+          nowIso: new Date().toISOString(),
+          fallbackStatus: orderData.status || 'pending',
         });
-
-        if (hasNewItemsAdded && !(isPaid && skipKitchen)) {
-          const addonNowIso = new Date().toISOString();
-          const oldOrderWasDone = ['ready', 'served', 'completed'].includes(oldData.status);
-          const fallbackDoneStatus = oldData.status === 'served' ? 'served' : 'ready';
-          const taggedItems = orderData.items.map((item, idx) => {
-            const oldAtIdx = oldItems[idx];
-            const isNewLine = idx >= oldItems.length || !oldAtIdx || oldAtIdx.id !== item.id || (Number(item.qty) || 1) > (Number(oldAtIdx.qty) || 1);
-            if (isNewLine && !item.skipKitchen && (!item.status || item.status === 'pending')) {
-              return { ...item, isAddon: true, addedAt: item.addedAt || addonNowIso };
-            }
-            if (!isNewLine && oldOrderWasDone && (!item.status || item.status === 'pending' || item.status === 'preparing')) {
-              return { ...item, status: fallbackDoneStatus };
-            }
-            return item;
-          });
-          orderData.items = taggedItems;
-          updatePayload.items = taggedItems;
-          if (hasNewKitchenItemsAdded) {
-            orderData.lastAddonAt = addonNowIso;
-            updatePayload.lastAddonAt = addonNowIso;
+        if (editMeta.hasNewItemsAdded && !(isPaid && skipKitchen)) {
+          orderData.items = editMeta.items;
+          updatePayload.items = editMeta.items;
+          if (editMeta.lastAddonAt) {
+            orderData.lastAddonAt = editMeta.lastAddonAt;
+            updatePayload.lastAddonAt = editMeta.lastAddonAt;
           }
         }
-
-        if ((isPaid || isKhata) && (skipKitchen || (!hasNewKitchenItemsAdded && ['ready', 'served', 'completed'].includes(oldData.status)) || (orderType === 'dine-in' && (!hasOldOrder || totalNewQty <= totalOldQty)))) {
-          updatePayload.status = 'billed';
-          orderData.status = 'billed';
-        } else if (hasNewKitchenItemsAdded && ['ready', 'served', 'completed'].includes(oldData.status)) {
-          updatePayload.status = 'preparing';
-          orderData.status = 'preparing';
-        } else if (oldData.status && oldData.status !== 'billed' && oldData.status !== 'completed') {
-          updatePayload.status = oldData.status;
-          orderData.status = oldData.status;
-        }
+        orderData.status = editMeta.status;
+        updatePayload.status = editMeta.status;
 
         if (isOfflineEditing) {
           useOfflineQueueStore.getState().updateQueuedOrder(editingOrderId, {
@@ -2152,7 +2238,11 @@ export const useOrderStore = create((set, get) => ({
             await useAuthStore.getState().ensureAnonymousAuth?.();
             await commitBatch.commit();
           } catch (err) {
-            console.warn('Background Firestore commit failed, buffering order offline:', err?.message || err);
+            const errMsg = err?.message || String(err || 'Unknown error');
+            console.warn('Background Firestore commit failed, buffering order offline:', errMsg);
+            if (err?.code === 'permission-denied' || /missing or insufficient permissions|permission-denied/i.test(errMsg)) {
+              toast.error('Order NOT sent to kitchen — permission denied. Please sign out and sign back in.', { id: 'firestore-perm-err', duration: 6000 });
+            }
             const offlineNowIso = new Date().toISOString();
             const safeOrderData = {
               ...orderData,
@@ -2165,6 +2255,19 @@ export const useOrderStore = create((set, get) => ({
               paidAt: isPaid ? offlineNowIso : null,
             };
             useOfflineQueueStore.getState().enqueueOrder(safeOrderData, restaurant);
+            // Pin failed optimistic edit locally so the next Firestore snapshot won't overwrite it with stale items
+            const pinnedOrder = {
+              ...safeOrderData,
+              restaurantId: restaurant?.id,
+              isOffline: true,
+            };
+            set(s => ({
+              activeOrders: pinnedOrder.status === 'billed'
+                ? (s.activeOrders || []).filter(o => o.id !== orderId)
+                : (s.activeOrders || []).some(o => o.id === orderId)
+                  ? (s.activeOrders || []).map(o => o.id === orderId ? { ...o, ...pinnedOrder } : o)
+                  : [pinnedOrder, ...(s.activeOrders || [])]
+            }));
           }
         })();
         return { ok: true, orderId, optimistic: true };
@@ -2525,8 +2628,18 @@ export const useOrderStore = create((set, get) => ({
       const readArr = get().readOnlineOrderIds || [];
       set(s => {
         const overrides = s.settledOrderOverrides || {};
+        const pendingQueueById = new Map();
+        (useOfflineQueueStore.getState().queue || []).forEach(q => {
+          if (q?.restaurantId === restaurantId && q?.id && !q.isSandbox && !String(q.id).startsWith('sandbox_')) {
+            pendingQueueById.set(q.id, q);
+          }
+        });
         const mergedRemote = orders
-          .map(o => overrides[o.id] ? { ...o, ...overrides[o.id] } : o)
+          .map(o => {
+            const pendingEdit = pendingQueueById.get(o.id);
+            const base = pendingEdit ? { ...o, ...pendingEdit } : o;
+            return overrides[o.id] ? { ...base, ...overrides[o.id] } : base;
+          })
           .filter(o => !['billed', 'cancelled', 'void'].includes(o.status) && !(o.status === 'completed' && isOrderSettledPaid(o)));
         const localBuffered = (s.activeOrders || []).filter(
           o => o.isOffline && o.restaurantId === restaurantId && !orders.some(rem => rem.id === o.id)
@@ -3222,15 +3335,24 @@ localSyncChannel.subscribe((msg) => {
     }
   } else if (type === 'LOCAL_ORDER_UPDATED' && payload.orderId) {
     useOrderStore.setState(s => {
-      const targetOrder = (s.activeOrders || []).find(o => o.id === payload.orderId);
-      const effectiveOrder = targetOrder ? { ...targetOrder, ...(s.settledOrderOverrides?.[payload.orderId] || {}), ...payload.partial } : payload.partial;
+      const existingList = s.activeOrders || [];
+      const targetOrder = existingList.find(o => o.id === payload.orderId);
+      const effectiveOrder = targetOrder ? { ...targetOrder, ...(s.settledOrderOverrides?.[payload.orderId] || {}), ...payload.partial } : (payload.order || payload.partial);
       const shouldRemove =
         ['billed', 'cancelled', 'void', 'merged'].includes(payload.partial?.status) ||
         (payload.partial?.status === 'completed' && isOrderSettledPaid(effectiveOrder));
+      let nextActive;
+      if (shouldRemove) {
+        nextActive = existingList.filter(o => o.id !== payload.orderId);
+      } else if (targetOrder) {
+        nextActive = existingList.map(o => o.id === payload.orderId ? { ...o, ...payload.partial } : o);
+      } else if (payload.order) {
+        nextActive = [{ ...payload.order, ...payload.partial }, ...existingList];
+      } else {
+        nextActive = existingList;
+      }
       return {
-        activeOrders: shouldRemove
-          ? (s.activeOrders || []).filter(o => o.id !== payload.orderId)
-          : (s.activeOrders || []).map(o => o.id === payload.orderId ? { ...o, ...payload.partial } : o),
+        activeOrders: nextActive,
         settledOrderOverrides: syncSettledOverrideIfPresent(s.settledOrderOverrides, payload.orderId, payload.partial)
       };
     });

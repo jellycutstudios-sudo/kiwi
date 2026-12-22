@@ -128,3 +128,19 @@ export const useSandboxStore = create((set, get) => ({
     });
   },
 }));
+
+// Cross-tab storage listener: keep Sandbox orders/tables/tokens hydrated across open tabs
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (event) => {
+    if (!event.key) return;
+    if (event.key === ORDERS_KEY) {
+      useSandboxStore.setState({ ordersByRestaurant: readJson(ORDERS_KEY, {}) });
+    } else if (event.key === TABLES_KEY) {
+      useSandboxStore.setState({ tablesByRestaurant: readJson(TABLES_KEY, {}) });
+    } else if (event.key === TOKENS_KEY) {
+      useSandboxStore.setState({ tokenSeqByRestaurant: readJson(TOKENS_KEY, {}) });
+    } else if (event.key === ENABLED_KEY) {
+      useSandboxStore.setState({ enabled: event.newValue === 'true' });
+    }
+  });
+}

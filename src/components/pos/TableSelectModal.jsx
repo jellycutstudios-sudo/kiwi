@@ -142,7 +142,7 @@ export default function TableSelectModal({
 
   const handleCardClick = useCallback((table, activeOrder) => {
     if (activeOrder && pendingItemCount > 0) {
-      setConfirmBusyTarget({ id: table.id, name: table.name, activeOrder, table });
+      setConfirmBusyTarget({ id: table.id, name: table.name, table });
       return;
     }
     onSelect(table.id, table.name, activeOrder, table);
@@ -298,7 +298,8 @@ export default function TableSelectModal({
 
         {/* Busy-Table Merge Confirmation View */}
         {confirmBusyTarget ? (() => {
-          const { id, name, activeOrder, table } = confirmBusyTarget;
+          const { id, name, table } = confirmBusyTarget;
+          const activeOrder = tableOrders[id] || null;
           const activeItemCount = getOrderItemCount(activeOrder);
           const actionLabel = confirmActionLabel || `Add to ${name}`;
           return (

@@ -304,4 +304,55 @@ describe('PaymentModal & TableSelectModal Production Flows', () => {
     expect(screen.getByText('G9')).toBeTruthy();
     expect(screen.queryByText('T1')).toBeNull();
   });
+
+  it('uses the latest live activeOrder when confirming busy-table merge', () => {
+    const onSelect = vi.fn();
+    const initialOrder = {
+      id: 'ord-1',
+      total: 1000,
+      status: 'preparing',
+      items: [{ id: 'i1', qty: 1, status: 'pending' }],
+    };
+    const updatedOrder = {
+      id: 'ord-1',
+      total: 1350,
+      status: 'preparing',
+      items: [
+        { id: 'i1', qty: 1, status: 'ready' },
+        { id: 'i2', qty: 1, status: 'pending' },
+      ],
+    };
+
+    const { rerender } = render(
+      <TableSelectModal
+        restaurantId="rest-1"
+        currency="INR"
+        tableOrders={{ t1: initialOrder }}
+        pendingItemCount={1}
+        pendingTotal={60}
+        confirmActionLabel="Add & Send KOT"
+        onSelect={onSelect}
+        onClose={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByText('G9'));
+    expect(screen.getByText('Table G9 is already busy')).toBeTruthy();
+
+    rerender(
+      <TableSelectModal
+        restaurantId="rest-1"
+        currency="INR"
+        tableOrders={{ t1: updatedOrder }}
+        pendingItemCount={1}
+        pendingTotal={60}
+        confirmActionLabel="Add & Send KOT"
+        onSelect={onSelect}
+        onClose={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add & Send KOT' }));
+    expect(onSelect).toHaveBeenCalledWith('t1', 'G9', updatedOrder, expect.objectContaining({ id: 't1', name: 'G9' }));
+  });
 });

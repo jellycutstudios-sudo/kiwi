@@ -1,8 +1,9 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { useKdsStore } from '../stores/kdsStore';
 import { useOrderStore } from '../stores/orderStore';
 import { useSandboxStore } from '../stores/sandboxStore';
 import { useMenuStore } from '../stores/menuStore';
+import { useAuthStore } from '../stores/authStore';
 
 describe('KDS Store Logic', () => {
   beforeEach(() => {
@@ -240,6 +241,99 @@ describe('KDS Store Logic', () => {
     useMenuStore.setState({ categories: [] });
     useOrderStore.getState().clearCart();
     useSandboxStore.getState().clearSandbox('rest_skip_1');
+    useSandboxStore.getState().setEnabled(false);
+  });
+
+  it('preserves preparing status, tags isAddon/lastAddonAt, broadcasts Sandbox updates, and reopens qty-bumped ready lines', async () => {
+    const { localSyncChannel } = await import('../utils/localSyncChannel');
+    const broadcastSpy = vi.spyOn(localSyncChannel, 'broadcast');
+
+    useSandboxStore.getState().clearSandbox('rest_addon_sbx');
+    useSandboxStore.getState().setEnabled(true);
+    const existing = {
+      id: 'sandbox_big_1',
+      restaurantId: 'rest_addon_sbx',
+      type: 'dine-in',
+      tableId: 't-big',
+      tableName: 'Big',
+      status: 'preparing',
+      paid: false,
+      paymentMethod: 'unpaid',
+      isSandbox: true,
+      items: [
+        { id: 'margherita', name: 'Margherita', price: 350, qty: 1, station: 'Kitchen', status: 'ready', readyAt: '2026-12-22T00:00:00.000Z', sentToKitchen: true },
+        { id: 'fries', name: 'Fries', price: 180, qty: 1, station: 'Fryer', status: 'preparing', sentToKitchen: true },
+      ],
+      createdAt: new Date().toISOString(),
+    };
+    useSandboxStore.getState().upsertOrder('rest_addon_sbx', existing);
+    useOrderStore.setState({ activeOrders: [existing] });
+    useAuthStore.setState({ restaurant: { id: 'rest_addon_sbx', name: 'Test', currency: 'INR' } });
+
+    useOrderStore.getState().loadOrderToCart(existing);
+    // Bump qty on already-ready line + append brand new Salad line
+    useOrderStore.getState().updateQty('margherita', 2, [], true);
+    useOrderStore.getState().addItem({
+      id: 'salad-large',
+      menuItemId: 'salad',
+      name: 'Salad',
+      price: 60,
+      qty: 1,
+      station: 'Cold',
+      status: 'pending',
+      prepState: 'fired',
+    });
+    useOrderStore.getState().setPaymentMethod('unpaid');
+
+    const res = await useOrderStore.getState().submitOrder({ id: 'rest_addon_sbx', currency: 'INR' }, 'staff-1');
+    expect(res.ok).toBe(true);
+
+    const updated = useOrderStore.getState().activeOrders.find(o => o.id === 'sandbox_big_1');
+    expect(updated.status).toBe('preparing');
+    expect(updated.lastAddonAt).toBeTruthy();
+    expect(updated.items[0]).toMatchObject({ id: 'margherita', qty: 2, status: 'pending', readyAt: null, isAddon: true });
+    expect(updated.items[2]).toMatchObject({ id: 'salad-large', qty: 1, status: 'pending', isAddon: true });
+
+    expect(broadcastSpy).toHaveBeenCalledWith(
+      'LOCAL_ORDER_UPDATED',
+      expect.objectContaining({
+        orderId: 'sandbox_big_1',
+        restaurantId: 'rest_addon_sbx',
+        isSandbox: true,
+        order: expect.objectContaining({
+          items: expect.arrayContaining([
+            expect.objectContaining({ id: 'salad-large' }),
+          ]),
+        }),
+      })
+    );
+
+    // Upsert behavior: even if KDS tab doesn't yet have the order in activeOrders, LOCAL_ORDER_UPDATED inserts it
+    useOrderStore.setState({ activeOrders: [] });
+    localSyncChannel.broadcast('LOCAL_ORDER_UPDATED', {
+      orderId: 'sandbox_big_1',
+      order: updated,
+      partial: updated,
+      restaurantId: 'rest_addon_sbx',
+      isSandbox: true,
+    }, { includeSender: true });
+    expect(useOrderStore.getState().activeOrders.some(o => o.id === 'sandbox_big_1')).toBe(true);
+
+    // KDS marking item ready in Sandbox must also broadcast isSandbox:true so POS/Orders tab updates immediately
+    broadcastSpy.mockClear();
+    await useKdsStore.getState().updateKDSItemStatus('rest_addon_sbx', updated, 2, 'ready');
+    expect(broadcastSpy).toHaveBeenCalledWith(
+      'LOCAL_ORDER_UPDATED',
+      expect.objectContaining({
+        orderId: 'sandbox_big_1',
+        restaurantId: 'rest_addon_sbx',
+        isSandbox: true,
+      })
+    );
+
+    broadcastSpy.mockRestore();
+    useOrderStore.getState().clearCart();
+    useSandboxStore.getState().clearSandbox('rest_addon_sbx');
     useSandboxStore.getState().setEnabled(false);
   });
 });

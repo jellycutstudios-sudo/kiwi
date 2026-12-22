@@ -96,7 +96,7 @@ service cloud.firestore {
           'items', 'status', 'updatedAt', 'prepCompletedAt', 'completedAt', 'prepDuration', 'assignedWaiterId',
           'assignedWaiterName', 'tableId', 'tableName', 'servedAt', 'note',
           'kitchenNotes', 'inventoryDepleted', 'prepStartedAt', 'lastFiredAt',
-          'lastFiredCourse', 'readyAt', 'lastFoodReadyAlert'
+          'lastFiredCourse', 'readyAt', 'lastFoodReadyAlert', 'lastAddonAt'
         ]);
     }
 

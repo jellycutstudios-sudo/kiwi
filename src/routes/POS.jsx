@@ -6509,101 +6509,118 @@ export default function POS() {
           }}
           onSelect={async (id, name, activeOrder) => {
             setShowTableSel(false);
+            if (orderActionLockRef.current) return;
+
+            const freshActiveOrder = activeOrder?.id
+              ? ((useOrderStore.getState().activeOrders || []).find(o => o.id === activeOrder.id) || activeOrder)
+              : activeOrder;
 
             // Case 1: Table is occupied and has an active order
-            if (activeOrder) {
+            if (freshActiveOrder) {
               if (items.length === 0) {
                 // Empty cart: Load running order directly (cart header updates immediately)
                 hapticTap('light');
-                loadOrderToCart(activeOrder);
-                originalOrderItemsRef.current = activeOrder.items ?? [];
+                loadOrderToCart(freshActiveOrder);
+                originalOrderItemsRef.current = freshActiveOrder.items ?? [];
                 return;
               } else {
                 // Cart already has items: keep existing sent items untouched and append new items as an add-on round
                 const currentCartItems = [...items];
-                loadOrderToCart(activeOrder);
+                const hasKitchenCartItems = currentCartItems.some(ci => !ci.skipKitchen);
+                loadOrderToCart(freshActiveOrder);
                 currentCartItems.forEach(cartItem => {
-                  addItem({ ...cartItem, prepState: 'fired', status: 'pending' });
+                  addItem({
+                    ...cartItem,
+                    prepState: cartItem.skipKitchen ? 'served' : 'fired',
+                    status: cartItem.skipKitchen ? 'served' : 'pending'
+                  });
                 });
                 // Cache the ORIGINAL (server-side) items for void checks
-                originalOrderItemsRef.current = activeOrder.items ?? [];
+                originalOrderItemsRef.current = freshActiveOrder.items ?? [];
 
                 const isKitchenAction = tableSelAction === 'kitchen' || tableSelAction === 'kitchen-print';
                 const shouldAlsoPrintBill = tableSelAction === 'kitchen-print';
                 if (isKitchenAction) {
-                  const mergedState = useOrderStore.getState();
-                  const mergedItems = [...(mergedState.items || [])];
-                  const mergedTaxInfo = mergedState.getTaxInfo(restaurant);
-                  const mergedSubtotal = mergedState.getSubtotal();
-                  const mergedDiscountAmount = mergedState.getDiscountAmount();
-                  const mergedPackagingAmount = mergedState.getPackagingAmount ? mergedState.getPackagingAmount(restaurant) : 0;
-                  const mergedRoundOffAmount = mergedState.getRoundOffAmount ? mergedState.getRoundOffAmount(restaurant) : 0;
-                  const mergedTotal = mergedState.getTotal(restaurant);
-                  const snapBillOrder = shouldAlsoPrintBill ? {
-                    id: activeOrder.id,
-                    type: 'dine-in',
-                    tableName: name,
-                    token: modes.includes('token') ? (activeOrder.token || mergedState.tokenNumber) : null,
-                    customerName: mergedState.customerName || (mergedState.customer?.name ?? ''),
-                    customerPhone: mergedState.customerPhone,
-                    customerGstin: mergedState.customerGstin || mergedState.customer?.gstin || '',
-                    subtotal: mergedSubtotal,
-                    discount: mergedState.discount,
-                    discountType: mergedState.discountType,
-                    discountAmount: mergedDiscountAmount,
-                    appliedOffer: mergedState.appliedOffer ?? null,
-                    promoDiscount: mergedState.getPromoDiscountAmount ? mergedState.getPromoDiscountAmount() : 0,
-                    pointsDiscount: mergedState.getPointsDiscountAmount ? mergedState.getPointsDiscountAmount() : 0,
-                    serviceChargeAmount: mergedState.getServiceChargeAmount ? mergedState.getServiceChargeAmount(restaurant) : 0,
-                    packagingAmount: mergedPackagingAmount,
-                    roundOffAmount: mergedRoundOffAmount,
-                    total: mergedTotal,
-                    paymentMethod: 'UNPAID',
-                    currency,
-                    note: mergedState.note,
-                  } : null;
-                  const snapTaxInfo = mergedTaxInfo;
-                  if (modes.includes('token') && !mergedState.tokenNumber && !activeOrder.token) {
-                    const issued = await issueToken(restaurant.id);
-                    setToken(issued);
-                  }
-                  setPaymentMethod('unpaid');
-                  const res = await submitOrder(restaurant, staffDoc?.id, { optimistic: true, billPrinted: shouldAlsoPrintBill });
-                  if (!res.ok) { toast.error(res.error); return; }
-                  toast.success(
-                    shouldAlsoPrintBill
-                      ? `Added & bill printed · Table ${name}`
-                      : (isKitchenActive ? `Added & sent to kitchen · Table ${name}` : `Added to Table ${name}`),
-                    { id: 'pos-action' }
-                  );
-                  if (kitchenMode !== 'display_only' && kitchenMode !== 'disabled' && kitchenConfig?.autoPrintOnDineIn !== false) {
-                    printKitchenTickets({
-                      restaurant,
-                      order: {
-                        id: activeOrder.id,
-                        tableName: name,
-                        tableId: id,
-                        type: 'dine-in',
-                        token: modes.includes('token') ? (activeOrder.token || mergedState.tokenNumber || null) : null,
-                        customerName: mergedState.customerName || (mergedState.customer?.name ?? ''),
-                        note: mergedState.note || '',
-                        isOffline: Boolean(res.isOffline),
-                      },
-                      items: currentCartItems,
-                      staffName: staffDoc?.name || 'Waiter',
-                      ticketTitle: 'ADD-ON KOT',
-                    });
-                  }
-                  if (shouldAlsoPrintBill && snapBillOrder) {
-                    markBillPrinted(restaurant.id, activeOrder.id, staffDoc?.name || 'Cashier');
-                    printReceipt({
-                      restaurant,
-                      order: snapBillOrder,
-                      items: mergedItems,
-                      taxInfo: snapTaxInfo,
-                      staffName: staffDoc?.name || 'Cashier',
-                      isManual: true,
-                    });
+                  orderActionLockRef.current = true;
+                  try {
+                    const mergedState = useOrderStore.getState();
+                    const mergedItems = [...(mergedState.items || [])];
+                    const mergedTaxInfo = mergedState.getTaxInfo(restaurant);
+                    const mergedSubtotal = mergedState.getSubtotal();
+                    const mergedDiscountAmount = mergedState.getDiscountAmount();
+                    const mergedPackagingAmount = mergedState.getPackagingAmount ? mergedState.getPackagingAmount(restaurant) : 0;
+                    const mergedRoundOffAmount = mergedState.getRoundOffAmount ? mergedState.getRoundOffAmount(restaurant) : 0;
+                    const mergedTotal = mergedState.getTotal(restaurant);
+                    const snapBillOrder = shouldAlsoPrintBill ? {
+                      id: freshActiveOrder.id,
+                      type: 'dine-in',
+                      tableName: name,
+                      token: modes.includes('token') ? (freshActiveOrder.token || mergedState.tokenNumber) : null,
+                      customerName: mergedState.customerName || (mergedState.customer?.name ?? ''),
+                      customerPhone: mergedState.customerPhone,
+                      customerGstin: mergedState.customerGstin || mergedState.customer?.gstin || '',
+                      subtotal: mergedSubtotal,
+                      discount: mergedState.discount,
+                      discountType: mergedState.discountType,
+                      discountAmount: mergedDiscountAmount,
+                      appliedOffer: mergedState.appliedOffer ?? null,
+                      promoDiscount: mergedState.getPromoDiscountAmount ? mergedState.getPromoDiscountAmount() : 0,
+                      pointsDiscount: mergedState.getPointsDiscountAmount ? mergedState.getPointsDiscountAmount() : 0,
+                      serviceChargeAmount: mergedState.getServiceChargeAmount ? mergedState.getServiceChargeAmount(restaurant) : 0,
+                      packagingAmount: mergedPackagingAmount,
+                      roundOffAmount: mergedRoundOffAmount,
+                      total: mergedTotal,
+                      paymentMethod: 'UNPAID',
+                      currency,
+                      note: mergedState.note,
+                    } : null;
+                    const snapTaxInfo = mergedTaxInfo;
+                    if (modes.includes('token') && !mergedState.tokenNumber && !freshActiveOrder.token) {
+                      const issued = await issueToken(restaurant.id);
+                      setToken(issued);
+                    }
+                    setPaymentMethod('unpaid');
+                    const res = await submitOrder(restaurant, staffDoc?.id, { optimistic: true, billPrinted: shouldAlsoPrintBill });
+                    if (!res.ok) { toast.error(res.error); return; }
+                    toast.success(
+                      shouldAlsoPrintBill
+                        ? `Added & bill printed · Table ${name}`
+                        : (isKitchenActive && hasKitchenCartItems
+                          ? `Added & sent to kitchen · Table ${name}`
+                          : (hasKitchenCartItems ? `Added to Table ${name}` : `Added to Table ${name} (Counter · No KOT)`)),
+                      { id: 'pos-action' }
+                    );
+                    if (hasKitchenCartItems && kitchenMode !== 'display_only' && kitchenMode !== 'disabled' && kitchenConfig?.autoPrintOnDineIn !== false) {
+                      printKitchenTickets({
+                        restaurant,
+                        order: {
+                          id: freshActiveOrder.id,
+                          tableName: name,
+                          tableId: id,
+                          type: 'dine-in',
+                          token: modes.includes('token') ? (freshActiveOrder.token || mergedState.tokenNumber || null) : null,
+                          customerName: mergedState.customerName || (mergedState.customer?.name ?? ''),
+                          note: mergedState.note || '',
+                          isOffline: Boolean(res.isOffline),
+                        },
+                        items: currentCartItems,
+                        staffName: staffDoc?.name || 'Waiter',
+                        ticketTitle: 'ADD-ON KOT',
+                      });
+                    }
+                    if (shouldAlsoPrintBill && snapBillOrder) {
+                      markBillPrinted(restaurant.id, freshActiveOrder.id, staffDoc?.name || 'Cashier');
+                      printReceipt({
+                        restaurant,
+                        order: snapBillOrder,
+                        items: mergedItems,
+                        taxInfo: snapTaxInfo,
+                        staffName: staffDoc?.name || 'Cashier',
+                        isManual: true,
+                      });
+                    }
+                  } finally {
+                    orderActionLockRef.current = false;
                   }
                 } else {
                   toast.success(`Merged into Table ${name}`, { id: 'pos-action' });

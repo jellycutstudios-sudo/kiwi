@@ -104,4 +104,20 @@ describe('Staff PIN Login - Restaurant ID and PIN Enforcement', () => {
     await useAuthStore.getState().signOut();
     expect(safeStorage.getItem('rupos_last_rest_id')).toBeNull();
   });
+
+  it('does not downgrade an active staff PIN session to anonymous auth in ensureAnonymousAuth', async () => {
+    const { signInAnonymously } = await import('firebase/auth');
+    signInAnonymously.mockClear();
+    useAuthStore.setState({
+      staffDoc: { id: 'staff_alice', name: 'Alice', role: 'waiter', isPinLogin: true, restaurantId: 'my_cafe' },
+      restaurant: { id: 'my_cafe', status: 'approved' },
+    });
+
+    await useAuthStore.getState().ensureAnonymousAuth();
+    expect(signInAnonymously).not.toHaveBeenCalled();
+
+    useAuthStore.setState({ staffDoc: null, restaurant: null });
+    await useAuthStore.getState().ensureAnonymousAuth();
+    expect(signInAnonymously).toHaveBeenCalledTimes(1);
+  });
 });
