@@ -187,7 +187,7 @@ describe('Dashboard prior-shift archive & permission regressions', () => {
       </MemoryRouter>
     );
 
-    const archiveBtn = await screen.findByRole('button', { name: /Archive Prior Shift Tabs/i });
+    const archiveBtn = await screen.findByRole('button', { name: /Archive (Prior Shift )?Tabs/i });
     fireEvent.click(archiveBtn);
 
     await waitFor(() => {

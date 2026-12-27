@@ -3067,7 +3067,7 @@ export default function POS() {
   const isAdmin = ['admin', 'super_admin', 'owner'].includes(staffDoc?.role);
 
   // If no active shift, overlay a starting float modal (waiters/floor staff take KOTs without opening a cash drawer)
-  if (!activeShift && !adminBypassShift && !isFloorStaff) {
+  if (!activeShift && !adminBypassShift && !isFloorStaff && !zReportToShow) {
     return (
       <div style={{
         position: 'fixed',

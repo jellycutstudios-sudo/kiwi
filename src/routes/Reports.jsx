@@ -45,15 +45,12 @@ export default function Reports() {
   const [showExportMenu, setShowExportMenu] = useState(false);
   const [showAiAdvisor, setShowAiAdvisor] = useState(false);
   const [allOrders, setAllOrders] = useState([]);
-  const [compareMode, setCompareMode] = useState('yesterday'); // 'yesterday' | 'last_week_day' | 'week_vs_week' | 'custom'
   const businessDayCutoffHour = restaurant?.businessDayCutoffHour ?? restaurant?.settings?.businessDayCutoffHour ?? 4;
   const sandboxEnabled = useSandboxStore(s => s.enabled);
   const sandboxOrdersByRest = useSandboxStore(s => s.ordersByRestaurant);
   const [customFrom, setCustomFrom] = useState(() => getBusinessDayRange(businessDayCutoffHour, 0).dateKey);
   const [customTo, setCustomTo] = useState(() => getBusinessDayRange(businessDayCutoffHour, 0).dateKey);
   const [customMode, setCustomMode] = useState('day'); // 'day' | 'range'
-  const [customDayA, setCustomDayA] = useState(() => getBusinessDayRange(businessDayCutoffHour, 0).dateKey);
-  const [customDayB, setCustomDayB] = useState(() => getBusinessDayRange(businessDayCutoffHour, -1).dateKey);
   const { categories } = useMenuStore();
   const { staff } = useStaffStore();
   const [loading, setLoading] = useState(true);
@@ -168,11 +165,11 @@ export default function Reports() {
       return;
     }
     const isCustom = period === 'custom';
-    const lookbackDays = (period === 'month' || compareMode === 'custom') ? 31 : 15;
+    const lookbackDays = period === 'month' ? 61 : 15;
     const { startMs: defaultStartMs } = getBusinessDayRange(businessDayCutoffHour, -lookbackDays);
     const start = new Date(isCustom ? activeDateRange.startMs : defaultStartMs);
     const end = isCustom ? new Date(activeDateRange.endMs) : null;
-    const queryLimit = isCustom ? 5000 : (period === 'month' || compareMode === 'custom') ? 2500 : 1500;
+    const queryLimit = isCustom ? 5000 : period === 'month' ? 4000 : 1500;
 
     const constraints = [
       where('createdAt', '>=', start),
@@ -214,7 +211,7 @@ export default function Reports() {
       setAllOrders(offlineOrders);
       setLoading(false);
     });
-  }, [restaurant?.id, period, compareMode, businessDayCutoffHour, activeDateRange.startMs, activeDateRange.endMs, sandboxEnabled, sandboxOrdersByRest]);
+  }, [restaurant?.id, period, businessDayCutoffHour, activeDateRange.startMs, activeDateRange.endMs, sandboxEnabled, sandboxOrdersByRest]);
 
   const isPaidSaleOrder = (d) =>
     (d.status === 'billed' || (d.paymentMethod && d.paymentMethod !== 'unpaid')) &&
@@ -410,7 +407,7 @@ export default function Reports() {
     return { totalFoodCost, trackedRevenue, grossFoodProfit, foodMarginPct, trackedQty, totalQty, coveragePct, costByName };
   }, [data, menuItems, inventory]);
 
-  // Multi-period & 2-day comparison summary
+  // Auto-comparison summary derived directly from the active top-bar period
   const comparisonInfo = useMemo(() => {
     const now = new Date();
     const todayRange = getBusinessDayRange(businessDayCutoffHour, 0, now);
@@ -435,13 +432,14 @@ export default function Reports() {
       return Number((((cur - prev) / prev) * 100).toFixed(1));
     };
 
+    const subNote = `Shift cutoff: ${formatCutoffHourLabel(businessDayCutoffHour)}`;
+    let hasComparison = true;
     let labelA;
     let labelB;
-    const subNote = `Shift cutoff: ${formatCutoffHourLabel(businessDayCutoffHour)}`;
-    let statsA;
-    let statsB;
+    let statsA = { revenue: totalSales, orders: totalOrders, avgBill: avgOrder };
+    let statsB = { revenue: 0, orders: 0, avgBill: 0 };
 
-    if (compareMode === 'yesterday') {
+    if (period === 'today') {
       const yRange = getBusinessDayRange(businessDayCutoffHour, -1, now);
       statsA = summarizeRange(todayRange.startMs, todayRange.endMs);
       const yPace = summarizeRange(yRange.startMs, yRange.endMs, yRange.startMs + elapsedMs);
@@ -449,16 +447,15 @@ export default function Reports() {
       statsB = yPace.revenue > 0 ? yPace : yFull;
       labelA = 'Today (Shift)';
       labelB = yPace.revenue > 0 ? 'Yesterday (Same Pace)' : 'Yesterday (Full)';
-    } else if (compareMode === 'last_week_day') {
-      const lwRange = getBusinessDayRange(businessDayCutoffHour, -7, now);
-      const weekday = new Date(todayRange.startMs).toLocaleDateString(undefined, { weekday: 'short' });
-      statsA = summarizeRange(todayRange.startMs, todayRange.endMs);
-      const lwPace = summarizeRange(lwRange.startMs, lwRange.endMs, lwRange.startMs + elapsedMs);
-      const lwFull = summarizeRange(lwRange.startMs, lwRange.endMs);
-      statsB = lwPace.revenue > 0 ? lwPace : lwFull;
-      labelA = `This ${weekday}`;
-      labelB = lwPace.revenue > 0 ? `Last ${weekday} (Pace)` : `Last ${weekday}`;
-    } else if (compareMode === 'week_vs_week') {
+    } else if (period === 'yesterday') {
+      const yRange = getBusinessDayRange(businessDayCutoffHour, -1, now);
+      const lwRange = getBusinessDayRange(businessDayCutoffHour, -8, now);
+      const weekday = new Date(yRange.startMs).toLocaleDateString(undefined, { weekday: 'short' });
+      statsA = summarizeRange(yRange.startMs, yRange.endMs);
+      statsB = summarizeRange(lwRange.startMs, lwRange.endMs);
+      labelA = `Yesterday (${weekday})`;
+      labelB = `Last ${weekday}`;
+    } else if (period === 'week') {
       const thisWeekStart = getBusinessDayRange(businessDayCutoffHour, -6, now).startMs;
       const lastWeekStart = getBusinessDayRange(businessDayCutoffHour, -13, now).startMs;
       const lastWeekEnd = getBusinessDayRange(businessDayCutoffHour, -7, now).endMs;
@@ -466,26 +463,32 @@ export default function Reports() {
       statsB = summarizeRange(lastWeekStart, lastWeekEnd);
       labelA = 'Last 7 Shifts';
       labelB = 'Prior 7 Shifts';
+    } else if (period === 'month') {
+      const thisMonthStart = getBusinessDayRange(businessDayCutoffHour, -29, now).startMs;
+      const prevMonthStart = getBusinessDayRange(businessDayCutoffHour, -59, now).startMs;
+      const prevMonthEnd = getBusinessDayRange(businessDayCutoffHour, -30, now).endMs;
+      statsA = summarizeRange(thisMonthStart, todayRange.endMs);
+      statsB = summarizeRange(prevMonthStart, prevMonthEnd);
+      labelA = 'Last 30 Shifts';
+      labelB = 'Prior 30 Shifts';
     } else {
-      const rangeA = getBusinessDayRangeForKey(customDayA, businessDayCutoffHour) || todayRange;
-      const rangeB = getBusinessDayRangeForKey(customDayB, businessDayCutoffHour) || getBusinessDayRange(businessDayCutoffHour, -1, now);
-      statsA = summarizeRange(rangeA.startMs, rangeA.endMs);
-      statsB = summarizeRange(rangeB.startMs, rangeB.endMs);
-      labelA = customDayA;
-      labelB = customDayB;
+      hasComparison = false;
+      labelA = activeDateRange.label;
+      labelB = '';
     }
 
     return {
+      hasComparison,
       labelA,
       labelB,
       subNote,
       statsA,
       statsB,
-      revDelta: pctDelta(statsA.revenue, statsB.revenue),
-      ordersDelta: pctDelta(statsA.orders, statsB.orders),
-      avgBillDelta: pctDelta(statsA.avgBill, statsB.avgBill),
+      revDelta: hasComparison ? pctDelta(statsA.revenue, statsB.revenue) : null,
+      ordersDelta: hasComparison ? pctDelta(statsA.orders, statsB.orders) : null,
+      avgBillDelta: hasComparison ? pctDelta(statsA.avgBill, statsB.avgBill) : null,
     };
-  }, [allOrders, compareMode, customDayA, customDayB, businessDayCutoffHour]);
+  }, [allOrders, period, businessDayCutoffHour, activeDateRange.label, totalSales, totalOrders, avgOrder]);
 
   // Chart Aggregation Helper (Sales Trend ordered by shift hours & business days)
   const trendDataInfo = useMemo(() => {
@@ -748,7 +751,7 @@ export default function Reports() {
     return { tipsOrders, totalTips, avgTip, tipRate, tipLeaderboard };
   }, [data, staff, staffMap, totalOrders]);
 
-  const { totalTips, tipRate, tipLeaderboard } = tipInfo;
+  const { tipsOrders, totalTips, avgTip, tipRate, tipLeaderboard } = tipInfo;
 
   // PDF / Document Export Handler
   const handleExportPDF = () => {
@@ -997,8 +1000,8 @@ export default function Reports() {
           </div>
         </div>
 
-        {/* Right Side: Period Switcher & Compact Actions */}
-        <div className="reports-controls-right">
+        {/* Period Switcher */}
+        <div className="reports-controls-period">
           <div className="reports-period-control" role="radiogroup" aria-label="Time period">
             {['today', 'yesterday', 'week', 'month', 'custom'].map(p => {
               const active = period === p;
@@ -1017,99 +1020,109 @@ export default function Reports() {
               );
             })}
           </div>
+        </div>
 
-          <div className="reports-toolbar-divider" />
+        <div className="reports-toolbar-divider" />
 
-          <div className="reports-actions-group" style={{ position: 'relative' }}>
+        {/* Compact Actions: AI, Thermal Print, Export */}
+        <div className="reports-actions-group">
+          <button
+            type="button"
+            className="reports-advisor-btn"
+            onClick={() => setShowAiAdvisor(true)}
+            title="Analyze business with AI Advisor"
+            aria-label="AI Advisor"
+          >
+            <Bot size={14} />
+            <span>AI</span>
+          </button>
+          <button
+            type="button"
+            id="reports-thermal-print-btn"
+            className="reports-action-btn reports-print-btn"
+            onClick={handlePrintDaySummary}
+            title="Print thermal day summary receipt (80mm / 58mm)"
+            aria-label="Thermal Print"
+          >
+            <Printer size={14} />
+            <span>Print</span>
+          </button>
+          <div className="reports-export-wrap">
             <button
               type="button"
-              className="reports-advisor-btn"
-              onClick={() => setShowAiAdvisor(true)}
-              title="Analyze business with AI Advisor"
-              aria-label="AI Advisor"
-              style={{ padding: '0 10px', height: 32, gap: 5 }}
+              className="reports-action-btn"
+              onClick={() => setShowExportMenu(v => !v)}
+              aria-expanded={showExportMenu}
+              aria-haspopup="menu"
             >
-              <Bot size={14} />
-              <span style={{ fontSize: 12, fontWeight: 600 }}>AI</span>
+              <Download size={14} />
+              <span>Export</span>
+              <ChevronDown size={13} className={`reports-export-chevron ${showExportMenu ? 'is-open' : ''}`} />
             </button>
-            <div style={{ position: 'relative' }}>
-              <button
-                type="button"
-                className="reports-action-btn"
-                onClick={() => setShowExportMenu(v => !v)}
-                aria-expanded={showExportMenu}
-                aria-haspopup="menu"
-                style={{ height: 32, padding: '0 10px' }}
-              >
-                <Download size={13} />
-                <span>Export</span>
-                <ChevronDown size={13} />
-              </button>
-              {showExportMenu && (
-                <>
-                  <div
-                    onClick={() => setShowExportMenu(false)}
-                    style={{ position: 'fixed', inset: 0, zIndex: 49 }}
-                  />
-                  <div
-                    role="menu"
-                    className="reports-export-dropdown"
+            {showExportMenu && (
+              <>
+                <div
+                  onClick={() => setShowExportMenu(false)}
+                  style={{ position: 'fixed', inset: 0, zIndex: 49 }}
+                />
+                <div
+                  role="menu"
+                  className="reports-export-dropdown"
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="reports-export-item"
+                    onClick={() => { setShowExportMenu(false); handlePrintDaySummary(); }}
                   >
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="reports-export-item"
-                      onClick={() => { setShowExportMenu(false); handlePrintDaySummary(); }}
-                    >
-                      <Printer size={14} />
-                      <span>Day Sales Receipt</span>
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="reports-export-item"
-                      onClick={() => { setShowExportMenu(false); handleExportPDF(); }}
-                    >
-                      <FileText size={14} />
-                      <span>PDF Report</span>
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="reports-export-item"
-                      onClick={() => { setShowExportMenu(false); handleExportCSV(); }}
-                    >
-                      <FileSpreadsheet size={14} />
-                      <span>CSV Spreadsheet</span>
-                    </button>
-                    {hasMode('tax_reconcile') && (
-                      <>
-                        <div style={{ height: 1, background: 'var(--color-separator)', margin: '4px 0' }} />
-                        <button
-                          type="button"
-                          role="menuitem"
-                          className="reports-export-item"
-                          onClick={() => { setShowExportMenu(false); handleExportTally(); }}
-                        >
-                          <FileCode size={14} />
-                          <span>Tally XML</span>
-                        </button>
-                        <button
-                          type="button"
-                          id="reports-export-gstr1-btn"
-                          role="menuitem"
-                          className="reports-export-item"
-                          onClick={() => { setShowExportMenu(false); handleExportGstr1(); }}
-                        >
-                          <FileSpreadsheet size={14} />
-                          <span>GSTR-1 Summary</span>
-                        </button>
-                      </>
-                    )}
-                  </div>
-                </>
-              )}
-            </div>
+                    <Printer size={14} />
+                    <span>Thermal Day Receipt</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="reports-export-item"
+                    onClick={() => { setShowExportMenu(false); handleExportPDF(); }}
+                  >
+                    <FileText size={14} />
+                    <span>PDF Report</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="reports-export-item"
+                    onClick={() => { setShowExportMenu(false); handleExportCSV(); }}
+                  >
+                    <FileSpreadsheet size={14} />
+                    <span>CSV Spreadsheet</span>
+                  </button>
+                  {hasMode('tax_reconcile') && (
+                    <>
+                      <div style={{ height: 1, background: 'var(--color-separator)', margin: '4px 0' }} />
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="reports-export-item"
+                        onClick={() => { setShowExportMenu(false); handleExportTally(); }}
+                      >
+                        <FileCode size={14} />
+                        <span>Tally XML</span>
+                      </button>
+                      <button
+                        type="button"
+                        id="reports-export-gstr1-btn"
+                        role="menuitem"
+                        className="reports-export-item"
+                        onClick={() => { setShowExportMenu(false); handleExportGstr1(); }}
+                      >
+                        <FileSpreadsheet size={14} />
+                        <span>GSTR-1 Summary</span>
+                      </button>
+                    </>
+                  )}
+                </div>
+              </>
+            )}
           </div>
         </div>
       </div>
@@ -1240,8 +1253,8 @@ export default function Reports() {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
             {/* Section 1: Single Plain-English Summary & Comparison Card */}
             <div className="card card-padded" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
-                <div>
+              <div className="reports-summary-header">
+                <div className="reports-summary-heading">
                   <h3 className="text-title3" style={{ margin: 0 }}>
                     {period === 'today'
                       ? "Today's Summary"
@@ -1253,93 +1266,41 @@ export default function Reports() {
                             ? `Summary · ${activeDateRange.label}`
                             : "This Month's Summary"}
                   </h3>
-                  <span style={{ fontSize: 12, color: 'var(--color-label-secondary)' }}>
-                    Comparing {comparisonInfo.labelA} vs {comparisonInfo.labelB}
+                  <span className="reports-summary-subtitle">
+                    {comparisonInfo.hasComparison
+                      ? `Comparing ${comparisonInfo.labelA} vs ${comparisonInfo.labelB}`
+                      : comparisonInfo.subNote}
                   </span>
                 </div>
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                  {[
-                    { key: 'yesterday', label: 'vs Yesterday' },
-                    { key: 'last_week_day', label: 'vs Last Week' },
-                    { key: 'week_vs_week', label: 'Week vs Week' },
-                    { key: 'custom', label: 'Compare 2 Days' },
-                  ].map(opt => {
-                    const active = compareMode === opt.key;
-                    return (
-                      <button
-                        key={opt.key}
-                        type="button"
-                        onClick={() => setCompareMode(opt.key)}
-                        style={{
-                          padding: '6px 11px',
-                          borderRadius: 8,
-                          fontSize: 12,
-                          fontWeight: 700,
-                          cursor: 'pointer',
-                          border: active ? '1px solid var(--color-accent)' : '1px solid var(--color-separator)',
-                          background: active ? 'color-mix(in srgb, var(--color-accent) 14%, transparent)' : 'var(--color-bg)',
-                          color: active ? 'var(--color-accent)' : 'var(--color-label-secondary)',
-                        }}
-                      >
-                        {opt.label}
-                      </button>
-                    );
-                  })}
-                  <Link
-                    to="/admin/expenses"
-                    className="btn btn-secondary"
-                    style={{ fontSize: 12, padding: '6px 11px', display: 'inline-flex', alignItems: 'center', gap: 4 }}
-                  >
-                    <span>Expenses</span>
-                    <span aria-hidden="true">→</span>
-                  </Link>
-                </div>
+                <Link
+                  to="/admin/expenses"
+                  className="reports-summary-expenses-link"
+                >
+                  <span>Expenses</span>
+                  <span aria-hidden="true">→</span>
+                </Link>
               </div>
 
-              {compareMode === 'custom' && (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                  <label style={{ fontSize: 12, fontWeight: 700, color: 'var(--color-label-secondary)', display: 'flex', alignItems: 'center', gap: 6 }}>
-                    Day A:
-                    <input
-                      type="date"
-                      className="form-input"
-                      value={customDayA}
-                      onChange={e => setCustomDayA(e.target.value)}
-                      style={{ height: 34, padding: '2px 8px', fontSize: 12, width: 'auto' }}
-                    />
-                  </label>
-                  <label style={{ fontSize: 12, fontWeight: 700, color: 'var(--color-label-secondary)', display: 'flex', alignItems: 'center', gap: 6 }}>
-                    Day B:
-                    <input
-                      type="date"
-                      className="form-input"
-                      value={customDayB}
-                      onChange={e => setCustomDayB(e.target.value)}
-                      style={{ height: 34, padding: '2px 8px', fontSize: 12, width: 'auto' }}
-                    />
-                  </label>
-                </div>
-              )}
-
               {(() => {
-                const isCustomOrWeek = compareMode === 'custom' || compareMode === 'week_vs_week';
-                const displaySales = isCustomOrWeek ? comparisonInfo.statsA.revenue : totalSales;
-                const displayOrders = isCustomOrWeek ? comparisonInfo.statsA.orders : totalOrders;
-                const displayAvgBill = isCustomOrWeek ? comparisonInfo.statsA.avgBill : avgOrder;
+                const displaySales = totalSales;
+                const displayOrders = totalOrders;
+                const displayAvgBill = avgOrder;
                 const revDiffAmt = Math.round((comparisonInfo.statsA.revenue - comparisonInfo.statsB.revenue) * 100) / 100;
-                const hasBaseline = comparisonInfo.statsB.revenue > 0;
+                const hasBaseline = comparisonInfo.hasComparison && comparisonInfo.statsB.revenue > 0;
 
                 return (
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: 'var(--space-3)' }}>
                     <div style={{ padding: 'var(--space-3)', background: 'var(--color-bg)', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-separator)' }}>
                       <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--color-label-secondary)', textTransform: 'uppercase' }}>Total Sales</span>
                       <div className="text-title1" style={{ color: 'var(--color-green)', marginTop: 4 }}>{formatCurrency(displaySales, currency)}</div>
-                      <div style={{ fontSize: 11.5, marginTop: 4, fontWeight: 600, color: !hasBaseline ? 'var(--color-label-tertiary)' : (revDiffAmt >= 0 ? 'var(--color-green)' : 'var(--color-red)') }}>
-                        {!hasBaseline
-                          ? `No sales in ${comparisonInfo.labelB}`
-                          : `${revDiffAmt >= 0 ? '▲' : '▼'} ${formatCurrency(Math.abs(revDiffAmt), currency)} ${revDiffAmt >= 0 ? 'more' : 'less'} (${comparisonInfo.revDelta >= 0 ? '+' : ''}${comparisonInfo.revDelta}%)`}
-                      </div>
+                      {comparisonInfo.hasComparison && (
+                        <div style={{ fontSize: 11.5, marginTop: 4, fontWeight: 600, color: !hasBaseline ? 'var(--color-label-tertiary)' : (revDiffAmt >= 0 ? 'var(--color-green)' : 'var(--color-red)') }}>
+                          {!hasBaseline
+                            ? `No sales in ${comparisonInfo.labelB}`
+                            : `${revDiffAmt >= 0 ? '▲' : '▼'} ${formatCurrency(Math.abs(revDiffAmt), currency)} ${revDiffAmt >= 0 ? 'more' : 'less'} (${comparisonInfo.revDelta >= 0 ? '+' : ''}${comparisonInfo.revDelta}%)`}
+                        </div>
+                      )}
                     </div>
 
                     <div style={{ padding: 'var(--space-3)', background: 'var(--color-bg)', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-separator)' }}>

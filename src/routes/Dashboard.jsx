@@ -17,7 +17,7 @@ import { collection, query, where, orderBy, onSnapshot, getDoc, getDocs, limit, 
 import { db } from '../firebase';
 import {
   ShoppingCart, TrendingUp, Clock, CheckCircle2,
-  Sparkles, Lightbulb, Flame, Snowflake, Percent, Calendar, AlertCircle,
+  Sparkles, Lightbulb, Flame, Snowflake, Percent, AlertCircle,
   Zap, X, Check, ArrowUp, ArrowDown, CalendarClock, XCircle, Bot,
   Wallet, Banknote, QrCode, CreditCard, Utensils,
   Armchair, LayoutGrid, List, ChevronRight
@@ -38,7 +38,7 @@ import {
   CartesianGrid
 } from 'recharts';
 
-const LiveDateTime = memo(function LiveDateTime() {
+const LiveDateTime = memo(function LiveDateTime({ cutoffLabel }) {
   const [currentTime, setCurrentTime] = useState(() => new Date());
 
   useEffect(() => {
@@ -49,17 +49,31 @@ const LiveDateTime = memo(function LiveDateTime() {
     return () => clearInterval(timer);
   }, []);
 
+  const hours24 = currentTime.getHours();
+  const hours12 = hours24 % 12 || 12;
+  const minutes = String(currentTime.getMinutes()).padStart(2, '0');
+  const seconds = String(currentTime.getSeconds()).padStart(2, '0');
+  const meridiem = hours24 >= 12 ? 'PM' : 'AM';
+  const dayLabel = currentTime.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '13.5px', fontWeight: 600, color: 'var(--color-label-secondary)', whiteSpace: 'nowrap' }}>
-        <Calendar size={14} style={{ color: 'var(--color-label-tertiary)' }} />
-        {currentTime.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}
-      </span>
-      <span style={{ color: 'var(--color-separator-opaque, rgba(255,255,255,0.25))', fontSize: '12px' }}>·</span>
-      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '13.5px', fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: 'var(--color-label)', whiteSpace: 'nowrap' }}>
-        <Clock size={15} style={{ color: 'var(--color-accent, #3b82f6)' }} />
-        {currentTime.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true })}
-      </span>
+    <div
+      className="dash-live-clock"
+      title={`Dashboard metrics reflect the current business day (${cutoffLabel} to present)`}
+    >
+      <div className="dash-live-time" aria-live="off">
+        <span className="dash-live-hm">{hours12}:{minutes}</span>
+        <span className="dash-live-sec">:{seconds}</span>
+        <span className="dash-live-meridiem">{meridiem}</span>
+      </div>
+      <span className="dash-live-divider" aria-hidden="true" />
+      <div className="dash-live-meta">
+        <span className="dash-live-date">{dayLabel}</span>
+        <span className="dash-live-shift">
+          <span className="dash-shift-dot" aria-hidden="true" />
+          <span>Shift since {cutoffLabel}</span>
+        </span>
+      </div>
     </div>
   );
 });
@@ -215,15 +229,19 @@ export default function Dashboard() {
   };
 
   const handleSettlePriorOrderCash = async (order) => {
-    if (!order || !restaurant?.id) return;
+    if (!order?.id || !restaurant?.id) return;
     try {
       setSettlingPriorOrderId(order.id);
       const amt = Number(order.total) || 0;
-      await settleOrder(restaurant.id, order, 'cash', amt, amt, 0);
+      await settleOrder(restaurant.id, order.id, 'cash', amt, {
+        cashGiven: amt,
+        change: 0,
+        settledFrom: 'dashboard_prior_shift_review'
+      });
       if (order.tableId) {
         useTableStore.getState().freeTable?.(restaurant.id, order.tableId);
       }
-      toast.success(`Settled ${order.tableName || `#${String(order.id).slice(-6)}`} as Cash!`);
+      toast.success(`Settled ${order.tableName ? `Table ${order.tableName}` : `#${String(order.id).slice(-6)}`} as Cash!`);
       if (priorShiftOrders.length <= 1) {
         setShowPriorShiftReviewModal(false);
       }
@@ -920,28 +938,10 @@ export default function Dashboard() {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
 
       {/* Date & Time Header with Quick Action Navigation */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 'var(--space-3)' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+      <div className="dash-top-header">
+        <div className="dash-top-meta">
           <h1 className="sr-only">Dashboard</h1>
-          <LiveDateTime />
-          <div
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 6,
-              background: 'var(--color-bg-secondary)',
-              border: '1px solid var(--color-separator)',
-              borderRadius: '999px',
-              padding: '3px 10px',
-              fontSize: '11px',
-              fontWeight: 700,
-              color: 'var(--color-label-secondary)'
-            }}
-            title={`Dashboard metrics reflect the current business day (${formatCutoffHourLabel(businessDayCutoffHour)} to present)`}
-          >
-            <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#10b981', display: 'inline-block' }} />
-            <span>Shift: {formatCutoffHourLabel(businessDayCutoffHour)} – Present</span>
-          </div>
+          <LiveDateTime cutoffLabel={formatCutoffHourLabel(businessDayCutoffHour)} />
         </div>
 
         {/* Quick Operations Navigation */}
@@ -949,66 +949,54 @@ export default function Dashboard() {
           <button
             type="button"
             onClick={() => navigate('/tables')}
-            className="btn btn-secondary btn-sm dash-quick-nav-btn"
+            className="dash-quick-nav-btn dash-quick-nav-btn--secondary"
           >
-            <Armchair size={15} /> Floor Plan
+            <Armchair size={15} />
+            <span>Floor Plan</span>
           </button>
           <button
             type="button"
             onClick={() => navigate('/pos')}
-            className="btn btn-secondary btn-sm dash-quick-nav-btn"
+            className="dash-quick-nav-btn dash-quick-nav-btn--primary"
           >
-            <Zap size={15} color="#10b981" /> POS Register
+            <Zap size={15} />
+            <span>POS</span>
           </button>
           <button
             type="button"
             onClick={() => setShowAiAdvisor(true)}
-            className="btn btn-primary btn-sm sales-assistant-ask-btn"
+            className="dash-quick-nav-btn dash-quick-nav-btn--ai"
           >
-            <Sparkles size={14} /> Ask AI
+            <Sparkles size={14} />
+            <span>Ask AI</span>
           </button>
         </div>
       </div>
 
       {/* Prior Shift Stale Tabs Notice Banner */}
       {priorShiftOrders.length > 0 && (
-        <div style={{
-          background: 'rgba(239, 68, 68, 0.08)',
-          border: '1px solid rgba(239, 68, 68, 0.4)',
-          borderRadius: 'var(--radius-lg)',
-          padding: '12px 16px',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: '12px',
-          flexWrap: 'wrap'
-        }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <AlertCircle size={20} color="#ef4444" />
-            <div>
-              <div style={{ fontWeight: 700, fontSize: '13px', color: '#ef4444' }}>
-                {priorShiftOrders.length} Unclosed Tab{priorShiftOrders.length > 1 ? 's' : ''} from Previous Shift ({formatCurrency(priorShiftOrders.reduce((s, o) => s + (Number(o.total) || 0), 0), currency)})
+        <div className="dash-stale-alert" role="alert">
+          <div className="dash-stale-alert-body">
+            <span className="dash-stale-alert-icon" aria-hidden="true">
+              <AlertCircle size={18} />
+            </span>
+            <div className="dash-stale-alert-copy">
+              <div className="dash-stale-alert-title">
+                {priorShiftOrders.length} Unclosed Tab{priorShiftOrders.length > 1 ? 's' : ''} from Previous Shift
+                <span className="dash-stale-alert-amount">
+                  {formatCurrency(priorShiftOrders.reduce((s, o) => s + (Number(o.total) || 0), 0), currency)}
+                </span>
               </div>
-              <div style={{ fontSize: '12px', color: 'var(--color-label-secondary)' }}>
-                These guest checks were created before today&apos;s business day ({formatCutoffHourLabel(businessDayCutoffHour)}) and are still occupying tables or holding tickets.
+              <div className="dash-stale-alert-desc">
+                Opened before today&apos;s {formatCutoffHourLabel(businessDayCutoffHour)} shift reset and still occupying tables or holding tickets.
               </div>
             </div>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+          <div className="dash-stale-alert-actions">
             <button
               type="button"
               onClick={() => setShowPriorShiftReviewModal(true)}
-              className="btn btn-sm"
-              style={{
-                background: 'var(--color-accent, #3b82f6)',
-                color: '#fff',
-                border: 'none',
-                borderRadius: 'var(--radius-md)',
-                fontWeight: 700,
-                fontSize: '12px',
-                padding: '6px 14px',
-                cursor: 'pointer'
-              }}
+              className="dash-stale-btn dash-stale-btn--primary"
             >
               Review &amp; Settle
             </button>
@@ -1016,19 +1004,9 @@ export default function Dashboard() {
               type="button"
               onClick={() => handleArchivePriorShiftOrders(priorShiftOrders)}
               disabled={archivingPriorShift}
-              className="btn btn-sm"
-              style={{
-                background: 'rgba(239, 68, 68, 0.16)',
-                color: '#ef4444',
-                border: '1px solid rgba(239, 68, 68, 0.4)',
-                borderRadius: 'var(--radius-md)',
-                fontWeight: 700,
-                fontSize: '12px',
-                padding: '6px 14px',
-                cursor: 'pointer'
-              }}
+              className="dash-stale-btn dash-stale-btn--ghost"
             >
-              {archivingPriorShift ? 'Archiving...' : 'Archive Prior Shift Tabs'}
+              {archivingPriorShift ? 'Archiving...' : 'Archive Tabs'}
             </button>
           </div>
         </div>
@@ -1916,26 +1894,28 @@ export default function Dashboard() {
       {/* Review & Settle Prior-Shift Open Checks Modal */}
       {showPriorShiftReviewModal && priorShiftOrders.length > 0 && (
         <div className="modal-overlay" onClick={() => setShowPriorShiftReviewModal(false)}>
-          <div className="modal" style={{ maxWidth: 560, width: '95vw' }} onClick={e => e.stopPropagation()}>
-            <div className="modal-header" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 20px', borderBottom: '1px solid var(--color-separator)' }}>
-              <div>
-                <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800 }}>
-                  Unclosed Tabs from Previous Shift ({priorShiftOrders.length})
-                </h3>
-                <div style={{ fontSize: 12, color: 'var(--color-label-secondary)', marginTop: 2 }}>
-                  Settle forgotten checks as Cash, open in POS for Card/UPI, or archive abandoned tickets.
+          <div className="modal prior-shift-modal" onClick={e => e.stopPropagation()}>
+            <div className="prior-shift-modal-header">
+              <div className="prior-shift-modal-heading">
+                <div className="prior-shift-modal-title-row">
+                  <h3 className="prior-shift-modal-title">Previous Shift Tabs</h3>
+                  <span className="prior-shift-count-pill">{priorShiftOrders.length}</span>
                 </div>
+                <p className="prior-shift-modal-subtitle">
+                  Settle as Cash, open in POS for Card/UPI, or archive.
+                </p>
               </div>
               <button
                 type="button"
-                className="btn btn-ghost btn-icon"
+                className="prior-shift-close-btn"
                 onClick={() => setShowPriorShiftReviewModal(false)}
                 aria-label="Close prior shift review"
               >
-                <X size={18} />
+                <X size={17} />
               </button>
             </div>
-            <div className="modal-body" style={{ maxHeight: '60vh', overflowY: 'auto', padding: '14px 20px', display: 'flex', flexDirection: 'column', gap: 10 }}>
+
+            <div className="prior-shift-modal-body">
               {priorShiftOrders.map(o => {
                 const tsMs = getOrderTimestampMs(o);
                 const timeLabel = tsMs ? new Date(tsMs).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
@@ -1944,40 +1924,31 @@ export default function Dashboard() {
                   : (o.type === 'takeaway' ? 'Takeaway' : o.type === 'delivery' ? 'Delivery' : `Order #${String(o.id || '').slice(-6).toUpperCase()}`);
                 const isPaid = o.paid === true || (o.paymentMethod && o.paymentMethod !== 'unpaid');
                 const isSettlingThis = settlingPriorOrderId === o.id;
+                const itemCount = o.items?.length || 0;
                 return (
-                  <div
-                    key={o.id}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: 12,
-                      padding: '12px 14px',
-                      borderRadius: '12px',
-                      border: '1px solid var(--color-separator)',
-                      background: 'var(--color-bg-secondary)',
-                      flexWrap: 'wrap'
-                    }}
-                  >
-                    <div style={{ minWidth: 0 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <span style={{ fontWeight: 700, fontSize: 14 }}>{title}</span>
-                        <span className={`badge ${isPaid ? 'badge-green' : 'badge-orange'}`} style={{ fontSize: 10 }}>
-                          {isPaid ? 'PAID' : 'UNPAID'}
-                        </span>
+                  <div key={o.id} className="prior-shift-card">
+                    <div className="prior-shift-card-top">
+                      <div className="prior-shift-card-info">
+                        <div className="prior-shift-card-title-row">
+                          <span className="prior-shift-card-title">{title}</span>
+                          <span className={`prior-shift-status-pill ${isPaid ? 'is-paid' : 'is-unpaid'}`}>
+                            {isPaid ? 'Paid' : 'Unpaid'}
+                          </span>
+                        </div>
+                        <div className="prior-shift-card-meta">
+                          {timeLabel}{o.customerName ? ` · ${o.customerName}` : ''} · {itemCount} {itemCount === 1 ? 'item' : 'items'}
+                        </div>
                       </div>
-                      <div style={{ fontSize: 12, color: 'var(--color-label-secondary)', marginTop: 2 }}>
-                        {timeLabel}{o.customerName ? ` · ${o.customerName}` : ''} · {(o.items?.length || 0)} item(s)
+                      <div className="prior-shift-card-amount">
+                        {formatCurrency(Number(o.total) || 0, currency)}
                       </div>
                     </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                      <span style={{ fontWeight: 800, fontSize: 14, marginRight: 4 }}>
-                        {formatCurrency(Number(o.total) || 0, currency)}
-                      </span>
+
+                    <div className="prior-shift-card-actions">
                       {!isPaid && (
                         <button
                           type="button"
-                          className="btn btn-primary btn-sm"
+                          className="prior-shift-btn prior-shift-btn--primary"
                           disabled={isSettlingThis || archivingPriorShift}
                           onClick={() => handleSettlePriorOrderCash(o)}
                         >
@@ -1986,7 +1957,7 @@ export default function Dashboard() {
                       )}
                       <button
                         type="button"
-                        className="btn btn-secondary btn-sm"
+                        className="prior-shift-btn prior-shift-btn--secondary"
                         disabled={isSettlingThis || archivingPriorShift}
                         onClick={() => handleOpenPriorOrderInPos(o)}
                       >
@@ -1994,8 +1965,7 @@ export default function Dashboard() {
                       </button>
                       <button
                         type="button"
-                        className="btn btn-ghost btn-sm"
-                        style={{ color: '#ef4444' }}
+                        className="prior-shift-btn prior-shift-btn--danger"
                         disabled={isSettlingThis || archivingPriorShift}
                         onClick={() => handleArchivePriorShiftOrders([o])}
                       >
@@ -2006,11 +1976,11 @@ export default function Dashboard() {
                 );
               })}
             </div>
-            <div className="modal-footer" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 20px', borderTop: '1px solid var(--color-separator)' }}>
+
+            <div className="prior-shift-modal-footer">
               <button
                 type="button"
-                className="btn btn-ghost btn-sm"
-                style={{ color: '#ef4444' }}
+                className="prior-shift-btn prior-shift-btn--danger"
                 disabled={archivingPriorShift}
                 onClick={() => handleArchivePriorShiftOrders(priorShiftOrders)}
               >
@@ -2018,7 +1988,7 @@ export default function Dashboard() {
               </button>
               <button
                 type="button"
-                className="btn btn-secondary btn-sm"
+                className="prior-shift-btn prior-shift-btn--secondary"
                 onClick={() => setShowPriorShiftReviewModal(false)}
               >
                 Close

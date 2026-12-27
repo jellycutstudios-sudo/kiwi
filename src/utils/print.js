@@ -1934,6 +1934,10 @@ export function compileEscPosVoidTicket({ restaurant, order, items, reason, staf
   writeBytes(BOLD_OFF);
   
   if (order?.customerName) writeTextLine(`Customer: ${order.customerName}`);
+  if (order?.customerPhone) writeTextLine(`Phone: ${order.customerPhone}`);
+  if (order?.deliveryAddress || order?.customer?.address) {
+    wrapEscPosWords(`Address: ${order.deliveryAddress || order.customer?.address}`, lineWidth).forEach(writeTextLine);
+  }
   if (staffName) writeTextLine(`Staff: ${staffName}`);
   if (managerName) writeTextLine(`Auth By: ${managerName}`);
   
