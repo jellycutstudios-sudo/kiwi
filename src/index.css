@@ -757,10 +757,12 @@ ol {
   position: relative;
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 4px;
+  gap: 3px;
   padding: 3px;
-  margin: 4px 12px 8px;
-  border-radius: 10px;
+  margin: 2px 0 8px;
+  width: 100%;
+  box-sizing: border-box;
+  border-radius: 11px;
   background: var(--surface-2, #e2e7ef);
   border: 1px solid var(--border);
 }
@@ -768,12 +770,12 @@ ol {
 .sidebar-scope-tab {
   position: relative;
   z-index: 1;
-  height: 32px;
-  border-radius: 7px;
+  height: 34px;
+  border-radius: 8px;
   border: none;
   background: transparent;
   cursor: pointer;
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 700;
   color: var(--text-3);
   transition: color 0.14s ease;
@@ -785,7 +787,7 @@ ol {
 }
 
 .sliding-tab-pill--sidebar-scope {
-  border-radius: 7px;
+  border-radius: 8px;
   background: var(--surface);
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
 }
