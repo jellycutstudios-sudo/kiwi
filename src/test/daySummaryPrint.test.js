@@ -46,6 +46,46 @@ describe('End-of-Day Sales Summary Print', () => {
     expect(stats.types.delivery).toEqual({ count: 1, amount: 450 });
   });
 
+  it('breaks down promo, manual, loyalty points, and complimentary discounts accurately', () => {
+    const orders = [
+      {
+        id: 'p1',
+        status: 'completed',
+        type: 'dine-in',
+        paymentMethod: 'card',
+        subtotal: 1000,
+        discountAmount: 150, // 100 promo + 50 manual
+        appliedOffer: { name: 'HAPPY100', discountAmount: 100 },
+        pointsDiscount: 40,
+        taxTotal: 40.5,
+        total: 850.5,
+      },
+      {
+        id: 'c1',
+        status: 'completed',
+        type: 'takeaway',
+        paymentMethod: 'cash',
+        subtotal: 250,
+        discountAmount: 250,
+        isComplimentary: true,
+        taxTotal: 0,
+        total: 0,
+      },
+    ];
+
+    const stats = computeDaySummaryStats(orders);
+
+    expect(stats.orderCount).toBe(2);
+    expect(stats.grossSales).toBe(1250);
+    expect(stats.promoDiscountTotal).toBe(100);
+    expect(stats.manualDiscountTotal).toBe(50);
+    expect(stats.pointsDiscountTotal).toBe(40);
+    expect(stats.compCount).toBe(1);
+    expect(stats.compTotal).toBe(250);
+    expect(stats.discountTotal).toBe(440);
+    expect(stats.discountedOrderCount).toBe(2);
+  });
+
   it('writes formatted thermal summary receipt to print window', () => {
     const mockWin = {
       document: { write: vi.fn(), close: vi.fn() },

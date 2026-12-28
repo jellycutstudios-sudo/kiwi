@@ -214,9 +214,10 @@ export default function Reports() {
   }, [restaurant?.id, period, businessDayCutoffHour, activeDateRange.startMs, activeDateRange.endMs, sandboxEnabled, sandboxOrdersByRest]);
 
   const isPaidSaleOrder = (d) =>
-    (d.status === 'billed' || (d.paymentMethod && d.paymentMethod !== 'unpaid')) &&
     d.status !== 'cancelled' &&
-    d.status !== 'void';
+    d.status !== 'void' &&
+    d.status !== 'refunded' &&
+    (d.status === 'billed' || d.status === 'completed' || (d.paymentMethod && d.paymentMethod !== 'unpaid') || d.paid === true);
 
   const getEffectiveOrderMs = (d) =>
     getOrderTimestampMs(d.paidAt) || getOrderTimestampMs(d.updatedAt) || getOrderTimestampMs(d.createdAt);
@@ -242,7 +243,14 @@ export default function Reports() {
       return ts && ts >= rangeStartMs && ts <= rangeEndMs;
     });
     const voidAmount = voided.reduce((s, d) => s + (Number(d.total) || 0), 0);
-    const discountsGiven = data.reduce((s, d) => s + (Number(d.discountAmount) || 0), 0);
+    const discountsGiven = data.reduce((s, d) => {
+      const rawDisc = Number(d.discountAmount) || 0;
+      const ptsDisc = Number(d.pointsDiscount) || 0;
+      if (d.isComplimentary) {
+        return s + Math.max(rawDisc, Number(d.subtotal) || 0) + ptsDisc;
+      }
+      return s + rawDisc + ptsDisc;
+    }, 0);
     return { voidCount: voided.length, voidAmount, discountsGiven };
   }, [allOrders, data, activeDateRange]);
 
@@ -329,6 +337,105 @@ export default function Reports() {
   }, [data]);
 
   const { totalSales, totalOrders, avgOrder, avgPrepTime, byPayment, byType } = kpis;
+
+  // Sales Summary Waterfall & Discount Breakdown
+  const discountStats = useMemo(() => {
+    let grossSales = 0;
+    let promoDiscounts = 0;
+    let manualDiscounts = 0;
+    let pointsDiscounts = 0;
+    let compAmount = 0;
+    let compCount = 0;
+    let taxCollected = 0;
+    let tipsCollected = 0;
+    let discountedOrderCount = 0;
+    const sourceMap = {};
+    const staffDiscMap = {};
+
+    const addSource = (key, label, kind, amount) => {
+      if (amount <= 0) return;
+      if (!sourceMap[key]) sourceMap[key] = { label, kind, count: 0, amount: 0 };
+      sourceMap[key].count += 1;
+      sourceMap[key].amount += amount;
+    };
+
+    data.forEach(order => {
+      const total = Number(order.total) || 0;
+      const tax = Number(order.taxAmount ?? order.taxTotal) || 0;
+      const tip = Number(order.tipAmount) || 0;
+      const rawDiscount = Number(order.discountAmount) || 0;
+      const promo = Number(order.appliedOffer?.discountAmount ?? order.promoDiscount) || 0;
+      const points = Number(order.pointsDiscount) || 0;
+      const isComp = Boolean(order.isComplimentary);
+      const subtotal = Number(order.subtotal) || Math.max(0, total - tax - tip + rawDiscount + points);
+
+      grossSales += subtotal;
+      taxCollected += tax;
+      tipsCollected += tip;
+
+      let orderTotalDisc = 0;
+      if (isComp) {
+        const compAmt = Math.max(rawDiscount, subtotal);
+        compCount += 1;
+        compAmount += compAmt;
+        const compLabel = order.complimentaryReason ? `Comp: ${order.complimentaryReason}` : 'Complimentary';
+        addSource(`comp:${compLabel}`, compLabel, 'comp', compAmt);
+        if (points > 0) {
+          pointsDiscounts += points;
+          addSource('loyalty:points', 'Loyalty Points', 'loyalty', points);
+        }
+        orderTotalDisc = compAmt + points;
+      } else {
+        const manual = Math.max(0, rawDiscount - promo);
+        if (promo > 0) {
+          promoDiscounts += promo;
+          const offerName = order.appliedOffer?.name || 'Promo Offer';
+          addSource(`promo:${offerName}`, offerName, 'promo', promo);
+        }
+        if (manual > 0) {
+          manualDiscounts += manual;
+          const manualLabel = order.discountType === 'percent' ? 'Manual Discount (%)' : 'Manual Discount';
+          addSource(`manual:${manualLabel}`, manualLabel, 'manual', manual);
+        }
+        if (points > 0) {
+          pointsDiscounts += points;
+          addSource('loyalty:points', 'Loyalty Points', 'loyalty', points);
+        }
+        orderTotalDisc = rawDiscount + points;
+      }
+
+      if (orderTotalDisc > 0) {
+        discountedOrderCount += 1;
+        const sId = order.staffId ?? 'unknown';
+        const sName = staffMap[sId] || order.staffName || (sId === 'unknown' ? 'Unassigned' : 'Staff');
+        if (!staffDiscMap[sId]) staffDiscMap[sId] = { staffId: sId, name: sName, count: 0, amount: 0 };
+        staffDiscMap[sId].count += 1;
+        staffDiscMap[sId].amount += orderTotalDisc;
+      }
+    });
+
+    const totalDiscounts = promoDiscounts + manualDiscounts + pointsDiscounts + compAmount;
+    const netSales = Math.max(0, grossSales - totalDiscounts);
+    const discountPctOfGross = grossSales > 0 ? Number(((totalDiscounts / grossSales) * 100).toFixed(1)) : 0;
+
+    return {
+      grossSales,
+      promoDiscounts,
+      manualDiscounts,
+      pointsDiscounts,
+      compAmount,
+      compCount,
+      totalDiscounts,
+      discountedOrderCount,
+      discountPctOfGross,
+      netSales,
+      taxCollected,
+      tipsCollected,
+      totalCollected: totalSales,
+      bySource: Object.values(sourceMap).sort((a, b) => b.amount - a.amount),
+      byStaff: Object.values(staffDiscMap).sort((a, b) => b.amount - a.amount),
+    };
+  }, [data, staffMap, totalSales]);
 
   // Filter expenses matching the active report period (aligned to business-day cutoff)
   const periodExpenses = useMemo(() => {
@@ -817,9 +924,14 @@ export default function Reports() {
   
   <div class="grid">
     <div class="card">
-      <div class="card-title">Key Performance Indicators</div>
-      <div class="stat-row"><span>Total Revenue:</span> <strong>${formatCurrency(totalSales, currency)}</strong></div>
-      <div class="stat-row"><span>Total Orders:</span> <strong>${totalOrders}</strong></div>
+      <div class="card-title">Sales Summary</div>
+      <div class="stat-row"><span>Gross Sales:</span> <strong>${formatCurrency(discountStats.grossSales, currency)}</strong></div>
+      <div class="stat-row"><span>Discounts &amp; Comps (${discountStats.discountPctOfGross}%):</span> <strong style="color:#dc2626;">-${formatCurrency(discountStats.totalDiscounts, currency)}</strong></div>
+      <div class="stat-row"><span>Net Sales (Pre-Tax):</span> <strong>${formatCurrency(discountStats.netSales, currency)}</strong></div>
+      <div class="stat-row"><span>Tax Collected:</span> <span>${formatCurrency(discountStats.taxCollected, currency)}</span></div>
+      <div class="stat-row"><span>Tips Collected:</span> <span>${formatCurrency(discountStats.tipsCollected, currency)}</span></div>
+      <div class="stat-row" style="border-top:1px dashed #000;padding-top:4px;margin-top:4px;"><span><strong>Total Collected:</strong></span> <strong>${formatCurrency(discountStats.totalCollected, currency)}</strong></div>
+      <div class="stat-row" style="margin-top:6px;"><span>Total Orders:</span> <strong>${totalOrders}</strong></div>
       <div class="stat-row"><span>Average Ticket:</span> <strong>${formatCurrency(avgOrder, currency)}</strong></div>
       <div class="stat-row"><span>Average Prep Time:</span> <strong>${avgPrepTime > 0 ? `${avgPrepTime} mins` : 'N/A'}</strong></div>
     </div>
@@ -829,6 +941,12 @@ export default function Reports() {
       ${Object.entries(byPayment).map(([method, amt]) => `
         <div class="stat-row"><span style="text-transform: capitalize;">${method}:</span> <span>${formatCurrency(amt, currency)}</span></div>
       `).join('')}
+      ${discountStats.totalDiscounts > 0 ? `
+      <div class="card-title" style="margin-top:14px;">Discounts Breakdown</div>
+      ${discountStats.bySource.map(s => `
+        <div class="stat-row"><span>${s.label} (${s.count})</span> <span>-${formatCurrency(s.amount, currency)}</span></div>
+      `).join('')}
+      ` : ''}
     </div>
   </div>
 
@@ -921,19 +1039,39 @@ export default function Reports() {
       toast.error('No orders available to export for this period.');
       return;
     }
-    const headers = ['Order ID', 'Date', 'Type', 'Table', 'Payment Method', 'Subtotal', 'Tax', 'Tip', 'Total', 'Status'];
-    const rows = data.map(o => [
-      o.id,
-      o.createdAt?.seconds ? new Date(o.createdAt.seconds * 1000).toISOString() : new Date().toISOString(),
-      o.type || 'dine-in',
-      o.tableName || 'N/A',
-      o.paymentMethod || 'cash',
-      (o.subtotal || 0).toFixed(2),
-      (o.taxAmount || o.taxTotal || 0).toFixed(2),
-      (o.tipAmount || 0).toFixed(2),
-      (o.total || 0).toFixed(2),
-      o.status || 'completed'
-    ]);
+    const headers = [
+      'Order ID', 'Date', 'Type', 'Table', 'Payment Method',
+      'Subtotal', 'Promo Discount', 'Manual Discount', 'Loyalty Discount',
+      'Total Discount', 'Complimentary', 'Tax', 'Tip', 'Total', 'Status'
+    ];
+    const rows = data.map(o => {
+      const rawDiscount = Number(o.discountAmount) || 0;
+      const promoDiscount = Number(o.appliedOffer?.discountAmount ?? o.promoDiscount) || 0;
+      const pointsDiscount = Number(o.pointsDiscount) || 0;
+      const isComp = Boolean(o.isComplimentary);
+      const manualDiscount = isComp ? 0 : Math.max(0, rawDiscount - promoDiscount);
+      const totalDiscount = isComp
+        ? Math.max(rawDiscount, Number(o.subtotal) || 0) + pointsDiscount
+        : rawDiscount + pointsDiscount;
+
+      return [
+        o.id,
+        o.createdAt?.seconds ? new Date(o.createdAt.seconds * 1000).toISOString() : new Date().toISOString(),
+        o.type || 'dine-in',
+        o.tableName || 'N/A',
+        o.paymentMethod || 'cash',
+        (Number(o.subtotal) || 0).toFixed(2),
+        (isComp ? 0 : promoDiscount).toFixed(2),
+        manualDiscount.toFixed(2),
+        pointsDiscount.toFixed(2),
+        totalDiscount.toFixed(2),
+        isComp ? 'Yes' : 'No',
+        (Number(o.taxAmount || o.taxTotal) || 0).toFixed(2),
+        (Number(o.tipAmount) || 0).toFixed(2),
+        (Number(o.total) || 0).toFixed(2),
+        o.status || 'completed'
+      ];
+    });
     const csvContent = [headers.join(','), ...rows.map(r => r.map(cell => `"${cell}"`).join(','))].join('\n');
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
@@ -1355,6 +1493,47 @@ export default function Reports() {
                   </div>
                 );
               })()}
+
+              {/* Sales Summary Waterfall (Gross → Discounts → Net → Tax → Tips → Collected) */}
+              <div style={{
+                marginTop: 'var(--space-3)',
+                padding: 'var(--space-3)',
+                background: 'var(--color-bg)',
+                borderRadius: 'var(--radius-md)',
+                border: '1px solid var(--color-separator)',
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))',
+                gap: 'var(--space-3)',
+              }}>
+                <div>
+                  <div style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--color-label-secondary)', textTransform: 'uppercase' }}>Gross Sales</div>
+                  <div style={{ fontSize: 15, fontWeight: 800, marginTop: 2 }}>{formatCurrency(discountStats.grossSales, currency)}</div>
+                </div>
+                <div>
+                  <div style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--color-orange)', textTransform: 'uppercase' }}>
+                    Discounts{discountStats.discountPctOfGross > 0 ? ` (${discountStats.discountPctOfGross}%)` : ''}
+                  </div>
+                  <div style={{ fontSize: 15, fontWeight: 800, marginTop: 2, color: discountStats.totalDiscounts > 0 ? 'var(--color-red)' : 'var(--color-label-tertiary)' }}>
+                    {discountStats.totalDiscounts > 0 ? `-${formatCurrency(discountStats.totalDiscounts, currency)}` : formatCurrency(0, currency)}
+                  </div>
+                </div>
+                <div>
+                  <div style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--color-label-secondary)', textTransform: 'uppercase' }}>Net Sales</div>
+                  <div style={{ fontSize: 15, fontWeight: 800, marginTop: 2 }}>{formatCurrency(discountStats.netSales, currency)}</div>
+                </div>
+                <div>
+                  <div style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--color-label-secondary)', textTransform: 'uppercase' }}>Tax Collected</div>
+                  <div style={{ fontSize: 15, fontWeight: 800, marginTop: 2 }}>{formatCurrency(discountStats.taxCollected, currency)}</div>
+                </div>
+                <div>
+                  <div style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--color-label-secondary)', textTransform: 'uppercase' }}>Tips</div>
+                  <div style={{ fontSize: 15, fontWeight: 800, marginTop: 2 }}>{formatCurrency(discountStats.tipsCollected, currency)}</div>
+                </div>
+                <div>
+                  <div style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--color-green)', textTransform: 'uppercase' }}>Total Collected</div>
+                  <div style={{ fontSize: 15, fontWeight: 800, marginTop: 2, color: 'var(--color-green)' }}>{formatCurrency(discountStats.totalCollected, currency)}</div>
+                </div>
+              </div>
             </div>
 
             {/* Section 2: Sales Chart + How Customers Paid & Ordered */}
@@ -1516,17 +1695,79 @@ export default function Reports() {
 
                 <div style={{ padding: 'var(--space-3)', background: 'var(--color-bg)', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-separator)' }}>
                   <div style={{ fontSize: 11, fontWeight: 700, color: growthInsights.leakagePct > 5 ? 'var(--color-red)' : 'var(--color-orange)', textTransform: 'uppercase' }}>
-                    Discounts &amp; Voids Watch
+                    Discounts vs Voids
                   </div>
                   <div style={{ fontSize: 16, fontWeight: 800, marginTop: 4 }}>
-                    {formatCurrency(growthInsights.totalLeakage, currency)} ({growthInsights.leakagePct}%)
+                    {formatCurrency(discountStats.totalDiscounts, currency)} <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--color-label-secondary)' }}>({discountStats.discountPctOfGross}% gross)</span>
                   </div>
                   <p style={{ fontSize: 12, color: 'var(--color-label-secondary)', margin: '4px 0 0' }}>
-                    {leakageStats.voidCount} void/cancelled · {formatCurrency(leakageStats.discountsGiven, currency)} in discounts.
+                    {discountStats.discountedOrderCount} discounted · {leakageStats.voidCount} void/cancelled ({formatCurrency(leakageStats.voidAmount, currency)}).
                   </p>
                 </div>
               </div>
             </div>
+
+            {/* Discount Breakdown (By Source & By Staff) */}
+            {discountStats.totalDiscounts > 0 && (
+              <div className="card card-padded">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 'var(--space-3)' }}>
+                  <h3 className="text-title3" style={{ margin: 0 }}>Discounts &amp; Comps Breakdown</h3>
+                  <span style={{ fontSize: 12, color: 'var(--color-label-secondary)', fontWeight: 600 }}>
+                    {discountStats.discountedOrderCount} order{discountStats.discountedOrderCount === 1 ? '' : 's'} · {formatCurrency(discountStats.totalDiscounts, currency)} ({discountStats.discountPctOfGross}% of gross)
+                  </span>
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 'var(--space-4)' }}>
+                  <div>
+                    <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--color-label-secondary)', textTransform: 'uppercase', marginBottom: 6 }}>By Source / Offer</div>
+                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+                      <thead>
+                        <tr style={{ borderBottom: '1px solid var(--color-separator)', textAlign: 'left', color: 'var(--color-label-secondary)', fontSize: 11 }}>
+                          <th style={{ padding: '6px 0' }}>Source</th>
+                          <th style={{ padding: '6px 0', textAlign: 'center', width: 64 }}>Orders</th>
+                          <th style={{ padding: '6px 0', textAlign: 'right', width: 100 }}>Amount</th>
+                          <th style={{ padding: '6px 0', textAlign: 'right', width: 58 }}>% Gross</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {discountStats.bySource.map(row => (
+                          <tr key={`${row.kind}-${row.label}`} style={{ borderBottom: '1px solid var(--color-separator)' }}>
+                            <td style={{ padding: '7px 0', fontWeight: 600 }}>{row.label}</td>
+                            <td style={{ padding: '7px 0', textAlign: 'center', color: 'var(--color-label-secondary)' }}>{row.count}</td>
+                            <td style={{ padding: '7px 0', textAlign: 'right', fontWeight: 700, color: 'var(--color-red)' }}>-{formatCurrency(row.amount, currency)}</td>
+                            <td style={{ padding: '7px 0', textAlign: 'right', color: 'var(--color-label-secondary)' }}>
+                              {discountStats.grossSales > 0 ? `${((row.amount / discountStats.grossSales) * 100).toFixed(1)}%` : '0%'}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <div>
+                    <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--color-label-secondary)', textTransform: 'uppercase', marginBottom: 6 }}>By Staff Member</div>
+                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+                      <thead>
+                        <tr style={{ borderBottom: '1px solid var(--color-separator)', textAlign: 'left', color: 'var(--color-label-secondary)', fontSize: 11 }}>
+                          <th style={{ padding: '6px 0' }}>Staff</th>
+                          <th style={{ padding: '6px 0', textAlign: 'center', width: 64 }}>Orders</th>
+                          <th style={{ padding: '6px 0', textAlign: 'right', width: 100 }}>Total</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {discountStats.byStaff.map(row => (
+                          <tr key={row.staffId} style={{ borderBottom: '1px solid var(--color-separator)' }}>
+                            <td style={{ padding: '7px 0', fontWeight: 600 }}>{row.name}</td>
+                            <td style={{ padding: '7px 0', textAlign: 'center', color: 'var(--color-label-secondary)' }}>{row.count}</td>
+                            <td style={{ padding: '7px 0', textAlign: 'right', fontWeight: 700, color: 'var(--color-red)' }}>-{formatCurrency(row.amount, currency)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         )}
 

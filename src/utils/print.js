@@ -2805,6 +2805,12 @@ export function computeDaySummaryStats(orders = []) {
     orderCount: 0,
     grossSales: 0,
     discountTotal: 0,
+    promoDiscountTotal: 0,
+    manualDiscountTotal: 0,
+    pointsDiscountTotal: 0,
+    compCount: 0,
+    compTotal: 0,
+    discountedOrderCount: 0,
     taxTotal: 0,
     tipTotal: 0,
     netSales: 0,
@@ -2842,9 +2848,28 @@ export function computeDaySummaryStats(orders = []) {
 
     stats.orderCount += 1;
     const tax = Number(order.taxAmount ?? order.taxTotal) || 0;
-    const discount = Number(order.discountAmount ?? order.discount) || 0;
+    const rawDiscount = Number(order.discountAmount ?? order.discount) || 0;
+    const promoDiscount = Number(order.appliedOffer?.discountAmount ?? order.promoDiscount) || 0;
+    const pointsDiscount = Number(order.pointsDiscount) || 0;
+    const isComp = Boolean(order.isComplimentary);
     const tip = Number(order.tipAmount) || 0;
-    const subtotal = Number(order.subtotal) || Math.max(0, total - tax - tip + discount);
+    const subtotal = Number(order.subtotal) || Math.max(0, total - tax - tip + rawDiscount + pointsDiscount);
+
+    let discount = 0;
+    if (isComp) {
+      const compAmt = Math.max(rawDiscount, subtotal);
+      stats.compCount += 1;
+      stats.compTotal += compAmt;
+      stats.pointsDiscountTotal += pointsDiscount;
+      discount = compAmt + pointsDiscount;
+    } else {
+      const manualDiscount = Math.max(0, rawDiscount - promoDiscount);
+      stats.promoDiscountTotal += promoDiscount;
+      stats.manualDiscountTotal += manualDiscount;
+      stats.pointsDiscountTotal += pointsDiscount;
+      discount = rawDiscount + pointsDiscount;
+    }
+    if (discount > 0) stats.discountedOrderCount += 1;
 
     stats.grossSales += subtotal;
     stats.discountTotal += discount;
@@ -2905,10 +2930,18 @@ export function printDaySummaryReport({ restaurant, orders = [], dateLabel = 'To
   report += `--------------------------------------\n`;
   report += line('TOTAL ORDERS', String(stats.orderCount));
   report += line('GROSS SALES', fmt(stats.grossSales));
-  if (stats.discountTotal > 0) report += line('DISCOUNTS', `-${fmt(stats.discountTotal)}`);
+  if (stats.discountTotal > 0) {
+    report += line(`DISCOUNTS (${stats.discountedOrderCount})`, `-${fmt(stats.discountTotal)}`);
+    if (stats.promoDiscountTotal > 0) report += line('  Promo/Offers', `-${fmt(stats.promoDiscountTotal)}`);
+    if (stats.manualDiscountTotal > 0) report += line('  Manual Disc', `-${fmt(stats.manualDiscountTotal)}`);
+    if (stats.pointsDiscountTotal > 0) report += line('  Loyalty Pts', `-${fmt(stats.pointsDiscountTotal)}`);
+    if (stats.compTotal > 0) report += line(`  Comps (${stats.compCount})`, `-${fmt(stats.compTotal)}`);
+  }
+  const salesAfterDisc = Math.max(0, stats.grossSales - stats.discountTotal);
+  if (stats.discountTotal > 0) report += line('NET SALES (PRE-TAX)', fmt(salesAfterDisc));
   if (stats.taxTotal > 0) report += line('TAX COLLECTED', fmt(stats.taxTotal));
   if (stats.tipTotal > 0) report += line('TIPS', fmt(stats.tipTotal));
-  report += line('NET SALES', fmt(stats.netSales));
+  report += line('TOTAL COLLECTED', fmt(stats.netSales));
   report += `--------------------------------------\n`;
   report += `PAYMENT BREAKDOWN\n`;
   report += line(`CASH (${stats.payments.cash.count})`, fmt(stats.payments.cash.amount));
