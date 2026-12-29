@@ -850,8 +850,7 @@ export default function POS() {
 
   /** Long-press on a menu card:
    *  - Items with modifiers: opens modifier modal (has qty built in)
-   *  - Items already in cart: opens CartItemEditModal for that cart item (preserves existing qty/notes)
-   *  - Items not in cart: opens pre-add popup at qty 1 */
+   *  - All other items: opens pre-add popup so adding N adds to the order (tap cart row to edit) */
   const handleLongPressCard = useCallback((item) => {
     const groups = item.modifierGroups ?? [];
     const hasModifiers = groups.some(g => g.options?.length > 0);
@@ -861,15 +860,7 @@ export default function POS() {
       return;
     }
     hapticTap('medium');
-    const currentItems = useOrderStore.getState().items;
-    const existing = currentItems.find(
-      it => (it.id === item.id || it.menuItemId === item.id) && !(it.selectedModifiers?.length > 0)
-    );
-    if (existing) {
-      setEditingCartItem(existing);
-    } else {
-      setPreAddItem({ ...item, qty: 1, itemNote: '', prepState: 'fired', course: 'Mains', seatNumber: null, isTakeaway: false });
-    }
+    setPreAddItem({ ...item, qty: 1, itemNote: '', prepState: 'fired', course: 'Mains', seatNumber: null, isTakeaway: false });
   }, []);
 
   const [custSearch, setCustSearch] = useState('');

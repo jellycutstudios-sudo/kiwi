@@ -956,34 +956,126 @@ exports.sendDailySalesReportEmail = onCall(async (request) => {
     throw new HttpsError('failed-precondition', 'No Gmail App Password configured in restaurant settings or environment');
   }
 
-  // Calculate today's sales
+  // Calculate today's sales (include completed, billed, and voided orders)
   const todayStart = new Date();
   todayStart.setHours(0, 0, 0, 0);
 
   const ordersSnap = await db.collection('restaurants').doc(restaurantId).collection('orders')
-    .where('status', '==', 'billed')
     .where('createdAt', '>=', todayStart)
     .get();
 
+  let orderCount = 0;
+  let grossSales = 0;
+  let discountTotal = 0;
+  let promoDiscountTotal = 0;
+  let manualDiscountTotal = 0;
+  let pointsDiscountTotal = 0;
+  let compCount = 0;
+  let compTotal = 0;
+  let discountedOrderCount = 0;
+  let taxTotal = 0;
+  let tipTotal = 0;
   let totalRevenue = 0;
-  let cashSales = 0;
-  let cardSales = 0;
-  let upiSales = 0;
+  let voidCount = 0;
+  let voidAmount = 0;
+  const payments = {
+    cash: { count: 0, amount: 0 },
+    card: { count: 0, amount: 0 },
+    upi: { count: 0, amount: 0 },
+    other: { count: 0, amount: 0 },
+  };
+  const types = {
+    dineIn: { count: 0, amount: 0 },
+    takeaway: { count: 0, amount: 0 },
+    delivery: { count: 0, amount: 0 },
+  };
   const itemCountMap = {};
 
   ordersSnap.forEach(d => {
     const o = d.data();
-    const val = o.total || 0;
+    const status = String(o.status || '').toLowerCase();
+    const val = Number(o.total) || 0;
+
+    if (status === 'cancelled' || status === 'voided' || status === 'void') {
+      voidCount += 1;
+      voidAmount += val;
+      return;
+    }
+
+    if (status !== 'billed' && status !== 'completed') return;
+
+    const isUnpaid = o.paymentStatus === 'unpaid' || String(o.paymentMethod || '').toLowerCase() === 'unpaid';
+    if (isUnpaid && o.paid !== true && !o.isComplimentary) return;
+
+    orderCount += 1;
+    const tax = Number(o.taxAmount ?? o.taxTotal) || 0;
+    const rawDiscount = Number(o.discountAmount ?? o.discount) || 0;
+    const promoDiscount = Number(o.appliedOffer?.discountAmount ?? o.promoDiscount) || 0;
+    const pointsDiscount = Number(o.pointsDiscount) || 0;
+    const isComp = Boolean(o.isComplimentary);
+    const tip = Number(o.tipAmount) || 0;
+    const subtotal = Number(o.subtotal) || Math.max(0, val - tax - tip + rawDiscount + pointsDiscount);
+
+    let discount = 0;
+    if (isComp) {
+      const compAmt = Math.max(rawDiscount, subtotal);
+      compCount += 1;
+      compTotal += compAmt;
+      pointsDiscountTotal += pointsDiscount;
+      discount = compAmt + pointsDiscount;
+    } else {
+      const manualDiscount = Math.max(0, rawDiscount - promoDiscount);
+      promoDiscountTotal += promoDiscount;
+      manualDiscountTotal += manualDiscount;
+      pointsDiscountTotal += pointsDiscount;
+      discount = rawDiscount + pointsDiscount;
+    }
+    if (discount > 0) discountedOrderCount += 1;
+
+    grossSales += subtotal;
+    discountTotal += discount;
+    taxTotal += tax;
+    tipTotal += tip;
     totalRevenue += val;
-    if (o.paymentMethod === 'cash') cashSales += val;
-    else if (o.paymentMethod === 'card' || o.paymentMethod === 'terminal') cardSales += val;
-    else if (o.paymentMethod === 'upi') upiSales += val;
+
+    const oType = String(o.type || 'dine-in').toLowerCase();
+    if (oType === 'takeaway' || oType === 'pickup' || oType === 'counter') {
+      types.takeaway.count += 1;
+      types.takeaway.amount += val;
+    } else if (oType === 'delivery') {
+      types.delivery.count += 1;
+      types.delivery.amount += val;
+    } else {
+      types.dineIn.count += 1;
+      types.dineIn.amount += val;
+    }
+
+    const bucketFor = (rawMethod) => {
+      const m = String(rawMethod || 'cash').toLowerCase();
+      if (m === 'cash') return 'cash';
+      if (m === 'card' || m === 'terminal') return 'card';
+      if (m === 'upi') return 'upi';
+      return 'other';
+    };
+
+    if (Array.isArray(o.splitPayments) && o.splitPayments.length > 0) {
+      o.splitPayments.forEach(sp => {
+        const bucket = bucketFor(sp?.method || 'other');
+        payments[bucket].count += 1;
+        payments[bucket].amount += Number(sp?.amount) || 0;
+      });
+    } else {
+      const bucket = bucketFor(o.paymentMethod);
+      payments[bucket].count += 1;
+      payments[bucket].amount += val;
+    }
 
     (o.items || []).forEach(item => {
       itemCountMap[item.name] = (itemCountMap[item.name] || 0) + (item.qty || 1);
     });
   });
 
+  const netSalesPreTax = Math.max(0, grossSales - discountTotal);
   const topItems = Object.entries(itemCountMap)
     .sort((a, b) => b[1] - a[1])
     .slice(0, 5);
@@ -998,6 +1090,7 @@ exports.sendDailySalesReportEmail = onCall(async (request) => {
 
   const currency = restData.currency || 'INR';
   const restName = restData.name || 'Restaurant';
+  const fmt = (n) => `${currency} ${(Number(n) || 0).toFixed(2)}`;
 
   const html = `
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 12px; background: #ffffff;">
@@ -1007,19 +1100,49 @@ exports.sendDailySalesReportEmail = onCall(async (request) => {
       </div>
 
       <div style="background: #f8fafc; padding: 18px; border-radius: 8px; border: 1px solid #e2e8f0; margin-bottom: 20px;">
-        <span style="font-size: 12px; color: #64748b; text-transform: uppercase; font-weight: 700;">Total Revenue</span>
-        <div style="font-size: 28px; font-weight: 800; color: #16a34a; margin: 4px 0;">${currency} ${totalRevenue.toFixed(2)}</div>
-        <div style="font-size: 13px; color: #475569;">Total Orders Billed: <strong>${ordersSnap.size}</strong></div>
+        <span style="font-size: 12px; color: #64748b; text-transform: uppercase; font-weight: 700;">Total Collected</span>
+        <div style="font-size: 28px; font-weight: 800; color: #16a34a; margin: 4px 0;">${fmt(totalRevenue)}</div>
+        <div style="font-size: 13px; color: #475569;">Total Orders Settled: <strong>${orderCount}</strong></div>
       </div>
+
+      <table style="width: 100%; border-collapse: collapse; margin-bottom: 20px; font-size: 14px;">
+        <tr style="border-bottom: 2px solid #e2e8f0; text-align: left;">
+          <th style="padding: 8px 0; color: #64748b;">Sales Summary</th>
+          <th style="padding: 8px 0; text-align: right; color: #64748b;">Amount</th>
+        </tr>
+        <tr style="border-bottom: 1px solid #f1f5f9;"><td style="padding: 8px 0;">Gross Sales</td><td style="text-align: right; font-weight: 600;">${fmt(grossSales)}</td></tr>
+        ${discountTotal > 0 ? `
+          <tr style="border-bottom: 1px solid #f1f5f9; color: #dc2626;"><td style="padding: 8px 0;">Discounts (${discountedOrderCount})</td><td style="text-align: right; font-weight: 600;">-${fmt(discountTotal)}</td></tr>
+          ${promoDiscountTotal > 0 ? `<tr style="border-bottom: 1px solid #f1f5f9; color: #64748b; font-size: 13px;"><td style="padding: 6px 0 6px 14px;">Promo / Offers</td><td style="text-align: right;">-${fmt(promoDiscountTotal)}</td></tr>` : ''}
+          ${manualDiscountTotal > 0 ? `<tr style="border-bottom: 1px solid #f1f5f9; color: #64748b; font-size: 13px;"><td style="padding: 6px 0 6px 14px;">Manual Discount</td><td style="text-align: right;">-${fmt(manualDiscountTotal)}</td></tr>` : ''}
+          ${pointsDiscountTotal > 0 ? `<tr style="border-bottom: 1px solid #f1f5f9; color: #64748b; font-size: 13px;"><td style="padding: 6px 0 6px 14px;">Loyalty Points</td><td style="text-align: right;">-${fmt(pointsDiscountTotal)}</td></tr>` : ''}
+          ${compTotal > 0 ? `<tr style="border-bottom: 1px solid #f1f5f9; color: #64748b; font-size: 13px;"><td style="padding: 6px 0 6px 14px;">Comps (${compCount})</td><td style="text-align: right;">-${fmt(compTotal)}</td></tr>` : ''}
+          <tr style="border-bottom: 1px solid #f1f5f9;"><td style="padding: 8px 0;">Net Sales (Pre-Tax)</td><td style="text-align: right; font-weight: 600;">${fmt(netSalesPreTax)}</td></tr>
+        ` : ''}
+        ${taxTotal > 0 ? `<tr style="border-bottom: 1px solid #f1f5f9;"><td style="padding: 8px 0;">Tax Collected</td><td style="text-align: right; font-weight: 600;">${fmt(taxTotal)}</td></tr>` : ''}
+        ${tipTotal > 0 ? `<tr style="border-bottom: 1px solid #f1f5f9;"><td style="padding: 8px 0;">Tips</td><td style="text-align: right; font-weight: 600;">${fmt(tipTotal)}</td></tr>` : ''}
+        ${voidCount > 0 ? `<tr style="border-bottom: 1px solid #f1f5f9; color: #b45309;"><td style="padding: 8px 0;">Voided / Cancelled (${voidCount})</td><td style="text-align: right; font-weight: 600;">${fmt(voidAmount)}</td></tr>` : ''}
+      </table>
 
       <table style="width: 100%; border-collapse: collapse; margin-bottom: 20px; font-size: 14px;">
         <tr style="border-bottom: 2px solid #e2e8f0; text-align: left;">
           <th style="padding: 8px 0; color: #64748b;">Payment Method</th>
           <th style="padding: 8px 0; text-align: right; color: #64748b;">Amount</th>
         </tr>
-        <tr style="border-bottom: 1px solid #f1f5f9;"><td style="padding: 8px 0;">💵 Cash</td><td style="text-align: right; font-weight: 600;">${currency} ${cashSales.toFixed(2)}</td></tr>
-        <tr style="border-bottom: 1px solid #f1f5f9;"><td style="padding: 8px 0;">💳 Card / Terminal</td><td style="text-align: right; font-weight: 600;">${currency} ${cardSales.toFixed(2)}</td></tr>
-        <tr style="border-bottom: 1px solid #f1f5f9;"><td style="padding: 8px 0;">📱 UPI / Digital</td><td style="text-align: right; font-weight: 600;">${currency} ${upiSales.toFixed(2)}</td></tr>
+        <tr style="border-bottom: 1px solid #f1f5f9;"><td style="padding: 8px 0;">💵 Cash (${payments.cash.count})</td><td style="text-align: right; font-weight: 600;">${fmt(payments.cash.amount)}</td></tr>
+        <tr style="border-bottom: 1px solid #f1f5f9;"><td style="padding: 8px 0;">💳 Card / Terminal (${payments.card.count})</td><td style="text-align: right; font-weight: 600;">${fmt(payments.card.amount)}</td></tr>
+        <tr style="border-bottom: 1px solid #f1f5f9;"><td style="padding: 8px 0;">📱 UPI / Digital (${payments.upi.count})</td><td style="text-align: right; font-weight: 600;">${fmt(payments.upi.amount)}</td></tr>
+        ${payments.other.count > 0 ? `<tr style="border-bottom: 1px solid #f1f5f9;"><td style="padding: 8px 0;">Other (${payments.other.count})</td><td style="text-align: right; font-weight: 600;">${fmt(payments.other.amount)}</td></tr>` : ''}
+      </table>
+
+      <table style="width: 100%; border-collapse: collapse; margin-bottom: 20px; font-size: 14px;">
+        <tr style="border-bottom: 2px solid #e2e8f0; text-align: left;">
+          <th style="padding: 8px 0; color: #64748b;">Order Channels</th>
+          <th style="padding: 8px 0; text-align: right; color: #64748b;">Amount</th>
+        </tr>
+        <tr style="border-bottom: 1px solid #f1f5f9;"><td style="padding: 8px 0;">Dine-In (${types.dineIn.count})</td><td style="text-align: right; font-weight: 600;">${fmt(types.dineIn.amount)}</td></tr>
+        <tr style="border-bottom: 1px solid #f1f5f9;"><td style="padding: 8px 0;">Takeaway (${types.takeaway.count})</td><td style="text-align: right; font-weight: 600;">${fmt(types.takeaway.amount)}</td></tr>
+        <tr style="border-bottom: 1px solid #f1f5f9;"><td style="padding: 8px 0;">Delivery (${types.delivery.count})</td><td style="text-align: right; font-weight: 600;">${fmt(types.delivery.amount)}</td></tr>
       </table>
 
       ${topItems.length > 0 ? `
@@ -1042,7 +1165,7 @@ exports.sendDailySalesReportEmail = onCall(async (request) => {
     html,
   });
 
-  return { success: true, ordersCount: ordersSnap.size, totalRevenue };
+  return { success: true, ordersCount: orderCount, totalRevenue, grossSales, discountTotal, taxTotal, tipTotal, voidCount };
 });
 
 // ─────────────────────────────────────────────────────────────────────────────

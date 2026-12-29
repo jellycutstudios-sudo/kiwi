@@ -10,7 +10,7 @@ import { useMenuStore } from './menuStore';
 import { useAuthStore } from './authStore';
 import { useShiftStore, buildShiftSaleIncrement } from './shiftStore';
 import { useGiftCardStore } from './giftCardStore';
-import { playNotificationTone, vibrateDevice } from '../utils/soundNotifications';
+import { playNotificationTone, vibrateDevice, isKdsSoundMuted } from '../utils/soundNotifications';
 import { useOfflineQueueStore } from './offlineQueueStore';
 import { useSandboxStore } from './sandboxStore';
 import toast from 'react-hot-toast';
@@ -407,17 +407,16 @@ export const useOrderStore = create((set, get) => ({
       JSON.stringify(i.selectedModifiers ?? []) === JSON.stringify(item.selectedModifiers ?? []) &&
       (i.seatNumber ?? null) === (itemSeat ?? null) &&
       Boolean(i.isTakeaway) === Boolean(item.isTakeaway) &&
+      (i.itemNote || '') === (item.itemNote || '') &&
+      (i.prepState ?? 'fired') === (item.prepState ?? 'fired') &&
+      (i.course ?? 'Mains') === (item.course ?? 'Mains') &&
       (!isEditingOrder || !i.sentToKitchen)
     );
     const addedQty = Math.max(1, parseInt(item.qty, 10) || 1);
     let nextItems;
     if (existing) {
       nextItems = items.map(i =>
-        (i.id === item.id &&
-         JSON.stringify(i.selectedModifiers ?? []) === JSON.stringify(item.selectedModifiers ?? []) &&
-         (i.seatNumber ?? null) === (itemSeat ?? null) &&
-         Boolean(i.isTakeaway) === Boolean(item.isTakeaway) &&
-         (!isEditingOrder || !i.sentToKitchen))
+        i === existing
           ? { ...i, qty: i.qty + addedQty, ...(resolvedSkipKitchen ? { skipKitchen: true } : {}) }
           : i
       );
@@ -2511,11 +2510,13 @@ export const useOrderStore = create((set, get) => ({
             }
             // New Online Order (Pending) — distinct energetic chime + deduped toast
             if (data.type === 'online' && data.status === 'pending') {
-              playChime('alert');
+              if (!isKdsActiveTab() || !isKdsSoundMuted()) {
+                playChime('alert');
+              }
               toast('🔔 New online order received!', { id: 'online-order-new', duration: 4000 });
             }
-            // New POS/Dine-In/Takeaway Order placed by another terminal — alert KDS only (avoid spamming cashiers)
-            else if (data.status === 'pending' && isKdsActiveTab()) {
+            // New POS/Dine-In/Takeaway Order placed by another terminal — alert KDS only when /kds isn't owning the chime
+            else if (data.status === 'pending' && isKdsActiveTab() && !isKdsSoundMuted() && window.location?.pathname !== '/kds') {
               playChime('loud-siren');
             }
           }
@@ -3325,12 +3326,10 @@ localSyncChannel.subscribe((msg) => {
       }
       return { activeOrders: [payload.order, ...existing] };
     });
-    // Only play new-ticket siren on KDS screen or kitchen role (never blast cashiers on other tabs)
-    if (isKdsActiveTab()) {
+    // Only play new-ticket siren when kitchen role is off /kds and unmuted (/kds owns its own chime)
+    if (isKdsActiveTab() && !isKdsSoundMuted() && window.location?.pathname !== '/kds') {
       try {
         playNotificationTone('loud-siren', 1.0);
-        const audio = new Audio('/sounds/order-chime.wav');
-        audio.play().catch(() => {});
       } catch {}
     }
   } else if (type === 'LOCAL_ORDER_UPDATED' && payload.orderId) {

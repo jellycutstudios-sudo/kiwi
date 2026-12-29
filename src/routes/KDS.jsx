@@ -40,7 +40,7 @@ import { useWakeLock } from '../hooks/useWakeLock';
 import { getKitchenStations } from '../utils/stations';
 import { getOrderTimestampMs, getOrderElapsedSeconds, formatOrderStopwatch } from '../utils/timezoneUtils';
 import { getActiveModes } from '../hooks/useBusinessConfig';
-import { playNotificationTone } from '../utils/soundNotifications';
+import { playNotificationTone, isKdsSoundMuted, setKdsSoundMuted } from '../utils/soundNotifications';
 import { splitItemModifiersForBill } from '../utils/taxUtils';
 
 // High-Decibel Web Audio synthesizer for kitchen notifications (cuts through kitchen exhaust & noise)
@@ -697,7 +697,14 @@ export default function KDS() {
   }, []);
   const [viewTab, setViewTab] = useState('active'); // 'active' | 'recent'
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [soundEnabled, setSoundEnabledState] = useState(() => !isKdsSoundMuted());
+  const setSoundEnabled = useCallback((next) => {
+    setSoundEnabledState(prev => {
+      const value = typeof next === 'function' ? next(prev) : next;
+      setKdsSoundMuted(!value);
+      return value;
+    });
+  }, []);
   const [showBumpBarHelp, setShowBumpBarHelp] = useState(false);
   const [showKdsMenu, setShowKdsMenu] = useState(false);
   const kdsMenuRef = useRef(null);

@@ -109,6 +109,8 @@ function BottomOrdersButton({ onOpenOrders }) {
   );
 }
 
+const MAX_ONLINE_ORDER_REPEATS = 5;
+
 function PendingOnlineOrdersChime({ role, pathname }) {
   const activeOrders = useOrderStore(s => s.activeOrders);
   const settledOrderOverrides = useOrderStore(s => s.settledOrderOverrides);
@@ -116,24 +118,62 @@ function PendingOnlineOrdersChime({ role, pathname }) {
     () => computePosOrdersSummary(activeOrders, settledOrderOverrides),
     [activeOrders, settledOrderOverrides]
   );
+  const [silencedCount, setSilencedCount] = useState(0);
+
+  // Clear silence when pending count drops to 0 or a new online order arrives
+  useEffect(() => {
+    if (silencedCount > 0 && (pendingOnlineOrdersCount <= 0 || pendingOnlineOrdersCount > silencedCount)) {
+      setSilencedCount(0);
+    }
+  }, [pendingOnlineOrdersCount, silencedCount]);
 
   useEffect(() => {
     if (pendingOnlineOrdersCount <= 0) return;
+    if (silencedCount > 0 && pendingOnlineOrdersCount <= silencedCount) return;
     if (role === 'kitchen') return;
     if (!['/pos', '/tables', '/online-orders', '/orders', '/dashboard'].includes(pathname)) return;
 
+    let repeats = 0;
     const timer = setInterval(() => {
+      repeats += 1;
       const notifConfig = useAuthStore.getState().restaurant?.notifications ?? {};
       const vol = notifConfig.soundVolume === 'soft' ? 0.6 : notifConfig.soundVolume === 'normal' ? 0.8 : 1.0;
       playNotificationTone('alert', vol);
-      toast(`🔔 ${pendingOnlineOrdersCount} online ${pendingOnlineOrdersCount === 1 ? 'order' : 'orders'} waiting for approval`, {
+      toast((t) => (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <span>🔔 {pendingOnlineOrdersCount} online {pendingOnlineOrdersCount === 1 ? 'order' : 'orders'} waiting for approval</span>
+          <button
+            type="button"
+            onClick={() => {
+              setSilencedCount(pendingOnlineOrdersCount);
+              toast.dismiss(t.id);
+            }}
+            style={{
+              background: 'rgba(255,255,255,0.16)',
+              color: 'inherit',
+              border: '1px solid rgba(255,255,255,0.28)',
+              borderRadius: 6,
+              padding: '3px 8px',
+              fontSize: 12,
+              fontWeight: 700,
+              cursor: 'pointer',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            Silence
+          </button>
+        </div>
+      ), {
         id: 'online-order-pending-repeat',
-        duration: 3000,
+        duration: 6000,
       });
+      if (repeats >= MAX_ONLINE_ORDER_REPEATS) {
+        clearInterval(timer);
+      }
     }, 20000);
 
     return () => clearInterval(timer);
-  }, [pendingOnlineOrdersCount, role, pathname]);
+  }, [pendingOnlineOrdersCount, silencedCount, role, pathname]);
 
   return null;
 }

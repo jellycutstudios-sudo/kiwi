@@ -13,6 +13,24 @@ export const TONE_PRESETS = [
 let _audioCtx = null;
 let _lastToneAt = 0;
 
+const KDS_SOUND_MUTED_KEY = 'dineos_kds_sound_muted';
+
+export function isKdsSoundMuted() {
+  try {
+    return typeof localStorage !== 'undefined' && localStorage.getItem(KDS_SOUND_MUTED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function setKdsSoundMuted(muted) {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    if (muted) localStorage.setItem(KDS_SOUND_MUTED_KEY, '1');
+    else localStorage.removeItem(KDS_SOUND_MUTED_KEY);
+  } catch {}
+}
+
 function getAudioContext() {
   const AudioContext = window.AudioContext || window.webkitAudioContext;
   if (!AudioContext) return null;
