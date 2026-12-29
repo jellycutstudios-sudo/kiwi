@@ -18,10 +18,11 @@ import { useSandboxStore } from '../../stores/sandboxStore';
 import { getOrderTimestampMs, getBusinessDayRange, formatCutoffHourLabel, isAfterTransactionReset } from '../../utils/timezoneUtils';
 
 const isCompletedTransaction = (d) =>
-  (d.status === 'billed' || d.status === 'completed' || (d.paymentMethod && d.paymentMethod !== 'unpaid')) &&
+  (d.status === 'billed' || d.status === 'completed' || (d.paid !== false && d.paymentMethod && d.paymentMethod !== 'unpaid') || d.paid === true) &&
   d.status !== 'cancelled' &&
   d.status !== 'void' &&
-  d.status !== 'refunded';
+  d.status !== 'refunded' &&
+  d.status !== 'merged';
 
 const getTransactionPaymentBadge = (paymentMethod) => {
   const m = String(paymentMethod || '').toLowerCase();

@@ -1155,8 +1155,8 @@ export const useOrderStore = create((set, get) => ({
       if (!primaryOrder) primaryOrder = active.find(o => o.id === primaryOrderId) || null;
       if (!secondaryOrder) secondaryOrder = active.find(o => o.id === secondaryOrderId) || null;
 
-      // 3. If online and not sandbox/offline/local-only, fetch latest from Firestore
-      if (!isSandbox && !isOffline && !isLocalOnly && !isNetworkOffline && (!primaryOrder || !secondaryOrder)) {
+      // 3. Always refresh from Firestore when online so concurrent merges/edits from other tabs are never overwritten
+      if (!isSandbox && !isOffline && !isLocalOnly && !isNetworkOffline) {
         try {
           await useAuthStore.getState().ensureAnonymousAuth();
           const primaryOrderRef = doc(db, 'restaurants', restaurantId, 'orders', primaryOrderId);
@@ -1185,13 +1185,8 @@ export const useOrderStore = create((set, get) => ({
         return { ok: false, error: 'One or both orders not found' };
       }
 
-      const isClosedOrSettled = (o) => {
-        if (!o) return true;
-        if (['cancelled', 'void', 'merged', 'billed'].includes(o.status)) return true;
-        if (o.paid === true || o.isComplimentary) return true;
-        const pm = String(o.paymentMethod || '').toLowerCase().trim();
-        return Boolean(pm && pm !== 'unpaid' && !pm.includes('unpaid'));
-      };
+      const isClosedOrSettled = (o) =>
+        !o || ['cancelled', 'void', 'merged', 'billed'].includes(o.status) || isOrderSettledPaid(o);
       if (isClosedOrSettled(primaryOrder) || isClosedOrSettled(secondaryOrder)) {
         return { ok: false, error: 'Only open unpaid orders can be merged' };
       }
@@ -1228,14 +1223,24 @@ export const useOrderStore = create((set, get) => ({
             ? 'Takeaway'
             : (secondaryOrder.tableName ? `Table ${secondaryOrder.tableName}` : '');
 
+      const secondaryAlreadyDone = ['ready', 'served', 'completed'].includes(String(secondaryOrder.status || '').toLowerCase());
       const mergedItems = (primaryOrder.items || []).map(i => ({ ...i }));
       let hasPendingMergedKitchenItems = false;
 
       (secondaryOrder.items || []).forEach(secItem => {
         const effectiveTakeaway = Boolean(secItem.isTakeaway || secondaryIsParcel);
-        const secActiveKitchen = isItemActiveKitchen(secItem);
+        const secActiveKitchen = !secondaryAlreadyDone && isItemActiveKitchen(secItem);
+        const normalizedStatus = (
+          secondaryAlreadyDone &&
+          !secItem.skipKitchen &&
+          secItem.prepState !== 'hold' &&
+          !['ready', 'served', 'cancelled', 'void'].includes(secItem.status)
+        )
+          ? (secondaryOrder.status === 'served' ? 'served' : 'ready')
+          : secItem.status;
         const normalizedSecItem = {
           ...secItem,
+          ...(normalizedStatus ? { status: normalizedStatus } : {}),
           isTakeaway: effectiveTakeaway,
           ...(secondaryChannelTag && !secItem.mergedFromLabel ? { mergedFromLabel: secondaryChannelTag } : {}),
           ...(secActiveKitchen ? { isAddon: true, addedAt: secItem.addedAt || nowIso } : {})
@@ -1326,7 +1331,9 @@ export const useOrderStore = create((set, get) => ({
         promoDiscount: combinedPromoDiscount,
         pointsDiscount: combinedPointsDiscount,
         isComplimentary: Boolean(primaryOrder.isComplimentary),
-        packagingWaived: Boolean(primaryOrder.packagingWaived && secondaryOrder.packagingWaived),
+        packagingWaived: (primaryOrder.type || 'dine-in') === 'dine-in' && secondaryOrder.packagingWaived
+          ? true
+          : Boolean(primaryOrder.packagingWaived && secondaryOrder.packagingWaived),
         tipAmount: combinedTip,
         giftCardDeduction: Number(primaryOrder.giftCardDeduction) || 0,
       });
@@ -1349,7 +1356,11 @@ export const useOrderStore = create((set, get) => ({
         pointsDiscount: combinedPointsDiscount,
         tipAmount: combinedTip,
         ...(combinedSettledChecks.length > 0 ? { settledChecks: combinedSettledChecks } : {}),
-        ...(primaryOrder.appliedOffer ? { appliedOffer: primaryOrder.appliedOffer } : {}),
+        ...(primaryOrder.appliedOffer || secondaryOrder.appliedOffer
+          ? { appliedOffer: primaryOrder.appliedOffer || secondaryOrder.appliedOffer }
+          : {}),
+        ...(!primaryOrder.customerName && secondaryOrder.customerName ? { customerName: secondaryOrder.customerName } : {}),
+        ...(!primaryOrder.customerPhone && secondaryOrder.customerPhone ? { customerPhone: secondaryOrder.customerPhone } : {}),
         serviceChargeRate: rest?.serviceChargeRate ?? 0,
         serviceChargeAmount: bill.serviceChargeAmount,
         packagingAmount: bill.packagingAmount,
@@ -2641,7 +2652,7 @@ export const useOrderStore = create((set, get) => ({
             const base = pendingEdit ? { ...o, ...pendingEdit } : o;
             return overrides[o.id] ? { ...base, ...overrides[o.id] } : base;
           })
-          .filter(o => !['billed', 'cancelled', 'void'].includes(o.status) && !(o.status === 'completed' && isOrderSettledPaid(o)));
+          .filter(o => !['billed', 'cancelled', 'void', 'merged'].includes(o.status) && !(o.status === 'completed' && isOrderSettledPaid(o)));
         const localBuffered = (s.activeOrders || []).filter(
           o => o.isOffline && o.restaurantId === restaurantId && !orders.some(rem => rem.id === o.id)
         );
@@ -3360,7 +3371,7 @@ localSyncChannel.subscribe((msg) => {
       const targetOrder = (s.activeOrders || []).find(o => o.id === payload.orderId);
       const effectiveOrder = targetOrder ? { ...targetOrder, ...(s.settledOrderOverrides?.[payload.orderId] || {}), ...payload } : payload;
       const shouldRemove =
-        ['billed', 'cancelled', 'void'].includes(payload.status) ||
+        ['billed', 'cancelled', 'void', 'merged'].includes(payload.status) ||
         (payload.status === 'completed' && isOrderSettledPaid(effectiveOrder));
       const statusPatch = {
         status: payload.status,

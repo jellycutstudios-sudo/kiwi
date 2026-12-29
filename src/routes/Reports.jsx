@@ -217,7 +217,8 @@ export default function Reports() {
     d.status !== 'cancelled' &&
     d.status !== 'void' &&
     d.status !== 'refunded' &&
-    (d.status === 'billed' || d.status === 'completed' || (d.paymentMethod && d.paymentMethod !== 'unpaid') || d.paid === true);
+    d.status !== 'merged' &&
+    (d.status === 'billed' || d.status === 'completed' || (d.paid !== false && d.paymentMethod && d.paymentMethod !== 'unpaid') || d.paid === true);
 
   const getEffectiveOrderMs = (d) =>
     getOrderTimestampMs(d.paidAt) || getOrderTimestampMs(d.updatedAt) || getOrderTimestampMs(d.createdAt);

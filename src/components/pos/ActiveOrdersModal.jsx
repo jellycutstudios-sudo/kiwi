@@ -555,10 +555,17 @@ export default function ActiveOrdersModal({
       );
     };
     const overrides = settledOrderOverrides || {};
+    const mergedSourceIds = new Set();
+    (activeOrders || []).forEach(o => {
+      if (Array.isArray(o?.mergedFromOrderIds)) {
+        o.mergedFromOrderIds.forEach(id => { if (id) mergedSourceIds.add(id); });
+      }
+    });
     const active = (activeOrders || [])
       .map(o => overrides[o.id] ? { ...o, ...overrides[o.id] } : o)
       .filter(o => {
         if (isOrphanGhostOrder(o)) return false;
+        if (mergedSourceIds.has(o.id)) return false;
         if (['cancelled', 'void', 'billed', 'merged'].includes(o.status)) return false;
         if (o.status === 'completed' && isOrderPaid(o)) return false;
         // Early-paid Counter/Takeaway/Delivery orders still cooking stay in KDS & Cooking filter — only reappear in Open once Kitchen marks Ready
@@ -573,6 +580,7 @@ export default function ActiveOrdersModal({
     const activeIds = new Set((activeOrders || []).map(a => a?.id).filter(Boolean));
     const historyUnpaid = todayHistoryOrders.filter(o =>
       !isOrphanGhostOrder(o) &&
+      !mergedSourceIds.has(o.id) &&
       isOrderUnpaid(o) &&
       !o.autoArchived &&
       o.status !== 'cancelled' &&
@@ -591,7 +599,8 @@ export default function ActiveOrdersModal({
     return mergedHistoryOrders.filter(o => 
       isOrderPaid(o) &&
       o.status !== 'cancelled' && 
-      o.status !== 'void'
+      o.status !== 'void' &&
+      o.status !== 'merged'
     );
   }, [mergedHistoryOrders]);
 

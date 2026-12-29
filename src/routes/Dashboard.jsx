@@ -369,7 +369,7 @@ export default function Dashboard() {
     if (!restaurant?.id) return;
     if (sandboxEnabled) {
       const sbDocs = (sandboxOrdersByRest[restaurant.id] || []).filter(
-        d => (d.status === 'billed' || d.status === 'completed' || (d.paymentMethod && d.paymentMethod !== 'unpaid')) && d.status !== 'cancelled' && d.status !== 'void' && d.status !== 'refunded'
+        d => (d.status === 'billed' || d.status === 'completed' || (d.paid !== false && d.paymentMethod && d.paymentMethod !== 'unpaid')) && d.status !== 'cancelled' && d.status !== 'void' && d.status !== 'refunded' && d.status !== 'merged'
       );
       setAnalyticsOrders(sbDocs);
       return;
@@ -391,7 +391,7 @@ export default function Dashboard() {
 
     getDocs(q).then(snap => {
       const docs = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(d => isAfterTransactionReset(d, restaurant));
-      const salesDocs = docs.filter(d => (d.status === 'billed' || d.status === 'completed' || (d.paymentMethod && d.paymentMethod !== 'unpaid')) && d.status !== 'cancelled' && d.status !== 'void' && d.status !== 'refunded');
+      const salesDocs = docs.filter(d => (d.status === 'billed' || d.status === 'completed' || (d.paid !== false && d.paymentMethod && d.paymentMethod !== 'unpaid')) && d.status !== 'cancelled' && d.status !== 'void' && d.status !== 'refunded' && d.status !== 'merged');
       dashboardAnalyticsCache.set(cacheKey, { fetchedAt: Date.now(), docs: salesDocs });
       setAnalyticsOrders(salesDocs);
     }).catch(err => {
@@ -704,17 +704,17 @@ export default function Dashboard() {
 
       // Settle timestamp check: order counts as current business day's sale if paidAt/updatedAt/createdAt is within shift
       const todayBilled = combined.filter(d => {
-        if (d.status === 'cancelled' || d.status === 'void' || d.status === 'refunded') return false;
-        const isBilled = d.status === 'billed' || d.status === 'completed' || (d.paymentMethod && d.paymentMethod !== 'unpaid') || d.paid === true;
+        if (d.status === 'cancelled' || d.status === 'void' || d.status === 'refunded' || d.status === 'merged') return false;
+        const isBilled = d.status === 'billed' || d.status === 'completed' || (d.paid !== false && d.paymentMethod && d.paymentMethod !== 'unpaid') || d.paid === true;
         if (!isBilled) return false;
         const settleTime = getOrderTimestampMs(d.paidAt) || getOrderTimestampMs(d.updatedAt) || getOrderTimestampMs(d.createdAt);
         return settleTime && settleTime >= todayStartMs && settleTime <= todayEndMs;
       });
 
-      // Open dining/kitchen orders: active in restaurant right now (unpaid and not cancelled/void/completed/refunded)
+      // Open dining/kitchen orders: active in restaurant right now (unpaid and not cancelled/void/completed/refunded/merged)
       const todayOpen = combined.filter(d => {
-        if (d.status === 'cancelled' || d.status === 'void' || d.status === 'refunded' || d.status === 'billed' || d.status === 'completed') return false;
-        if (d.paid === true || (d.paymentMethod && d.paymentMethod !== 'unpaid')) return false;
+        if (d.status === 'cancelled' || d.status === 'void' || d.status === 'refunded' || d.status === 'billed' || d.status === 'completed' || d.status === 'merged') return false;
+        if (d.paid === true || (d.paid !== false && d.paymentMethod && d.paymentMethod !== 'unpaid')) return false;
         const orderTime = getOrderTimestampMs(d);
         // Count if created in current shift or currently in active in-memory orders
         return !orderTime || (orderTime >= todayStartMs && orderTime <= todayEndMs) || activeMemOrders.some(m => m.id === d.id);

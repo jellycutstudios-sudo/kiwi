@@ -2834,6 +2834,10 @@ export function computeDaySummaryStats(orders = []) {
     const status = String(order.status || '').toLowerCase();
     const total = Number(order.total) || 0;
 
+    if (status === 'merged') {
+      continue;
+    }
+
     if (status === 'cancelled' || status === 'voided' || status === 'void') {
       stats.voidCount += 1;
       stats.voidAmount += total;

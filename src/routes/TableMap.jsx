@@ -2898,7 +2898,7 @@ export default function TableMap() {
                   if (t.id === selectedTable.id) return false;
                   const order = tableOrders[t.id];
                   const pm = String(order?.paymentMethod || '').toLowerCase().trim();
-                  const isPaid = order?.paid === true || (Boolean(pm) && pm !== 'unpaid' && !pm.includes('unpaid'));
+                  const isPaid = order?.paid === true || (order?.paid !== false && Boolean(pm) && pm !== 'unpaid' && !pm.includes('unpaid'));
                   const hasActiveOrder = order && !['billed', 'cancelled', 'void', 'merged'].includes(order.status) && !isPaid;
                   return hasActiveOrder;
                 }).map(t => (
@@ -2918,7 +2918,7 @@ export default function TableMap() {
                   if (t.id === selectedTable.id) return false;
                   const order = tableOrders[t.id];
                   const pm = String(order?.paymentMethod || '').toLowerCase().trim();
-                  const isPaid = order?.paid === true || (Boolean(pm) && pm !== 'unpaid' && !pm.includes('unpaid'));
+                  const isPaid = order?.paid === true || (order?.paid !== false && Boolean(pm) && pm !== 'unpaid' && !pm.includes('unpaid'));
                   const hasActiveOrder = order && !['billed', 'cancelled', 'void', 'merged'].includes(order.status) && !isPaid;
                   return hasActiveOrder;
                 }).length === 0 && (
