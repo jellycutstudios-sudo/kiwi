@@ -19,7 +19,7 @@ import {
 } from '../utils/timezoneUtils';
 import { formatCurrency } from '../utils/formatCurrency';
 import { convertRecipeAmount } from '../utils/inventoryUnits';
-import { printDaySummaryReport, printTextReport } from '../utils/print';
+import { printDaySummaryReport, printTextReport, formatShiftDiscountLines } from '../utils/print';
 import { downloadTallyXML, downloadGstr1CSV } from '../utils/tallyExport';
 import { BarChart3, TrendingUp, ShoppingCart, CreditCard, Download, Users, Award, Activity, PieChart, X, HeartHandshake, Receipt, FileText, FileSpreadsheet, FileCode, Bot, WalletCards, Printer, Lightbulb, ChevronDown } from 'lucide-react';
 import InfoTooltip from '../components/shared/InfoTooltip';
@@ -1959,10 +1959,11 @@ export default function Reports() {
             acc.card += card;
             acc.upi += upi;
             acc.sales += cash + card + upi;
+            acc.discounts += Number(s.discountTotal) || 0;
             acc.safeDrops += midDrops + (Number(s.removedForDeposit) || 0);
             acc.variance += s.status === 'closed' ? (Number(s.variance) || 0) : 0;
             return acc;
-          }, { cash: 0, card: 0, upi: 0, sales: 0, safeDrops: 0, variance: 0 });
+          }, { cash: 0, card: 0, upi: 0, sales: 0, discounts: 0, safeDrops: 0, variance: 0 });
 
           return (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
@@ -2017,6 +2018,12 @@ export default function Reports() {
                     <div className="text-secondary text-caption2" style={{ textTransform: 'uppercase', fontWeight: 600 }}>UPI Sales</div>
                     <div style={{ fontSize: 15, fontWeight: 700 }}>{formatCurrency(consolidated.upi, currency)}</div>
                   </div>
+                  {consolidated.discounts > 0 && (
+                    <div>
+                      <div className="text-secondary text-caption2" style={{ textTransform: 'uppercase', fontWeight: 600 }}>Discounts &amp; Comps</div>
+                      <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--color-red)' }}>-{formatCurrency(consolidated.discounts, currency)}</div>
+                    </div>
+                  )}
                   <div>
                     <div className="text-secondary text-caption2" style={{ textTransform: 'uppercase', fontWeight: 600 }}>Total Safe / Bank</div>
                     <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--color-accent)' }}>{formatCurrency(consolidated.safeDrops, currency)}</div>
@@ -2046,7 +2053,7 @@ export default function Reports() {
               <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                 <thead>
                   <tr style={{ borderBottom: '1px solid var(--color-separator)' }}>
-                    {['Opened At', 'Closed At', 'Cashier', 'Status', 'Start Cash', 'Expected', 'Counted', 'Safe / Bank', 'Kept', 'Difference', 'Actions'].map(h => (
+                    {['Opened At', 'Closed At', 'Cashier', 'Status', 'Start Cash', 'Expected', 'Counted', 'Discounts', 'Safe / Bank', 'Kept', 'Difference', 'Actions'].map(h => (
                       <th key={h} style={{ padding: 'var(--space-3) var(--space-4)', textAlign: 'left', fontSize: 'var(--text-caption1)', fontWeight: 'var(--weight-semibold)', color: 'var(--color-label-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em', whiteSpace: 'nowrap' }}>
                         {h}
                       </th>
@@ -2074,6 +2081,9 @@ export default function Reports() {
                         <td style={{ padding: 'var(--space-3) var(--space-4)', fontSize: 'var(--text-footnote)' }}>{formatCurrency(s.expectedCash || 0, currency)}</td>
                         <td style={{ padding: 'var(--space-3) var(--space-4)', fontSize: 'var(--text-footnote)' }}>
                           {s.status === 'closed' ? formatCurrency(s.actualCash || 0, currency) : '—'}
+                        </td>
+                        <td style={{ padding: 'var(--space-3) var(--space-4)', fontSize: 'var(--text-footnote)', fontWeight: (Number(s.discountTotal) || 0) > 0 ? 600 : 400, color: (Number(s.discountTotal) || 0) > 0 ? 'var(--color-red)' : 'var(--color-label-secondary)' }}>
+                          {(Number(s.discountTotal) || 0) > 0 ? `-${formatCurrency(s.discountTotal, currency)}` : '—'}
                         </td>
                         <td style={{ padding: 'var(--space-3) var(--space-4)', fontSize: 'var(--text-footnote)', fontWeight: 600, color: totalMovedSafeBank > 0 ? 'var(--color-accent)' : 'var(--color-label-secondary)' }}>
                           {s.status === 'closed' || midDrops > 0 ? formatCurrency(totalMovedSafeBank, currency) : '—'}
@@ -2103,7 +2113,7 @@ export default function Reports() {
                   })}
                   {shifts.length === 0 && !loadingShifts && (
                     <tr>
-                      <td colSpan="11" style={{ textAlign: 'center', padding: 'var(--space-8)', color: 'var(--color-label-tertiary)' }}>
+                      <td colSpan="12" style={{ textAlign: 'center', padding: 'var(--space-8)', color: 'var(--color-label-tertiary)' }}>
                         No shifts recorded.
                       </td>
                     </tr>
@@ -2240,6 +2250,7 @@ export default function Reports() {
                   report += formatMonospace(`UPI SALES (${z.upiSalesCount || 0})`, formatCurrency(z.upiSalesAmount || 0, currency));
                   report += `--------------------------------------\n`;
                   report += formatMonospace('TOTAL SALES', formatCurrency(z.totalSalesAmount || 0, currency));
+                  report += formatShiftDiscountLines(z, currency);
                   report += `--------------------------------------\n`;
                   const cashInsAmt = (z.cashIns ?? []).reduce((sum, c) => sum + c.amount, 0);
                   const dropsAmt = (z.cashDrops ?? []).reduce((sum, d) => sum + d.amount, 0);
@@ -2304,6 +2315,7 @@ export default function Reports() {
                     report += formatMonospace(`UPI SALES (${z.upiSalesCount || 0})`, formatCurrency(z.upiSalesAmount || 0, currency));
                     report += `--------------------------------------\n`;
                     report += formatMonospace('TOTAL SALES', formatCurrency(z.totalSalesAmount || 0, currency));
+                    report += formatShiftDiscountLines(z, currency);
                     report += `--------------------------------------\n`;
                     const cashInsAmt = (z.cashIns ?? []).reduce((sum, c) => sum + c.amount, 0);
                     const dropsAmt = (z.cashDrops ?? []).reduce((sum, d) => sum + d.amount, 0);

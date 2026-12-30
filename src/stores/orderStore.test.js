@@ -564,6 +564,13 @@ describe('orderStore', () => {
       onlineSalesCount: 0,
       totalSalesAmount: 20000,
       expectedCash: 12500,
+      discountTotal: 450,
+      promoDiscountTotal: 150,
+      manualDiscountTotal: 100,
+      pointsDiscountTotal: 50,
+      compTotal: 150,
+      compCount: 1,
+      discountedOrderCount: 3,
     };
 
     const res = await useShiftStore.getState().closeShift('rest-1', 'shift-close-rec', 12500, 'st-1', 'Cashier', 500, reconciled);
@@ -572,6 +579,112 @@ describe('orderStore', () => {
     expect(res.zReport.totalSalesAmount).toBe(20000);
     expect(res.zReport.expectedCash).toBe(12500);
     expect(res.zReport.variance).toBe(0);
+    expect(res.zReport.discountTotal).toBe(450);
+    expect(res.zReport.promoDiscountTotal).toBe(150);
+    expect(res.zReport.manualDiscountTotal).toBe(100);
+    expect(res.zReport.pointsDiscountTotal).toBe(50);
+    expect(res.zReport.compTotal).toBe(150);
+    expect(res.zReport.compCount).toBe(1);
+    expect(res.zReport.discountedOrderCount).toBe(3);
+  });
+
+  it('reconciles shift discount breakdown (promo, manual, loyalty, comp) without inflating cash expected', () => {
+    const openedAtMs = new Date('2026-12-30T09:00:00+05:30').getTime();
+    const shift = {
+      id: 'shift-disc',
+      startCash: 1000,
+      openedAt: openedAtMs,
+      cashDrops: [],
+      paidOuts: [],
+      cashIns: [],
+    };
+    const orders = [
+      // Settled with promo + manual + points
+      {
+        id: 'd1',
+        shiftId: 'shift-disc',
+        status: 'billed',
+        paid: true,
+        paymentMethod: 'cash',
+        subtotal: 1000,
+        discount: 10,
+        discountType: 'percent',
+        discountAmount: 150, // 100 promo + 50 manual
+        appliedOffer: { name: 'HAPPY100', discountAmount: 100 },
+        pointsDiscount: 40,
+        total: 810,
+        paidAt: openedAtMs + 60000,
+      },
+      // Complimentary order — counts toward compTotal/discountTotal, NOT expectedCash/totalSalesAmount
+      {
+        id: 'd2',
+        shiftId: 'shift-disc',
+        status: 'billed',
+        paid: true,
+        paymentMethod: 'complimentary',
+        isComplimentary: true,
+        subtotal: 250,
+        total: 0,
+        paidAt: openedAtMs + 120000,
+      },
+      // Legacy percent-only order without discountAmount — must NOT treat percent 10 as currency
+      {
+        id: 'd3',
+        shiftId: 'shift-disc',
+        status: 'billed',
+        paid: true,
+        paymentMethod: 'upi',
+        discount: 10,
+        discountType: 'percent',
+        total: 200,
+        paidAt: openedAtMs + 180000,
+      },
+      // Voided order with discount — excluded
+      {
+        id: 'd4',
+        shiftId: 'shift-disc',
+        status: 'void',
+        discountAmount: 99,
+        total: 0,
+        paidAt: openedAtMs + 240000,
+      },
+      // Other shift order — excluded
+      {
+        id: 'd5',
+        shiftId: 'shift-other',
+        status: 'billed',
+        paid: true,
+        paymentMethod: 'card',
+        discountAmount: 500,
+        total: 500,
+        paidAt: openedAtMs + 300000,
+      },
+      // Fully refunded via refundAmount === total (status still 'billed') — discount excluded
+      {
+        id: 'd6',
+        shiftId: 'shift-disc',
+        status: 'billed',
+        paid: true,
+        paymentMethod: 'cash',
+        discountAmount: 120,
+        total: 400,
+        refundAmount: 400,
+        paidAt: openedAtMs + 360000,
+      },
+    ];
+
+    const reconciled = reconcileShiftFromOrders(shift, orders, { shiftMode: 'global' });
+    expect(reconciled.promoDiscountTotal).toBe(100);
+    expect(reconciled.manualDiscountTotal).toBe(50);
+    expect(reconciled.pointsDiscountTotal).toBe(40);
+    expect(reconciled.compTotal).toBe(250);
+    expect(reconciled.compCount).toBe(1);
+    expect(reconciled.discountTotal).toBe(440);
+    expect(reconciled.discountedOrderCount).toBe(2);
+    expect(reconciled.cashSalesAmount).toBe(810);
+    expect(reconciled.upiSalesAmount).toBe(200);
+    expect(reconciled.totalSalesAmount).toBe(1010);
+    expect(reconciled.expectedCash).toBe(1810);
   });
 
   it('clears stale activeShift from a previous restaurantId when subscribeActiveShift runs', () => {

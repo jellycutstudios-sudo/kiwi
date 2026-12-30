@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { computeDaySummaryStats, printDaySummaryReport, printReceiptBrowser } from '../utils/print';
+import { computeDaySummaryStats, printDaySummaryReport, printReceiptBrowser, formatShiftDiscountLines } from '../utils/print';
 
 describe('End-of-Day Sales Summary Print', () => {
   afterEach(() => {
@@ -86,6 +86,15 @@ describe('End-of-Day Sales Summary Print', () => {
     expect(stats.discountedOrderCount).toBe(2);
   });
 
+  it('ignores percent-only order.discount fallback when discountAmount is missing', () => {
+    const stats = computeDaySummaryStats([
+      { id: 'pct1', status: 'completed', type: 'dine-in', paymentMethod: 'cash', subtotal: 500, discount: 10, discountType: 'percent', total: 500 },
+    ]);
+    expect(stats.discountTotal).toBe(0);
+    expect(stats.manualDiscountTotal).toBe(0);
+    expect(stats.discountedOrderCount).toBe(0);
+  });
+
   it('writes formatted thermal summary receipt to print window', () => {
     const mockWin = {
       document: { write: vi.fn(), close: vi.fn() },
@@ -129,5 +138,26 @@ describe('End-of-Day Sales Summary Print', () => {
     expect(iframe).toBeTruthy();
     iframe.remove();
     vi.useRealTimers();
+  });
+
+  it('formats shift X/Z-Report discount breakdown lines and omits empty shifts', () => {
+    expect(formatShiftDiscountLines({ discountTotal: 0 }, 'INR')).toBe('');
+    expect(formatShiftDiscountLines({}, 'INR')).toBe('');
+
+    const lines = formatShiftDiscountLines({
+      discountTotal: 440,
+      promoDiscountTotal: 100,
+      manualDiscountTotal: 50,
+      pointsDiscountTotal: 40,
+      compTotal: 250,
+      compCount: 1,
+      discountedOrderCount: 2,
+    }, 'INR');
+
+    expect(lines).toContain('DISCOUNTS & COMPS (2)');
+    expect(lines).toContain('Promo / Offers');
+    expect(lines).toContain('Manual Disc');
+    expect(lines).toContain('Loyalty Pts');
+    expect(lines).toContain('Comps (1)');
   });
 });

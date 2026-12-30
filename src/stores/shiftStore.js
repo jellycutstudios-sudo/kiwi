@@ -143,6 +143,12 @@ export function reconcileShiftFromOrders(shift, orders = [], options = {}) {
   let onlineSalesAmount = 0;
   let onlineSalesCount = 0;
   let totalSalesAmount = 0;
+  let promoDiscountTotal = 0;
+  let manualDiscountTotal = 0;
+  let pointsDiscountTotal = 0;
+  let compTotal = 0;
+  let compCount = 0;
+  let discountedOrderCount = 0;
 
   const accumulateLeg = (legTotal, legMethod, legSplits = []) => {
     const buckets = classifySaleBuckets({
@@ -183,8 +189,23 @@ export function reconcileShiftFromOrders(shift, orders = [], options = {}) {
     if (o.status === 'cancelled' || o.status === 'void' || o.status === 'merged') return;
     const rawTotal = Number(o.total) || 0;
     const refundAmt = Number(o.refundAmount) || 0;
-    const isComp = o.isComplimentary === true || o.paymentMethod === 'complimentary' || (rawTotal === 0 && (Number(o.discountAmount) || 0) > 0);
-    if (isComp) return;
+    const rawDiscount = Number(o.discountAmount) || 0;
+    const promoDiscount = Number(o.appliedOffer?.discountAmount ?? o.promoDiscount) || 0;
+    const effectiveDiscount = Math.max(rawDiscount, promoDiscount);
+    const pointsDiscount = Number(o.pointsDiscount) || 0;
+    const isComp = o.isComplimentary === true || o.paymentMethod === 'complimentary' || (rawTotal === 0 && effectiveDiscount > 0);
+    const settlementTs = getOrderTimestampMs(o.paidAt) || getOrderTimestampMs(o) || 0;
+
+    if (isComp) {
+      if (orderBelongsToShift(o, settlementTs)) {
+        const compAmt = Math.max(effectiveDiscount, Number(o.subtotal) || 0);
+        compCount += 1;
+        compTotal += compAmt;
+        pointsDiscountTotal += pointsDiscount;
+        if (compAmt + pointsDiscount > 0) discountedOrderCount += 1;
+      }
+      return;
+    }
 
     const isPaidFlag = o.paid === true || (o.paid !== false && Boolean(o.paymentMethod) && o.paymentMethod !== 'unpaid' && o.paymentMethod !== 'khata');
     const isSettled = !isComp && (o.status === 'billed' || o.status === 'completed' || isPaidFlag);
@@ -203,16 +224,26 @@ export function reconcileShiftFromOrders(shift, orders = [], options = {}) {
 
     if (!isSettled) return;
 
+    const isFullyRefunded = o.status === 'refunded' || (rawTotal > 0 && refundAmt >= rawTotal);
     const netTotal = o.status === 'refunded' && refundAmt === 0
       ? 0
       : Math.max(0, Math.round((rawTotal - refundAmt) * 100) / 100);
     const remainingTotal = checks.length > 0
       ? Math.max(0, Math.round((netTotal - checksSum) * 100) / 100)
       : netTotal;
-    if (remainingTotal <= 0) return;
+    if (remainingTotal <= 0 && !(!isFullyRefunded && effectiveDiscount + pointsDiscount > 0)) return;
 
-    const settlementTs = getOrderTimestampMs(o.paidAt) || getOrderTimestampMs(o) || 0;
     if (!orderBelongsToShift(o, settlementTs)) return;
+
+    if (!isFullyRefunded && (netTotal > 0 || effectiveDiscount + pointsDiscount > 0)) {
+      const manualDiscount = Math.max(0, effectiveDiscount - promoDiscount);
+      if (promoDiscount > 0) promoDiscountTotal += promoDiscount;
+      if (manualDiscount > 0) manualDiscountTotal += manualDiscount;
+      if (pointsDiscount > 0) pointsDiscountTotal += pointsDiscount;
+      if (effectiveDiscount + pointsDiscount > 0) discountedOrderCount += 1;
+    }
+
+    if (remainingTotal <= 0) return;
 
     // For split orders with a partial refund, proportionally reduce legs so sum matches netTotal
     if (o.paymentMethod === 'split' && Array.isArray(o.splitPayments) && refundAmt > 0 && rawTotal > 0) {
@@ -236,6 +267,11 @@ export function reconcileShiftFromOrders(shift, orders = [], options = {}) {
   const roundedUpi = Math.round(upiSalesAmount * 100) / 100;
   const roundedOnline = Math.round(onlineSalesAmount * 100) / 100;
   const roundedTotal = Math.round(totalSalesAmount * 100) / 100;
+  const roundedPromoDisc = Math.round(promoDiscountTotal * 100) / 100;
+  const roundedManualDisc = Math.round(manualDiscountTotal * 100) / 100;
+  const roundedPointsDisc = Math.round(pointsDiscountTotal * 100) / 100;
+  const roundedCompTotal = Math.round(compTotal * 100) / 100;
+  const roundedDiscountTotal = Math.round((roundedPromoDisc + roundedManualDisc + roundedPointsDisc + roundedCompTotal) * 100) / 100;
   const expectedCash = Math.round(((Number(shift.startCash) || 0) + roundedCash + cashInsAmt - dropsAmt - paidOutsAmt) * 100) / 100;
 
   return {
@@ -250,6 +286,13 @@ export function reconcileShiftFromOrders(shift, orders = [], options = {}) {
     totalSalesAmount: roundedTotal,
     totalOrdersCount: cashSalesCount + cardSalesCount + upiSalesCount,
     expectedCash,
+    discountTotal: roundedDiscountTotal,
+    promoDiscountTotal: roundedPromoDisc,
+    manualDiscountTotal: roundedManualDisc,
+    pointsDiscountTotal: roundedPointsDisc,
+    compTotal: roundedCompTotal,
+    compCount,
+    discountedOrderCount,
   };
 }
 
@@ -607,6 +650,13 @@ export const useShiftStore = create((set, get) => ({
         onlineSalesAmount: reconciledStats.onlineSalesAmount ?? 0,
         onlineSalesCount: reconciledStats.onlineSalesCount ?? 0,
         totalSalesAmount: reconciledStats.totalSalesAmount,
+        discountTotal: reconciledStats.discountTotal ?? 0,
+        promoDiscountTotal: reconciledStats.promoDiscountTotal ?? 0,
+        manualDiscountTotal: reconciledStats.manualDiscountTotal ?? 0,
+        pointsDiscountTotal: reconciledStats.pointsDiscountTotal ?? 0,
+        compTotal: reconciledStats.compTotal ?? 0,
+        compCount: reconciledStats.compCount ?? 0,
+        discountedOrderCount: reconciledStats.discountedOrderCount ?? 0,
       } : {}),
       expectedCash: expected,
       actualCash: numCounted,

@@ -17,7 +17,7 @@ import { collection, doc, getDoc, query, where, getDocs, addDoc, limit, orderBy 
 import { db, functions } from '../firebase';
 import { httpsCallable } from 'firebase/functions';
 import { formatCurrency } from '../utils/formatCurrency';
-import { printReceipt, printReceiptSingle, printTokenTicket, printKitchenTickets, printKitchenVoidTicket, printInvoiceA4, computeDeltaKotItems, printDaySummaryReport, printTextReport, autoConnectCashierPrinters, getHardwarePrinterStatus, getTerminalBrowserFallback } from '../utils/print';
+import { printReceipt, printReceiptSingle, printTokenTicket, printKitchenTickets, printKitchenVoidTicket, printInvoiceA4, computeDeltaKotItems, printDaySummaryReport, printTextReport, formatShiftDiscountLines, autoConnectCashierPrinters, getHardwarePrinterStatus, getTerminalBrowserFallback } from '../utils/print';
 import { getBusinessDayRange, getOrderTimestampMs, isAfterTransactionReset } from '../utils/timezoneUtils';
 import toast from 'react-hot-toast';
 import {
@@ -6864,6 +6864,22 @@ export default function POS() {
         const shiftUpiCount = reconciled ? reconciled.upiSalesCount : (activeShift?.upiSalesCount || 0);
         const totalSalesAmt = reconciled ? reconciled.totalSalesAmount : (shiftCashAmt + shiftCardAmt + shiftUpiAmt);
         const totalOrdersCount = reconciled ? reconciled.totalOrdersCount : (shiftCashCount + shiftCardCount + shiftUpiCount);
+        const shiftDiscountTotal = reconciled ? (reconciled.discountTotal || 0) : (activeShift?.discountTotal || 0);
+        const shiftPromoDiscount = reconciled ? (reconciled.promoDiscountTotal || 0) : (activeShift?.promoDiscountTotal || 0);
+        const shiftManualDiscount = reconciled ? (reconciled.manualDiscountTotal || 0) : (activeShift?.manualDiscountTotal || 0);
+        const shiftPointsDiscount = reconciled ? (reconciled.pointsDiscountTotal || 0) : (activeShift?.pointsDiscountTotal || 0);
+        const shiftCompTotal = reconciled ? (reconciled.compTotal || 0) : (activeShift?.compTotal || 0);
+        const shiftCompCount = reconciled ? (reconciled.compCount || 0) : (activeShift?.compCount || 0);
+        const shiftDiscountedOrders = reconciled ? (reconciled.discountedOrderCount || 0) : (activeShift?.discountedOrderCount || 0);
+        const shiftDiscountData = {
+          discountTotal: shiftDiscountTotal,
+          promoDiscountTotal: shiftPromoDiscount,
+          manualDiscountTotal: shiftManualDiscount,
+          pointsDiscountTotal: shiftPointsDiscount,
+          compTotal: shiftCompTotal,
+          compCount: shiftCompCount,
+          discountedOrderCount: shiftDiscountedOrders,
+        };
         const derivedExpected = activeShift ? Math.round(((Number(activeShift.startCash) || 0) + shiftCashAmt + cashInsAmt - dropsAmt - paidOutsAmt) * 100) / 100 : 0;
         const expectedCash = isNaN(derivedExpected) ? (activeShift?.expectedCash ?? activeShift?.startCash ?? 0) : derivedExpected;
 
@@ -6959,6 +6975,7 @@ export default function POS() {
           report += formatMonospace(`UPI SALES (${shiftUpiCount})`, formatCurrency(shiftUpiAmt, currency));
           report += `--------------------------------------\n`;
           report += formatMonospace('TOTAL SALES', formatCurrency(totalSalesAmt, currency));
+          report += formatShiftDiscountLines(shiftDiscountData, currency);
           report += `--------------------------------------\n`;
           report += formatMonospace('CASH ADDED (IN)', `+${formatCurrency(cashInsAmt, currency)}`);
           report += formatMonospace('TOTAL CASH DROPS', `-${formatCurrency(dropsAmt, currency)}`);
@@ -7172,6 +7189,49 @@ export default function POS() {
                           <span style={{ color: 'var(--color-label-secondary)' }}>UPI / QR · goes to bank ({shiftUpiCount})</span>
                           <span style={{ color: 'var(--color-label)' }}>{formatCurrency(shiftUpiAmt, currency)}</span>
                         </div>
+                        <div className="till-data-divider" />
+                        <div className="till-data-row">
+                          <span style={{ color: 'var(--color-label-secondary)' }}>
+                            Discounts &amp; Comps ({dayEndOverview.loading && !reconciled ? '…' : shiftDiscountedOrders})
+                          </span>
+                          {blindCloseActive ? (
+                            <span style={{ color: 'var(--color-label-tertiary)' }}>Hidden (Blind Mode)</span>
+                          ) : dayEndOverview.loading && !reconciled ? (
+                            <span style={{ color: 'var(--color-label-tertiary)' }}>…</span>
+                          ) : (
+                            <strong style={{ color: shiftDiscountTotal > 0 ? 'var(--color-red)' : 'var(--color-label-tertiary)', fontVariantNumeric: 'tabular-nums' }}>
+                              {shiftDiscountTotal > 0 ? `-${formatCurrency(shiftDiscountTotal, currency)}` : formatCurrency(0, currency)}
+                            </strong>
+                          )}
+                        </div>
+                        {!blindCloseActive && shiftDiscountTotal > 0 && (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 4, paddingLeft: 12, fontSize: 12, color: 'var(--color-label-secondary)' }}>
+                            {shiftPromoDiscount > 0 && (
+                              <div className="till-data-row">
+                                <span>Promo / Offers</span>
+                                <span style={{ fontVariantNumeric: 'tabular-nums' }}>-{formatCurrency(shiftPromoDiscount, currency)}</span>
+                              </div>
+                            )}
+                            {shiftManualDiscount > 0 && (
+                              <div className="till-data-row">
+                                <span>Manual Discount</span>
+                                <span style={{ fontVariantNumeric: 'tabular-nums' }}>-{formatCurrency(shiftManualDiscount, currency)}</span>
+                              </div>
+                            )}
+                            {shiftPointsDiscount > 0 && (
+                              <div className="till-data-row">
+                                <span>Loyalty Points</span>
+                                <span style={{ fontVariantNumeric: 'tabular-nums' }}>-{formatCurrency(shiftPointsDiscount, currency)}</span>
+                              </div>
+                            )}
+                            {shiftCompTotal > 0 && (
+                              <div className="till-data-row">
+                                <span>Comps ({shiftCompCount})</span>
+                                <span style={{ fontVariantNumeric: 'tabular-nums' }}>-{formatCurrency(shiftCompTotal, currency)}</span>
+                              </div>
+                            )}
+                          </div>
+                        )}
                         {(cashIns.length > 0 || drops.length > 0 || paidOuts.length > 0) && (
                           <>
                             <div className="till-data-divider" />
@@ -7804,6 +7864,7 @@ export default function POS() {
         zReportText += formatMonospace(`UPI SALES (${zReportToShow.upiSalesCount || 0})`, formatCurrency(zReportToShow.upiSalesAmount || 0, currency));
         zReportText += `--------------------------------------\n`;
         zReportText += formatMonospace('TOTAL SALES', formatCurrency(zReportToShow.totalSalesAmount || 0, currency));
+        zReportText += formatShiftDiscountLines(zReportToShow, currency);
         zReportText += `--------------------------------------\n`;
         zReportText += formatMonospace('CASH ADDED (IN)', `+${formatCurrency(cashInsAmt, currency)}`);
         zReportText += formatMonospace('TOTAL CASH DROPS', `-${formatCurrency(dropsAmt, currency)}`);

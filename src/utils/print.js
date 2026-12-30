@@ -2852,10 +2852,10 @@ export function computeDaySummaryStats(orders = []) {
 
     stats.orderCount += 1;
     const tax = Number(order.taxAmount ?? order.taxTotal) || 0;
-    const rawDiscount = Number(order.discountAmount ?? order.discount) || 0;
     const promoDiscount = Number(order.appliedOffer?.discountAmount ?? order.promoDiscount) || 0;
+    const rawDiscount = Math.max(Number(order.discountAmount) || 0, promoDiscount);
     const pointsDiscount = Number(order.pointsDiscount) || 0;
-    const isComp = Boolean(order.isComplimentary);
+    const isComp = Boolean(order.isComplimentary) || order.paymentMethod === 'complimentary' || (total === 0 && rawDiscount > 0);
     const tip = Number(order.tipAmount) || 0;
     const subtotal = Number(order.subtotal) || Math.max(0, total - tax - tip + rawDiscount + pointsDiscount);
 
@@ -2910,6 +2910,38 @@ export function computeDaySummaryStats(orders = []) {
   }
 
   return stats;
+}
+
+/**
+ * Format 38-column thermal receipt discount & comp breakdown lines for X-Report / Z-Report.
+ * Returns an empty string when no discounts/comps are recorded on the shift.
+ */
+export function formatShiftDiscountLines(shiftData, currency = 'INR') {
+  const promoAmt = Number(shiftData?.promoDiscountTotal) || 0;
+  const manualAmt = Number(shiftData?.manualDiscountTotal) || 0;
+  const pointsAmt = Number(shiftData?.pointsDiscountTotal) || 0;
+  const compAmt = Number(shiftData?.compTotal) || 0;
+  const compCount = Number(shiftData?.compCount) || 0;
+  const explicitTotal = Number(shiftData?.discountTotal) || 0;
+  const computedTotal = Math.round((promoAmt + manualAmt + pointsAmt + compAmt) * 100) / 100;
+  const totalDisc = explicitTotal > 0 ? explicitTotal : computedTotal;
+  if (totalDisc <= 0) return '';
+
+  const discCount = Number(shiftData?.discountedOrderCount) || 0;
+  const fmt = (val) => formatCurrency(val || 0, currency);
+  const line = (label, value) => {
+    const padLen = 38 - label.length - value.length;
+    return `${label}${padLen > 0 ? '.'.repeat(padLen) : ' '}${value}\n`;
+  };
+
+  let out = `--------------------------------------\n`;
+  const header = discCount > 0 ? `DISCOUNTS & COMPS (${discCount})` : 'DISCOUNTS & COMPS';
+  out += line(header, `-${fmt(totalDisc)}`);
+  if (promoAmt > 0) out += line('  Promo / Offers', `-${fmt(promoAmt)}`);
+  if (manualAmt > 0) out += line('  Manual Disc', `-${fmt(manualAmt)}`);
+  if (pointsAmt > 0) out += line('  Loyalty Pts', `-${fmt(pointsAmt)}`);
+  if (compAmt > 0) out += line(compCount > 0 ? `  Comps (${compCount})` : '  Comps', `-${fmt(compAmt)}`);
+  return out;
 }
 
 /**
